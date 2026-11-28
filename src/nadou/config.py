@@ -130,6 +130,67 @@ class Settings(BaseSettings):
         default=2048, ge=0, validation_alias="NADOU_FRAMES_CACHE_MAX_MB"
     )
 
+    # v3.7 backend. Legacy membership / age-band / invite routes stay off unless set to 1.
+    legacy_membership: bool = Field(default=False, validation_alias="NADOU_LEGACY_MEMBERSHIP")
+    # New private bucket for copied screenshots, blurred copies and deliverable PDFs.
+    v3_cos_secret_id: str = Field(default="", validation_alias="NADOU_V3_COS_SECRET_ID")
+    v3_cos_secret_key: SecretStr = Field(
+        default=SecretStr(""), validation_alias="NADOU_V3_COS_SECRET_KEY"
+    )
+    v3_cos_bucket: str = Field(default="", validation_alias="NADOU_V3_COS_BUCKET")
+    v3_cos_region: str = Field(default="", validation_alias="NADOU_V3_COS_REGION")
+    v3_local_storage_dir: str = Field(
+        default="/tmp/nadou-v3-storage", validation_alias="NADOU_V3_LOCAL_STORAGE_DIR"
+    )
+    # W3 source (视频消消乐入库数据, 大刀账号下的 COS 桶, 跨账号只读). Empty: no remote pull;
+    # ``v3-w3-import --source DIR`` still reads a local copy.
+    w3_cos_secret_id: str = Field(default="", validation_alias="NADOU_W3_COS_SECRET_ID")
+    w3_cos_secret_key: SecretStr = Field(
+        default=SecretStr(""), validation_alias="NADOU_W3_COS_SECRET_KEY"
+    )
+    w3_cos_bucket: str = Field(default="", validation_alias="NADOU_W3_COS_BUCKET")
+    w3_cos_region: str = Field(default="", validation_alias="NADOU_W3_COS_REGION")
+    w3_matrix_key: str = Field(default="片名平台矩阵.csv", validation_alias="NADOU_W3_MATRIX_KEY")
+    w3_manifest_key: str = Field(
+        default="frames_manifest.json", validation_alias="NADOU_W3_MANIFEST_KEY"
+    )
+    w3_frames_prefix: str = Field(
+        default="w2-index-export", validation_alias="NADOU_W3_FRAMES_PREFIX"
+    )
+    # Notify URLs for v3 orders. Empty: derived from NADOU_WECHAT_NOTIFY_URL's origin.
+    wechat_notify_url_v3: str = Field(default="", validation_alias="NADOU_WECHAT_NOTIFY_URL_V3")
+    wechat_refund_notify_url: str = Field(
+        default="", validation_alias="NADOU_WECHAT_REFUND_NOTIFY_URL"
+    )
+    # Production refuses test tiers unless this is exactly 1 (a deliberate live test).
+    allow_prod_test_tier: str = Field(default="0", validation_alias="NADOU_ALLOW_PROD_TEST_TIER")
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() in {"production", "prod"}
+
+    @property
+    def w3_cos_configured(self) -> bool:
+        return all(
+            (
+                self.w3_cos_secret_id.strip(),
+                self.w3_cos_secret_key.get_secret_value().strip(),
+                self.w3_cos_bucket.strip(),
+                self.w3_cos_region.strip(),
+            )
+        )
+
+    @property
+    def v3_cos_configured(self) -> bool:
+        return all(
+            (
+                self.v3_cos_secret_id.strip(),
+                self.v3_cos_secret_key.get_secret_value().strip(),
+                self.v3_cos_bucket.strip(),
+                self.v3_cos_region.strip(),
+            )
+        )
+
     @property
     def frames_configured(self) -> bool:
         return all(

@@ -1,0 +1,815 @@
+"""Workbench routes under /api/v1/admin/v3 (same staff session cookie as /api/v1/admin).
+
+Roles: ``support`` handles orders, data review and platform types; ``admin`` also edits
+pricing/data config, the rights list and bean balances. Every write goes to audit_logs.
+"""
+
+import csv
+import io
+from urllib.parse import quote, unquote
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from nadou.admin.audit import AuditWriter
+from nadou.admin.auth import ClientAddress, RequestToken, StaffSessions
+from nadou.models import StaffAccount, User
+from nadou.v3.beans import BeanBook, ledger_view
+from nadou.v3.errors import V3Error, not_found
+from nadou.v3.ingest import (
+    IngestError,
+    MatrixImporter,
+    parse_alias_map,
+    parse_rights_csv,
+    parse_rights_xlsx,
+    reapply_platform_type,
+    recheck_rights,
+    replace_rights,
+)
+from nadou.v3.matching import PlatformClassifier
+from nadou.v3.models import (
+    PLATFORM_TYPES,
+    BeanAccount,
+    ConfigHistory,
+    IngestBatch,
+    Listing,
+    PlatformOverride,
+    RightsTitle,
+    V3Order,
+)
+from nadou.v3.orders import STATUS_TEXT, order_view, start_refund, sync_refund
+from nadou.v3.policy import ConfigError, ConfigStore
+from nadou.v3.storage import storage
+
+PREFIX = "/api/v1/admin/v3"
+MAX_PDF = 20 * 1024 * 1024
+MAX_UPLOAD = 200 * 1024 * 1024
+
+
+class DeliverIn(BaseModel):
+    link: str = Field(min_length=8, max_length=500, pattern=r"^https?://")
+    code: str = Field(min_length=1, max_length=32)
+
+
+class NoteIn(BaseModel):
+    note: str = Field(default="", max_length=500)
+
+
+class RefundIn(BaseModel):
+    reason: str = Field(default="未取回", max_length=200)
+    confirm: bool = False
+
+
+class PlatformTypeIn(BaseModel):
+    platform_type: str | None = None  # None: drop the override and re-run the rules
+
+
+class ListingStatusIn(BaseModel):
+    status: str = Field(pattern="^(published|excluded)$")
+    reason: str | None = Field(default=None, max_length=100)
+
+
+class AdjustIn(BaseModel):
+    delta: int = Field(ge=-10000, le=10000)
+    note: str = Field(min_length=2, max_length=200)
+    request_id: str = Field(min_length=8, max_length=64)
+
+
+class ConfigIn(BaseModel):
+    changes: dict
+
+
+def _listing_view(r: Listing, now) -> dict:
+    return {
+        "id": r.id,
+        "program_name": r.program_name,
+        "program_title": r.program_title,
+        "platform_raw": r.platform_raw,
+        "platform_name": r.platform_name,
+        "platform_type": r.platform_type,
+        "platform_type_manual": r.platform_type_manual,
+        "network_type": r.network_type,
+        "task_id": r.task_id,
+        "filename": r.filename,
+        "first_seen_on": r.first_seen_on.isoformat() if r.first_seen_on else None,
+        "last_seen_on": r.last_seen_on.isoformat() if r.last_seen_on else None,
+        "rights_hit": r.rights_hit,
+        "rights_match": r.rights_match,
+        "status": r.status,
+        "exclude_reason": r.exclude_reason,
+        "publish_at": r.publish_at.isoformat(),
+        "visible": r.status == "published" and r.publish_at <= now,
+        "has_frame": bool(r.blur_key),
+        "frame_error": r.frame_error,
+        "batch_id": r.batch_id,
+    }
+
+
+def _batch_view(b: IngestBatch) -> dict:
+    return {
+        "id": b.id,
+        "source": b.source,
+        "status": b.status,
+        "rows_total": b.rows_total,
+        "rows_new": b.rows_new,
+        "rows_updated": b.rows_updated,
+        "rows_rights": b.rows_rights,
+        "rows_excluded": b.rows_excluded,
+        "rows_unclassified": b.rows_unclassified,
+        "excluded_by_reason": b.excluded_by_reason,
+        "delay_days": b.delay_days,
+        "cursor_from": b.cursor_from.isoformat() if b.cursor_from else None,
+        "cursor_to": b.cursor_to.isoformat() if b.cursor_to else None,
+        "started_at": b.started_at.isoformat(),
+        "finished_at": b.finished_at.isoformat() if b.finished_at else None,
+        "error": b.error,
+    }
+
+
+def register_v3_admin(app: FastAPI, get_session, clock) -> None:
+    def staff(
+        request: Request, session: Session = Depends(get_session, scope="function")
+    ) -> StaffAccount:
+        account = StaffSessions.resolve(session, RequestToken.read(request), clock())
+        if account is None:
+            raise HTTPException(401, "authentication required")
+        return account
+
+    def admin(account: StaffAccount = Depends(staff)) -> StaffAccount:
+        if account.role != "admin":
+            raise HTTPException(403, "admin only")
+        return account
+
+    def audit(session, account, request) -> AuditWriter:
+        return AuditWriter(session, clock(), account, ClientAddress.of(request))
+
+    def order_or_404(session, order_no) -> V3Order:
+        order = session.scalar(
+            select(V3Order).where(V3Order.order_no == order_no).with_for_update()
+        )
+        if order is None:
+            raise not_found("订单")
+        return order
+
+    # ------------------------------------------------------------ overview
+
+    @app.get(f"{PREFIX}/overview")
+    def overview(account=Depends(staff), session: Session = Depends(get_session, scope="function")):
+        now = clock()
+        counts = dict(
+            session.execute(
+                select(V3Order.kind, func.count())
+                .where(V3Order.status.in_(("pending", "accepted", "refunding")))
+                .group_by(V3Order.kind)
+            ).all()
+        )
+        visible = session.scalar(
+            select(func.count())
+            .select_from(Listing)
+            .where(Listing.status == "published", Listing.publish_at <= now)
+        )
+        waiting = session.scalar(
+            select(func.count())
+            .select_from(Listing)
+            .where(Listing.status == "published", Listing.publish_at > now)
+        )
+        unclassified = session.scalar(
+            select(func.count(func.distinct(Listing.platform_raw))).where(
+                Listing.platform_type == PlatformClassifier.UNKNOWN
+            )
+        )
+        last = session.scalar(select(IngestBatch).order_by(IngestBatch.started_at.desc()).limit(1))
+        return {
+            "open_orders": counts,
+            "listings_visible": visible,
+            "listings_delayed": waiting,
+            "platforms_unclassified": unclassified,
+            "last_batch": _batch_view(last) if last else None,
+        }
+
+    # ------------------------------------------------------------ data & index
+
+    @app.get(f"{PREFIX}/ingest/batches")
+    def batches(
+        limit: int = Query(20, ge=1, le=100),
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        rows = session.scalars(
+            select(IngestBatch).order_by(IngestBatch.started_at.desc()).limit(limit)
+        )
+        return {"items": [_batch_view(b) for b in rows]}
+
+    @app.post(f"{PREFIX}/ingest/matrix")
+    async def upload_matrix(request: Request, full: bool = False):
+        """兜底: upload 片名平台矩阵.csv by hand (raw body). Frames come from the next copy run."""
+        body = await request.body()
+        if not body or len(body) > MAX_UPLOAD:
+            raise V3Error(413, "bad_size", "文件为空或超过 200MB")
+        return await _run_sync(
+            request, lambda session, account: _matrix(session, account, request, body, full)
+        )
+
+    def _matrix(session, account, request, body, full):
+        if account.role != "admin":
+            raise HTTPException(403, "admin only")
+        try:
+            batch = MatrixImporter(session, clock()).run(body, None, "workbench-upload", full=full)
+        except IngestError as exc:
+            raise V3Error(422, "bad_matrix", str(exc)) from None
+        audit(session, account, request).write(
+            "v3_ingest", batch.id, "upload_matrix", None, _batch_view(batch)
+        )
+        return _batch_view(batch)
+
+    async def _run_sync(request, fn):
+        from starlette.concurrency import run_in_threadpool
+
+        gen = get_session()
+        session = next(gen)
+        try:
+            account = StaffSessions.resolve(session, RequestToken.read(request), clock())
+            if account is None:
+                raise HTTPException(401, "authentication required")
+            result = await run_in_threadpool(fn, session, account)
+            session.commit()
+            return result
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            gen.close()
+
+    @app.get(f"{PREFIX}/listings")
+    def listings(
+        q: str | None = None,
+        platform_type: str | None = None,
+        state: str | None = Query(None, pattern="^(visible|delayed|excluded|no_frame|rights)$"),
+        limit: int = Query(50, ge=1, le=200),
+        offset: int = Query(0, ge=0),
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        now = clock()
+        query = select(Listing)
+        if q:
+            like = f"%{q.strip()}%"
+            query = query.where(
+                or_(Listing.program_name.like(like), Listing.platform_raw.like(like))
+            )
+        if platform_type:
+            query = query.where(Listing.platform_type == platform_type)
+        if state == "visible":
+            query = query.where(Listing.status == "published", Listing.publish_at <= now)
+        elif state == "delayed":
+            query = query.where(Listing.status == "published", Listing.publish_at > now)
+        elif state == "excluded":
+            query = query.where(Listing.status == "excluded")
+        elif state == "no_frame":
+            query = query.where(Listing.blur_key.is_(None))
+        elif state == "rights":
+            query = query.where(Listing.rights_hit.is_(True))
+        total = session.scalar(select(func.count()).select_from(query.subquery()))
+        rows = session.scalars(
+            query.order_by(Listing.updated_at.desc(), Listing.id).limit(limit).offset(offset)
+        )
+        return {"total": total, "items": [_listing_view(r, now) for r in rows]}
+
+    @app.patch(f"{PREFIX}/listings/{{listing_id}}")
+    def listing_status(
+        listing_id: str,
+        payload: ListingStatusIn,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        row = session.get(Listing, listing_id)
+        if row is None:
+            raise not_found("记录")
+        now = clock()
+        before = _listing_view(row, now)
+        row.status = payload.status
+        row.exclude_reason = (payload.reason or "manual") if payload.status == "excluded" else None
+        row.updated_at = now
+        audit(session, account, request).write(
+            "v3_listing", row.id, "status", before, _listing_view(row, now)
+        )
+        return _listing_view(row, now)
+
+    @app.get(f"{PREFIX}/platforms")
+    def platforms(
+        platform_type: str | None = None,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        query = select(
+            Listing.platform_raw,
+            Listing.platform_type,
+            func.bool_or(Listing.platform_type_manual)
+            if session.get_bind().dialect.name == "postgresql"
+            else func.max(Listing.platform_type_manual),
+            func.count(),
+        ).group_by(Listing.platform_raw, Listing.platform_type)
+        if platform_type:
+            query = query.where(Listing.platform_type == platform_type)
+        rows = session.execute(query.order_by(func.count().desc()).limit(500)).all()
+        return {
+            "types": list(PLATFORM_TYPES),
+            "items": [
+                {
+                    "platform_raw": r[0],
+                    "platform_type": r[1],
+                    "manual": bool(r[2]),
+                    "listings": r[3],
+                }
+                for r in rows
+            ],
+        }
+
+    @app.put(f"{PREFIX}/platforms/{{platform_raw:path}}")
+    def set_platform(
+        platform_raw: str,
+        payload: PlatformTypeIn,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        raw = unquote(platform_raw)
+        if payload.platform_type is not None and payload.platform_type not in PLATFORM_TYPES[:-1]:
+            raise V3Error(422, "bad_type", "类型只能是 有线 / IPTV / OTT / APP / 小程序")
+        now = clock()
+        row = session.get(PlatformOverride, raw)
+        before = {"platform_type": row.platform_type} if row else None
+        if payload.platform_type is None:
+            if row is not None:
+                session.delete(row)
+                session.flush()
+        elif row is None:
+            session.add(
+                PlatformOverride(
+                    platform_raw=raw,
+                    platform_type=payload.platform_type,
+                    updated_at=now,
+                    updated_by=account.username,
+                )
+            )
+        else:
+            row.platform_type, row.updated_at, row.updated_by = (
+                payload.platform_type,
+                now,
+                account.username,
+            )
+        session.flush()
+        changed = reapply_platform_type(session, raw, payload.platform_type, now)
+        audit(session, account, request).write(
+            "v3_platform",
+            raw,
+            "set_type",
+            before,
+            {"platform_type": payload.platform_type, "listings": changed},
+        )
+        return {"platform_raw": raw, "platform_type": payload.platform_type, "listings": changed}
+
+    @app.get(f"{PREFIX}/rights")
+    def rights(account=Depends(staff), session: Session = Depends(get_session, scope="function")):
+        total = session.scalar(select(func.count()).select_from(RightsTitle))
+        titles = session.scalar(select(func.count(func.distinct(RightsTitle.canonical))))
+        version = session.scalar(select(RightsTitle.version).limit(1))
+        return {"spellings": total, "titles": titles, "version": version}
+
+    @app.post(f"{PREFIX}/rights")
+    async def upload_rights(
+        request: Request,
+        kind: str = Query("titles", pattern="^(titles|alias_map)$"),
+        replace_alias: bool = False,
+    ):
+        """Raw body. kind=titles: CSV/XLSX (正名/别名/又名/英文名), replaces the list;
+        kind=alias_map:
+        w2_alias_map JSON/CSV, appended to the current list."""
+        body = await request.body()
+        if not body or len(body) > 20 * 1024 * 1024:
+            raise V3Error(413, "bad_size", "文件为空或超过 20MB")
+
+        def work(session, account):
+            if account.role != "admin":
+                raise HTTPException(403, "admin only")
+            now = clock()
+            try:
+                if kind == "titles":
+                    entries = (
+                        parse_rights_xlsx(body) if body[:2] == b"PK" else parse_rights_csv(body)
+                    )
+                    if not replace_alias:
+                        entries += [
+                            (r.title_norm, r.canonical, r.kind)
+                            for r in session.scalars(
+                                select(RightsTitle).where(RightsTitle.kind == "别名库")
+                            )
+                        ]
+                else:
+                    entries = [
+                        (r.title_norm, r.canonical, r.kind)
+                        for r in session.scalars(
+                            select(RightsTitle).where(RightsTitle.kind != "别名库")
+                        )
+                    ] + parse_alias_map(body)
+            except (IngestError, ValueError) as exc:
+                raise V3Error(422, "bad_rights", str(exc)) from None
+            count = replace_rights(session, entries, now.strftime("%Y%m%d%H%M"))
+            moved = recheck_rights(session, now)
+            audit(session, account, request).write(
+                "v3_rights", kind, "upload", None, {"spellings": count, "rechecked": moved}
+            )
+            return {"spellings": count, "rechecked": moved}
+
+        return await _run_sync(request, work)
+
+    # ------------------------------------------------------------ config
+
+    @app.get(f"{PREFIX}/config/{{key}}")
+    def get_config(
+        key: str, account=Depends(staff), session: Session = Depends(get_session, scope="function")
+    ):
+        if key not in ConfigStore.KEYS:
+            raise not_found("配置")
+        history = session.scalars(
+            select(ConfigHistory)
+            .where(ConfigHistory.key == key)
+            .order_by(ConfigHistory.id.desc())
+            .limit(20)
+        )
+        return {
+            "key": key,
+            "value": ConfigStore.get(session, key),
+            "history": [
+                {
+                    "value": h.value,
+                    "created_at": h.created_at.isoformat(),
+                    "created_by": h.created_by,
+                }
+                for h in history
+            ],
+        }
+
+    @app.put(f"{PREFIX}/config/{{key}}")
+    def put_config(
+        key: str,
+        payload: ConfigIn,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        if key not in ConfigStore.KEYS:
+            raise not_found("配置")
+        before = ConfigStore.get(session, key)
+        try:
+            after = ConfigStore.put(session, key, payload.changes, clock(), account.username)
+        except ConfigError as exc:
+            raise V3Error(422, "bad_config", str(exc)) from None
+        audit(session, account, request).write("v3_config", key, "update", before, after)
+        return {"key": key, "value": after}
+
+    # ------------------------------------------------------------ orders
+
+    def order_query(kind, status, q):
+        query = select(V3Order).where(V3Order.kind == kind)
+        if kind in ("source", "evidence"):
+            query = query.where(V3Order.status.not_in(("unpaid", "closed")))
+        if status:
+            query = query.where(V3Order.status == status)
+        if q:
+            like = f"%{q.strip()}%"
+            query = query.where(
+                or_(
+                    V3Order.order_no.like(like),
+                    V3Order.program_name.like(like),
+                    V3Order.user_id.like(like),
+                )
+            )
+        return query
+
+    @app.get(f"{PREFIX}/orders")
+    def orders(
+        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge)$"),
+        status: str | None = None,
+        q: str | None = None,
+        limit: int = Query(50, ge=1, le=200),
+        offset: int = Query(0, ge=0),
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        query = order_query(kind, status, q)
+        total = session.scalar(select(func.count()).select_from(query.subquery()))
+        rows = session.scalars(
+            query.order_by(V3Order.created_at.desc()).limit(limit).offset(offset)
+        )
+        return {"total": total, "items": [order_view(o, staff=True) for o in rows]}
+
+    @app.get(f"{PREFIX}/orders/export")
+    def export_orders(
+        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge)$"),
+        status: str | None = None,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(
+            [
+                "订单号",
+                "类型",
+                "状态",
+                "通道",
+                "用户",
+                "节目/内容",
+                "豆",
+                "金额(元)",
+                "下单时间",
+                "支付时间",
+                "完成时间",
+                "退款时间",
+                "微信交易号",
+            ]
+        )
+        for o in session.scalars(order_query(kind, status, None).order_by(V3Order.created_at)):
+            content = "；".join(
+                f"{i.get('program_name') or i.get('package_id')}"
+                f"{'@' + i['platform_name'] if i.get('platform_name') else ''}"
+                for i in o.items or []
+            )
+            w.writerow(
+                [
+                    o.order_no,
+                    o.kind,
+                    STATUS_TEXT[o.status],
+                    o.channel,
+                    o.user_id,
+                    content,
+                    o.beans,
+                    f"{o.amount_fen / 100:.2f}",
+                    o.created_at.isoformat(),
+                    o.paid_at.isoformat() if o.paid_at else "",
+                    o.completed_at.isoformat() if o.completed_at else "",
+                    o.refunded_at.isoformat() if o.refunded_at else "",
+                    o.wx_transaction_id or "",
+                ]
+            )
+        name = f"orders-{kind}-{clock().strftime('%Y%m%d%H%M')}.csv"
+        return Response(
+            "\ufeff" + buf.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
+        )
+
+    @app.get(f"{PREFIX}/orders/{{order_no}}")
+    def order_detail(
+        order_no: str,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        order = session.get(V3Order, order_no)
+        if order is None:
+            raise not_found("订单")
+        user = session.get(User, order.user_id)
+        pdf = None
+        if order.deliver_pdf_key:
+            pdf = storage().url(order.deliver_pdf_key, 300, order.deliver_pdf_name)
+        return {
+            **order_view(order, staff=True, pdf_url=pdf),
+            "user": {"id": user.id, "display_name": user.display_name, "phone": user.phone}
+            if user
+            else None,
+        }
+
+    def transition(session, account, request, order_no, action, fn):
+        now = clock()
+        order = order_or_404(session, order_no)
+        before = order_view(order, staff=True)
+        fn(order, now)
+        order.updated_at = now
+        session.flush()
+        after = order_view(order, staff=True)
+        audit(session, account, request).write("v3_order", order.order_no, action, before, after)
+        return after
+
+    @app.post(f"{PREFIX}/orders/{{order_no}}/accept")
+    def accept(
+        order_no: str,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        def fn(order, now):
+            if order.kind not in ("source", "evidence") or order.status != "pending":
+                raise V3Error(409, "bad_status", "只有待处理的来源/取证订单可以接单")
+            order.status, order.accepted_at = "accepted", now
+
+        return transition(session, account, request, order_no, "accept", fn)
+
+    @app.put(f"{PREFIX}/orders/{{order_no}}/deliverable")
+    def deliverable(
+        order_no: str,
+        payload: DeliverIn,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        def fn(order, now):
+            if order.kind not in ("source", "evidence") or order.status not in ("accepted", "done"):
+                raise V3Error(409, "bad_status", "接单后才能上传交付物")
+            order.deliver_link, order.deliver_code = payload.link.strip(), payload.code.strip()
+
+        return transition(session, account, request, order_no, "deliverable", fn)
+
+    @app.put(f"{PREFIX}/orders/{{order_no}}/pdf")
+    async def upload_pdf(order_no: str, request: Request):
+        """Raw PDF body; file name in ``X-Filename`` (URL-encoded)."""
+        body = await request.body()
+        if not body.startswith(b"%PDF") or len(body) > MAX_PDF:
+            raise V3Error(422, "bad_pdf", "需要 PDF 文件，且不超过 20MB")
+        name = unquote(request.headers.get("x-filename", "")).strip()[:200] or f"{order_no}.pdf"
+        if not name.lower().endswith(".pdf"):
+            name += ".pdf"
+
+        def work(session, account):
+            def fn(order, now):
+                if order.kind not in ("source", "evidence") or order.status not in (
+                    "accepted",
+                    "done",
+                ):
+                    raise V3Error(409, "bad_status", "接单后才能上传交付物")
+                key = f"deliver/{order.order_no}/{now.strftime('%Y%m%d%H%M%S')}.pdf"
+                storage().put(key, body, "application/pdf")
+                order.deliver_pdf_key, order.deliver_pdf_name, order.deliver_pdf_size = (
+                    key,
+                    name,
+                    len(body),
+                )
+
+            return transition(session, account, request, order_no, "upload_pdf", fn)
+
+        return await _run_sync(request, work)
+
+    @app.post(f"{PREFIX}/orders/{{order_no}}/complete")
+    def complete(
+        order_no: str,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        def fn(order, now):
+            if order.status != "accepted":
+                raise V3Error(409, "bad_status", "只有已接单的订单可以完成")
+            if not (order.deliver_link and order.deliver_code and order.deliver_pdf_key):
+                raise V3Error(409, "deliverable_missing", "请先填写网盘链接、提取码并上传 PDF")
+            order.status, order.completed_at = "done", now
+
+        return transition(session, account, request, order_no, "complete", fn)
+
+    @app.post(f"{PREFIX}/orders/{{order_no}}/not-retrieved")
+    def not_retrieved(
+        order_no: str,
+        payload: RefundIn,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        if not payload.confirm:
+            raise V3Error(422, "confirm_required", "需要二次确认（confirm=true）")
+        result = transition(
+            session,
+            account,
+            request,
+            order_no,
+            "not_retrieved",
+            lambda order, now: start_refund(session, order, payload.reason, now),
+        )
+        session.commit()
+        return result
+
+    @app.post(f"{PREFIX}/orders/{{order_no}}/refund-sync")
+    def refund_sync(
+        order_no: str,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        def fn(order, now):
+            if order.status != "refunding" or order.channel != "jsapi":
+                raise V3Error(409, "bad_status", "只有微信支付的退款中订单可以查询")
+            sync_refund(session, order, now)
+
+        return transition(session, account, request, order_no, "refund_sync", fn)
+
+    @app.put(f"{PREFIX}/orders/{{order_no}}/note")
+    def note(
+        order_no: str,
+        payload: NoteIn,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        def fn(order, now):
+            order.staff_note = payload.note or None
+
+        return transition(session, account, request, order_no, "note", fn)
+
+    # ------------------------------------------------------------ users
+
+    @app.get(f"{PREFIX}/users")
+    def users(
+        q: str | None = None,
+        limit: int = Query(50, ge=1, le=200),
+        offset: int = Query(0, ge=0),
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        query = select(User, BeanAccount.balance).outerjoin(
+            BeanAccount, BeanAccount.user_id == User.id
+        )
+        if q:
+            like = f"%{q.strip()}%"
+            query = query.where(
+                or_(User.id.like(like), User.display_name.like(like), User.phone.like(like))
+            )
+        total = session.scalar(select(func.count()).select_from(query.subquery()))
+        rows = session.execute(
+            query.order_by(User.created_at.desc()).limit(limit).offset(offset)
+        ).all()
+        return {
+            "total": total,
+            "items": [
+                {
+                    "id": u.id,
+                    "display_name": u.display_name,
+                    "phone": u.phone,
+                    "created_at": u.created_at.isoformat(),
+                    "banned": u.ban_type is not None,
+                    "balance": bal or 0,
+                }
+                for u, bal in rows
+            ],
+        }
+
+    @app.get(f"{PREFIX}/users/{{user_id}}")
+    def user_detail(
+        user_id: str,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        user = session.get(User, user_id)
+        if user is None:
+            raise not_found("用户")
+        book = BeanBook(session, clock())
+        orders = session.scalars(
+            select(V3Order)
+            .where(V3Order.user_id == user_id)
+            .order_by(V3Order.created_at.desc())
+            .limit(50)
+        )
+        return {
+            "id": user.id,
+            "display_name": user.display_name,
+            "phone": user.phone,
+            "created_at": user.created_at.isoformat(),
+            "balance": book.balance(user_id),
+            "ledger": [ledger_view(r) for r in book.ledger(user_id, 100)],
+            "orders": [order_view(o, staff=True) for o in orders],
+        }
+
+    @app.post(f"{PREFIX}/users/{{user_id}}/adjust")
+    def adjust(
+        user_id: str,
+        payload: AdjustIn,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        if session.get(User, user_id) is None:
+            raise not_found("用户")
+        if payload.delta == 0:
+            raise V3Error(422, "zero", "调整数不能为 0")
+        book = BeanBook(session, clock())
+        before = book.balance(user_id)
+        row = book.apply(
+            user_id,
+            payload.delta,
+            "adjust",
+            f"adjust:{payload.request_id}",
+            note=f"{account.username}: {payload.note}",
+        )
+        audit(session, account, request).write(
+            "v3_beans",
+            user_id,
+            "adjust",
+            {"balance": before},
+            {"balance": row.balance_after, "delta": payload.delta, "note": payload.note},
+        )
+        return {"balance": row.balance_after, "entry": ledger_view(row)}
+
+    @app.exception_handler(ConfigError)
+    def config_error(request, exc: ConfigError):
+        return JSONResponse({"code": "bad_config", "message": str(exc)}, status_code=422)

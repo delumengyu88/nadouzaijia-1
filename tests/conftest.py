@@ -29,6 +29,8 @@ def synthetic_catalog(monkeypatch):
     from nadou.config import get_settings
 
     monkeypatch.setenv("NADOU_DATA_SOURCE", "demo")
+    # Existing tests cover the legacy membership routes; v3 tests switch this off.
+    monkeypatch.setenv("NADOU_LEGACY_MEMBERSHIP", "1")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

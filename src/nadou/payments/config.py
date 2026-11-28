@@ -86,6 +86,8 @@ def user_may_use_test_tier(user_id: str) -> bool:
     An empty list allows nobody.
     """
     settings = get_settings()
+    if settings.is_production and settings.allow_prod_test_tier.strip() != "1":
+        return False
     if not settings.wechat_pay_test_tier:
         return False
     allowed = {

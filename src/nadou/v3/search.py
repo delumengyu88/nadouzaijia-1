@@ -1,0 +1,497 @@
+"""Search, result masking, history and program unlock.
+
+Masking rule (2026-11-28): a locked listing carries only ``listing_id``, ``platform_label``
+("XXXX有线"), ``platform_type``, ``period`` and a blurred ``thumb_url``. Province, platform
+name, operator, network and dates are not in the payload at all. ``locked_listing`` is the
+only place that builds that dict; tests assert its exact key set.
+"""
+
+import math
+import re
+from collections import defaultdict
+from datetime import datetime, timedelta
+from uuid import uuid4
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+
+from nadou.normalize import ProgramNormalizer
+from nadou.text import RecordAge
+from nadou.v3.beans import BeanBook, Insufficient
+from nadou.v3.errors import V3Error, not_found
+from nadou.v3.matching import core, masked_label, match_kind
+from nadou.v3.models import AccessPass, Listing, ProgramUnlock, SearchRecord, V3Order
+from nadou.v3.policy import ConfigStore, Policy
+
+MAX_NAMES = 200
+LOCKED_KEYS = frozenset({"listing_id", "platform_label", "platform_type", "period", "thumb_url"})
+_LIKE_ESCAPE = re.compile(r"([\\%_])")
+
+
+def new_order_no(prefix: str, now: datetime) -> str:
+    return f"{prefix}{now.strftime('%y%m%d%H%M%S')}{uuid4().hex[:8]}"
+
+
+def visible(now: datetime, require_frame: bool = False):
+    cond = (Listing.status == "published", Listing.publish_at <= now)
+    return cond + (Listing.blur_key.is_not(None),) if require_frame else cond
+
+
+def period_label(last_seen: datetime | None, now: datetime) -> str:
+    if last_seen is None:
+        return "近1年内"
+    days = max(0, (now - last_seen).days)
+    months = max(1, math.ceil(days / 30))
+    for limit in (1, 3, 6, 12):
+        if months <= limit:
+            return f"近{limit}个月内"
+    return "1年以上"
+
+
+def _day(value: datetime | None) -> str | None:
+    return value.astimezone(RecordAge.TZ).date().isoformat() if value else None
+
+
+class Images:
+    """Signed URL from the bucket, or the authenticated fallback route when there is none."""
+
+    def __init__(self, store, ttl: int) -> None:
+        self.store = store
+        self.ttl = ttl
+
+    def url(self, listing: Listing, variant: str) -> str | None:
+        key = listing.shot_key if variant == "shot" else listing.blur_key
+        if not key:
+            return None
+        signed = self.store.url(key, self.ttl) if self.store is not None else None
+        return signed or f"/api/v3/listings/{listing.id}/image?variant={variant}"
+
+
+def locked_listing(listing: Listing, images: Images, now: datetime) -> dict:
+    out = {
+        "listing_id": listing.id,
+        "platform_label": masked_label(listing.platform_type),
+        "platform_type": listing.platform_type,
+        "period": period_label(listing.last_seen_on, now),
+        "thumb_url": images.url(listing, "blur"),
+    }
+    assert out.keys() == LOCKED_KEYS
+    return out
+
+
+def unlocked_listing(listing: Listing, images: Images) -> dict:
+    return {
+        "listing_id": listing.id,
+        "platform_name": listing.platform_name,
+        "platform_raw": listing.platform_raw,
+        "platform_type": listing.platform_type,
+        "network_type": listing.network_type,
+        "first_seen_on": _day(listing.first_seen_on),
+        "last_seen_on": _day(listing.last_seen_on),
+        "image_url": images.url(listing, "shot"),
+        "thumb_url": images.url(listing, "blur"),
+    }
+
+
+class Access:
+    def __init__(self, session: Session, user_id: str, now: datetime, policy: Policy) -> None:
+        self.session = session
+        self.user_id = user_id
+        self.now = now
+        self.policy = policy
+        self._pass: bool | None = None
+        self._programs: set[str] | None = None
+
+    def has_pass(self) -> bool:
+        if self._pass is None:
+            self._pass = (
+                self.session.scalar(
+                    select(AccessPass.id)
+                    .where(
+                        AccessPass.user_id == self.user_id,
+                        AccessPass.starts_at <= self.now,
+                        AccessPass.expires_at > self.now,
+                    )
+                    .limit(1)
+                )
+                is not None
+            )
+        return self._pass
+
+    def pass_expires_at(self) -> datetime | None:
+        return self.session.scalar(
+            select(func.max(AccessPass.expires_at)).where(
+                AccessPass.user_id == self.user_id, AccessPass.expires_at > self.now
+            )
+        )
+
+    def programs(self) -> set[str]:
+        if self._programs is None:
+            rows = self.session.scalars(
+                select(ProgramUnlock.program_name).where(
+                    ProgramUnlock.user_id == self.user_id,
+                    or_(ProgramUnlock.expires_at.is_(None), ProgramUnlock.expires_at > self.now),
+                )
+            )
+            self._programs = set(rows)
+        return self._programs
+
+    def unlocked(self, program_name: str) -> bool:
+        if self.policy.unlock_scope == "free":
+            return True
+        if self.has_pass():
+            return True
+        return program_name in self.programs()
+
+
+class Searcher:
+    def __init__(self, session: Session, now: datetime, images: Images) -> None:
+        self.session = session
+        self.now = now
+        self.images = images
+        self.data = ConfigStore.get(session, "data")
+
+    def _window(self):
+        return Listing.last_seen_on >= self.now - timedelta(days=self.data["history_days"])
+
+    def match_programs(self, query: str) -> list[tuple[str, str]]:
+        """[(program_name, exact|fuzzy)] for one query, exact first, at most fuzzy_limit fuzzy."""
+        canonical = ProgramNormalizer.canonical(query)
+        if not canonical:
+            return []
+        base = select(Listing.program_name).where(
+            *visible(self.now, self.data["require_frame"]),
+            or_(self._window(), Listing.last_seen_on.is_(None)),
+        )
+        exact = self.session.scalar(base.where(Listing.program_name == canonical).limit(1))
+        out: list[tuple[str, str]] = [(exact, "exact")] if exact else []
+        needle = core(canonical)
+        if len(needle) < self.data["fuzzy_min_len"]:
+            return out
+        pattern = "%" + _LIKE_ESCAPE.sub(r"\\\1", needle) + "%"
+        candidates = self.session.scalars(
+            base.where(func.lower(Listing.program_name).like(pattern, escape="\\"))
+            .where(Listing.program_name != canonical)
+            .distinct()
+            .limit(200)
+        )
+        fuzzy = []
+        for name in candidates:
+            kind = match_kind(canonical, name, self.data["fuzzy_min_len"])
+            if kind == "exact" and not out:
+                out.append((name, "exact"))
+            elif kind:
+                fuzzy.append(name)
+        fuzzy.sort(key=lambda n: (len(n), n))
+        out.extend((n, "fuzzy") for n in fuzzy[: self.data["fuzzy_limit"]])
+        return out
+
+    def listings(self, programs: list[str]) -> dict[str, list[Listing]]:
+        if not programs:
+            return {}
+        rows = self.session.scalars(
+            select(Listing)
+            .where(
+                Listing.program_name.in_(programs), *visible(self.now, self.data["require_frame"])
+            )
+            .where(or_(self._window(), Listing.last_seen_on.is_(None)))
+            .order_by(Listing.platform_type, Listing.last_seen_on.desc(), Listing.id)
+        )
+        grouped: dict[str, list[Listing]] = defaultdict(list)
+        for row in rows:
+            grouped[row.program_name].append(row)
+        return grouped
+
+    def program_view(self, name: str, kind: str, rows: list[Listing], access: Access) -> dict:
+        is_open = access.unlocked(name)
+        types: dict[str, int] = defaultdict(int)
+        for row in rows:
+            types[row.platform_type] += 1
+        return {
+            "program_name": name,
+            "match": kind,
+            "unlocked": is_open,
+            "platform_count": len(rows),
+            "type_counts": dict(types),
+            "listings": [
+                unlocked_listing(r, self.images)
+                if is_open
+                else locked_listing(r, self.images, self.now)
+                for r in rows
+            ],
+        }
+
+    def run(self, user_id: str, names: list[str], access: Access, *, save: bool = True) -> dict:
+        cleaned: list[str] = []
+        for raw in names:
+            text = (raw or "").strip()
+            if text and text not in cleaned:
+                cleaned.append(text[:200])
+        if not cleaned:
+            raise V3Error(422, "empty_query", "请输入片名")
+        if len(cleaned) > MAX_NAMES:
+            raise V3Error(422, "too_many", f"一次最多 {MAX_NAMES} 个片名")
+        matched = {q: self.match_programs(q) for q in cleaned}
+        programs = sorted({p for pairs in matched.values() for p, _ in pairs})
+        grouped = self.listings(programs)
+        results, snapshot = [], []
+        hit_programs: set[str] = set()
+        for q in cleaned:
+            views = []
+            snap = []
+            for name, kind in matched[q]:
+                rows = grouped.get(name, [])
+                if not rows:
+                    continue
+                hit_programs.add(name)
+                views.append(self.program_view(name, kind, rows, access))
+                snap.append(
+                    {"program_name": name, "match": kind, "listing_ids": [r.id for r in rows]}
+                )
+            results.append({"query": q, "hit": bool(views), "programs": views})
+            snapshot.append({"query": q, "programs": snap})
+        body = {
+            "searched_at": self.now.isoformat(),
+            "query_count": len(cleaned),
+            "hit_queries": sum(1 for r in results if r["hit"]),
+            "hit_programs": len(hit_programs),
+            "locked_programs": sorted(p for p in hit_programs if not access.unlocked(p)),
+            "results": results,
+        }
+        if save:
+            record = SearchRecord(
+                id=str(uuid4()),
+                user_id=user_id,
+                created_at=self.now,
+                names=cleaned,
+                snapshot=snapshot,
+                hit_programs=len(hit_programs),
+            )
+            self.session.add(record)
+            self.session.flush()
+            body["search_id"] = record.id
+        return body
+
+    def replay(self, record: SearchRecord, access: Access) -> dict:
+        """History view: the same listing ids as the original search, current unlock state."""
+        ids = [i for q in record.snapshot for p in q["programs"] for i in p["listing_ids"]]
+        rows = (
+            {r.id: r for r in self.session.scalars(select(Listing).where(Listing.id.in_(ids)))}
+            if ids
+            else {}
+        )
+        results = []
+        for q in record.snapshot:
+            views = []
+            for p in q["programs"]:
+                listed = [rows[i] for i in p["listing_ids"] if i in rows]
+                if listed:
+                    views.append(self.program_view(p["program_name"], p["match"], listed, access))
+            results.append({"query": q["query"], "hit": bool(views), "programs": views})
+        return {
+            "search_id": record.id,
+            "searched_at": record.created_at.isoformat(),
+            "query_count": len(record.names),
+            "hit_queries": sum(1 for r in results if r["hit"]),
+            "hit_programs": record.hit_programs,
+            "results": results,
+        }
+
+
+def history(session: Session, user_id: str, limit: int, offset: int) -> dict:
+    base = select(SearchRecord).where(SearchRecord.user_id == user_id)
+    total = session.scalar(select(func.count()).select_from(base.subquery()))
+    rows = session.scalars(
+        base.order_by(SearchRecord.created_at.desc()).limit(limit).offset(offset)
+    )
+    return {
+        "total": total,
+        "items": [
+            {
+                "search_id": r.id,
+                "searched_at": r.created_at.isoformat(),
+                "names": r.names[:5],
+                "query_count": len(r.names),
+                "hit_programs": r.hit_programs,
+            }
+            for r in rows
+        ],
+    }
+
+
+def own_search(session: Session, user_id: str, search_id: str) -> SearchRecord:
+    record = session.get(SearchRecord, search_id)
+    if record is None or record.user_id != user_id:
+        raise not_found("查询记录")
+    return record
+
+
+# ---------------------------------------------------------------- unlock
+
+
+class Unlocker:
+    def __init__(self, session: Session, user_id: str, now: datetime) -> None:
+        self.session = session
+        self.user_id = user_id
+        self.now = now
+        self.policy = Policy.load(session)
+        self.data = ConfigStore.get(session, "data")
+        self.access = Access(session, user_id, now, self.policy)
+        self.book = BeanBook(session, now)
+
+    def _targets(self, programs: list[str]) -> tuple[list[str], list[str], list[str]]:
+        """(to_unlock, already_unlocked, no_hits)."""
+        names = []
+        for p in programs:
+            c = ProgramNormalizer.canonical(p or "")
+            if c and c not in names:
+                names.append(c)
+        if not names:
+            raise V3Error(422, "empty_programs", "请选择要解锁的节目")
+        if len(names) > MAX_NAMES:
+            raise V3Error(422, "too_many", f"一次最多 {MAX_NAMES} 个节目")
+        have = set(
+            self.session.scalars(
+                select(Listing.program_name)
+                .where(
+                    Listing.program_name.in_(names), *visible(self.now, self.data["require_frame"])
+                )
+                .distinct()
+            )
+        )
+        todo, done, missing = [], [], []
+        for n in names:
+            if n not in have:
+                missing.append(n)
+            elif self.access.unlocked(n):
+                done.append(n)
+            else:
+                todo.append(n)
+        return todo, done, missing
+
+    def quote(self, programs: list[str]) -> dict:
+        scope = self.policy.unlock_scope
+        balance = self.book.balance(self.user_id)
+        if scope != "program":
+            return {
+                "scope": scope,
+                "items": [],
+                "total": 0,
+                "balance": balance,
+                "after": balance,
+                "shortfall": 0,
+                "note": "当前口径无需按节目解锁"
+                if scope == "free"
+                else "当前口径按时长通行证解锁，请购买套餐",
+            }
+        todo, done, missing = self._targets(programs)
+        unit = self.policy.c["unlock_beans"]
+        total = self.policy.unlock_price(len(todo))
+        return {
+            "scope": scope,
+            "items": [{"program_name": n, "beans": unit} for n in todo],
+            "already_unlocked": done,
+            "no_hits": missing,
+            "unit_beans": unit,
+            "bean_price_fen": self.policy.c["bean_price_fen"],
+            "total": total,
+            "balance": balance,
+            "after": balance - total,
+            "shortfall": max(0, total - balance),
+            "permanent": self.policy.c.get("unlock_days") in (None, 0),
+        }
+
+    def unlock(
+        self, programs: list[str], request_id: str, expected_total: int | None = None
+    ) -> dict:
+        prior = self.session.scalar(
+            select(V3Order).where(V3Order.user_id == self.user_id, V3Order.request_id == request_id)
+        )
+        if prior is not None:
+            if prior.kind != "unlock":
+                raise V3Error(409, "request_reused", "request_id 已被其他操作使用")
+            return self._result(prior, replay=True)
+        if self.policy.unlock_scope != "program":
+            raise V3Error(409, "scope_not_program", "当前口径不按节目解锁")
+        todo, done, missing = self._targets(programs)
+        total = self.policy.unlock_price(len(todo))
+        if expected_total is not None and expected_total != total:
+            raise V3Error(409, "quote_changed", "价格或可解锁节目已变化，请重新确认", total=total)
+        if not todo:
+            raise V3Error(
+                409,
+                "nothing_to_unlock",
+                "所选节目已解锁或没有结果",
+                already_unlocked=done,
+                no_hits=missing,
+            )
+        balance = self.book.balance(self.user_id)
+        if balance < total:
+            raise Insufficient(total, balance)
+        order = V3Order(
+            order_no=new_order_no("NU", self.now),
+            user_id=self.user_id,
+            kind="unlock",
+            status="paid",
+            channel="beans",
+            request_id=request_id,
+            beans=total,
+            amount_fen=0,
+            items=[{"program_name": n, "beans": self.policy.c["unlock_beans"]} for n in todo],
+            price_snapshot={
+                "unlock_beans": self.policy.c["unlock_beans"],
+                "bean_price_fen": self.policy.c["bean_price_fen"],
+            },
+            created_at=self.now,
+            paid_at=self.now,
+            completed_at=self.now,
+            updated_at=self.now,
+        )
+        self.session.add(order)
+        self.session.flush()
+        self.book.apply(
+            self.user_id,
+            -total,
+            "unlock",
+            f"unlock:{request_id}",
+            order_no=order.order_no,
+            note="解锁 " + "、".join(todo[:3]) + (f" 等{len(todo)}部" if len(todo) > 3 else ""),
+        )
+        days = self.policy.c.get("unlock_days")
+        expires = self.now + timedelta(days=days) if days else None
+        for name in todo:
+            self.session.add(
+                ProgramUnlock(
+                    user_id=self.user_id,
+                    program_name=name,
+                    order_no=order.order_no,
+                    created_at=self.now,
+                    expires_at=expires,
+                )
+            )
+        self.session.flush()
+        return self._result(order, replay=False, skipped=done, missing=missing)
+
+    def _result(self, order: V3Order, *, replay: bool, skipped=(), missing=()) -> dict:
+        return {
+            "order_no": order.order_no,
+            "unlocked": [i["program_name"] for i in order.items or []],
+            "beans": order.beans,
+            "balance": self.book.balance(self.user_id),
+            "already_unlocked": list(skipped),
+            "no_hits": list(missing),
+            "replayed": replay,
+        }
+
+
+def listing_for_user(session: Session, listing_id: str, now: datetime) -> Listing:
+    row = session.get(Listing, listing_id)
+    need_frame = ConfigStore.get(session, "data")["require_frame"]
+    if (
+        row is None
+        or row.status != "published"
+        or row.publish_at > now
+        or (need_frame and not row.blur_key)
+    ):
+        raise not_found("结果")
+    return row

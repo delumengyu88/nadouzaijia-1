@@ -594,3 +594,7 @@ for _append_only in (AuditLog, EvidenceNote):
         "after_create",
         AppendOnlyGuard.sqlite_triggers(_append_only.__tablename__),
     )
+
+
+# v3.7 tables share the same metadata (create_all in tests, Alembic autogenerate).
+import nadou.v3.models  # noqa: E402, F401

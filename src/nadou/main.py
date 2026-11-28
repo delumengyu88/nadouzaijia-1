@@ -115,6 +115,20 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    from nadou.v3.admin_api import register_v3_admin
+    from nadou.v3.api import register_v3, register_xpay_push
+
+    register_v3(app, get_session, clock)
+    register_v3_admin(app, get_session, clock)
+    legacy = get_settings().legacy_membership
+    if not legacy:
+        # v3.7: membership / band / invite / legacy search and pay routes are off. Tables
+        # stay; NADOU_LEGACY_MEMBERSHIP=1 brings the old routes back for rollback.
+        register_xpay_push(app, get_session, clock)
+        AdminApi.register(app, get_session, clock, alerts, grant_writer)
+        AdminUi.mount(app)
+        return app
+
     @app.get(
         "/api/v1/programs/search",
         response_model=SearchOut,

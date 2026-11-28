@@ -2,7 +2,7 @@ from nadou.db import Base
 
 
 def test_schema_has_no_zip_or_download_tables():
-    names = set(Base.metadata.tables)
+    names = {n for n in Base.metadata.tables if not n.startswith("v3_")}
     assert names == {
         "users",
         "user_sessions",

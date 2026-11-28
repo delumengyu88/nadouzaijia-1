@@ -68,6 +68,18 @@ class NadouCommand:
             from nadou.summary_source import run
 
             raise SystemExit(run(args[1:]))
+        if args[:1] == ["v3-w3-import"]:
+            from nadou.v3.w3_import import run_import
+
+            raise SystemExit(run_import(args[1:]))
+        if args[:1] == ["v3-copy-frames"]:
+            from nadou.v3.w3_import import run_copy
+
+            raise SystemExit(run_copy(args[1:]))
+        if args[:1] == ["v3-import-rights"]:
+            from nadou.v3.w3_import import run_rights
+
+            raise SystemExit(run_rights(args[1:]))
         if args[:1] == ["w2-import"]:
             from nadou.w2_import import run
 
@@ -89,8 +101,9 @@ class NadouCommand:
             "python -m nadou export-review | python -m nadou query-retention [--apply] [--daily] | "
             "python -m nadou import-approved-hitlist --manifest CSV --workbook XLSX --task-id ID "
             "| python -m nadou w2-import [--source DIR] [--force] [--status] "
-            "| "
-            "python -m nadou create-admin USERNAME"
+            "| python -m nadou v3-w3-import [--source DIR] [--full] "
+            "| python -m nadou v3-copy-frames | python -m nadou v3-import-rights --titles FILE "
+            "| python -m nadou create-admin USERNAME"
         )
 
 

@@ -1,0 +1,684 @@
+"""Recharge, source and evidence orders, and their payment channels.
+
+Channel per order type comes from pricing config (``recharge_channel``,
+``evidence_channel``, ``source_channel``): ``jsapi`` = WeChat Pay merchant, ``xpay`` =
+小程序虚拟支付. The order keeps the channel it was created with.
+
+* recharge: unpaid → paid (beans credited or pass extended once) | closed.
+* source: beans mode deducts at once → pending; rmb mode unpaid → pending. Then
+  accepted → done. No refund (功能清单 v3.8 第 7 条).
+* evidence: unpaid → pending → accepted → done, or not retrieved → refunding → refunded.
+"""
+
+import logging
+import secrets
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from nadou.models import User
+from nadou.payments.gateway import WeChatUpstreamError
+from nadou.v3 import pay
+from nadou.v3.beans import BeanBook, Insufficient
+from nadou.v3.errors import V3Error, not_found
+from nadou.v3.models import AccessPass, Listing, V3Order
+from nadou.v3.policy import Policy
+from nadou.v3.search import Access, listing_for_user, new_order_no
+
+logger = logging.getLogger("nadou.v3.orders")
+
+OPEN_STATUSES = ("unpaid", "pending", "accepted")
+STATUS_TEXT = {
+    "unpaid": "待支付",
+    "paid": "已支付",
+    "pending": "待处理",
+    "accepted": "已接单",
+    "done": "已完成",
+    "refunding": "退款中",
+    "refunded": "已退款",
+    "closed": "已关闭",
+}
+
+
+def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = None) -> dict:
+    body = {
+        "order_no": order.order_no,
+        "kind": order.kind,
+        "status": order.status,
+        "status_text": STATUS_TEXT[order.status],
+        "channel": order.channel,
+        "beans": order.beans,
+        "amount_fen": order.amount_fen,
+        "items": order.items or [],
+        "group_no": order.group_no,
+        "created_at": order.created_at.isoformat(),
+        "paid_at": order.paid_at.isoformat() if order.paid_at else None,
+        "accepted_at": order.accepted_at.isoformat() if order.accepted_at else None,
+        "completed_at": order.completed_at.isoformat() if order.completed_at else None,
+        "refunded_at": order.refunded_at.isoformat() if order.refunded_at else None,
+    }
+    if order.kind == "recharge":
+        body["package_id"] = order.package_id
+    if order.kind in ("source", "evidence"):
+        body["deliverable"] = (
+            {
+                "link": order.deliver_link,
+                "code": order.deliver_code,
+                "pdf_name": order.deliver_pdf_name,
+                "pdf_size": order.deliver_pdf_size,
+                "pdf_url": pdf_url,
+            }
+            if order.status == "done" or staff
+            else None
+        )
+    if order.kind == "evidence":
+        body["refund_reason"] = order.refund_reason
+    if staff:
+        body.update(
+            user_id=order.user_id,
+            staff_note=order.staff_note,
+            price_snapshot=order.price_snapshot,
+            wx_transaction_id=order.wx_transaction_id,
+            refund_no=order.refund_no,
+            request_id=order.request_id,
+            prepay_id=bool(order.prepay_id),
+        )
+    return body
+
+
+def _item(listing: Listing) -> dict:
+    """Order line. Orders are only placed on unlocked listings, so real names are fine."""
+    return {
+        "listing_id": listing.id,
+        "program_name": listing.program_name,
+        "platform_name": listing.platform_name,
+        "platform_type": listing.platform_type,
+        "network_type": listing.network_type,
+    }
+
+
+class Orders:
+    def __init__(self, session: Session, user: User, now: datetime) -> None:
+        self.session = session
+        self.user = user
+        self.now = now
+        self.policy = Policy.load(session)
+        self.book = BeanBook(session, now)
+
+    # ------------------------------------------------------------ shared
+
+    def _prior(self, request_id: str | None, kind: str) -> V3Order | None:
+        if not request_id:
+            return None
+        prior = self.session.scalar(
+            select(V3Order).where(V3Order.user_id == self.user.id, V3Order.request_id == request_id)
+        )
+        if prior is not None and prior.kind != kind:
+            raise V3Error(409, "request_reused", "request_id 已被其他操作使用")
+        return prior
+
+    def own(self, order_no: str) -> V3Order:
+        order = self.session.get(V3Order, order_no)
+        if order is None or order.user_id != self.user.id:
+            raise not_found("订单")
+        return order
+
+    def _unlocked_listing(self, listing_id: str) -> Listing:
+        listing = listing_for_user(self.session, listing_id, self.now)
+        if not Access(self.session, self.user.id, self.now, self.policy).unlocked(
+            listing.program_name
+        ):
+            raise V3Error(403, "not_unlocked", "请先解锁该节目")
+        return listing
+
+    def _start_payment(
+        self, order: V3Order, description: str, code: str | None, xpay_product_id: str | None
+    ) -> dict:
+        """Create the order row and the channel's client payload."""
+        if order.channel == "jsapi":
+            config = pay.pay_config()
+            if not self.user.wechat_openid:
+                raise V3Error(409, "no_openid", "缺少微信 openid，请重新登录")
+            try:
+                order.prepay_id = pay.build_gateway(config).prepay(
+                    description=description[:120],
+                    out_trade_no=order.order_no,
+                    amount_fen=order.amount_fen,
+                    openid=self.user.wechat_openid,
+                    notify_url=pay.notify_url(config),
+                )
+            except WeChatUpstreamError as exc:
+                raise pay.upstream(exc, "下单") from None
+            self.session.add(order)
+            self.session.flush()
+            return {"wechat_pay": pay.client_pay(config, order.prepay_id, self.now)}
+        return self._start_xpay(order, code, xpay_product_id)
+
+    def _start_xpay(self, order: V3Order, code: str | None, product_id: str | None) -> dict:
+        from fastapi import HTTPException
+
+        from nadou.auth import WeChatLogin
+        from nadou.payments import xpay, xpay_push
+
+        if not product_id or len(product_id) > 128:
+            raise V3Error(503, "xpay_item_missing", "虚拟支付道具未配置")
+        if not code:
+            raise V3Error(422, "code_required", "虚拟支付需要 wx.login 的 code")
+        try:
+            gateway = xpay.configured()
+            xpay_push.configured_key()
+            openid, session_key = WeChatLogin.exchange_session(code)
+        except HTTPException as exc:
+            raise V3Error(exc.status_code, "xpay_unavailable", str(exc.detail)) from None
+        if not self.user.wechat_openid or openid != self.user.wechat_openid:
+            raise V3Error(403, "account_mismatch", "登录账号不匹配")
+        order.xpay_env = gateway.env
+        order.xpay_product_id = product_id
+        self.session.add(order)
+        self.session.flush()
+        goods = SimpleNamespace(amount_fen=order.amount_fen, code=xpay_attach(order))
+        return {"virtual_payment": gateway.purchase(goods, product_id, order.order_no, session_key)}
+
+    def _new(self, kind: str, channel: str, prefix: str, **fields) -> V3Order:
+        return V3Order(
+            order_no=new_order_no(prefix, self.now)
+            if channel != "xpay"
+            else "X3" + secrets.token_hex(13),
+            user_id=self.user.id,
+            kind=kind,
+            channel=channel,
+            created_at=self.now,
+            updated_at=self.now,
+            **fields,
+        )
+
+    # ------------------------------------------------------------ recharge
+
+    def create_recharge(
+        self, package_id: str, request_id: str | None, return_to: str | None, code: str | None
+    ) -> dict:
+        prior = self._prior(request_id, "recharge")
+        if prior is not None:
+            return {"order": order_view(prior), "replayed": True}
+        package = self.policy.package(package_id)
+        if package is None:
+            raise V3Error(422, "bad_package", "套餐不存在")
+        channel = self.policy.c["recharge_channel"]
+        order = self._new(
+            "recharge",
+            channel,
+            "NR",
+            status="unpaid",
+            request_id=request_id,
+            beans=package.get("beans") or 0,
+            amount_fen=package["amount_fen"],
+            package_id=package["id"],
+            return_to=(return_to or "")[:300] or None,
+            items=[
+                {
+                    "package_id": package["id"],
+                    "kind": package["kind"],
+                    "beans": package.get("beans"),
+                    "days": package.get("days"),
+                }
+            ],
+            price_snapshot={"package": package, "bean_price_fen": self.policy.c["bean_price_fen"]},
+        )
+        title = package.get("title") or package["id"]
+        payload = self._start_payment(
+            order, f"那豆在架-{title}", code, package.get("xpay_product_id")
+        )
+        return {"order": order_view(order), **payload}
+
+    # ------------------------------------------------------------ source
+
+    def source_quote(self, listing_ids: list[str]) -> dict:
+        listings = self._source_listings(listing_ids)
+        quote = self.policy.source_quote([(x.id, x.program_name, x.platform_raw) for x in listings])
+        by_id = {x.id: x for x in listings}
+        balance = self.book.balance(self.user.id)
+        body = {
+            "unit": quote.unit,
+            "rule": quote.rule,
+            "discount_applied": quote.discount_applied,
+            "items": [
+                {
+                    **_item(by_id[line.listing_id]),
+                    "price": line.price,
+                    "list_price": line.list_price,
+                    "discounted": line.discounted,
+                }
+                for line in quote.lines
+            ],
+            "total": quote.total,
+        }
+        if quote.unit == "beans":
+            body.update(
+                balance=balance,
+                after=balance - quote.total,
+                shortfall=max(0, quote.total - balance),
+            )
+        return body
+
+    def _source_listings(self, listing_ids: list[str]) -> list[Listing]:
+        ids = list(dict.fromkeys(i for i in listing_ids if i))
+        if not ids:
+            raise V3Error(422, "empty_items", "请勾选平台")
+        if len(ids) > 100:
+            raise V3Error(422, "too_many", "一次最多 100 条")
+        listings = [self._unlocked_listing(i) for i in ids]
+        open_ids = set()
+        for order in self.session.scalars(
+            select(V3Order).where(
+                V3Order.user_id == self.user.id,
+                V3Order.kind == "source",
+                V3Order.status.in_(OPEN_STATUSES),
+            )
+        ):
+            open_ids.update(i["listing_id"] for i in order.items or [])
+        dup = [x.id for x in listings if x.id in open_ids]
+        if dup:
+            raise V3Error(409, "duplicate_open_order", "已有处理中的来源订单", listing_ids=dup)
+        return listings
+
+    def create_source(
+        self, listing_ids: list[str], request_id: str, expected_total: int | None, code: str | None
+    ) -> dict:
+        prior = self._prior(request_id, "source")
+        if prior is not None:
+            return {
+                "order": order_view(prior),
+                "balance": self.book.balance(self.user.id),
+                "replayed": True,
+            }
+        quote = self.source_quote(listing_ids)
+        if expected_total is not None and expected_total != quote["total"]:
+            raise V3Error(409, "quote_changed", "价格已变化，请重新确认", total=quote["total"])
+        items = [
+            {
+                k: it[k]
+                for k in (
+                    "listing_id",
+                    "program_name",
+                    "platform_name",
+                    "platform_type",
+                    "price",
+                    "list_price",
+                    "discounted",
+                )
+            }
+            for it in quote["items"]
+        ]
+        snapshot = {
+            "rule": quote["rule"],
+            "unit": quote["unit"],
+            "source_beans": self.policy.c["source_beans"],
+            "source_fen": self.policy.c["source_fen"],
+            "discount_rate": self.policy.c["source_discount_rate"],
+        }
+        if quote["unit"] == "beans":
+            balance = self.book.balance(self.user.id)
+            if balance < quote["total"]:
+                raise Insufficient(quote["total"], balance)
+            order = self._new(
+                "source",
+                "beans",
+                "NS",
+                status="pending",
+                request_id=request_id,
+                beans=quote["total"],
+                items=items,
+                price_snapshot=snapshot,
+                paid_at=self.now,
+            )
+            self.session.add(order)
+            self.session.flush()
+            self.book.apply(
+                self.user.id,
+                -quote["total"],
+                "source",
+                f"source:{request_id}",
+                order_no=order.order_no,
+                note=f"获取来源 {len(items)} 条",
+            )
+            return {
+                "order": order_view(order),
+                "balance": self.book.balance(self.user.id),
+                "replayed": False,
+            }
+        channel = self.policy.c["source_channel"]
+        if channel == "xpay":
+            # Virtual-goods items have a fixed price; per-order discounts cannot map to one item.
+            raise V3Error(503, "xpay_not_supported", "按元计价的来源订单暂只支持微信支付")
+        order = self._new(
+            "source",
+            channel,
+            "NS",
+            status="unpaid",
+            request_id=request_id,
+            amount_fen=quote["total"],
+            items=items,
+            price_snapshot=snapshot,
+        )
+        payload = self._start_payment(order, f"那豆在架-来源 {len(items)} 条", code, None)
+        return {"order": order_view(order), **payload}
+
+    # ------------------------------------------------------------ evidence
+
+    def create_evidence(self, listing_id: str, request_id: str | None, code: str | None) -> dict:
+        prior = self._prior(request_id, "evidence")
+        if prior is not None:
+            return {"order": order_view(prior), "replayed": True}
+        listing = self._unlocked_listing(listing_id)
+        busy = self.session.scalar(
+            select(V3Order.order_no)
+            .where(
+                V3Order.user_id == self.user.id,
+                V3Order.kind == "evidence",
+                V3Order.listing_id == listing.id,
+                V3Order.status.in_(("pending", "accepted")),
+            )
+            .limit(1)
+        )
+        if busy:
+            raise V3Error(409, "duplicate_open_order", "该平台已有处理中的取证订单", order_no=busy)
+        channel = self.policy.c["evidence_channel"]
+        amount = self.policy.evidence_fen(listing.network_type)
+        order = self._new(
+            "evidence",
+            channel,
+            "NE",
+            status="unpaid",
+            request_id=request_id,
+            amount_fen=amount,
+            listing_id=listing.id,
+            program_name=listing.program_name,
+            items=[_item(listing)],
+            price_snapshot={
+                "evidence_fen": amount,
+                "refund_days": self.policy.c["evidence_refund_days"],
+            },
+        )
+        payload = self._start_payment(
+            order,
+            f"那豆在架-委托取证 {listing.program_name}",
+            code,
+            self.policy.c.get("evidence_xpay_product_id") or None,
+        )
+        return {"order": order_view(order), **payload}
+
+    # ------------------------------------------------------------ sync
+
+    def sync(self, order_no: str) -> dict:
+        order = self.own(order_no)
+        if order.status == "unpaid" and order.channel == "jsapi":
+            config = pay.pay_config()
+            try:
+                txn = pay.build_gateway(config).query(order.order_no)
+            except WeChatUpstreamError as exc:
+                raise pay.upstream(exc, "查询") from None
+            if isinstance(txn, dict) and txn.get("trade_state") == "SUCCESS":
+                confirm_jsapi(self.session, order, config, txn, self.now)
+        elif order.status == "unpaid" and order.channel == "xpay":
+            settle_xpay(self.session, order, self.user, self.now)
+        elif order.status == "refunding" and order.channel == "jsapi" and order.refund_no:
+            sync_refund(self.session, order, self.now)
+        return {"order": order_view(order), "balance": self.book.balance(self.user.id)}
+
+
+def xpay_attach(order: V3Order) -> str:
+    return f"v3:{order.kind}"
+
+
+# ---------------------------------------------------------------- fulfilment
+
+
+def fulfil(session: Session, order: V3Order, now: datetime, transaction_id: str) -> None:
+    """Payment confirmed once. Idempotent: a second call changes nothing."""
+    if order.status != "unpaid":
+        return
+    order.wx_transaction_id = transaction_id
+    order.paid_at = order.paid_at or now
+    order.updated_at = now
+    if order.kind == "recharge":
+        item = (order.items or [{}])[0]
+        if item.get("kind", "beans") == "pass":
+            current = session.scalar(
+                select(AccessPass.expires_at)
+                .where(AccessPass.user_id == order.user_id, AccessPass.expires_at > now)
+                .order_by(AccessPass.expires_at.desc())
+                .limit(1)
+            )
+            start = current or now
+            session.add(
+                AccessPass(
+                    user_id=order.user_id,
+                    starts_at=start,
+                    expires_at=start + timedelta(days=int(item["days"])),
+                    order_no=order.order_no,
+                    source="recharge",
+                    created_at=now,
+                )
+            )
+        else:
+            BeanBook(session, now).apply(
+                order.user_id,
+                order.beans,
+                "recharge",
+                f"order:{order.order_no}",
+                order_no=order.order_no,
+                note=f"充值 {order.beans} 豆",
+            )
+        order.status = "paid"
+        order.completed_at = now
+    else:
+        order.status = "pending"
+    session.flush()
+
+
+def _txn_reason(order: V3Order, config, txn: dict, user: User | None) -> str | None:
+    if txn.get("mchid") != config.mchid or txn.get("appid") != config.appid:
+        return "merchant"
+    if txn.get("out_trade_no") != order.order_no:
+        return "order"
+    amount = txn.get("amount")
+    total = amount.get("total") if isinstance(amount, dict) else None
+    if type(total) is not int or total != order.amount_fen:
+        return "amount"
+    payer = txn.get("payer")
+    openid = payer.get("openid") if isinstance(payer, dict) else None
+    if user is None or not user.wechat_openid or openid != user.wechat_openid:
+        return "openid"
+    tid = txn.get("transaction_id")
+    if not isinstance(tid, str) or not tid.strip() or len(tid) > 64:
+        return "transaction"
+    if order.wx_transaction_id and order.wx_transaction_id != tid:
+        return "transaction"
+    return None
+
+
+def lock_order(session: Session, order_no: str) -> V3Order | None:
+    return session.scalar(select(V3Order).where(V3Order.order_no == order_no).with_for_update())
+
+
+def confirm_jsapi(session: Session, order: V3Order, config, txn: dict, now: datetime) -> None:
+    order = lock_order(session, order.order_no) or order
+    if txn.get("trade_state") != "SUCCESS":
+        return
+    reason = _txn_reason(order, config, txn, session.get(User, order.user_id))
+    if reason is not None:
+        logger.warning("v3 payment rejected order=%s reason=%s", order.order_no, reason)
+        raise V3Error(400, "pay_mismatch", "支付校验失败", reason=reason)
+    fulfil(session, order, now, txn["transaction_id"])
+
+
+def handle_jsapi_notify(session: Session, body: bytes, headers, now: datetime) -> None:
+    config = pay.pay_config()
+    txn = pay.decrypt_notify(config, body, headers, now)
+    number = txn.get("out_trade_no")
+    order = session.get(V3Order, number) if isinstance(number, str) and len(number) <= 32 else None
+    if order is None or order.channel != "jsapi":
+        raise not_found("订单")
+    confirm_jsapi(session, order, config, txn, now)
+
+
+# ---------------------------------------------------------------- refunds (evidence)
+
+
+def start_refund(session: Session, order: V3Order, reason: str, now: datetime) -> None:
+    if order.kind != "evidence":
+        raise V3Error(409, "not_refundable", "只有取证订单可退款")
+    if order.status not in ("pending", "accepted"):
+        raise V3Error(409, "bad_status", f"当前状态（{STATUS_TEXT[order.status]}）不能退款")
+    order.refund_reason = (reason or "未取回")[:200]
+    order.refund_requested_at = now
+    order.refund_no = order.refund_no or f"RF{order.order_no}"[:32]
+    order.status = "refunding"
+    order.updated_at = now
+    if order.channel == "jsapi":
+        config = pay.pay_config()
+        try:
+            result = pay.build_gateway(config).refund(
+                out_trade_no=order.order_no,
+                out_refund_no=order.refund_no,
+                total_fen=order.amount_fen,
+                refund_fen=order.amount_fen,
+                reason=order.refund_reason,
+                notify_url=pay.refund_notify_url(config),
+            )
+        except WeChatUpstreamError as exc:
+            raise pay.upstream(exc, "退款") from None
+        _apply_refund_status(order, result, now)
+    # xpay: staff refunds the order in the WeChat MP backend; xpay_refund_notify finishes it.
+    session.flush()
+
+
+def _apply_refund_status(order: V3Order, result: dict | None, now: datetime) -> None:
+    if not isinstance(result, dict):
+        return
+    if result.get("refund_id"):
+        order.wx_refund_id = str(result["refund_id"])[:64]
+    status = result.get("status") or result.get("refund_status")
+    if status == "SUCCESS" and order.status == "refunding":
+        order.status = "refunded"
+        order.refunded_at = now
+        order.updated_at = now
+
+
+def sync_refund(session: Session, order: V3Order, now: datetime) -> None:
+    config = pay.pay_config()
+    try:
+        result = pay.build_gateway(config).refund_query(order.refund_no)
+    except WeChatUpstreamError as exc:
+        raise pay.upstream(exc, "退款查询") from None
+    _apply_refund_status(order, result, now)
+    session.flush()
+
+
+def handle_refund_notify(session: Session, body: bytes, headers, now: datetime) -> None:
+    config = pay.pay_config()
+    data = pay.decrypt_notify(config, body, headers, now)
+    if data.get("mchid") != config.mchid:
+        raise V3Error(400, "pay_mismatch", "商户号不符")
+    order = session.get(V3Order, data.get("out_trade_no") or "")
+    if order is None or order.refund_no != data.get("out_refund_no"):
+        raise not_found("退款单")
+    order = lock_order(session, order.order_no) or order
+    _apply_refund_status(order, data, now)
+    session.flush()
+
+
+# ---------------------------------------------------------------- xpay
+
+
+def settle_xpay(
+    session: Session, order: V3Order, user: User, now: datetime, remote: dict | None = None
+) -> None:
+    from fastapi import HTTPException
+
+    from nadou.payments import xpay
+
+    if remote is None:
+        try:
+            remote = xpay.query_order(order.xpay_env, user.wechat_openid, order.order_no)
+        except HTTPException as exc:
+            raise V3Error(exc.status_code, "xpay_unavailable", str(exc.detail)) from None
+    check_xpay(order, remote)
+    if remote.get("status") in (2, 3, 4):
+        fulfil(session, order, now, remote["wx_order_id"])
+        order.delivery_confirmed = order.delivery_confirmed or remote.get("status") == 4
+
+
+def check_xpay(order: V3Order, remote: dict) -> None:
+    if (
+        remote.get("order_id") != order.order_no
+        or remote.get("env_type") != (order.xpay_env or 0) + 1
+    ):
+        raise V3Error(409, "xpay_mismatch", "虚拟支付订单信息不匹配")
+    if remote.get("status") in (0, 1, 6):
+        return
+    if any(
+        type(remote.get(k)) is not int or remote[k] != order.amount_fen
+        for k in ("order_fee", "paid_fee")
+    ):
+        raise V3Error(409, "xpay_mismatch", "虚拟支付订单金额不匹配")
+    ref = remote.get("wx_order_id")
+    if (
+        not isinstance(ref, str)
+        or not 0 < len(ref) <= 64
+        or order.wx_transaction_id not in (None, ref)
+    ):
+        raise V3Error(409, "xpay_mismatch", "虚拟支付交易信息不匹配")
+
+
+def handle_xpay_event(session: Session, event: dict, now: datetime) -> bool:
+    """Called from the shared /api/v1/xpay/notify route. False: not a v3 order."""
+    from fastapi import HTTPException
+
+    from nadou.payments import xpay
+
+    kind = event.get("Event")
+    number = event.get("OutTradeNo" if kind == "xpay_goods_deliver_notify" else "MchOrderId")
+    if not isinstance(number, str) or not number.startswith("X3"):
+        return False
+    order = lock_order(session, number)
+    if order is None:
+        raise HTTPException(404, "订单不存在")
+    owner = session.get(User, order.user_id)
+    if not owner.wechat_openid or event.get("OpenId") != owner.wechat_openid:
+        raise HTTPException(409, "通知账号不匹配")
+    remote = xpay.query_order(order.xpay_env, owner.wechat_openid, number)
+    if kind == "xpay_goods_deliver_notify":
+        goods = event.get("GoodsInfo")
+        if (
+            event.get("Env") != order.xpay_env
+            or not isinstance(goods, dict)
+            or goods.get("ProductId") != order.xpay_product_id
+            or goods.get("Quantity") != 1
+            or goods.get("ActualPrice") != order.amount_fen
+            or goods.get("Attach") != xpay_attach(order)
+        ):
+            raise HTTPException(409, "虚拟支付道具不匹配")
+        try:
+            settle_xpay(session, order, owner, now, remote)
+        except V3Error as exc:
+            raise HTTPException(exc.status, exc.message) from None
+        if order.status == "unpaid":
+            raise HTTPException(409, "支付状态待核实")
+        order.delivery_confirmed = True
+        return True
+    # xpay_refund_notify: only evidence orders are refundable.
+    if event.get("RetCode") != 0:
+        return True
+    if remote.get("left_fee") != 0 or event.get("RefundFee") != order.amount_fen:
+        raise HTTPException(409, "退款金额待核实")
+    if order.status in ("pending", "accepted", "refunding"):
+        order.status = "refunded"
+        order.refunded_at = now
+        order.refund_no = order.refund_no or str(event.get("MchRefundId"))[:64]
+        order.wx_refund_id = str(event.get("WxRefundId") or "")[:64] or None
+        order.refund_reason = order.refund_reason or "微信虚拟支付整单退款"
+        order.updated_at = now
+    return True

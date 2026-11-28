@@ -1,0 +1,297 @@
+"""Tables for the v3.7 backend. Money is stored in fen, beans as integers, times in UTC."""
+
+from datetime import datetime
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from nadou.db import AwareDateTime, Base
+
+PLATFORM_TYPES = ("有线", "IPTV", "OTT", "APP", "小程序", "待分类")
+
+
+class Listing(Base):
+    """One program on one platform. The search, unlock, source and evidence unit."""
+
+    __tablename__ = "v3_listings"
+    __table_args__ = (
+        UniqueConstraint("program_name", "platform_raw", name="uq_v3_listing_program_platform"),
+        CheckConstraint(
+            "platform_type IN ('有线', 'IPTV', 'OTT', 'APP', '小程序', '待分类')",
+            name="ck_v3_listing_platform_type",
+        ),
+        CheckConstraint(
+            "status IN ('staged', 'published', 'excluded')", name="ck_v3_listing_status"
+        ),
+        Index("ix_v3_listing_visible", "status", "publish_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    program_name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    program_title: Mapped[str] = mapped_column(String(200), nullable=False)
+    platform_raw: Mapped[str] = mapped_column(String(200), nullable=False)
+    platform_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    platform_type: Mapped[str] = mapped_column(String(8), nullable=False, default="待分类")
+    platform_type_manual: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    network_type: Mapped[str | None] = mapped_column(String(8))
+    task_id: Mapped[str | None] = mapped_column(String(64))
+    filename: Mapped[str | None] = mapped_column(String(500))
+    frame_ts: Mapped[str | None] = mapped_column(String(16))
+    first_seen_on: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    last_seen_on: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    completed_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    rights_hit: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    rights_match: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="staged")
+    exclude_reason: Mapped[str | None] = mapped_column(String(64))
+    ingested_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    publish_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    batch_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    source_frame_key: Mapped[str | None] = mapped_column(String(500))
+    shot_key: Mapped[str | None] = mapped_column(String(300))
+    blur_key: Mapped[str | None] = mapped_column(String(300))
+    shot_sha256: Mapped[str | None] = mapped_column(String(64))
+    frame_error: Mapped[str | None] = mapped_column(String(200))
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class IngestBatch(Base):
+    __tablename__ = "v3_ingest_batches"
+    __table_args__ = (
+        CheckConstraint("status IN ('running', 'success', 'failed')", name="ck_v3_batch_status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    source: Mapped[str] = mapped_column(String(300), nullable=False)
+    source_sha256: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    rows_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_new: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_updated: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_rights: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_excluded: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rows_unclassified: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    excluded_by_reason: Mapped[dict | None] = mapped_column(JSON)
+    delay_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Incremental cursor: rows with completed_at <= cursor_from were skipped; cursor_to is
+    # the max completed_at seen. The next run starts from the last successful cursor_to.
+    cursor_from: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    cursor_to: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    started_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    error: Mapped[str | None] = mapped_column(String(500))
+
+
+class RightsTitle(Base):
+    """One searchable spelling of a title on the rights list (正名/别名/又名/英文名/别名库)."""
+
+    __tablename__ = "v3_rights_titles"
+    __table_args__ = (UniqueConstraint("title_norm", "canonical", name="uq_v3_rights_title"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    title_norm: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    canonical: Mapped[str] = mapped_column(String(200), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    version: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class PlatformOverride(Base):
+    """Manual 五分类 for one raw platform string. Wins over filename rules."""
+
+    __tablename__ = "v3_platform_overrides"
+    __table_args__ = (
+        CheckConstraint(
+            "platform_type IN ('有线', 'IPTV', 'OTT', 'APP', '小程序', '待分类')",
+            name="ck_v3_override_type",
+        ),
+    )
+
+    platform_raw: Mapped[str] = mapped_column(String(200), primary_key=True)
+    platform_type: Mapped[str] = mapped_column(String(8), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    updated_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class ConfigEntry(Base):
+    """Editable settings blobs (pricing, data). Defaults live in code."""
+
+    __tablename__ = "v3_config"
+
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    updated_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class ConfigHistory(Base):
+    __tablename__ = "v3_config_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    key: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    value: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    created_by: Mapped[str | None] = mapped_column(String(64))
+
+
+class BeanAccount(Base):
+    __tablename__ = "v3_bean_accounts"
+    __table_args__ = (CheckConstraint("balance >= 0", name="ck_v3_bean_balance"),)
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class BeanLedger(Base):
+    """Append-only. The account balance must equal the sum of deltas."""
+
+    __tablename__ = "v3_bean_ledger"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('recharge', 'unlock', 'source', 'adjust', 'refund')",
+            name="ck_v3_ledger_kind",
+        ),
+        UniqueConstraint("user_id", "request_id", name="uq_v3_ledger_request"),
+        Index("ix_v3_ledger_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    delta: Mapped[int] = mapped_column(Integer, nullable=False)
+    balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    order_no: Mapped[str | None] = mapped_column(String(32))
+    request_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+ORDER_KINDS = ("recharge", "unlock", "source", "evidence")
+ORDER_STATUSES = (
+    "unpaid",
+    "paid",
+    "pending",
+    "accepted",
+    "done",
+    "refunding",
+    "refunded",
+    "closed",
+)
+
+
+class V3Order(Base):
+    """Recharge, unlock, source and evidence orders.
+
+    unlock: paid. recharge: unpaid → paid | closed. source: pending → accepted → done.
+    evidence: unpaid → pending → accepted → done, or → refunding → refunded; unpaid → closed.
+    """
+
+    __tablename__ = "v3_orders"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('recharge', 'unlock', 'source', 'evidence')", name="ck_v3_order_kind"
+        ),
+        CheckConstraint(
+            "status IN ('unpaid', 'paid', 'pending', 'accepted', 'done', 'refunding', "
+            "'refunded', 'closed')",
+            name="ck_v3_order_status",
+        ),
+        CheckConstraint("channel IN ('beans', 'jsapi', 'xpay')", name="ck_v3_order_channel"),
+        UniqueConstraint("user_id", "request_id", name="uq_v3_order_request"),
+        UniqueConstraint("wx_transaction_id", name="uq_v3_order_wx_txn"),
+        Index("ix_v3_order_user_kind", "user_id", "kind", "created_at"),
+        Index("ix_v3_order_kind_status", "kind", "status", "created_at"),
+    )
+
+    order_no: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    channel: Mapped[str] = mapped_column(String(8), nullable=False)
+    group_no: Mapped[str | None] = mapped_column(String(32), index=True)
+    request_id: Mapped[str | None] = mapped_column(String(64))
+    beans: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    amount_fen: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    listing_id: Mapped[str | None] = mapped_column(ForeignKey("v3_listings.id"))
+    program_name: Mapped[str | None] = mapped_column(String(200))
+    items: Mapped[list | None] = mapped_column(JSON)
+    price_snapshot: Mapped[dict | None] = mapped_column(JSON)
+    package_id: Mapped[str | None] = mapped_column(String(32))
+    return_to: Mapped[str | None] = mapped_column(String(300))
+    prepay_id: Mapped[str | None] = mapped_column(String(64))
+    wx_transaction_id: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    paid_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    accepted_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    completed_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    refund_no: Mapped[str | None] = mapped_column(String(64), unique=True)
+    refund_reason: Mapped[str | None] = mapped_column(String(200))
+    refund_requested_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    refunded_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    deliver_link: Mapped[str | None] = mapped_column(String(500))
+    deliver_code: Mapped[str | None] = mapped_column(String(32))
+    deliver_pdf_key: Mapped[str | None] = mapped_column(String(300))
+    deliver_pdf_name: Mapped[str | None] = mapped_column(String(200))
+    deliver_pdf_size: Mapped[int | None] = mapped_column(Integer)
+    staff_note: Mapped[str | None] = mapped_column(String(500))
+    # Virtual payment (xpay) snapshot: env and item id at order time.
+    xpay_env: Mapped[int | None] = mapped_column(Integer)
+    xpay_product_id: Mapped[str | None] = mapped_column(String(128))
+    delivery_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    wx_refund_id: Mapped[str | None] = mapped_column(String(64))
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class ProgramUnlock(Base):
+    """One user may see one program's platforms. Permanent unless the policy says otherwise."""
+
+    __tablename__ = "v3_unlocks"
+    __table_args__ = (UniqueConstraint("user_id", "program_name", name="uq_v3_unlock"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    program_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    order_no: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+
+
+class AccessPass(Base):
+    """Full-unlock pass for the 权益 policy (all programs until expires_at)."""
+
+    __tablename__ = "v3_passes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    starts_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    order_no: Mapped[str | None] = mapped_column(String(32))
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class SearchRecord(Base):
+    """One search the user ran. ``snapshot`` keeps the listing ids for the free history view."""
+
+    __tablename__ = "v3_searches"
+    __table_args__ = (Index("ix_v3_search_user_created", "user_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    names: Mapped[list] = mapped_column(JSON, nullable=False)
+    snapshot: Mapped[list] = mapped_column(JSON, nullable=False)
+    hit_programs: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

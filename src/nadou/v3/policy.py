@@ -1,0 +1,270 @@
+"""Pricing and entitlement policy. Every price, discount and channel comes from here.
+
+Defaults are the 豆/按次 plan in 功能清单 v3.7. The workbench edits the stored copy; a
+change only affects orders created afterwards because orders keep a price snapshot.
+Switching to a pass (权益) plan or RMB-per-item is a config change, not a code change:
+
+* ``unlock_scope``: ``program`` (buy each program with beans), ``pass`` (an active
+  AccessPass opens every program; per-program unlocks still count), ``free``.
+* ``source_mode``: ``beans`` (deduct beans) or ``rmb`` (WeChat Pay per order).
+* ``packages``: each ``kind`` is ``beans`` (credit beans) or ``pass`` (extend a pass).
+* ``recharge_channel`` / ``evidence_channel`` / ``source_channel``: ``jsapi`` or ``xpay``.
+"""
+
+import copy
+import math
+from dataclasses import dataclass
+from datetime import datetime
+
+from sqlalchemy.orm import Session
+
+from nadou.v3.models import ConfigEntry, ConfigHistory
+
+PRICING_DEFAULTS: dict = {
+    "bean_price_fen": 1800,
+    "unlock_scope": "program",
+    "unlock_beans": 1,
+    "unlock_days": None,
+    "source_mode": "beans",
+    "source_beans": 10,
+    "source_fen": 20000,
+    "source_discount_rate": 0.5,
+    "source_discount_min_programs": 2,
+    "evidence_fen": 50000,
+    "evidence_fen_by_network": {},
+    "evidence_refund_days": 30,
+    # 虚拟支付道具 id (WeChat MP backend), used only when a channel is xpay. Packages carry
+    # their own "xpay_product_id".
+    "evidence_xpay_product_id": "",
+    "recharge_channel": "jsapi",
+    "evidence_channel": "jsapi",
+    "source_channel": "jsapi",
+    "membership_enabled": False,
+    "packages": [
+        {"id": "p10", "kind": "beans", "beans": 10, "amount_fen": 18000, "title": "10 豆"},
+        {"id": "p50", "kind": "beans", "beans": 50, "amount_fen": 72000, "title": "50 豆"},
+        {"id": "p100", "kind": "beans", "beans": 100, "amount_fen": 90000, "title": "100 豆"},
+    ],
+}
+
+DATA_DEFAULTS: dict = {
+    "delay_days": 14,
+    # Rights-list hits: "delay" = publish after delay_days (11-28 决定); "exclude" = never
+    # publish (功能清单 v3.8 第 17 条写法). Pending a final ruling.
+    "rights_action": "delay",
+    # 没有截图的记录不对外 (会议: 没有图片的视为不良品).
+    "require_frame": True,
+    "signed_url_ttl": 300,
+    "blur_radius": 8,
+    "blur_width": 360,
+    "fuzzy_min_len": 2,
+    "fuzzy_limit": 5,
+    "history_days": 365,
+    "network_fallback": {"专网": "IPTV"},
+    "platform_rules": [
+        ["小程序", ["小程序"]],
+        ["APP", ["app", "客户端", "手机端", "移动端"]],
+        ["有线", ["有线", "数字电视", "dvb", "广电网络", "歌华", "天威", "华数有线"]],
+        [
+            "OTT",
+            ["ott", "百视通", "云视听", "银河奇异果", "cibn", "未来电视", "芒果tv", "南传", "酷喵"],
+        ],
+        ["IPTV", ["iptv", "专网"]],
+    ],
+}
+
+SCOPES = {"program", "pass", "free"}
+CHANNELS = {"jsapi", "xpay"}
+
+
+class ConfigError(ValueError):
+    pass
+
+
+class ConfigStore:
+    KEYS = {"pricing": PRICING_DEFAULTS, "data": DATA_DEFAULTS}
+
+    @staticmethod
+    def get(session: Session, key: str) -> dict:
+        defaults = ConfigStore.KEYS[key]
+        row = session.get(ConfigEntry, key)
+        merged = copy.deepcopy(defaults)
+        if row is not None and isinstance(row.value, dict):
+            merged.update({k: v for k, v in row.value.items() if k in defaults})
+        return merged
+
+    @staticmethod
+    def put(session: Session, key: str, changes: dict, now: datetime, actor: str | None) -> dict:
+        defaults = ConfigStore.KEYS[key]
+        unknown = set(changes) - set(defaults)
+        if unknown:
+            raise ConfigError("未知配置项：" + "、".join(sorted(unknown)))
+        merged = ConfigStore.get(session, key)
+        merged.update(changes)
+        ConfigStore.validate(key, merged)
+        row = session.get(ConfigEntry, key)
+        if row is None:
+            row = ConfigEntry(key=key, value=merged, updated_at=now, updated_by=actor)
+            session.add(row)
+        else:
+            row.value = merged
+            row.updated_at = now
+            row.updated_by = actor
+        session.add(ConfigHistory(key=key, value=merged, created_at=now, created_by=actor))
+        session.flush()
+        return merged
+
+    @staticmethod
+    def validate(key: str, value: dict) -> None:
+        def positive_int(name, allow_zero=False):
+            v = value.get(name)
+            if not isinstance(v, int) or isinstance(v, bool) or v < (0 if allow_zero else 1):
+                raise ConfigError(f"{name} 必须是{'非负' if allow_zero else '正'}整数")
+
+        if key == "pricing":
+            for name in (
+                "bean_price_fen",
+                "unlock_beans",
+                "source_beans",
+                "source_fen",
+                "evidence_fen",
+                "evidence_refund_days",
+                "source_discount_min_programs",
+            ):
+                positive_int(name)
+            rate = value.get("source_discount_rate")
+            if not isinstance(rate, (int, float)) or not 0 < rate <= 1:
+                raise ConfigError("source_discount_rate 必须在 (0, 1] 之间")
+            if value["unlock_scope"] not in SCOPES:
+                raise ConfigError("unlock_scope 只能是 program / pass / free")
+            if value["source_mode"] not in {"beans", "rmb"}:
+                raise ConfigError("source_mode 只能是 beans / rmb")
+            for ch in ("recharge_channel", "evidence_channel", "source_channel"):
+                if value[ch] not in CHANNELS:
+                    raise ConfigError(f"{ch} 只能是 jsapi / xpay")
+            days = value.get("unlock_days")
+            if days is not None and (not isinstance(days, int) or days < 1):
+                raise ConfigError("unlock_days 为空或正整数")
+            by_net = value.get("evidence_fen_by_network")
+            if not isinstance(by_net, dict) or any(
+                not isinstance(v, int) or v < 1 for v in by_net.values()
+            ):
+                raise ConfigError("evidence_fen_by_network 的金额必须是正整数（分）")
+            packages = value.get("packages")
+            if not isinstance(packages, list) or not 1 <= len(packages) <= 8:
+                raise ConfigError("packages 需要 1 到 8 档")
+            ids = set()
+            for p in packages:
+                if not isinstance(p, dict) or not isinstance(p.get("id"), str) or not p["id"]:
+                    raise ConfigError("每档要有 id")
+                if p["id"] in ids:
+                    raise ConfigError("档位 id 重复")
+                ids.add(p["id"])
+                if p.get("kind", "beans") not in {"beans", "pass"}:
+                    raise ConfigError("档位 kind 只能是 beans / pass")
+                if not isinstance(p.get("amount_fen"), int) or p["amount_fen"] < 1:
+                    raise ConfigError("档位 amount_fen 必须是正整数")
+                field = "beans" if p.get("kind", "beans") == "beans" else "days"
+                if not isinstance(p.get(field), int) or p[field] < 1:
+                    raise ConfigError(f"档位 {field} 必须是正整数")
+        if key == "data":
+            for name in ("signed_url_ttl", "blur_width", "fuzzy_limit", "history_days"):
+                positive_int(name)
+            for name in ("delay_days", "blur_radius", "fuzzy_min_len"):
+                positive_int(name, allow_zero=True)
+            if value["rights_action"] not in {"delay", "exclude"}:
+                raise ConfigError("rights_action 只能是 delay / exclude")
+            if value["signed_url_ttl"] > 3600:
+                raise ConfigError("signed_url_ttl 不超过 3600 秒")
+            rules = value.get("platform_rules")
+            if not isinstance(rules, list) or any(
+                not isinstance(r, list) or len(r) != 2 or not isinstance(r[1], list) for r in rules
+            ):
+                raise ConfigError("platform_rules 格式是 [[类型, [关键词…]], …]")
+
+
+@dataclass(frozen=True)
+class SourceLine:
+    listing_id: str
+    program_name: str
+    platform_key: str
+    price: int
+    list_price: int
+    discounted: bool
+
+
+@dataclass(frozen=True)
+class SourceQuote:
+    lines: list
+    total: int
+    unit: str  # beans | fen
+    discount_applied: bool
+    rule: str  # discount | full_multi_platform | single
+
+
+class Policy:
+    """Read-only view of the pricing config for one request."""
+
+    def __init__(self, pricing: dict) -> None:
+        self.c = pricing
+
+    @staticmethod
+    def load(session: Session) -> "Policy":
+        return Policy(ConfigStore.get(session, "pricing"))
+
+    @property
+    def unlock_scope(self) -> str:
+        return self.c["unlock_scope"]
+
+    def unlock_price(self, programs: int) -> int:
+        return self.c["unlock_beans"] * programs
+
+    def source_quote(self, items: list[tuple[str, str, str]]) -> SourceQuote:
+        """items: (listing_id, program_name, platform_key). Same order, same platform rule."""
+        unit = "beans" if self.c["source_mode"] == "beans" else "fen"
+        base = self.c["source_beans"] if unit == "beans" else self.c["source_fen"]
+        platforms = {p for _, _, p in items}
+        programs = {n for _, n, _ in items}
+        discount = len(platforms) == 1 and len(programs) >= self.c["source_discount_min_programs"]
+        price = math.ceil(base * self.c["source_discount_rate"]) if discount else base
+        lines = [SourceLine(lid, name, plat, price, base, discount) for lid, name, plat in items]
+        if discount:
+            rule = "discount"
+        elif len(platforms) >= 2:
+            rule = "full_multi_platform"
+        else:
+            rule = "single"
+        return SourceQuote(lines, sum(x.price for x in lines), unit, discount, rule)
+
+    def evidence_fen(self, network_type: str | None) -> int:
+        by_net = self.c.get("evidence_fen_by_network") or {}
+        if network_type and network_type in by_net:
+            return int(by_net[network_type])
+        return int(self.c["evidence_fen"])
+
+    def package(self, package_id: str) -> dict | None:
+        for p in self.c["packages"]:
+            if p["id"] == package_id:
+                out = dict(p)
+                out.setdefault("kind", "beans")
+                return out
+        return None
+
+    def public_packages(self) -> list[dict]:
+        out = []
+        for p in self.c["packages"]:
+            kind = p.get("kind", "beans")
+            row = {
+                "id": p["id"],
+                "kind": kind,
+                "title": p.get("title") or p["id"],
+                "amount_fen": p["amount_fen"],
+            }
+            if kind == "beans":
+                row["beans"] = p["beans"]
+                full = p["beans"] * self.c["bean_price_fen"]
+                row["discount"] = round(p["amount_fen"] / full, 2) if full else 1
+            else:
+                row["days"] = p["days"]
+            out.append(row)
+        return out

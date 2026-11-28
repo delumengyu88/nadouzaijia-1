@@ -45,6 +45,9 @@ _MISSING = "Not Found"
 def trial_tools_enabled(settings: Settings | None = None) -> bool:
     """Only the exact value ``1`` opens the route. Anything else stays closed."""
     current = settings if settings is not None else get_settings()
+    if current.is_production:
+        # Production guard: the switch can expire real paid memberships.
+        return False
     return current.trial_tools.strip() == "1"
 
 

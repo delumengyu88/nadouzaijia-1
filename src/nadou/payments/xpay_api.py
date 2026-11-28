@@ -301,6 +301,11 @@ def register_virtual_orders(app: FastAPI, get_session, payer, clock, notifier, w
             raise HTTPException(400, "缺少退款结果")
         if kind == "xpay_refund_notify" and event["RetCode"] != 0:
             return PlainTextResponse("success")
+        from nadou.v3.orders import handle_xpay_event
+
+        if handle_xpay_event(session, event, clock()):  # v3 orders (X3...) share this push URL
+            session.commit()
+            return PlainTextResponse("success")
         number = event.get("OutTradeNo" if kind == "xpay_goods_deliver_notify" else "MchOrderId")
         if not isinstance(number, str) or not 8 <= len(number) <= 32:
             raise HTTPException(400, "缺少订单号")
