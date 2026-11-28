@@ -95,13 +95,22 @@ def unlocked_listing(listing: Listing, images: Images) -> dict:
 
 
 class Access:
-    def __init__(self, session: Session, user_id: str, now: datetime, policy: Policy) -> None:
+    def __init__(
+        self,
+        session: Session,
+        user_id: str,
+        now: datetime,
+        policy: Policy,
+        search_id: str | None = None,
+    ) -> None:
         self.session = session
         self.user_id = user_id
         self.now = now
         self.policy = policy
+        self.search_id = search_id
         self._pass: bool | None = None
         self._programs: set[str] | None = None
+        self._listing_ok: dict[str, bool] = {}
 
     def has_pass(self) -> bool:
         if self._pass is None:
@@ -126,15 +135,22 @@ class Access:
             )
         )
 
+    def _alive(self):
+        return or_(ProgramUnlock.expires_at.is_(None), ProgramUnlock.expires_at > self.now)
+
     def programs(self) -> set[str]:
         if self._programs is None:
-            rows = self.session.scalars(
-                select(ProgramUnlock.program_name).where(
-                    ProgramUnlock.user_id == self.user_id,
-                    or_(ProgramUnlock.expires_at.is_(None), ProgramUnlock.expires_at > self.now),
-                )
+            q = select(ProgramUnlock.program_name).where(
+                ProgramUnlock.user_id == self.user_id, self._alive()
             )
-            self._programs = set(rows)
+            if self.policy.unlock_scope == "search":
+                if not self.search_id:
+                    self._programs = set()
+                    return self._programs
+                q = q.where(ProgramUnlock.search_id == self.search_id)
+            else:
+                q = q.where(ProgramUnlock.search_id == "")
+            self._programs = set(self.session.scalars(q))
         return self._programs
 
     def unlocked(self, program_name: str) -> bool:
@@ -143,6 +159,44 @@ class Access:
         if self.has_pass():
             return True
         return program_name in self.programs()
+
+    def listing_unlocked(self, listing: Listing) -> bool:
+        """Source, evidence, detail and original screenshot: not just the program, the row."""
+        if self.policy.unlock_scope == "free" or self.has_pass():
+            return True
+        if self.policy.unlock_scope != "search":
+            return self.unlocked(listing.program_name)
+        cached = self._listing_ok.get(listing.id)
+        if cached is not None:
+            return cached
+        rows = self.session.scalars(
+            select(SearchRecord).where(
+                SearchRecord.id.in_(
+                    select(ProgramUnlock.search_id).where(
+                        ProgramUnlock.user_id == self.user_id,
+                        ProgramUnlock.program_name == listing.program_name,
+                        ProgramUnlock.search_id != "",
+                        self._alive(),
+                    )
+                )
+            )
+        )
+        ok = False
+        for record in rows:
+            if listing.program_name not in (record.unlocked_programs or []):
+                # fall back to the snapshot if unlocked_programs was not stored
+                pass
+            for block in record.snapshot or []:
+                for program in block.get("programs") or []:
+                    if listing.id in (program.get("listing_ids") or []):
+                        ok = True
+                        break
+                if ok:
+                    break
+            if ok:
+                break
+        self._listing_ok[listing.id] = ok
+        return ok
 
 
 class Searcher:
@@ -267,6 +321,7 @@ class Searcher:
                 names=cleaned,
                 snapshot=snapshot,
                 hit_programs=len(hit_programs),
+                unlocked_programs=[],
             )
             self.session.add(record)
             self.session.flush()
@@ -331,14 +386,35 @@ def own_search(session: Session, user_id: str, search_id: str) -> SearchRecord:
 
 
 class Unlocker:
-    def __init__(self, session: Session, user_id: str, now: datetime) -> None:
+    def __init__(
+        self, session: Session, user_id: str, now: datetime, search_id: str | None = None
+    ) -> None:
         self.session = session
         self.user_id = user_id
         self.now = now
         self.policy = Policy.load(session)
         self.data = ConfigStore.get(session, "data")
-        self.access = Access(session, user_id, now, self.policy)
+        self.record = None
+        if self.policy.unlock_scope == "search":
+            if not search_id:
+                raise V3Error(422, "search_id_required", "请指定本次检索")
+            self.record = own_search(session, user_id, search_id)
+            search_id = self.record.id
+        self.search_id = search_id if self.record is not None else ""
+        self.access = Access(
+            session, user_id, now, self.policy, search_id=self.record.id if self.record else None
+        )
         self.book = BeanBook(session, now)
+
+    def _in_search(self) -> set[str] | None:
+        if self.record is None:
+            return None
+        return {
+            p["program_name"]
+            for q in self.record.snapshot
+            for p in q.get("programs") or []
+            if p.get("program_name")
+        }
 
     def _targets(self, programs: list[str]) -> tuple[list[str], list[str], list[str]]:
         """(to_unlock, already_unlocked, no_hits)."""
@@ -360,9 +436,10 @@ class Unlocker:
                 .distinct()
             )
         )
+        allowed = self._in_search()
         todo, done, missing = [], [], []
         for n in names:
-            if n not in have:
+            if n not in have or (allowed is not None and n not in allowed):
                 missing.append(n)
             elif self.access.unlocked(n):
                 done.append(n)
@@ -373,7 +450,7 @@ class Unlocker:
     def quote(self, programs: list[str]) -> dict:
         scope = self.policy.unlock_scope
         balance = self.book.balance(self.user_id)
-        if scope != "program":
+        if not self.policy.charges_per_program():
             return {
                 "scope": scope,
                 "items": [],
@@ -399,7 +476,8 @@ class Unlocker:
             "balance": balance,
             "after": balance - total,
             "shortfall": max(0, total - balance),
-            "permanent": self.policy.c.get("unlock_days") in (None, 0),
+            "permanent": scope == "permanent" and self.policy.c.get("unlock_days") in (None, 0),
+            "search_id": self.record.id if self.record is not None else None,
         }
 
     def unlock(
@@ -412,7 +490,7 @@ class Unlocker:
             if prior.kind != "unlock":
                 raise V3Error(409, "request_reused", "request_id 已被其他操作使用")
             return self._result(prior, replay=True)
-        if self.policy.unlock_scope != "program":
+        if not self.policy.charges_per_program():
             raise V3Error(409, "scope_not_program", "当前口径不按节目解锁")
         todo, done, missing = self._targets(programs)
         total = self.policy.unlock_price(len(todo))
@@ -459,17 +537,28 @@ class Unlocker:
             note="解锁 " + "、".join(todo[:3]) + (f" 等{len(todo)}部" if len(todo) > 3 else ""),
         )
         days = self.policy.c.get("unlock_days")
-        expires = self.now + timedelta(days=days) if days else None
+        expires = (
+            None
+            if self.policy.unlock_scope == "search"
+            else (self.now + timedelta(days=days) if days else None)
+        )
         for name in todo:
             self.session.add(
                 ProgramUnlock(
                     user_id=self.user_id,
                     program_name=name,
+                    search_id=self.search_id or "",
                     order_no=order.order_no,
                     created_at=self.now,
                     expires_at=expires,
                 )
             )
+        if self.record is not None:
+            have = list(self.record.unlocked_programs or [])
+            for name in todo:
+                if name not in have:
+                    have.append(name)
+            self.record.unlocked_programs = have
         self.session.flush()
         return self._result(order, replay=False, skipped=done, missing=missing)
 
@@ -482,6 +571,7 @@ class Unlocker:
             "already_unlocked": list(skipped),
             "no_hits": list(missing),
             "replayed": replay,
+            "search_id": self.record.id if self.record is not None else None,
         }
 
 

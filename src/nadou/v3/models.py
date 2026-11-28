@@ -158,7 +158,7 @@ class BeanLedger(Base):
     __tablename__ = "v3_bean_ledger"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('recharge', 'unlock', 'source', 'adjust', 'refund')",
+            "kind IN ('recharge', 'unlock', 'source', 'adjust', 'refund', 'legacy')",
             name="ck_v3_ledger_kind",
         ),
         UniqueConstraint("user_id", "request_id", name="uq_v3_ledger_request"),
@@ -256,14 +256,20 @@ class V3Order(Base):
 
 
 class ProgramUnlock(Base):
-    """One user may see one program's platforms. Permanent unless the policy says otherwise."""
+    """Unlock of one program. ``search_id`` binds it to a search session (default);
+    empty string means a permanent program unlock (unlock_scope=permanent).
+    """
 
     __tablename__ = "v3_unlocks"
-    __table_args__ = (UniqueConstraint("user_id", "program_name", name="uq_v3_unlock"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "program_name", "search_id", name="uq_v3_unlock"),
+        Index("ix_v3_unlock_search", "user_id", "search_id"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     program_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    search_id: Mapped[str] = mapped_column(String(36), nullable=False, default="")
     order_no: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
     expires_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
@@ -295,3 +301,4 @@ class SearchRecord(Base):
     names: Mapped[list] = mapped_column(JSON, nullable=False)
     snapshot: Mapped[list] = mapped_column(JSON, nullable=False)
     hit_programs: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unlocked_programs: Mapped[list] = mapped_column(JSON, nullable=False, default=list)

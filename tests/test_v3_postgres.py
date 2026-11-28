@@ -43,15 +43,18 @@ def factory():
 
 def test_w3_import_and_concurrent_unlock_never_overdraws(factory):
     now = datetime(2026, 11, 21, 12, tzinfo=RecordAge.TZ)
-    matrix, manifest, frames = samples.build(now)
+    matrix, manifest, frames, tasks = samples.build(now)
     store = MemoryStorage()
     with factory() as s, s.begin():
-        MatrixImporter(s, now).run(matrix, manifest)
+        MatrixImporter(s, now).run(matrix, manifest, tasks=tasks)
         copy_frames(s, store, frames.get, now)
         user = User(id=str(uuid4()), created_at=now)
         s.add(user)
         s.flush()
         BeanBook(s, now).apply(user.id, 1, "adjust", "seed-" + user.id)
+        from nadou.v3.policy import ConfigStore
+
+        ConfigStore.put(s, "pricing", {"unlock_scope": "permanent"}, now, "t")
     with factory() as s:
         assert s.scalar(select(func.count()).select_from(Listing)) > 0
 

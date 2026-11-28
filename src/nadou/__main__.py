@@ -84,6 +84,10 @@ class NadouCommand:
             from nadou.v3.w3_import import run_rights
 
             raise SystemExit(run_rights(args[1:]))
+        if args[:1] == ["v3-convert-legacy"]:
+            from nadou.v3.legacy_convert import run as convert_legacy
+
+            raise SystemExit(convert_legacy(args[1:]))
         if args[:1] == ["w2-import"]:
             from nadou.w2_import import run
 
@@ -107,6 +111,7 @@ class NadouCommand:
             "| python -m nadou w2-import [--source DIR] [--force] [--status] "
             "| python -m nadou v3-w3-import [--source DIR] [--full] "
             "| python -m nadou v3-copy-frames | python -m nadou v3-import-rights --titles FILE "
+            "| python -m nadou v3-convert-legacy [--apply] "
             "| python -m nadou create-admin USERNAME"
         )
 

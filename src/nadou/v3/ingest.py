@@ -12,8 +12,12 @@ Rules (功能清单 v3.7 + 11-28 数据决定):
 * 五分类 comes from ``PlatformClassifier`` unless a manual override exists.
 * Nothing is deleted. A listing missing from a later matrix stays as it was.
 
-The column names of the matrix are not fixed yet (待大刀确认), so ``COLUMNS`` lists the
-accepted aliases for each field.
+Real matrix (大刀, 2026-11-29): 节目名称,平台,出现帧数,task_id列表,覆盖平台数,
+UTF-8 with BOM. ``task_id列表`` is a comma-separated list of task ids. There is no
+date or completed_at in the matrix; dates come from an optional 任务列表.csv
+(task_id, filename, completed_at) or the local ``tasks`` table (filename / completed
+time). Incremental cursor uses those task dates when they exist; otherwise every
+run upserts the full snapshot and does not skip by cursor.
 """
 
 import csv
@@ -40,15 +44,26 @@ from nadou.v3.models import IngestBatch, Listing, PlatformOverride, RightsTitle
 from nadou.v3.policy import ConfigStore
 
 COLUMNS = {
-    "program": ("片名", "节目名", "节目名称", "program_name", "program", "title"),
+    "program": ("节目名称", "片名", "节目名", "program_name", "program", "title"),
     "platform": ("平台", "平台名", "platform", "platform_name"),
-    "task_id": ("task_id", "任务id", "任务ID"),
+    "task_ids": ("task_id列表", "task_id", "任务id", "任务ID"),
+    "frame_count": ("出现帧数", "frame_count"),
+    "platform_count": ("覆盖平台数", "platform_count"),
+    # Optional / legacy aliases, used only when a sidecar or an old file has them.
     "filename": ("filename", "文件名", "视频文件名", "file_name"),
     "collected": ("采集日期", "采集时间", "collected_at", "collected_on", "date"),
     "completed_at": ("completed_at", "完成时间"),
     "timestamp": ("timestamp", "timestamps", "时间戳", "frame_ts", "首帧时间"),
     "network": ("network_type", "公网/专网", "网络类型"),
     "hit_type": ("hit_type", "命中类型"),
+    "status": ("status", "状态"),
+}
+TASK_COLUMNS = {
+    "task_id": ("task_id", "任务id", "任务ID"),
+    "filename": ("filename", "文件名", "视频文件名", "file_name", "raw_filename"),
+    "completed_at": ("completed_at", "完成时间", "file_uploaded_at"),
+    "collected": ("采集日期", "采集时间", "collected_at", "date"),
+    "network": ("network_type", "公网/专网", "网络类型"),
     "status": ("status", "状态"),
 }
 _DATE_IN_NAME = re.compile(r"(20\d{2})[-._]?([01]\d)[-._]?([0-3]\d)")
@@ -110,18 +125,136 @@ def _date_from_filename(name: str | None) -> datetime | None:
         return None
 
 
+def _parse_task_ids(text: str | None) -> list[str]:
+    if not text:
+        return []
+    found: list[str] = []
+    cleaned = text.strip().strip('"').strip("'")
+    for part in re.split(r"[,，\s]+", cleaned):
+        value = part.strip().strip('"').strip("'")
+        if value and value not in found:
+            found.append(value)
+    return found
+
+
+@dataclass(frozen=True)
+class TaskMeta:
+    task_id: str
+    filename: str | None = None
+    completed_at: datetime | None = None
+    collected: datetime | None = None
+    network: str | None = None
+    status: str | None = None
+
+    @property
+    def date(self) -> datetime | None:
+        return self.collected or self.completed_at
+
+
+def _meta_from_row(task_id: str, filename, completed_at, collected, network, status) -> TaskMeta:
+    parsed_file = FilenameParser.parse(filename or "")
+    net = network if network in ("公网", "专网") else parsed_file.network_type
+    return TaskMeta(
+        task_id=task_id,
+        filename=filename,
+        completed_at=_parse_time(completed_at) if isinstance(completed_at, str) else completed_at,
+        collected=_date_from_filename(filename)
+        or (_parse_time(collected) if isinstance(collected, str) else collected),
+        network=net if net in ("公网", "专网") else None,
+        status=status,
+    )
+
+
+def load_tasks(content: bytes | None) -> dict[str, TaskMeta]:
+    """Optional 任务列表.csv: task_id, filename, completed_at (and aliases)."""
+    if not content:
+        return {}
+    text = content.decode("utf-8-sig")
+    reader = csv.reader(io.StringIO(text))
+    try:
+        header = next(reader)
+    except StopIteration:
+        return {}
+    folded = [TextNormalizer.fold(h or "") for h in header]
+    cols: dict[str, int] = {}
+    for field_name, aliases in TASK_COLUMNS.items():
+        for alias in aliases:
+            if TextNormalizer.fold(alias) in folded:
+                cols[field_name] = folded.index(TextNormalizer.fold(alias))
+                break
+    if "task_id" not in cols:
+        raise IngestError("任务列表缺少列：task_id")
+    out: dict[str, TaskMeta] = {}
+    for row in reader:
+        if not any(row):
+            continue
+
+        def cell(name):
+            i = cols.get(name)
+            if i is None or i >= len(row):
+                return None
+            value = (row[i] or "").strip()
+            return value or None
+
+        tid = cell("task_id")
+        if tid:
+            out[tid] = _meta_from_row(
+                tid,
+                cell("filename"),
+                cell("completed_at"),
+                cell("collected"),
+                cell("network"),
+                cell("status"),
+            )
+    return out
+
+
+def tasks_from_db(session: Session) -> dict[str, TaskMeta]:
+    """Best-effort: local W2 ``tasks`` rows, used only when a sidecar has no date."""
+    from nadou.models import Task
+
+    out: dict[str, TaskMeta] = {}
+    try:
+        rows = session.scalars(select(Task))
+    except Exception:
+        return out
+    for row in rows:
+        out[row.task_id] = _meta_from_row(
+            row.task_id,
+            row.raw_filename,
+            row.file_uploaded_at or row.created_at,
+            None,
+            row.network_type,
+            row.status,
+        )
+    return out
+
+
+def merge_tasks(*parts: dict[str, TaskMeta]) -> dict[str, TaskMeta]:
+    """Later dicts fill only ids the earlier ones do not have."""
+    out: dict[str, TaskMeta] = {}
+    for part in parts:
+        for key, meta in part.items():
+            out.setdefault(key, meta)
+    return out
+
+
 @dataclass
 class MatrixRow:
     program_name: str
     program_title: str
     platform_raw: str
-    task_id: str | None
+    task_ids: list[str]
     filename: str | None
     collected: datetime | None
     completed_at: datetime | None
     frame_ts: str | None
     network: str | None
     first_seen: datetime | None = None
+
+    @property
+    def task_id(self) -> str | None:
+        return self.task_ids[0] if self.task_ids else None
 
 
 @dataclass
@@ -138,7 +271,10 @@ class IngestStats:
 
 
 def read_matrix(
-    content: bytes, stats: IngestStats, since: datetime | None = None
+    content: bytes,
+    stats: IngestStats,
+    since: datetime | None = None,
+    tasks: dict[str, TaskMeta] | None = None,
 ) -> dict[tuple[str, str], MatrixRow]:
     text = content.decode("utf-8-sig")
     reader = csv.reader(io.StringIO(text))
@@ -188,40 +324,66 @@ def read_matrix(
         if not ProgramTitleGuard.is_billable(canonical):
             stats.exclude("stop_word")
             continue
-        # 日期取自文件名 (W3 rule); the collected column is only a fallback.
-        collected = _date_from_filename(filename) or _parse_time(cell(row, "collected"))
+        task_ids = _parse_task_ids(cell(row, "task_ids"))
+        metas = [tasks[t] for t in task_ids if tasks and t in tasks]
+        # Date: sidecar / local tasks first, then a filename or collected column on the row.
+        collected = None
         completed_at = _parse_time(cell(row, "completed_at"))
-        if "completed_at" in cols and completed_at is None:
-            stats.exclude("not_completed")
-            continue
+        dates = [m.date for m in metas if m.date]
+        if dates:
+            collected = max(dates)
+        if collected is None:
+            collected = _date_from_filename(filename) or _parse_time(cell(row, "collected"))
+        if completed_at is None:
+            done = [m.completed_at for m in metas if m.completed_at]
+            completed_at = max(done) if done else collected
         if since is not None and completed_at is not None and completed_at <= since:
             stats.exclude("before_cursor")
             continue
+        # A row whose every task is unfinished is dropped when we have status.
+        if metas and all(
+            m.status and m.status.lower() not in {"done", "完成", "已完成", "completed"}
+            for m in metas
+        ):
+            stats.exclude("not_completed")
+            continue
         ts_match = _TS.search(cell(row, "timestamp") or "")
         frame_ts = f"{int(ts_match[1]):02d}:{ts_match[2]}:{ts_match[3]}" if ts_match else None
-        network = cell(row, "network") or FilenameParser.parse(filename or "").network_type
+        filename = filename or next((m.filename for m in metas if m.filename), None)
+        network = cell(row, "network") or next((m.network for m in metas if m.network), None)
+        if network not in ("公网", "专网"):
+            network = FilenameParser.parse(filename or "").network_type
+            network = network if network in ("公网", "专网") else None
+        first_seen = min(dates) if dates else collected
         item = MatrixRow(
             program_name=canonical,
             program_title=title,
             platform_raw=platform,
-            task_id=cell(row, "task_id"),
+            task_ids=task_ids,
             filename=filename,
             collected=collected,
             completed_at=completed_at,
             frame_ts=frame_ts,
-            network=network if network in ("公网", "专网") else None,
+            network=network,
+            first_seen=first_seen,
         )
-        item.first_seen = collected
         key = (canonical, platform)
         old = merged.get(key)
         if old is None:
             merged[key] = item
             continue
         # Keep the latest capture as the display row and remember the earliest date.
-        dates = [d for d in (old.first_seen, item.collected) if d]
+        all_dates = [
+            d for d in (old.first_seen, old.collected, item.first_seen, item.collected) if d
+        ]
         floor = datetime.min.replace(tzinfo=RecordAge.TZ)
         keep = item if (item.collected or floor) >= (old.collected or floor) else old
-        keep.first_seen = min(dates) if dates else None
+        keep.first_seen = min(all_dates) if all_dates else None
+        seen_ids = list(old.task_ids)
+        for tid in item.task_ids:
+            if tid not in seen_ids:
+                seen_ids.append(tid)
+        keep.task_ids = seen_ids
         merged[key] = keep
     return merged
 
@@ -356,11 +518,19 @@ class MatrixImporter:
         source: str = "片名平台矩阵.csv",
         *,
         full: bool = False,
+        tasks: dict[str, TaskMeta] | bytes | None = None,
     ) -> IngestBatch:
-        """W3 片名平台矩阵.csv. Incremental by completed_at unless ``full``."""
+        """W3 片名平台矩阵.csv.
+
+        Incremental by the latest task date (from 任务列表.csv or local tasks) unless
+        ``full``. When no task dates exist the whole snapshot is upserted every run.
+        """
         stats = IngestStats()
-        since = None if full else self.last_cursor()
-        rows = read_matrix(matrix, stats, since)
+        catalog = tasks if isinstance(tasks, dict) else load_tasks(tasks)
+        catalog = merge_tasks(catalog, tasks_from_db(self.session))
+        dated = any(m.date for m in catalog.values())
+        since = None if full or not dated else self.last_cursor()
+        rows = read_matrix(matrix, stats, since, catalog)
         batch = self.apply(
             rows, stats, load_manifest(manifest), source, hashlib.sha256(matrix).hexdigest()
         )
@@ -418,12 +588,15 @@ class MatrixImporter:
                 ptype, manual = classify.classify(item.platform_raw, item.filename, item.network)
                 matched = rights_of(item.program_name, item.program_title)
                 frame_key = None
-                if item.task_id:
-                    frame_key = frames.get((item.task_id, item.program_title)) or frames.get(
-                        (item.task_id, item.program_name)
+                for tid in item.task_ids:
+                    frame_key = frames.get((tid, item.program_title)) or frames.get(
+                        (tid, item.program_name)
                     )
-                    if frame_key is None and item.frame_ts:
-                        frame_key = f"frames/{item.task_id}/{item.frame_ts.replace(':', '-')}.jpg"
+                    if frame_key:
+                        item.task_ids = [tid] + [x for x in item.task_ids if x != tid]
+                        break
+                if frame_key is None and item.task_id and item.frame_ts:
+                    frame_key = f"frames/{item.task_id}/{item.frame_ts.replace(':', '-')}.jpg"
                 first = item.first_seen or item.collected
                 if listing is None:
                     listing = Listing(

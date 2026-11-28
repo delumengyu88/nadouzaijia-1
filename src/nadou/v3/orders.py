@@ -128,9 +128,7 @@ class Orders:
 
     def _unlocked_listing(self, listing_id: str) -> Listing:
         listing = listing_for_user(self.session, listing_id, self.now)
-        if not Access(self.session, self.user.id, self.now, self.policy).unlocked(
-            listing.program_name
-        ):
+        if not Access(self.session, self.user.id, self.now, self.policy).listing_unlocked(listing):
             raise V3Error(403, "not_unlocked", "请先解锁该节目")
         return listing
 

@@ -44,6 +44,7 @@ class SearchIn(BaseModel):
 
 class ProgramsIn(BaseModel):
     programs: list[str] = Field(min_length=1, max_length=200)
+    search_id: str | None = Field(default=None, min_length=8, max_length=36)
 
 
 class UnlockIn(ProgramsIn):
@@ -168,7 +169,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
     ):
         now = clock()
         record = own_search(session, user.id, search_id)
-        access = Access(session, user.id, now, Policy.load(session))
+        access = Access(session, user.id, now, Policy.load(session), search_id=record.id)
         body = Searcher(session, now, images(session)).replay(record, access)
         body["historical"] = True
         return JSONResponse(body, headers=NO_STORE)
@@ -181,7 +182,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
     ):
         now = clock()
         record = own_search(session, user.id, search_id)
-        access = Access(session, user.id, now, Policy.load(session))
+        access = Access(session, user.id, now, Policy.load(session), search_id=record.id)
         body = Searcher(session, now, Images(None, 0)).replay(record, access)
         name = f"检索结果-{record.created_at.strftime('%Y%m%d%H%M')}.xlsx"
         return Response(
@@ -202,7 +203,8 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         return JSONResponse(
-            Unlocker(session, user.id, clock()).quote(payload.programs), headers=NO_STORE
+            Unlocker(session, user.id, clock(), payload.search_id).quote(payload.programs),
+            headers=NO_STORE,
         )
 
     @app.post("/api/v3/unlock")
@@ -211,7 +213,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
-        result = Unlocker(session, user.id, clock()).unlock(
+        result = Unlocker(session, user.id, clock(), payload.search_id).unlock(
             payload.programs, payload.request_id, payload.expected_total
         )
         session.commit()
@@ -240,16 +242,66 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
-        """线索记录: every visible listing of the programs this user has unlocked."""
+        """线索记录: unlocked platforms. Search scope uses the original snapshot, no new data."""
         now = clock()
+        policy = Policy.load(session)
+        data = ConfigStore.get(session, "data")
+        img = images(session)
+        if policy.unlock_scope == "search":
+            from nadou.v3.models import SearchRecord
+
+            ids = list(
+                session.scalars(
+                    select(ProgramUnlock.search_id)
+                    .where(ProgramUnlock.user_id == user.id, ProgramUnlock.search_id != "")
+                    .distinct()
+                )
+            )
+            records = (
+                session.scalars(
+                    select(SearchRecord)
+                    .where(SearchRecord.id.in_(ids))
+                    .order_by(SearchRecord.created_at.desc())
+                )
+                if ids
+                else []
+            )
+            items = []
+            for record in records:
+                allowed = set(record.unlocked_programs or [])
+                ids = [
+                    i
+                    for q in record.snapshot
+                    for p in q.get("programs") or []
+                    if p.get("program_name") in allowed
+                    for i in p.get("listing_ids") or []
+                ]
+                listed = (
+                    {r.id: r for r in session.scalars(select(Listing).where(Listing.id.in_(ids)))}
+                    if ids
+                    else {}
+                )
+                for lid in ids:
+                    row = listed.get(lid)
+                    if row is None:
+                        continue
+                    items.append(
+                        {
+                            "program_name": row.program_name,
+                            "search_id": record.id,
+                            **unlocked_listing(row, img),
+                        }
+                    )
+            return JSONResponse(
+                {"items": items[offset : offset + limit], "total": len(items)}, headers=NO_STORE
+            )
         names = list(
             session.scalars(
                 select(ProgramUnlock.program_name)
-                .where(ProgramUnlock.user_id == user.id)
+                .where(ProgramUnlock.user_id == user.id, ProgramUnlock.search_id == "")
                 .order_by(ProgramUnlock.created_at.desc())
             )
         )
-        data = ConfigStore.get(session, "data")
         rows = (
             session.scalars(
                 select(Listing)
@@ -261,7 +313,6 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             if names
             else []
         )
-        img = images(session)
         return JSONResponse(
             {"items": [{"program_name": r.program_name, **unlocked_listing(r, img)} for r in rows]},
             headers=NO_STORE,
@@ -277,7 +328,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         now = clock()
         row = listing_for_user(session, listing_id, now)
         policy = Policy.load(session)
-        if not Access(session, user.id, now, policy).unlocked(row.program_name):
+        if not Access(session, user.id, now, policy).listing_unlocked(row):
             raise V3Error(403, "not_unlocked", "请先解锁该节目")
         open_orders = {
             o.kind: order_view(o)
@@ -320,9 +371,9 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         """Fallback when the bucket cannot sign (local storage). The original needs an unlock."""
         now = clock()
         row = listing_for_user(session, listing_id, now)
-        if variant == "shot" and not Access(session, user.id, now, Policy.load(session)).unlocked(
-            row.program_name
-        ):
+        if variant == "shot" and not Access(
+            session, user.id, now, Policy.load(session)
+        ).listing_unlocked(row):
             raise V3Error(403, "not_unlocked", "请先解锁该节目")
         key = row.shot_key if variant == "shot" else row.blur_key
         data = storage().get(key) if key else None

@@ -10,6 +10,15 @@ from nadou.v3.errors import V3Error
 from nadou.v3.fmt import iso
 from nadou.v3.models import BeanAccount, BeanLedger
 
+KIND_TEXT = {
+    "recharge": "充值",
+    "unlock": "解锁",
+    "source": "获取来源",
+    "adjust": "调整",
+    "refund": "退款",
+    "legacy": "老会员折算",
+}
+
 
 class Insufficient(V3Error):
     def __init__(self, need: int, balance: int) -> None:
@@ -102,6 +111,7 @@ def ledger_view(row: BeanLedger) -> dict:
     return {
         "id": row.id,
         "kind": row.kind,
+        "kind_text": KIND_TEXT.get(row.kind, row.kind),
         "delta": row.delta,
         "balance_after": row.balance_after,
         "order_no": row.order_no,

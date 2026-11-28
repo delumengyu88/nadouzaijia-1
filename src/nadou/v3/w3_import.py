@@ -5,8 +5,9 @@ Source: 大刀账号下 COS 桶 (NADOU_W3_COS_*): 片名平台矩阵.csv, frames
 reads the same three things from a local directory (``DIR/片名平台矩阵.csv``,
 ``DIR/frames_manifest.json``, ``DIR/<frames prefix>/frames/...``).
 
-One run = one ``v3_ingest_batches`` row: incremental by completed_at, only finished
-tasks, date from the filename, rights hits delayed, 五分类, then screenshots copied to
+One run = one ``v3_ingest_batches`` row: matrix is 节目名称/平台/出现帧数/task_id列表/
+覆盖平台数; dates come from optional 任务列表.csv (or local tasks) and drive the
+incremental cursor. Rights hits delayed, 五分类, then screenshots copied to
 the new bucket. Each step has its own transaction; a failed import keeps serving the
 previous data.
 
@@ -106,11 +107,12 @@ def import_once(
     if matrix is None:
         raise W3SourceError(f"源里没有 {s.w3_matrix_key}")
     manifest = source.file(s.w3_manifest_key)
+    tasks = source.file(s.w3_tasks_key) if s.w3_tasks_key else None
     result: dict = {}
     try:
         with session_factory() as session, session.begin():
             batch = MatrixImporter(session, now).run(
-                matrix, manifest, f"{source.label}/{s.w3_matrix_key}", full=full
+                matrix, manifest, f"{source.label}/{s.w3_matrix_key}", full=full, tasks=tasks
             )
             result["batch"] = {
                 "id": batch.id,
@@ -150,7 +152,7 @@ def run_import(argv: list[str]) -> int:
 
     parser = argparse.ArgumentParser(prog="v3-w3-import", description="W3 片名平台矩阵增量入库")
     parser.add_argument("--source", help="本地目录（跨账号权限开通前用样例数据）")
-    parser.add_argument("--full", action="store_true", help="忽略 completed_at 游标，全量重扫")
+    parser.add_argument("--full", action="store_true", help="忽略任务日期游标，全量重扫")
     parser.add_argument("--no-frames", action="store_true", help="只入库，不拷截图")
     parser.add_argument("--frames-limit", type=int, default=2000)
     args = parser.parse_args(argv)

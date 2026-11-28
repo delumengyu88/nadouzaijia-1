@@ -149,7 +149,7 @@ class Settings(BaseSettings):
         default=SecretStr(""), validation_alias="NADOU_W3_COS_SECRET_KEY"
     )
     w3_cos_bucket: str = Field(default="", validation_alias="NADOU_W3_COS_BUCKET")
-    w3_cos_region: str = Field(default="", validation_alias="NADOU_W3_COS_REGION")
+    w3_cos_region: str = Field(default="ap-beijing", validation_alias="NADOU_W3_COS_REGION")
     w3_matrix_key: str = Field(default="片名平台矩阵.csv", validation_alias="NADOU_W3_MATRIX_KEY")
     w3_manifest_key: str = Field(
         default="frames_manifest.json", validation_alias="NADOU_W3_MANIFEST_KEY"
@@ -157,6 +157,8 @@ class Settings(BaseSettings):
     w3_frames_prefix: str = Field(
         default="w2-index-export", validation_alias="NADOU_W3_FRAMES_PREFIX"
     )
+    # Optional task catalog (task_id, filename, completed_at). Missing is fine.
+    w3_tasks_key: str = Field(default="任务列表.csv", validation_alias="NADOU_W3_TASKS_KEY")
     # Notify URLs for v3 orders. Empty: derived from NADOU_WECHAT_NOTIFY_URL's origin.
     wechat_notify_url_v3: str = Field(default="", validation_alias="NADOU_WECHAT_NOTIFY_URL_V3")
     wechat_refund_notify_url: str = Field(

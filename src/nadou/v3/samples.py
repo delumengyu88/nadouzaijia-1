@@ -1,8 +1,13 @@
-"""Synthetic W3 source in the expected field format, for tests and local runs before the
-cross-account read access to 大刀's bucket exists. Every value is made up.
+"""Synthetic W3 source in the real field format from 大刀, for tests and local runs
+before cross-account read access exists. Values are made up; the shape is not.
 
-Matrix columns (待大刀确认): task_id, filename, 片名, 平台, completed_at, status, hit_type,
-timestamps. Filename: ``<公网|专网>_<平台>_<片名>_<YYYYMMDD>.mp4`` (date taken from here).
+片名平台矩阵.csv (UTF-8 BOM): 节目名称,平台,出现帧数,task_id列表,覆盖平台数
+task_id列表 is a comma-separated list (csv-quoted when it contains commas).
+
+frames_manifest.json: {"entries":[{"task_id","program_name","ts","frame","path"}, ...]}
+
+日期不在矩阵里，由可选的 任务列表.csv（task_id, filename, completed_at）补上；
+文件名形如 ``<公网|专网>_<平台>_<片名>_<YYYYMMDD>.mp4``。
 """
 
 import csv
@@ -37,6 +42,10 @@ def frame_jpeg(text: str, size=(640, 360)) -> bytes:
     return out.getvalue()
 
 
+def _tid(n: int) -> str:
+    return f"{n:08x}"
+
+
 def build(
     now: datetime,
     *,
@@ -44,53 +53,86 @@ def build(
     platforms=PLATFORMS,
     start_task: int = 1,
     days_back: int = 40,
-    unfinished: int = 1,
-) -> tuple[bytes, bytes, dict[str, bytes]]:
-    """(matrix_csv, manifest_json, {object_key: jpeg}) under prefix w2-index-export/."""
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(
-        ["task_id", "filename", "片名", "平台", "completed_at", "status", "hit_type", "timestamps"]
-    )
+) -> tuple[bytes, bytes, dict[str, bytes], bytes]:
+    """(matrix_csv, manifest_json, {object_key: jpeg}, tasks_csv)."""
+    groups: dict[tuple[str, str], list] = {}
     entries, frames = [], {}
+    tasks_rows = []
     task = start_task
     for pi, program in enumerate(programs):
         for qi, (platform, network) in enumerate(platforms):
             if (pi + qi) % 3 == 2:
                 continue
             day = now - timedelta(days=days_back - pi * 3 - qi)
-            tid = f"T{task:06d}"
+            tid = _tid(task)
             task += 1
+            ts = f"00:{(pi * 7 + qi) % 60:02d}:{(qi * 13) % 60:02d}"
+            frame = ts.replace(":", "-") + ".jpg"
+            key = f"w2-index-export/frames/{tid}/{frame}"
             fname = f"{network}_{platform}_{program.replace(' ', '')}_{day:%Y%m%d}.mp4"
             done = day + timedelta(hours=6)
-            ts = f"00:{(pi * 7 + qi) % 60:02d}:{(qi * 13) % 60:02d}"
-            status = "done" if task % 17 else "running"
-            w.writerow([tid, fname, program, platform, done.isoformat(), status, "consensus", ts])
-            key = f"w2-index-export/frames/{tid}/{ts.replace(':', '-')}.jpg"
-            entries.append({"task_id": tid, "program_name": program, "path": key})
+            groups.setdefault((program, platform), []).append((tid, day, done, ts, key, fname))
+            entries.append(
+                {
+                    "task_id": tid,
+                    "program_name": program,
+                    "ts": ts,
+                    "frame": frame,
+                    "path": key,
+                }
+            )
             frames[key] = frame_jpeg(f"{program} @ {platform} {ts}")
-    for i in range(unfinished):
-        w.writerow(
-            [
-                f"T9{i:05d}",
-                f"公网_腾讯视频APP_三体_{now:%Y%m%d}.mp4",
-                "三体",
-                "腾讯视频APP",
-                "",
-                "running",
-                "consensus",
-                "00:00:01",
-            ]
-        )
+            tasks_rows.append((tid, fname, done.isoformat()))
+            # A second, earlier sighting on the first platform of 狂飙, to exercise
+            # comma-separated task_id列表 and first/last seen.
+            if program == "狂飙" and qi == 0:
+                earlier = day - timedelta(days=20)
+                tid2 = _tid(task)
+                task += 1
+                ts2, frame2 = "00:00:10", "00-00-10.jpg"
+                key2 = f"w2-index-export/frames/{tid2}/{frame2}"
+                fname2 = f"{network}_{platform}_{program}_{earlier:%Y%m%d}.mp4"
+                groups[(program, platform)].append(
+                    (tid2, earlier, earlier + timedelta(hours=6), ts2, key2, fname2)
+                )
+                entries.append(
+                    {
+                        "task_id": tid2,
+                        "program_name": program,
+                        "ts": ts2,
+                        "frame": frame2,
+                        "path": key2,
+                    }
+                )
+                frames[key2] = frame_jpeg(f"{program} @ {platform} {ts2}")
+                tasks_rows.append((tid2, fname2, (earlier + timedelta(hours=6)).isoformat()))
+
+    coverage = {}
+    for program, platform in groups:
+        coverage[program] = coverage.get(program, 0) + 1
+    buf = io.StringIO()
+    buf.write("\ufeff")
+    w = csv.writer(buf)
+    w.writerow(["节目名称", "平台", "出现帧数", "task_id列表", "覆盖平台数"])
+    for (program, platform), sightings in groups.items():
+        ids = ",".join(s[0] for s in sightings)
+        frames_n = 1000 * len(sightings) + 17
+        w.writerow([program, platform, frames_n, ids, coverage[program]])
+
+    tbuf = io.StringIO()
+    tw = csv.writer(tbuf)
+    tw.writerow(["task_id", "filename", "completed_at"])
+    tw.writerows(tasks_rows)
     manifest = json.dumps({"entries": entries}, ensure_ascii=False).encode()
-    return buf.getvalue().encode("utf-8-sig"), manifest, frames
+    return buf.getvalue().encode("utf-8"), manifest, frames, tbuf.getvalue().encode("utf-8")
 
 
 def write_dir(target: Path, now: datetime) -> Path:
-    matrix, manifest, frames = build(now)
+    matrix, manifest, frames, tasks = build(now)
     target.mkdir(parents=True, exist_ok=True)
     (target / "片名平台矩阵.csv").write_bytes(matrix)
     (target / "frames_manifest.json").write_bytes(manifest)
+    (target / "任务列表.csv").write_bytes(tasks)
     for key, data in frames.items():
         path = target / key
         path.parent.mkdir(parents=True, exist_ok=True)

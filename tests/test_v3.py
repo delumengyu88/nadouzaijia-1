@@ -61,8 +61,8 @@ class V3Gateway(FakeGateway):
 def _ingest(session, now, store, *, rights=None):
     if rights:
         replace_rights(session, parse_rights_csv(rights.encode()), "t")
-    matrix, manifest, frames = samples.build(now)
-    batch = MatrixImporter(session, now).run(matrix, manifest)
+    matrix, manifest, frames, tasks = samples.build(now)
+    batch = MatrixImporter(session, now).run(matrix, manifest, tasks=tasks)
     copy_frames(session, store, lambda key: frames.get(key), now)
     session.commit()
     return batch
@@ -127,7 +127,7 @@ def test_word_boundary_match_and_mask_label():
 def test_w3_import_cleans_classifies_delays_and_is_incremental(session, clock, v3_env):
     batch = _ingest(session, clock, v3_env, rights="正名,英文名\n繁花,Blossoms Shanghai\n")
     reasons = batch.excluded_by_reason
-    assert reasons.get("test", 0) > 0 and reasons.get("not_completed", 0) > 0
+    assert reasons.get("test", 0) > 0
     types = dict(
         session.execute(
             select(Listing.platform_type, func.count()).group_by(Listing.platform_type)
@@ -149,7 +149,8 @@ def test_w3_import_cleans_classifies_delays_and_is_incremental(session, clock, v
     )
     others = session.scalars(select(Listing).where(Listing.program_name == "狂飙")).all()
     assert all(not x.rights_hit and x.publish_at == clock for x in others)
-    again = MatrixImporter(session, clock + timedelta(hours=1)).run(*samples.build(clock)[:2])
+    matrix, manifest, _frames, tasks = samples.build(clock)
+    again = MatrixImporter(session, clock + timedelta(hours=1)).run(matrix, manifest, tasks=tasks)
     assert again.rows_new == 0 and again.excluded_by_reason.get("before_cursor", 0) > 0
     assert again.cursor_from == batch.cursor_to
 
@@ -207,40 +208,85 @@ def test_rights_hit_is_hidden_until_the_delay_passes(env):
     assert shown["results"][0]["hit"] is True
 
 
+def _search(env, headers, names):
+    r = env.client.post("/api/v3/search", json={"names": names}, headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 def test_unlock_quote_confirm_deduct_once_and_reveal(env):
     _ingest(env.session, env.clock.now, env.store)
     user, headers = env.user()
-    quote = env.client.post(
+    found = _search(env, headers, ["狂飙", "三体"])
+    sid = found["search_id"]
+    missing = env.client.post(
         "/api/v3/unlock/quote", json={"programs": ["狂飙", "三体"]}, headers=headers
+    )
+    assert missing.status_code == 422 and missing.json()["code"] == "search_id_required"
+    quote = env.client.post(
+        "/api/v3/unlock/quote",
+        json={"programs": ["狂飙", "三体"], "search_id": sid},
+        headers=headers,
     ).json()
     assert quote["total"] == 2 and quote["shortfall"] == 2 and quote["balance"] == 0
+    assert quote["permanent"] is False and quote["search_id"] == sid
     poor = env.client.post(
         "/api/v3/unlock",
-        json={"programs": ["狂飙", "三体"], "request_id": "req-unlock-0"},
+        json={"programs": ["狂飙", "三体"], "search_id": sid, "request_id": "req-unlock-0"},
         headers=headers,
     )
     assert poor.status_code == 402 and poor.json()["shortfall"] == 2
     _beans(env, user, 5)
-    body = {"programs": ["狂飙", "三体"], "request_id": "req-unlock-1", "expected_total": 2}
+    body = {
+        "programs": ["狂飙", "三体"],
+        "search_id": sid,
+        "request_id": "req-unlock-1",
+        "expected_total": 2,
+    }
     first = env.client.post("/api/v3/unlock", json=body, headers=headers).json()
     again = env.client.post("/api/v3/unlock", json=body, headers=headers).json()
     assert first["balance"] == 3 and again["replayed"] is True and again["balance"] == 3
     q2 = env.client.post(
-        "/api/v3/unlock/quote", json={"programs": ["狂飙"]}, headers=headers
+        "/api/v3/unlock/quote",
+        json={"programs": ["狂飙"], "search_id": sid},
+        headers=headers,
     ).json()
     assert q2["total"] == 0 and q2["already_unlocked"] == ["狂飙"]
-    result = env.client.post("/api/v3/search", json={"names": ["狂飙"]}, headers=headers).json()
-    program = result["results"][0]["programs"][0]
-    assert program["unlocked"] and program["listings"][0]["platform_name"]
-    assert program["listings"][0]["image_url"].startswith("https://memory.invalid/shot/")
-    ledger = env.client.get("/api/v3/beans", headers=headers).json()
-    assert ledger["balance"] == 3 and [x["kind"] for x in ledger["ledger"]] == ["unlock", "adjust"]
-    history = env.client.get("/api/v3/searches", headers=headers).json()
-    sid = history["items"][0]["search_id"]
+    # A new search from the home page is locked again and would be charged.
+    fresh = _search(env, headers, ["狂飙"])
+    program = fresh["results"][0]["programs"][0]
+    assert program["unlocked"] is False
+    assert set(program["listings"][0]) == LOCKED_KEYS
+    q3 = env.client.post(
+        "/api/v3/unlock/quote",
+        json={"programs": ["狂飙"], "search_id": fresh["search_id"]},
+        headers=headers,
+    ).json()
+    assert q3["total"] == 1 and q3["already_unlocked"] == []
+    # The original search stays unlocked in 我的/检索记录, no extra charge.
     replay = env.client.get(f"/api/v3/searches/{sid}", headers=headers).json()
     assert replay["historical"] and replay["results"][0]["programs"][0]["unlocked"]
+    assert replay["results"][0]["programs"][0]["listings"][0]["platform_name"]
+    assert replay["results"][0]["programs"][0]["listings"][0]["image_url"].startswith(
+        "https://memory.invalid/shot/"
+    )
+    ledger = env.client.get("/api/v3/beans", headers=headers).json()
+    assert ledger["balance"] == 3 and [x["kind"] for x in ledger["ledger"]] == ["unlock", "adjust"]
     xlsx = env.client.get(f"/api/v3/searches/{sid}/export", headers=headers)
     assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
+
+
+def test_permanent_unlock_scope_survives_a_new_search(env):
+    ConfigStore.put(env.session, "pricing", {"unlock_scope": "permanent"}, env.clock.now, "t")
+    env.session.commit()
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    _beans(env, user, 1)
+    _search(env, headers, ["狂飙"])
+    body = {"programs": ["狂飙"], "request_id": "req-perm-1", "expected_total": 1}
+    assert env.client.post("/api/v3/unlock", json=body, headers=headers).json()["beans"] == 1
+    fresh = _search(env, headers, ["狂飙"])
+    assert fresh["results"][0]["programs"][0]["unlocked"] is True
 
 
 # ---------------------------------------------------------------- recharge & payments
@@ -287,11 +333,14 @@ def test_source_discount_rules_and_deduct(env):
     _ingest(env.session, env.clock.now, env.store)
     user, headers = env.user()
     _beans(env, user, 30)
-    env.client.post(
+    names = ["狂飙", "繁花", "三体"]
+    sid = _search(env, headers, names)["search_id"]
+    unlocked = env.client.post(
         "/api/v3/unlock",
-        json={"programs": ["狂飙", "繁花", "三体"], "request_id": "req-u-src"},
+        json={"programs": names, "search_id": sid, "request_id": "req-u-src"},
         headers=headers,
     )
+    assert unlocked.status_code == 200, unlocked.text
     rows = {(x.program_name, x.platform_raw): x.id for x in env.session.scalars(select(Listing))}
     same = [rows[("狂飙", "广东移动IPTV")], rows[("繁花", "广东移动IPTV")]]
     q = env.client.post("/api/v3/source/quote", json={"listing_ids": same}, headers=headers).json()
@@ -320,9 +369,13 @@ def test_evidence_flow_deliver_and_refund(env, gateway, pay_keys):  # noqa: F811
     _ingest(env.session, env.clock.now, env.store)
     user, headers = env.user()
     _beans(env, user, 1)
-    env.client.post(
-        "/api/v3/unlock", json={"programs": ["狂飙"], "request_id": "req-u-ev"}, headers=headers
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    unlocked = env.client.post(
+        "/api/v3/unlock",
+        json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-u-ev"},
+        headers=headers,
     )
+    assert unlocked.status_code == 200, unlocked.text
     lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
     locked = env.session.scalar(select(Listing.id).where(Listing.program_name == "三体").limit(1))
     assert (
@@ -540,3 +593,90 @@ def test_xpay_evidence_delivery_and_refund_events(env, monkeypatch):
         )
         is False
     )
+
+
+def test_w3_matrix_uses_real_columns_and_task_dates(session, clock, v3_env):
+    matrix, manifest, frames, tasks = samples.build(clock)
+    assert matrix.startswith(b"\xef\xbb\xbf")
+    header = matrix.split(b"\n", 1)[0].decode("utf-8-sig").strip()
+    assert header.split(",") == ["节目名称", "平台", "出现帧数", "task_id列表", "覆盖平台数"]
+    import json
+
+    payload = json.loads(manifest)
+    assert "entries" in payload and {"task_id", "program_name", "ts", "frame", "path"} <= set(
+        payload["entries"][0]
+    )
+    MatrixImporter(session, clock).run(matrix, manifest, tasks=tasks)
+    copy_frames(session, v3_env, frames.get, clock)
+    row = session.scalar(
+        select(Listing).where(
+            Listing.program_name == "狂飙", Listing.platform_raw == "广东移动IPTV"
+        )
+    )
+    assert row is not None and row.network_type == "专网"
+    assert row.filename and "2026" in row.filename
+    assert row.first_seen_on < row.last_seen_on
+    assert row.source_frame_key and row.source_frame_key.startswith("w2-index-export/frames/")
+
+
+def test_legacy_membership_converts_remaining_days_to_beans(session, clock):
+    from nadou.models import Entitlement, Order, OrderIssuance
+    from nadou.v3.legacy_convert import apply, beans_for, plan
+
+    assert beans_for(18000, 15, 30) == 5
+    assert beans_for(18000, 10, 30) == 4  # 3.333... 向上取整
+    user = User(id=str(uuid4()), created_at=clock, display_name="折算用户")
+    session.add(user)
+    session.flush()
+    start = clock - __import__("datetime").timedelta(days=15)
+    expires = clock + __import__("datetime").timedelta(days=15)
+    order = Order(
+        id=str(uuid4()),
+        order_number="NLEGACY0001",
+        user_id=user.id,
+        tier="vip",
+        duration_days=30,
+        amount=180,
+        status="已发放",
+        created_at=start,
+        paid_at=start,
+        product="membership_vip",
+        amount_fen=18000,
+    )
+    session.add(order)
+    session.flush()
+    ent = Entitlement(
+        user_id=user.id,
+        kind="vip",
+        expires_at=expires,
+        source="order",
+    )
+    session.add(ent)
+    session.flush()
+    session.add(
+        OrderIssuance(
+            order_id=order.id,
+            status="issued",
+            attempts=1,
+            tier="vip",
+            duration_days=30,
+            entitlement_id=ent.id,
+            created_at=start,
+            updated_at=start,
+        )
+    )
+    session.flush()
+    dry = plan(session, clock)
+    assert len(dry) == 1 and dry[0].status == "would_credit"
+    assert dry[0].remaining_days == 15 and dry[0].beans == 5
+    assert session.scalar(select(func.count()).select_from(BeanLedger)) == 0
+    applied = apply(session, clock, dry)
+    session.flush()
+    assert applied[0].status == "credited"
+    again = apply(session, clock)
+    session.flush()
+    assert again[0].status == "already" and again[0].beans == 5
+    rows = list(session.scalars(select(BeanLedger).where(BeanLedger.user_id == user.id)))
+    assert len(rows) == 1
+    assert rows[0].kind == "legacy" and rows[0].delta == 5 and rows[0].order_no == "NLEGACY0001"
+    assert "老会员折算" in (rows[0].note or "")

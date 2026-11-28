@@ -4,8 +4,9 @@ Defaults are the 豆/按次 plan in 功能清单 v3.7. The workbench edits the s
 change only affects orders created afterwards because orders keep a price snapshot.
 Switching to a pass (权益) plan or RMB-per-item is a config change, not a code change:
 
-* ``unlock_scope``: ``program`` (buy each program with beans), ``pass`` (an active
-  AccessPass opens every program; per-program unlocks still count), ``free``.
+* ``unlock_scope``: ``search`` (beans, valid only for that search session; default),
+  ``permanent`` (beans, the program stays unlocked), ``pass`` (an active AccessPass
+  opens every program), ``free``. ``program`` is accepted as an alias of ``permanent``.
 * ``source_mode``: ``beans`` (deduct beans) or ``rmb`` (WeChat Pay per order).
 * ``packages``: each ``kind`` is ``beans`` (credit beans) or ``pass`` (extend a pass).
 * ``recharge_channel`` / ``evidence_channel`` / ``source_channel``: ``jsapi`` or ``xpay``.
@@ -22,7 +23,7 @@ from nadou.v3.models import ConfigEntry, ConfigHistory
 
 PRICING_DEFAULTS: dict = {
     "bean_price_fen": 1800,
-    "unlock_scope": "program",
+    "unlock_scope": "search",
     "unlock_beans": 1,
     "unlock_days": None,
     "source_mode": "beans",
@@ -73,7 +74,7 @@ DATA_DEFAULTS: dict = {
     ],
 }
 
-SCOPES = {"program", "pass", "free"}
+SCOPES = {"search", "permanent", "pass", "free", "program"}
 CHANNELS = {"jsapi", "xpay"}
 
 
@@ -91,6 +92,8 @@ class ConfigStore:
         merged = copy.deepcopy(defaults)
         if row is not None and isinstance(row.value, dict):
             merged.update({k: v for k, v in row.value.items() if k in defaults})
+        if key == "pricing" and merged.get("unlock_scope") == "program":
+            merged["unlock_scope"] = "permanent"
         return merged
 
     @staticmethod
@@ -136,7 +139,9 @@ class ConfigStore:
             if not isinstance(rate, (int, float)) or not 0 < rate <= 1:
                 raise ConfigError("source_discount_rate 必须在 (0, 1] 之间")
             if value["unlock_scope"] not in SCOPES:
-                raise ConfigError("unlock_scope 只能是 program / pass / free")
+                raise ConfigError("unlock_scope 只能是 search / permanent / pass / free")
+            if value["unlock_scope"] == "program":
+                value["unlock_scope"] = "permanent"
             if value["source_mode"] not in {"beans", "rmb"}:
                 raise ConfigError("source_mode 只能是 beans / rmb")
             for ch in ("recharge_channel", "evidence_channel", "source_channel"):
@@ -214,7 +219,11 @@ class Policy:
 
     @property
     def unlock_scope(self) -> str:
-        return self.c["unlock_scope"]
+        scope = self.c["unlock_scope"]
+        return "permanent" if scope == "program" else scope
+
+    def charges_per_program(self) -> bool:
+        return self.unlock_scope in {"search", "permanent"}
 
     def unlock_price(self, programs: int) -> int:
         return self.c["unlock_beans"] * programs

@@ -108,7 +108,7 @@ const PRICE_FIELDS = [
   ['source_discount_min_programs', '折扣起点', '同一平台节目数'], ['evidence_fen', '委托取证（分）', '50000 = ¥500'],
   ['evidence_refund_days', '取证退款有效期', '天'], ['recharge_channel', '充值通道', 'jsapi / xpay'],
   ['evidence_channel', '取证通道', 'jsapi / xpay'], ['evidence_xpay_product_id', '取证虚拟支付道具 id', 'xpay 时必填'],
-  ['unlock_scope', '解锁口径', 'program / pass / free'], ['source_mode', '来源计价', 'beans / rmb'],
+  ['unlock_scope', '解锁口径', 'search / permanent / pass / free'], ['source_mode', '来源计价', 'beans / rmb'],
 ];
 const DATA_FIELDS = [
   ['delay_days', '维权片单命中延迟', '天'], ['rights_action', '维权命中处理', 'delay=延迟 / exclude=不入库'],
