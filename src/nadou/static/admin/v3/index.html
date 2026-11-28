@@ -1,0 +1,99 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>那豆在架 · 后台</title><style>
+:root{--ice:#7AF5FE;--ice2:#D8FCFF;--pink:#FF9FEC;--pink2:#FFE0F8;--ink:#2F2F2F;--black:#0B0E13;--bg:#F1F0EF;--g1:#6B6B6B;--g2:#9A9A9A;--g3:#DADAD8;--g4:#EDEDED}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;font-size:13px;color:var(--ink);background:var(--bg);min-height:100vh;display:flex}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+.sd{width:224px;background:var(--black);color:#9ea3ab;padding:24px 14px;flex:none}
+.sd .lg{white-space:nowrap;color:#fff;font-size:16px;font-weight:800;padding:0 10px 22px;display:flex;align-items:center;gap:8px}.sd .lg i{width:26px;height:26px;border-radius:9px;background:var(--ice);color:var(--ink);font-style:normal;display:flex;align-items:center;justify-content:center;font-size:14px}
+.sd a{display:block;padding:11px 14px;border-radius:14px;cursor:pointer;margin-bottom:4px;font-weight:600}.sd a.on{background:var(--ice);color:var(--ink)}
+.sd .ft{position:absolute;bottom:20px;left:24px;font-size:11px;color:#5f656e}
+.mn{flex:1;min-width:0;padding:26px 28px;overflow:auto}
+h2{font-size:22px;font-weight:800;margin-bottom:16px}
+.tabs{display:flex;gap:6px;margin-bottom:14px}.tabs span{height:34px;line-height:34px;padding:0 18px;border-radius:17px;background:#fff;color:var(--g1);font-weight:600;cursor:pointer}.tabs span.on{background:var(--ink);color:#fff}
+.tb{display:flex;gap:10px;align-items:center;margin-bottom:14px}
+.tb input,.tb select{height:36px;border:0;border-radius:18px;padding:0 16px;font-family:inherit;background:#fff;font-size:13px}
+.b{height:34px;padding:0 16px;border-radius:17px;font-size:12.5px;font-weight:600;background:#fff;border:1px solid #CFE8EC;color:var(--ink)}
+.b.k{background:linear-gradient(135deg,#14B8C9,#0A8FA8);color:#fff;border-color:transparent;box-shadow:0 3px 8px rgba(10,143,168,.22)}.b.i{background:#D8FCFF;border-color:#D8FCFF;color:#0A7F96}.b[disabled]{opacity:.35;cursor:default}
+.card{background:#fff;border-radius:20px;padding:6px 8px;box-shadow:0 2px 10px rgba(0,0,0,.04)}
+table{width:100%;border-collapse:collapse}
+th{white-space:nowrap;text-align:left;font-weight:600;padding:12px 10px;color:var(--g2);font-size:12px;border-bottom:1px solid var(--g4)}
+td{white-space:nowrap;padding:12px 10px;border-bottom:1px solid var(--g4);vertical-align:middle}tr:last-child td{border-bottom:0}
+.chip{display:inline-flex;align-items:center;height:22px;padding:0 10px;border-radius:11px;font-size:12px;background:var(--g4);color:var(--g1);font-weight:500;white-space:nowrap}
+.chip.k{background:var(--ink);color:#fff}.chip.i{background:var(--ice);color:var(--ink)}.chip.p{background:var(--pink2);color:var(--ink)}.chip.o{background:#fff;border:1px solid var(--g3)}
+.note{background:var(--ice2);border-radius:14px;padding:11px 16px;color:var(--ink);margin-bottom:14px;line-height:1.6}
+.note b{font-weight:700}
+.fr{display:flex;align-items:center;justify-content:space-between;padding:16px 8px;border-bottom:1px solid var(--g4)}.fr:last-child{border-bottom:0}
+.fr small{display:block;color:var(--g2);margin-top:3px;font-size:12px}
+.fr .in{display:flex;align-items:center;gap:8px}.fr input{width:84px;height:38px;border:0;border-radius:19px;padding:0 16px;text-align:right;background:var(--bg);font-weight:800;font-size:16px;font-family:inherit}
+.v{display:none}.v.on{display:block}
+.mask{position:fixed;inset:0;background:rgba(11,14,19,.55);display:none;align-items:center;justify-content:center;z-index:9}.mask.on{display:flex}
+.dg{background:#fff;border-radius:24px;padding:26px;width:440px}
+.dg h3{font-size:18px;font-weight:800;margin-bottom:8px}.dg p{color:var(--g1);line-height:1.7;margin-bottom:6px}
+.dg .kv{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--g4)}
+.toast{position:fixed;left:50%;top:40px;transform:translateX(-50%);background:var(--black);color:#fff;padding:11px 22px;border-radius:22px;display:none;z-index:20}.toast.on{display:block}
+.mut{color:var(--g2)}
+.fi2{height:38px;border:0;border-radius:19px;padding:0 16px;background:var(--bg);font-family:inherit;font-size:13px;font-weight:600;min-width:0}
+.dz{border:1.5px dashed var(--g3);border-radius:16px;padding:16px;text-align:center;background:var(--bg);color:var(--g1);margin:8px 0}
+.fl{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--g4)}.fl i{width:34px;height:34px;border-radius:10px;background:var(--bg);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;font-style:normal;color:var(--g1)}
+.rd{display:flex;align-items:center;gap:8px;padding:6px 0}.rd i{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--g3);display:inline-block}.rd i.on{border:5px solid var(--ink)}
+.two{display:flex;gap:16px;align-items:flex-start}
+table .b{padding:0 11px;height:30px;font-size:12px}td,th{padding-left:7px!important;padding-right:7px!important}
+
+.sd{position:relative;min-height:100vh}.mn{max-height:100vh}
+.pg{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:10px 4px;color:var(--g2)}
+.login{margin:120px auto;width:360px}.login input{width:100%;margin:6px 0}
+.err{color:#c0392b;margin-top:8px;min-height:18px}
+td.w{white-space:normal;min-width:160px;max-width:320px}
+pre{white-space:pre-wrap;font-size:12px;background:var(--bg);border-radius:12px;padding:10px;max-height:300px;overflow:auto}
+</style></head><body>
+<div class="sd"><div class="lg"><i>那</i>那豆在架 · 后台</div>
+<a data-v="orders" class="on">订单</a><a data-v="price">价格配置</a><a data-v="data">数据入库</a><a data-v="users">用户</a><a data-v="logs">日志</a>
+<div class="ft" id="who"></div></div>
+<div class="mn">
+ <div class="v" id="v-login"><div class="card login" style="padding:24px"><h2>登录</h2>
+  <input class="fi2" id="lu" placeholder="账号" autocomplete="username"><input class="fi2" id="lp" type="password" placeholder="密码" autocomplete="current-password">
+  <div style="text-align:right;margin-top:10px"><button class="b k" id="lb">登录</button></div><div class="err" id="le"></div></div></div>
+
+ <div class="v" id="v-orders"><h2>订单</h2>
+  <div class="tabs" id="otabs"><span data-t="evidence" class="on">委托取证</span><span data-t="source">获取来源</span><span data-t="unlock">解锁</span><span data-t="recharge">充值</span></div>
+  <div class="tb"><input id="oq" placeholder="订单号 / 用户 ID / 节目名" style="width:280px"><select id="os"><option value="">全部状态</option><option value="pending">待处理</option><option value="accepted">已接单</option><option value="done">已完成</option><option value="refunding">退款中</option><option value="refunded">已退款</option><option value="paid">已支付</option><option value="unpaid">待支付</option></select><button class="b k" id="ob">查询</button><span style="flex:1"></span><button class="b" id="oe">导出</button></div>
+  <div class="note" id="onote"></div>
+  <div class="card"><table><thead id="oth"></thead><tbody id="otb"></tbody></table><div class="pg" id="opg"></div></div>
+ </div>
+
+ <div class="v" id="v-price"><h2>价格配置</h2>
+  <div class="two"><div class="card" style="width:560px;padding:4px 20px;flex:none" id="pform"></div>
+  <div class="card" style="flex:1;padding:14px 18px"><div style="font-weight:800;font-size:15px;margin-bottom:6px">充值套餐</div>
+   <table><thead><tr><th>id</th><th>豆数</th><th>金额（分）</th><th>标题</th><th>虚拟支付道具</th></tr></thead><tbody id="ptb"></tbody></table>
+   <div class="mut" style="font-size:12px;margin-top:8px">通道：充值 / 取证 / 来源 可选 jsapi（微信支付商户）或 xpay（虚拟支付）。</div></div></div>
+  <div class="note" style="margin-top:14px">改价只影响之后的新订单；已下单的按下单时的价格快照结算。</div>
+  <div style="text-align:right"><button class="b k" id="psave" style="height:40px;padding:0 30px">保存</button></div>
+  <div class="card" style="margin-top:14px;padding:10px 16px"><b>最近修改</b><div id="phist" class="mut"></div></div>
+ </div>
+
+ <div class="v" id="v-data"><h2>数据入库</h2>
+  <div class="note" id="dnote">W3 数据按 completed_at 增量入库；命中内部维权片单的延迟入库（天数和处理方式见下方数据配置）。</div>
+  <div class="tb"><button class="b i" id="dmx">上传片名平台矩阵 CSV（兜底）</button><button class="b i" id="drt">上传维权片单</button><button class="b i" id="dal">上传别名库</button><span class="mut" id="drs"></span>
+   <input type="file" id="dfile" style="display:none"></div>
+  <div class="card"><table><thead><tr><th>批次</th><th>来源</th><th>状态</th><th>读入</th><th>新增</th><th>更新</th><th>维权命中</th><th>排除</th><th>待分类</th><th>游标至</th><th>开始</th></tr></thead><tbody id="dtb"></tbody></table></div>
+  <h2 style="margin-top:20px">待分类平台</h2>
+  <div class="card"><table><thead><tr><th>平台原始名</th><th>记录数</th><th>归类</th></tr></thead><tbody id="dpt"></tbody></table></div>
+  <h2 style="margin-top:20px">数据配置</h2>
+  <div class="card" style="padding:4px 20px" id="dform"></div>
+  <div style="text-align:right;margin-top:10px"><button class="b k" id="dsave">保存数据配置</button></div>
+ </div>
+
+ <div class="v" id="v-users"><h2>用户</h2>
+  <div class="tb"><input id="uq" placeholder="用户 ID / 昵称 / 手机" style="width:280px"><button class="b k" id="ub">查询</button></div>
+  <div class="two"><div class="card" style="flex:1"><table><thead><tr><th>用户</th><th>注册</th><th>豆余额</th><th></th></tr></thead><tbody id="utb"></tbody></table></div>
+  <div class="card" style="width:460px;padding:14px 18px;flex:none" id="ud"><span class="mut">选择一个用户</span></div></div>
+ </div>
+
+ <div class="v" id="v-logs"><h2>日志</h2>
+  <div class="card"><table><thead><tr><th>时间</th><th>操作人</th><th>对象</th><th>动作</th><th>IP</th><th>内容</th></tr></thead><tbody id="ltb"></tbody></table></div>
+ </div>
+</div>
+<div class="mask" id="mk"><div class="dg" id="mkb"></div></div>
+<div class="toast" id="toast"></div>
+<script src="app.js"></script></body></html>
