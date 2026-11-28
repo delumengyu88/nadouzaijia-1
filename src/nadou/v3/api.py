@@ -15,6 +15,7 @@ from nadou.payments.notify_io import notify_body
 from nadou.v3 import files
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
+from nadou.v3.fmt import iso
 from nadou.v3.ingest import data_updated_to
 from nadou.v3.models import Listing, ProgramUnlock, V3Order
 from nadou.v3.orders import Orders, handle_jsapi_notify, handle_refund_notify, order_view
@@ -108,7 +109,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         updated = data_updated_to(session, now)
         return {
             "platform_count": platforms or 0,
-            "data_updated_to": updated.date().isoformat() if updated else None,
+            "data_updated_to": (iso(updated) or "")[:10] or None,
         }
 
     @app.get("/api/v3/pricing")

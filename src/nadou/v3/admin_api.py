@@ -19,6 +19,7 @@ from nadou.admin.auth import ClientAddress, RequestToken, StaffSessions
 from nadou.models import StaffAccount, User
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
+from nadou.v3.fmt import iso
 from nadou.v3.ingest import (
     IngestError,
     MatrixImporter,
@@ -94,13 +95,13 @@ def _listing_view(r: Listing, now) -> dict:
         "network_type": r.network_type,
         "task_id": r.task_id,
         "filename": r.filename,
-        "first_seen_on": r.first_seen_on.isoformat() if r.first_seen_on else None,
-        "last_seen_on": r.last_seen_on.isoformat() if r.last_seen_on else None,
+        "first_seen_on": iso(r.first_seen_on),
+        "last_seen_on": iso(r.last_seen_on),
         "rights_hit": r.rights_hit,
         "rights_match": r.rights_match,
         "status": r.status,
         "exclude_reason": r.exclude_reason,
-        "publish_at": r.publish_at.isoformat(),
+        "publish_at": iso(r.publish_at),
         "visible": r.status == "published" and r.publish_at <= now,
         "has_frame": bool(r.blur_key),
         "frame_error": r.frame_error,
@@ -121,10 +122,10 @@ def _batch_view(b: IngestBatch) -> dict:
         "rows_unclassified": b.rows_unclassified,
         "excluded_by_reason": b.excluded_by_reason,
         "delay_days": b.delay_days,
-        "cursor_from": b.cursor_from.isoformat() if b.cursor_from else None,
-        "cursor_to": b.cursor_to.isoformat() if b.cursor_to else None,
-        "started_at": b.started_at.isoformat(),
-        "finished_at": b.finished_at.isoformat() if b.finished_at else None,
+        "cursor_from": iso(b.cursor_from),
+        "cursor_to": iso(b.cursor_to),
+        "started_at": iso(b.started_at),
+        "finished_at": iso(b.finished_at),
         "error": b.error,
     }
 
@@ -447,7 +448,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             "history": [
                 {
                     "value": h.value,
-                    "created_at": h.created_at.isoformat(),
+                    "created_at": iso(h.created_at),
                     "created_by": h.created_by,
                 }
                 for h in history
@@ -550,10 +551,10 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                     content,
                     o.beans,
                     f"{o.amount_fen / 100:.2f}",
-                    o.created_at.isoformat(),
-                    o.paid_at.isoformat() if o.paid_at else "",
-                    o.completed_at.isoformat() if o.completed_at else "",
-                    o.refunded_at.isoformat() if o.refunded_at else "",
+                    iso(o.created_at),
+                    (iso(o.paid_at) or ""),
+                    (iso(o.completed_at) or ""),
+                    (iso(o.refunded_at) or ""),
                     o.wx_transaction_id or "",
                 ]
             )
@@ -746,7 +747,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                     "id": u.id,
                     "display_name": u.display_name,
                     "phone": u.phone,
-                    "created_at": u.created_at.isoformat(),
+                    "created_at": iso(u.created_at),
                     "banned": u.ban_type is not None,
                     "balance": bal or 0,
                 }
@@ -774,7 +775,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             "id": user.id,
             "display_name": user.display_name,
             "phone": user.phone,
-            "created_at": user.created_at.isoformat(),
+            "created_at": iso(user.created_at),
             "balance": book.balance(user_id),
             "ledger": [ledger_view(r) for r in book.ledger(user_id, 100)],
             "orders": [order_view(o, staff=True) for o in orders],

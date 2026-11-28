@@ -25,7 +25,7 @@ BANNED = (
 
 def test_served_ui_has_no_banned_labels():
     root = AdminUi.root()
-    text = "\n".join(path.read_text(encoding="utf-8") for path in root.glob("*"))
+    text = "\n".join(path.read_text(encoding="utf-8") for path in root.glob("*") if path.is_file())
     for word in BANNED:
         assert word not in text
     assert "客服消息" in text
@@ -35,6 +35,13 @@ def test_served_ui_has_no_banned_labels():
     assert "普通会员 至 " in text
     assert "生成规则" not in text
     assert "已通知管理员" in text
+
+
+def test_v3_workbench_has_no_banned_labels():
+    root = AdminUi.root() / "v3"
+    text = "\n".join(path.read_text(encoding="utf-8") for path in root.glob("*") if path.is_file())
+    for word in BANNED:
+        assert word not in text
 
 
 def test_demo_pages_and_api_hide_banned_labels(workbench):

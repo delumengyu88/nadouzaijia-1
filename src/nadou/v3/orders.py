@@ -23,6 +23,7 @@ from nadou.payments.gateway import WeChatUpstreamError
 from nadou.v3 import pay
 from nadou.v3.beans import BeanBook, Insufficient
 from nadou.v3.errors import V3Error, not_found
+from nadou.v3.fmt import iso
 from nadou.v3.models import AccessPass, Listing, V3Order
 from nadou.v3.policy import Policy
 from nadou.v3.search import Access, listing_for_user, new_order_no
@@ -53,11 +54,11 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
         "amount_fen": order.amount_fen,
         "items": order.items or [],
         "group_no": order.group_no,
-        "created_at": order.created_at.isoformat(),
-        "paid_at": order.paid_at.isoformat() if order.paid_at else None,
-        "accepted_at": order.accepted_at.isoformat() if order.accepted_at else None,
-        "completed_at": order.completed_at.isoformat() if order.completed_at else None,
-        "refunded_at": order.refunded_at.isoformat() if order.refunded_at else None,
+        "created_at": iso(order.created_at),
+        "paid_at": iso(order.paid_at),
+        "accepted_at": iso(order.accepted_at),
+        "completed_at": iso(order.completed_at),
+        "refunded_at": iso(order.refunded_at),
     }
     if order.kind == "recharge":
         body["package_id"] = order.package_id

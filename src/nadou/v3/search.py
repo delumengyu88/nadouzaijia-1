@@ -19,6 +19,7 @@ from nadou.normalize import ProgramNormalizer
 from nadou.text import RecordAge
 from nadou.v3.beans import BeanBook, Insufficient
 from nadou.v3.errors import V3Error, not_found
+from nadou.v3.fmt import iso
 from nadou.v3.matching import core, masked_label, match_kind
 from nadou.v3.models import AccessPass, Listing, ProgramUnlock, SearchRecord, V3Order
 from nadou.v3.policy import ConfigStore, Policy
@@ -251,7 +252,7 @@ class Searcher:
             results.append({"query": q, "hit": bool(views), "programs": views})
             snapshot.append({"query": q, "programs": snap})
         body = {
-            "searched_at": self.now.isoformat(),
+            "searched_at": iso(self.now),
             "query_count": len(cleaned),
             "hit_queries": sum(1 for r in results if r["hit"]),
             "hit_programs": len(hit_programs),
@@ -290,7 +291,7 @@ class Searcher:
             results.append({"query": q["query"], "hit": bool(views), "programs": views})
         return {
             "search_id": record.id,
-            "searched_at": record.created_at.isoformat(),
+            "searched_at": iso(record.created_at),
             "query_count": len(record.names),
             "hit_queries": sum(1 for r in results if r["hit"]),
             "hit_programs": record.hit_programs,
@@ -309,7 +310,7 @@ def history(session: Session, user_id: str, limit: int, offset: int) -> dict:
         "items": [
             {
                 "search_id": r.id,
-                "searched_at": r.created_at.isoformat(),
+                "searched_at": iso(r.created_at),
                 "names": r.names[:5],
                 "query_count": len(r.names),
                 "hit_programs": r.hit_programs,

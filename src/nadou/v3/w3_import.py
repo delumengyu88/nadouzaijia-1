@@ -24,6 +24,7 @@ from pathlib import Path
 from nadou.config import get_settings
 from nadou.cos_frames import CosObjectClient
 from nadou.text import RecordAge
+from nadou.v3.fmt import iso
 
 
 class W3SourceError(RuntimeError):
@@ -120,8 +121,8 @@ def import_once(
                 "rows_excluded": batch.rows_excluded,
                 "rows_unclassified": batch.rows_unclassified,
                 "excluded_by_reason": batch.excluded_by_reason,
-                "cursor_from": batch.cursor_from.isoformat() if batch.cursor_from else None,
-                "cursor_to": batch.cursor_to.isoformat() if batch.cursor_to else None,
+                "cursor_from": iso(batch.cursor_from),
+                "cursor_to": iso(batch.cursor_to),
             }
     except (IngestError, ValueError) as exc:
         with session_factory() as session, session.begin():

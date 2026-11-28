@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from nadou.v3.errors import V3Error
+from nadou.v3.fmt import iso
 from nadou.v3.models import BeanAccount, BeanLedger
 
 
@@ -105,5 +106,5 @@ def ledger_view(row: BeanLedger) -> dict:
         "balance_after": row.balance_after,
         "order_no": row.order_no,
         "note": row.note,
-        "created_at": row.created_at.isoformat(),
+        "created_at": iso(row.created_at),
     }
