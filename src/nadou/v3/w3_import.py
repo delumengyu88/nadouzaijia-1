@@ -1,15 +1,17 @@
 """W3 import chain (independent of the W2 sync-puller / w2-import chain).
 
-Source: 大刀账号下 COS 桶 (NADOU_W3_COS_*): 片名平台矩阵.csv, frames_manifest.json and
-``w2-index-export/frames/``. Until cross-account read access exists, ``--source DIR``
-reads the same three things from a local directory (``DIR/片名平台矩阵.csv``,
-``DIR/frames_manifest.json``, ``DIR/<frames prefix>/frames/...``).
+Source: 大刀账号下 COS 桶 (NADOU_W3_COS_*): 片名平台矩阵.csv, frames_manifest.json,
+``w2-index-export/任务列表.csv`` and ``w2-index-export/frames/``. Until
+cross-account read access exists, ``--source DIR`` reads the same objects from a
+local directory (``DIR/片名平台矩阵.csv``, ``DIR/frames_manifest.json``,
+``DIR/w2-index-export/任务列表.csv``, ``DIR/<frames prefix>/frames/...``).
 
 One run = one ``v3_ingest_batches`` row: matrix is 节目名称/平台/出现帧数/task_id列表/
-覆盖平台数; dates come from optional 任务列表.csv (or local tasks) and drive the
-incremental cursor. Rights hits delayed, 五分类, then screenshots copied to
-the new bucket. Each step has its own transaction; a failed import keeps serving the
-previous data.
+覆盖平台数; the task catalog (status=done, no test files) supplies filenames,
+网络类型 and completed_at. Display dates come from the filename; the incremental
+cursor uses completed_at. Local tasks (same id set as W2) fill missing ids.
+Rights hits delayed, 五分类, then screenshots copied to the new bucket. Each
+step has its own transaction; a failed import keeps serving the previous data.
 
     python -m nadou v3-w3-import [--source DIR] [--full] [--no-frames] [--frames-limit N]
     python -m nadou v3-copy-frames [--source DIR] [--limit N] [--retry-failed]

@@ -17,7 +17,13 @@ from nadou.main import create_app
 from nadou.models import User
 from nadou.v3 import samples
 from nadou.v3.frames_copy import copy_frames
-from nadou.v3.ingest import MatrixImporter, parse_rights_csv, recheck_rights, replace_rights
+from nadou.v3.ingest import (
+    MatrixImporter,
+    load_tasks,
+    parse_rights_csv,
+    recheck_rights,
+    replace_rights,
+)
 from nadou.v3.matching import masked_label, match_kind
 from nadou.v3.models import BeanLedger, Listing, V3Order
 from nadou.v3.policy import ConfigStore
@@ -617,6 +623,155 @@ def test_w3_matrix_uses_real_columns_and_task_dates(session, clock, v3_env):
     assert row.filename and "2026" in row.filename
     assert row.first_seen_on < row.last_seen_on
     assert row.source_frame_key and row.source_frame_key.startswith("w2-index-export/frames/")
+    assert tasks.startswith(b"\xef\xbb\xbf")
+    theader = tasks.split(b"\n", 1)[0].decode("utf-8-sig").strip()
+    assert theader.split(",") == ["task_id", "filename", "completed_at", "网络类型", "status"]
+    old = session.scalar(select(Listing).where(Listing.program_name == "理想之城"))
+    assert old is not None and old.platform_type == "IPTV" and old.network_type is None
+    names = set(session.scalars(select(Listing.program_name)))
+    assert {"未来电视", "腾讯视频", "作废入库", "测试大文件", "快速测试"}.isdisjoint(names)
+
+
+def test_w3_task_list_filters_and_title_blacklist(session, clock):
+    matrix, manifest, _frames, tasks = samples.build(clock)
+    batch = MatrixImporter(session, clock).run(matrix, manifest, tasks=tasks)
+    reasons = batch.excluded_by_reason
+    assert reasons.get("title_is_platform", 0) >= 2
+    examples = reasons["examples"]["title_is_platform"]
+    assert "未来电视" in examples and "腾讯视频" in examples
+    assert reasons.get("test", 0) >= 2
+    assert reasons.get("not_completed", 0) >= 1
+    report = reasons["tasks"]
+    assert report["total"] >= report["used"] + report["not_done"] + report["test"]
+    assert report["not_done"] >= 2 and report["test"] >= 2
+    # Spaced / BOM headers still map 网络类型 and status.
+    raw = (
+        "\ufefftask_id,filename,completed_at, 网络类型 , status \n"
+        "abcd0001,公网_腾讯视频APP_狂飙_20260301.mp4,2026-03-01 12:00:00, 公网 , done \n"
+        "abcd0002,test_10mb.mp4,2026-03-02 12:00:00,其他,done\n"
+        "abcd0003,专网_广东移动IPTV_作废_20260303.mp4,2026-03-03 12:00:00,专网,cancelled\n"
+        "abcd0004,电信IPTV-理想之城.mp4,2026-03-04 12:00:00,其他,done\n"
+    ).encode()
+    catalog = load_tasks(raw)
+    assert catalog["abcd0001"].network == "公网" and catalog["abcd0001"].status == "done"
+    assert catalog["abcd0004"].network is None  # 其他 + 无前缀
+    from nadou.v3.ingest import is_usable_task
+
+    assert is_usable_task(catalog["abcd0001"]) and is_usable_task(catalog["abcd0004"])
+    assert not is_usable_task(catalog["abcd0002"]) and not is_usable_task(catalog["abcd0003"])
+
+
+def test_w3_increment_follows_completed_at_not_filename_date(session, clock):
+    """A later completed_at is ingested even when the filename date is older than the cursor."""
+    from nadou.text import RecordAge
+
+    def matrix_csv(rows):
+        buf = "\ufeff节目名称,平台,出现帧数,task_id列表,覆盖平台数\n"
+        for name, platform, tid in rows:
+            buf += f"{name},{platform},17,{tid},1\n"
+        return buf.encode()
+
+    def tasks_csv(rows):
+        buf = "\ufefftask_id,filename,completed_at,网络类型,status\n"
+        for tid, fname, done, net in rows:
+            buf += f"{tid},{fname},{done},{net},done\n"
+        return buf.encode()
+
+    first_tasks = tasks_csv(
+        [
+            (
+                "t1",
+                "专网_广东移动IPTV_狂飙_20260101.mp4",
+                "2026-01-10 08:00:00",
+                "专网",
+            )
+        ]
+    )
+    first = MatrixImporter(session, clock).run(
+        matrix_csv([("狂飙", "广东移动IPTV", "t1")]), None, tasks=first_tasks
+    )
+    assert first.rows_new == 1
+    row = session.scalar(select(Listing).where(Listing.program_name == "狂飙"))
+    assert row.last_seen_on.astimezone(RecordAge.TZ).strftime("%Y%m%d") == "20260101"
+    later = tasks_csv(
+        [
+            (
+                "t1",
+                "专网_广东移动IPTV_狂飙_20260101.mp4",
+                "2026-01-10 08:00:00",
+                "专网",
+            ),
+            (
+                "t2",
+                "专网_广东移动IPTV_三体_20260102.mp4",
+                "2026-01-11 09:00:00",
+                "专网",
+            ),
+        ]
+    )
+    again = MatrixImporter(session, clock + timedelta(hours=1)).run(
+        matrix_csv([("狂飙", "广东移动IPTV", "t1"), ("三体", "广东移动IPTV", "t2")]),
+        None,
+        tasks=later,
+    )
+    assert again.excluded_by_reason.get("before_cursor", 0) == 1
+    assert again.rows_new == 1
+    assert session.scalar(select(Listing).where(Listing.program_name == "三体")) is not None
+
+
+def test_w3_admin_title_blacklist_is_appended(session, clock):
+    ConfigStore.put(session, "data", {"title_blacklist": ["自定义垃圾名"]}, clock, "t")
+    matrix = (
+        "\ufeff节目名称,平台,出现帧数,task_id列表,覆盖平台数\n"
+        "自定义垃圾名,广东移动IPTV,17,t1,1\n"
+        "狂飙,广东移动IPTV,17,t1,1\n"
+    ).encode()
+    tasks = (
+        "\ufefftask_id,filename,completed_at,网络类型,status\n"
+        "t1,专网_广东移动IPTV_狂飙_20260101.mp4,2026-01-10 08:00:00,专网,done\n"
+    ).encode()
+    batch = MatrixImporter(session, clock).run(matrix, None, tasks=tasks)
+    assert batch.excluded_by_reason.get("title_is_platform") == 1
+    assert "自定义垃圾名" in batch.excluded_by_reason["examples"]["title_is_platform"]
+    assert session.scalar(select(Listing).where(Listing.program_name == "狂飙")) is not None
+    assert session.scalar(select(Listing).where(Listing.program_name == "自定义垃圾名")) is None
+
+
+def test_filename_date_accepts_yyyymm_and_test_names(session, clock):
+    from datetime import datetime
+
+    from nadou.text import RecordAge
+    from nadou.v3.ingest import _date_from_filename, is_test_file, parse_rights_xlsx
+
+    assert _date_from_filename("202607-公网-爱电影视-电视剧.mp4") == datetime(
+        2026, 7, 1, tzinfo=RecordAge.TZ
+    )
+    assert _date_from_filename("专网_平台_片_20261128.mp4").day == 28
+    assert _date_from_filename("公网 小米电视 少儿.mp4") is None
+    assert is_test_file("long_test.mp4") and is_test_file("广东电信-（测试）mp4.mp4")
+    assert is_test_file("test_10mb.mp4") and is_test_file("quick_test.mp4")
+    assert not is_test_file("华为视频电视剧.mp4")
+
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    anime = wb.active
+    anime.title = "动漫"
+    anime.append(["序号", "中文片名"])
+    anime.append([1, "咔咔历险记 第一季"])
+    movie = wb.create_sheet("电影")
+    movie.append(["序号", "片名", "别名", "英文名"])
+    movie.append([1, "水牛男孩", "/", "Buffalo Boys"])
+    ip = wb.create_sheet("IP")
+    ip.append(["序号", "IP"])
+    ip.append([1, "西西安安"])
+    buf = __import__("io").BytesIO()
+    wb.save(buf)
+    entries = parse_rights_xlsx(buf.getvalue())
+    spellings = {s for s, c, k in entries}
+    assert "咔咔历险记 第一季" in spellings and "水牛男孩" in spellings
+    assert "Buffalo Boys" in spellings
+    assert "西西安安" not in spellings
 
 
 def test_legacy_membership_converts_remaining_days_to_beans(session, clock):

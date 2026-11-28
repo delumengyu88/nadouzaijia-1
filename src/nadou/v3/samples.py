@@ -6,8 +6,9 @@ task_id列表 is a comma-separated list (csv-quoted when it contains commas).
 
 frames_manifest.json: {"entries":[{"task_id","program_name","ts","frame","path"}, ...]}
 
-日期不在矩阵里，由可选的 任务列表.csv（task_id, filename, completed_at）补上；
-文件名形如 ``<公网|专网>_<平台>_<片名>_<YYYYMMDD>.mp4``。
+日期不在矩阵里，由 ``w2-index-export/任务列表.csv``（task_id, filename,
+completed_at, 网络类型, status）补上；文件名形如
+``<公网|专网>_<平台>_<片名>_<YYYYMMDD>.mp4``。旧格式无前缀时按文件名规则推断五分类。
 """
 
 import csv
@@ -82,7 +83,7 @@ def build(
                 }
             )
             frames[key] = frame_jpeg(f"{program} @ {platform} {ts}")
-            tasks_rows.append((tid, fname, done.isoformat()))
+            tasks_rows.append((tid, fname, done.isoformat(), network, "done"))
             # A second, earlier sighting on the first platform of 狂飙, to exercise
             # comma-separated task_id列表 and first/last seen.
             if program == "狂飙" and qi == 0:
@@ -105,7 +106,91 @@ def build(
                     }
                 )
                 frames[key2] = frame_jpeg(f"{program} @ {platform} {ts2}")
-                tasks_rows.append((tid2, fname2, (earlier + timedelta(hours=6)).isoformat()))
+                tasks_rows.append(
+                    (tid2, fname2, (earlier + timedelta(hours=6)).isoformat(), network, "done")
+                )
+
+    # Real-catalog extras: cancelled / duplicate / test files / old no-prefix
+    # names / OCR platform titles. These exercise import rules without changing
+    # the main program×platform coverage used by search tests.
+    def _extra_task(
+        fname, network, status, day_offset, program=None, platform=None, with_frame=False
+    ):
+        nonlocal task
+        day = now - timedelta(days=day_offset)
+        done = day + timedelta(hours=6)
+        tid = _tid(task)
+        task += 1
+        tasks_rows.append((tid, fname, done.isoformat(), network, status))
+        if program and platform:
+            ts, frame = "00:01:00", "00-01-00.jpg"
+            key = f"w2-index-export/frames/{tid}/{frame}"
+            groups.setdefault((program, platform), []).append((tid, day, done, ts, key, fname))
+            if with_frame:
+                entries.append(
+                    {
+                        "task_id": tid,
+                        "program_name": program,
+                        "ts": ts,
+                        "frame": frame,
+                        "path": key,
+                    }
+                )
+                frames[key] = frame_jpeg(f"{program} @ {platform} {ts}")
+        return tid
+
+    _extra_task("专网_广东移动IPTV_作废片_20260101.mp4", "专网", "cancelled", 10)
+    _extra_task("专网_广东移动IPTV_重复片_20260102.mp4", "专网", "duplicate", 9)
+    _extra_task("test_10mb.mp4", "其他", "done", 8, program="测试大文件", platform="广东移动IPTV")
+    _extra_task("quick_test.mp4", "其他", "done", 7, program="快速测试", platform="广东移动IPTV")
+    _extra_task(
+        "电信IPTV-理想之城.mp4",
+        "其他",
+        "done",
+        5,
+        program="理想之城",
+        platform="江苏电信",
+        with_frame=True,
+    )
+    _extra_task(
+        "北京移动IPTV-视嘉影视.mp4",
+        "",
+        "done",
+        4,
+        program="新闻联播",
+        platform="北京移动",
+        with_frame=True,
+    )
+    _extra_task(
+        "专网_广东移动IPTV_未来电视_20260301.mp4",
+        "专网",
+        "done",
+        6,
+        program="未来电视",
+        platform="广东移动IPTV",
+        with_frame=True,
+    )
+    _extra_task(
+        "公网_腾讯视频APP_腾讯视频_20260302.mp4",
+        "公网",
+        "done",
+        6,
+        program="腾讯视频",
+        platform="腾讯视频APP",
+        with_frame=True,
+    )
+    cancelled_only = _extra_task("专网_广东移动IPTV_作废入库_20260103.mp4", "专网", "cancelled", 11)
+    # A matrix row whose only task is cancelled should be excluded.
+    groups.setdefault(("作废入库", "广东移动IPTV"), []).append(
+        (
+            cancelled_only,
+            now - timedelta(days=11),
+            now - timedelta(days=11),
+            "00:00:00",
+            "",
+            "专网_广东移动IPTV_作废入库_20260103.mp4",
+        )
+    )
 
     coverage = {}
     for program, platform in groups:
@@ -120,8 +205,9 @@ def build(
         w.writerow([program, platform, frames_n, ids, coverage[program]])
 
     tbuf = io.StringIO()
+    tbuf.write("\ufeff")
     tw = csv.writer(tbuf)
-    tw.writerow(["task_id", "filename", "completed_at"])
+    tw.writerow(["task_id", "filename", "completed_at", "网络类型", "status"])
     tw.writerows(tasks_rows)
     manifest = json.dumps({"entries": entries}, ensure_ascii=False).encode()
     return buf.getvalue().encode("utf-8"), manifest, frames, tbuf.getvalue().encode("utf-8")
@@ -132,7 +218,9 @@ def write_dir(target: Path, now: datetime) -> Path:
     target.mkdir(parents=True, exist_ok=True)
     (target / "片名平台矩阵.csv").write_bytes(matrix)
     (target / "frames_manifest.json").write_bytes(manifest)
-    (target / "任务列表.csv").write_bytes(tasks)
+    tasks_path = target / "w2-index-export" / "任务列表.csv"
+    tasks_path.parent.mkdir(parents=True, exist_ok=True)
+    tasks_path.write_bytes(tasks)
     for key, data in frames.items():
         path = target / key
         path.parent.mkdir(parents=True, exist_ok=True)

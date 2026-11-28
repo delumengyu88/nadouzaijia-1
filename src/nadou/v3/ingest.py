@@ -1,11 +1,12 @@
 """W3 import chain: 片名平台矩阵.csv + frames_manifest.json (大刀 COS 桶) into v3_listings,
 and load the rights list.
 
-Rules (功能清单 v3.7 + 11-28 数据决定):
+Rules (功能清单 v3.7 + 11-28 / 11-29 数据决定):
 
 * One row of the matrix is one program on one platform. Rows are cleaned first: empty
-  title or platform, ``test_`` rows, stop-word titles, non-consensus or unfinished rows
-  (when those columns exist) are counted and skipped.
+  title or platform, test files (``test_`` / ``quick_test`` and similar), stop-word
+  titles, titles that are really a platform or nav label, non-consensus or unfinished
+  rows (when those columns exist) are counted and skipped.
 * A program that matches the rights list (正名/别名/又名/英文名/别名库, word-boundary
   fuzzy) is published ``delay_days`` after it is first ingested. Everything else is
   published at ingest time. Listings not yet visible are re-checked on every run.
@@ -13,10 +14,16 @@ Rules (功能清单 v3.7 + 11-28 数据决定):
 * Nothing is deleted. A listing missing from a later matrix stays as it was.
 
 Real matrix (大刀, 2026-11-29): 节目名称,平台,出现帧数,task_id列表,覆盖平台数,
-UTF-8 with BOM. ``task_id列表`` is a comma-separated list of task ids. There is no
-date or completed_at in the matrix; dates come from an optional 任务列表.csv
-(task_id, filename, completed_at) or the local ``tasks`` table (filename / completed
-time). Incremental cursor uses those task dates when they exist; otherwise every
+UTF-8 with BOM. Column 1 is the program, column 2 is the platform. ``task_id列表``
+is a comma-separated list of task ids. The matrix covers a subset of tasks.
+
+The full task_id catalog is ``w2-index-export/任务列表.csv`` (task_id, filename,
+completed_at, 网络类型, status; UTF-8 with BOM, headers may have surrounding
+spaces). Only ``status=done`` is used; test files are dropped. A 公网/专网 prefix
+or 网络类型 is used when present; older names without a prefix are classified
+from the filename (e.g. IPTV), otherwise 待分类. Display dates come from the
+filename; the incremental cursor uses completed_at. Local ``tasks`` (same id
+set as W2) fills ids the sidecar does not have. Without any task dates, every
 run upserts the full snapshot and does not skip by cursor.
 """
 
@@ -54,7 +61,7 @@ COLUMNS = {
     "collected": ("采集日期", "采集时间", "collected_at", "collected_on", "date"),
     "completed_at": ("completed_at", "完成时间"),
     "timestamp": ("timestamp", "timestamps", "时间戳", "frame_ts", "首帧时间"),
-    "network": ("network_type", "公网/专网", "网络类型"),
+    "network": ("网络类型", "network_type", "公网/专网"),
     "hit_type": ("hit_type", "命中类型"),
     "status": ("status", "状态"),
 }
@@ -63,10 +70,71 @@ TASK_COLUMNS = {
     "filename": ("filename", "文件名", "视频文件名", "file_name", "raw_filename"),
     "completed_at": ("completed_at", "完成时间", "file_uploaded_at"),
     "collected": ("采集日期", "采集时间", "collected_at", "date"),
-    "network": ("network_type", "公网/专网", "网络类型"),
+    "network": ("网络类型", "network_type", "公网/专网"),
     "status": ("status", "状态"),
 }
+_DONE_STATUS = frozenset({"done", "完成", "已完成", "completed"})
+# 节目名称里被 OCR 误识别成平台/导航的常用品牌。导入时再并上矩阵「平台」列
+# 去重值和后台 data.title_blacklist 追加项。
+DEFAULT_PLATFORM_TITLES = (
+    "未来电视",
+    "腾讯视频",
+    "腾讯",
+    "爱奇艺",
+    "优酷",
+    "芒果TV",
+    "芒果tv",
+    "哔哩哔哩",
+    "bilibili",
+    "b站",
+    "百视通",
+    "bestv",
+    "银河奇异果",
+    "奇异果",
+    "酷喵",
+    "cibn",
+    "云视听",
+    "南传",
+    "1905电影网",
+    "1905",
+    "西瓜视频",
+    "抖音",
+    "快手",
+    "搜狐视频",
+    "咪咕视频",
+    "咪咕",
+    "pptv",
+    "乐视",
+    "风行",
+    "华数TV",
+    "华数",
+    "歌华有线",
+    "歌华",
+    "天威",
+    "央视频",
+    "微信视频号",
+    "移动IPTV",
+    "电信IPTV",
+    "联通IPTV",
+    "IPTV",
+    "OTT",
+    "APP",
+    "有线",
+    "小程序",
+    "专网",
+    "公网",
+    "首页",
+    "推荐",
+    "热播",
+    "导航",
+    "栏目",
+    "频道",
+    "点播",
+    "回看",
+    "分类",
+)
 _DATE_IN_NAME = re.compile(r"(20\d{2})[-._]?([01]\d)[-._]?([0-3]\d)")
+_YEAR_MONTH = re.compile(r"(?<!\d)(20\d{2})([01]\d)(?!\d)")
 _TS = re.compile(r"(\d{1,2}):(\d{2}):(\d{2})")
 _CHUNK = 500
 
@@ -117,12 +185,74 @@ def _date_from_filename(name: str | None) -> datetime | None:
     if not name:
         return None
     m = _DATE_IN_NAME.search(name)
+    if m:
+        try:
+            return datetime(int(m[1]), int(m[2]), int(m[3]), tzinfo=RecordAge.TZ)
+        except ValueError:
+            pass
+    m = _YEAR_MONTH.search(name)
     if not m:
         return None
     try:
-        return datetime(int(m[1]), int(m[2]), int(m[3]), tzinfo=RecordAge.TZ)
+        return datetime(int(m[1]), int(m[2]), 1, tzinfo=RecordAge.TZ)
     except ValueError:
         return None
+
+
+def is_test_file(name: str | None) -> bool:
+    """test_10mb, quick_test, long_test, test_ prefix, and names marked 测试."""
+    raw = name or ""
+    folded = TextNormalizer.fold(raw)
+    if not folded:
+        return False
+    base = folded.rsplit("/", 1)[-1]
+    if "quick_test" in base or "long_test" in base:
+        return True
+    if "（测试）" in raw or "(测试)" in raw:
+        return True
+    if base.startswith("test_") or base.startswith("test-"):
+        return True
+    if re.search(r"(?:^|[._\-])test(?:[._\-]|$|\d)", base):
+        return True
+    return False
+
+
+def _status_done(status: str | None) -> bool:
+    if not status:
+        return True
+    return TextNormalizer.fold(status) in {TextNormalizer.fold(s) for s in _DONE_STATUS}
+
+
+def is_usable_task(meta: "TaskMeta") -> bool:
+    return _status_done(meta.status) and not is_test_file(meta.filename)
+
+
+def folded_title_blacklist(
+    platforms: Iterable[str], extra: Iterable[str] | None = None
+) -> set[str]:
+    names = set(DEFAULT_PLATFORM_TITLES)
+    names.update(p for p in platforms if p)
+    names.update(x for x in (extra or []) if x)
+    return {TextNormalizer.fold(n) for n in names if TextNormalizer.fold(n)}
+
+
+def title_is_platform(title: str, blacklist: set[str]) -> bool:
+    folded = TextNormalizer.fold(title)
+    if folded in blacklist:
+        return True
+    return TextNormalizer.fold(ProgramNormalizer.canonical(title)) in blacklist
+
+
+def task_catalog_report(catalog: dict[str, "TaskMeta"]) -> dict[str, int]:
+    used = test = not_done = 0
+    for meta in catalog.values():
+        if is_test_file(meta.filename):
+            test += 1
+        elif not _status_done(meta.status):
+            not_done += 1
+        else:
+            used += 1
+    return {"total": len(catalog), "used": used, "not_done": not_done, "test": test}
 
 
 def _parse_task_ids(text: str | None) -> list[str]:
@@ -148,7 +278,8 @@ class TaskMeta:
 
     @property
     def date(self) -> datetime | None:
-        return self.collected or self.completed_at
+        """Display date: from the filename only (not completed_at)."""
+        return self.collected
 
 
 def _meta_from_row(task_id: str, filename, completed_at, collected, network, status) -> TaskMeta:
@@ -166,7 +297,11 @@ def _meta_from_row(task_id: str, filename, completed_at, collected, network, sta
 
 
 def load_tasks(content: bytes | None) -> dict[str, TaskMeta]:
-    """Optional 任务列表.csv: task_id, filename, completed_at (and aliases)."""
+    """任务列表.csv: task_id, filename, completed_at, 网络类型, status (and aliases).
+
+    Headers are folded so a UTF-8 BOM and surrounding spaces are tolerated.
+    Every parsed row is returned; callers filter with ``is_usable_task``.
+    """
     if not content:
         return {}
     text = content.decode("utf-8-sig")
@@ -210,7 +345,7 @@ def load_tasks(content: bytes | None) -> dict[str, TaskMeta]:
 
 
 def tasks_from_db(session: Session) -> dict[str, TaskMeta]:
-    """Best-effort: local W2 ``tasks`` rows, used only when a sidecar has no date."""
+    """Local W2 ``tasks`` rows (same task_id set). Fills ids the sidecar lacks."""
     from nadou.models import Task
 
     out: dict[str, TaskMeta] = {}
@@ -265,9 +400,24 @@ class IngestStats:
     rights: int = 0
     unclassified: int = 0
     excluded: dict = field(default_factory=dict)
+    examples: dict = field(default_factory=dict)
+    task_report: dict = field(default_factory=dict)
 
-    def exclude(self, reason: str) -> None:
+    def exclude(self, reason: str, sample: str | None = None) -> None:
         self.excluded[reason] = self.excluded.get(reason, 0) + 1
+        if not sample:
+            return
+        bucket = self.examples.setdefault(reason, [])
+        if sample not in bucket and len(bucket) < 20:
+            bucket.append(sample)
+
+    def report(self) -> dict:
+        out = dict(self.excluded)
+        if self.examples:
+            out["examples"] = self.examples
+        if self.task_report:
+            out["tasks"] = self.task_report
+        return out
 
 
 def read_matrix(
@@ -275,6 +425,7 @@ def read_matrix(
     stats: IngestStats,
     since: datetime | None = None,
     tasks: dict[str, TaskMeta] | None = None,
+    title_extra: Iterable[str] | None = None,
 ) -> dict[tuple[str, str], MatrixRow]:
     text = content.decode("utf-8-sig")
     reader = csv.reader(io.StringIO(text))
@@ -291,10 +442,12 @@ def read_matrix(
         value = (row[i] or "").strip()
         return value or None
 
+    raw_rows = [row for row in reader if any(row)]
+    platforms = {cell(row, "platform") for row in raw_rows if cell(row, "platform")}
+    blacklist = folded_title_blacklist(platforms, title_extra)
+
     merged: dict[tuple[str, str], MatrixRow] = {}
-    for row in reader:
-        if not any(row):
-            continue
+    for row in raw_rows:
         stats.total += 1
         title = cell(row, "program")
         platform = cell(row, "platform")
@@ -302,31 +455,32 @@ def read_matrix(
             stats.exclude("missing_field")
             continue
         filename = cell(row, "filename")
-        if any(
-            TextNormalizer.fold(v or "").startswith("test_") for v in (title, platform, filename)
-        ):
-            stats.exclude("test")
+        if any(is_test_file(v) for v in (title, platform, filename)):
+            stats.exclude("test", title)
             continue
         hit_type = cell(row, "hit_type")
         if hit_type and hit_type.lower() not in {"consensus", "共识"}:
-            stats.exclude("not_consensus")
+            stats.exclude("not_consensus", title)
             continue
         status = cell(row, "status")
-        if "status" in cols and (status or "").lower() not in {
-            "done",
-            "完成",
-            "已完成",
-            "completed",
-        }:
-            stats.exclude("not_completed")
+        if "status" in cols and not _status_done(status):
+            stats.exclude("not_completed", title)
+            continue
+        if title_is_platform(title, blacklist):
+            stats.exclude("title_is_platform", title)
             continue
         canonical = ProgramNormalizer.canonical(title)
         if not ProgramTitleGuard.is_billable(canonical):
-            stats.exclude("stop_word")
+            stats.exclude("stop_word", title)
             continue
         task_ids = _parse_task_ids(cell(row, "task_ids"))
-        metas = [tasks[t] for t in task_ids if tasks and t in tasks]
-        # Date: sidecar / local tasks first, then a filename or collected column on the row.
+        known = [tasks[t] for t in task_ids if tasks and t in tasks]
+        metas = [m for m in known if is_usable_task(m)]
+        if known and not metas:
+            reason = "test" if all(is_test_file(m.filename) for m in known) else "not_completed"
+            stats.exclude(reason, title)
+            continue
+        # Display date: filename (or an explicit collected column). Cursor: completed_at.
         collected = None
         completed_at = _parse_time(cell(row, "completed_at"))
         dates = [m.date for m in metas if m.date]
@@ -336,16 +490,9 @@ def read_matrix(
             collected = _date_from_filename(filename) or _parse_time(cell(row, "collected"))
         if completed_at is None:
             done = [m.completed_at for m in metas if m.completed_at]
-            completed_at = max(done) if done else collected
+            completed_at = max(done) if done else None
         if since is not None and completed_at is not None and completed_at <= since:
             stats.exclude("before_cursor")
-            continue
-        # A row whose every task is unfinished is dropped when we have status.
-        if metas and all(
-            m.status and m.status.lower() not in {"done", "完成", "已完成", "completed"}
-            for m in metas
-        ):
-            stats.exclude("not_completed")
             continue
         ts_match = _TS.search(cell(row, "timestamp") or "")
         frame_ts = f"{int(ts_match[1]):02d}:{ts_match[2]}:{ts_match[3]}" if ts_match else None
@@ -401,6 +548,8 @@ def load_manifest(content: bytes | None) -> dict[tuple[str, str], str]:
 
 _SPLIT = re.compile(r"[/／、,，;；|｜\n]+")
 RIGHTS_COLUMNS = {"正名": "正名", "别名": "别名", "又名": "又名", "英文名": "英文名"}
+# Real 可维权节目片单.xlsx uses these sheet headers instead of 正名.
+RIGHTS_TITLE_ALIASES = {"中文片名": "正名", "片名": "正名", "名称": "正名", "作品名称": "正名"}
 
 
 def parse_rights_csv(content: bytes) -> list[tuple[str, str, str]]:
@@ -421,20 +570,40 @@ def parse_rights_csv(content: bytes) -> list[tuple[str, str, str]]:
             if kind == "正名" or i >= len(row):
                 continue
             for spelling in _SPLIT.split(row[i] or ""):
-                if spelling.strip():
-                    out.append((spelling.strip(), main, kind))
+                value = spelling.strip()
+                if value and value not in {"/", "／", "-", "—", "无", "无。"}:
+                    out.append((value, main, kind))
     return out
 
 
 def parse_rights_xlsx(content: bytes) -> list[tuple[str, str, str]]:
+    """All sheets. Title column may be 正名 / 中文片名 / 片名 / 名称 / 作品名称."""
     from openpyxl import load_workbook
 
     wb = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-    buf = io.StringIO()
-    writer = csv.writer(buf)
-    for row in wb.worksheets[0].iter_rows(values_only=True):
-        writer.writerow(["" if v is None else str(v) for v in row])
-    return parse_rights_csv(buf.getvalue().encode())
+    out: list[tuple[str, str, str]] = []
+    for sheet in wb.worksheets:
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        rows = list(sheet.iter_rows(values_only=True))
+        if not rows:
+            continue
+        header = []
+        for cell in rows[0]:
+            text = "" if cell is None else str(cell).strip()
+            header.append(RIGHTS_TITLE_ALIASES.get(text, text))
+        if not any(TextNormalizer.fold(h) == "正名" for h in header):
+            continue
+        writer.writerow(header)
+        for row in rows[1:]:
+            writer.writerow(["" if v is None else str(v) for v in row])
+        try:
+            out.extend(parse_rights_csv(buf.getvalue().encode()))
+        except IngestError:
+            continue
+    if not out:
+        raise IngestError("维权片单缺少列：正名")
+    return out
 
 
 def parse_alias_map(content: bytes) -> list[tuple[str, str, str]]:
@@ -522,15 +691,20 @@ class MatrixImporter:
     ) -> IngestBatch:
         """W3 片名平台矩阵.csv.
 
-        Incremental by the latest task date (from 任务列表.csv or local tasks) unless
-        ``full``. When no task dates exist the whole snapshot is upserted every run.
+        Incremental by completed_at from the task catalog unless ``full``. Display
+        dates come from the filename. When no completed_at values exist the whole
+        snapshot is upserted every run.
         """
         stats = IngestStats()
         catalog = tasks if isinstance(tasks, dict) else load_tasks(tasks)
         catalog = merge_tasks(catalog, tasks_from_db(self.session))
-        dated = any(m.date for m in catalog.values())
+        stats.task_report = task_catalog_report(catalog)
+        data = ConfigStore.get(self.session, "data")
+        dated = any(m.completed_at or m.collected for m in catalog.values())
         since = None if full or not dated else self.last_cursor()
-        rows = read_matrix(matrix, stats, since, catalog)
+        rows = read_matrix(
+            matrix, stats, since, catalog, title_extra=data.get("title_blacklist") or []
+        )
         batch = self.apply(
             rows, stats, load_manifest(manifest), source, hashlib.sha256(matrix).hexdigest()
         )
@@ -680,9 +854,9 @@ class MatrixImporter:
         batch.rows_new = stats.new
         batch.rows_updated = stats.updated
         batch.rows_rights = stats.rights
-        batch.rows_excluded = sum(stats.excluded.values())
+        batch.rows_excluded = sum(v for v in stats.excluded.values() if isinstance(v, int))
         batch.rows_unclassified = stats.unclassified
-        batch.excluded_by_reason = stats.excluded
+        batch.excluded_by_reason = stats.report()
         self.session.flush()
         return batch
 

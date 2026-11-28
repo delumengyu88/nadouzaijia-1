@@ -157,8 +157,10 @@ class Settings(BaseSettings):
     w3_frames_prefix: str = Field(
         default="w2-index-export", validation_alias="NADOU_W3_FRAMES_PREFIX"
     )
-    # Optional task catalog (task_id, filename, completed_at). Missing is fine.
-    w3_tasks_key: str = Field(default="任务列表.csv", validation_alias="NADOU_W3_TASKS_KEY")
+    # Full task catalog (task_id, filename, completed_at, 网络类型, status).
+    w3_tasks_key: str = Field(
+        default="w2-index-export/任务列表.csv", validation_alias="NADOU_W3_TASKS_KEY"
+    )
     # Notify URLs for v3 orders. Empty: derived from NADOU_WECHAT_NOTIFY_URL's origin.
     wechat_notify_url_v3: str = Field(default="", validation_alias="NADOU_WECHAT_NOTIFY_URL_V3")
     wechat_refund_notify_url: str = Field(

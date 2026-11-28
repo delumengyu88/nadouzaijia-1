@@ -50,8 +50,8 @@ PRICING_DEFAULTS: dict = {
 
 DATA_DEFAULTS: dict = {
     "delay_days": 14,
-    # Rights-list hits: "delay" = publish after delay_days (11-28 决定); "exclude" = never
-    # publish (功能清单 v3.8 第 17 条写法). Pending a final ruling.
+    # Rights-list hits: "delay" = publish after delay_days (已定为延迟 2 周);
+    # "exclude" = never publish. 后台仍可改.
     "rights_action": "delay",
     # 没有截图的记录不对外 (会议: 没有图片的视为不良品).
     "require_frame": True,
@@ -62,6 +62,9 @@ DATA_DEFAULTS: dict = {
     "fuzzy_limit": 5,
     "history_days": 365,
     "network_fallback": {"专网": "IPTV"},
+    # Extra 节目名称 values treated as platform/nav OCR junk (appended to the
+    # built-in brand list and the unique 「平台」 values of the current matrix).
+    "title_blacklist": [],
     "platform_rules": [
         ["小程序", ["小程序"]],
         ["APP", ["app", "客户端", "手机端", "移动端"]],
@@ -186,6 +189,9 @@ class ConfigStore:
                 not isinstance(r, list) or len(r) != 2 or not isinstance(r[1], list) for r in rules
             ):
                 raise ConfigError("platform_rules 格式是 [[类型, [关键词…]], …]")
+            bl = value.get("title_blacklist")
+            if not isinstance(bl, list) or any(not isinstance(x, str) for x in bl):
+                raise ConfigError("title_blacklist 格式是 [名称, …]")
 
 
 @dataclass(frozen=True)

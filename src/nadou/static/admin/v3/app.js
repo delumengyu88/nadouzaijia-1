@@ -114,14 +114,17 @@ const DATA_FIELDS = [
   ['delay_days', '维权片单命中延迟', '天'], ['rights_action', '维权命中处理', 'delay=延迟 / exclude=不入库'],
   ['require_frame', '无截图不对外', 'true / false'], ['signed_url_ttl', '签名 URL 有效期', '秒'],
   ['blur_radius', '模糊半径', 'px'], ['fuzzy_limit', '模糊匹配个数上限', '每个检索词'], ['history_days', '数据保留', '天'],
+  ['title_blacklist', '节目名黑名单（追加）', '逗号分隔；另会自动并入内置平台品牌和矩阵「平台」列'],
 ];
 let pricing = null, dataCfg = null;
-const form = (fields, cfg) => fields.map(([k, t, s]) => `<div class="fr"><div>${t}<small>${s}</small></div><div class="in"><input data-k="${k}" value="${esc(cfg[k])}" style="width:150px"></div></div>`).join('');
+const showVal = (v) => Array.isArray(v) ? v.join('，') : v;
+const form = (fields, cfg) => fields.map(([k, t, s]) => `<div class="fr"><div>${t}<small>${s}</small></div><div class="in"><input data-k="${k}" value="${esc(showVal(cfg[k]))}" style="width:${Array.isArray(cfg[k]) || k === 'title_blacklist' ? 360 : 150}px"></div></div>`).join('');
 function readForm(box, cfg) {
   const out = {};
   box.querySelectorAll('input[data-k]').forEach((i) => {
     const old = cfg[i.dataset.k], v = i.value.trim(); let val = v;
     if (typeof old === 'number') val = Number(v); else if (typeof old === 'boolean') val = v === 'true';
+    else if (Array.isArray(old) || i.dataset.k === 'title_blacklist') val = v.split(/[,，\n]+/).map((s) => s.trim()).filter(Boolean);
     if (JSON.stringify(val) !== JSON.stringify(old)) out[i.dataset.k] = val;
   });
   return out;
@@ -144,6 +147,13 @@ async function loadData() {
   try {
     const [b, p, d, r] = await Promise.all([call('/ingest/batches'), call('/platforms?platform_type=' + encodeURIComponent('待分类')), call('/config/data'), call('/rights')]);
     $('dtb').innerHTML = b.items.map((x) => `<tr><td>${esc(x.id)}</td><td class="w">${esc(x.source)}</td><td>${x.status === 'success' ? '<span class="chip k">成功</span>' : x.status === 'failed' ? `<span class="chip p" title="${esc(x.error)}">失败</span>` : '<span class="chip i">进行中</span>'}</td><td>${x.rows_total}</td><td>${x.rows_new}</td><td>${x.rows_updated}</td><td>${x.rows_rights}</td><td title="${esc(JSON.stringify(x.excluded_by_reason))}">${x.rows_excluded}</td><td>${x.rows_unclassified}</td><td>${T(x.cursor_to)}</td><td>${T(x.started_at)}</td></tr>`).join('') || '<tr><td colspan="11" class="mut">还没有批次</td></tr>';
+    const ex = (b.items[0] && b.items[0].excluded_by_reason) || {};
+    const plat = (ex.examples && ex.examples.title_is_platform) || [];
+    const tk = ex.tasks || {};
+    let note = '';
+    if (plat.length) note += `片名是平台名已过滤：${plat.join('、')}${ex.title_is_platform > plat.length ? '…' : ''}（${ex.title_is_platform} 条）。`;
+    if (tk.total) note += `任务列表 ${tk.total} 条，采用 ${tk.used}，未完成 ${tk.not_done || 0}，测试 ${tk.test || 0}。`;
+    $('drep').textContent = note;
     const opts = ['有线', 'IPTV', 'OTT', 'APP', '小程序'];
     $('dpt').innerHTML = p.items.map((x) => `<tr><td>${esc(x.platform_raw)}</td><td>${x.listings}</td><td>${opts.map((o) => `<button class="b" data-raw="${esc(x.platform_raw)}" data-t="${o}">${o}</button>`).join(' ')}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">没有待分类平台</td></tr>';
     dataCfg = d.value; $('dform').innerHTML = form(DATA_FIELDS, dataCfg);
