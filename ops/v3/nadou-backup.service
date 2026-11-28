@@ -1,0 +1,11 @@
+[Unit]
+Description=nadou daily database backup (pg_dump + COS)
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/nadou/nadouzaijia-deploy
+Environment=COMPOSE_FILE=compose.prod.yml
+ExecStart=/bin/sh /home/nadou/nadouzaijia-deploy/ops/v3/backup_db.sh
+# Failure alert: reuse the host's DingTalk notifier if installed (see 部署说明 第 7 节).
+OnFailure=nadou-alert@%n.service

@@ -34,6 +34,7 @@ from nadou.v3.storage import storage
 
 NO_STORE = {"Cache-Control": "private, no-store"}
 RequestId = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
+OptionalRequestId = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
 
 
 class SearchIn(BaseModel):
@@ -51,7 +52,7 @@ class UnlockIn(ProgramsIn):
 
 class RechargeIn(BaseModel):
     package_id: str = Field(min_length=1, max_length=32)
-    request_id: str | None = RequestId
+    request_id: str | None = OptionalRequestId
     return_to: str | None = Field(default=None, max_length=300)
     code: str | None = Field(default=None, max_length=256, repr=False)
 
@@ -68,7 +69,7 @@ class SourceIn(SourceQuoteIn):
 
 class EvidenceIn(BaseModel):
     listing_id: str = Field(min_length=1, max_length=36)
-    request_id: str | None = RequestId
+    request_id: str | None = OptionalRequestId
     code: str | None = Field(default=None, max_length=256, repr=False)
 
 

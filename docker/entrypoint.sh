@@ -12,4 +12,6 @@ done
 if [ "${NADOU_ALLOW_DEV_SEED:-0}" = "1" ]; then
   python -m nadou seed-demo
 fi
-exec uvicorn nadou.main:app --host 0.0.0.0 --port 8000
+# NADOU_WEB_CONCURRENCY: uvicorn worker processes (default 2). Migrations ran once above.
+exec uvicorn nadou.main:app --host 0.0.0.0 --port 8000 \
+  --workers "${NADOU_WEB_CONCURRENCY:-2}"

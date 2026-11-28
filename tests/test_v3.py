@@ -1,0 +1,542 @@
+"""v3.7 backend: W3 import, masking, beans, orders, workbench. Synthetic data only."""
+
+import json
+from datetime import timedelta
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from nadou.admin.auth import StaffDirectory
+from nadou.auth import UserSessions
+from nadou.config import get_settings
+from nadou.db import Database
+from nadou.main import create_app
+from nadou.models import User
+from nadou.v3 import samples
+from nadou.v3.frames_copy import copy_frames
+from nadou.v3.ingest import MatrixImporter, parse_rights_csv, recheck_rights, replace_rights
+from nadou.v3.matching import masked_label, match_kind
+from nadou.v3.models import BeanLedger, Listing, V3Order
+from nadou.v3.policy import ConfigStore
+from nadou.v3.search import LOCKED_KEYS
+from nadou.v3.storage import MemoryStorage, set_storage
+from tests.conftest import MutableClock
+from tests.test_wechat_pay import (  # noqa: F401  (pay_keys is a fixture)
+    FakeGateway,
+    notify_body,
+    pay_keys,
+    sign_notify,
+    transaction,
+)
+
+
+@pytest.fixture(autouse=True)
+def v3_env(monkeypatch):
+    monkeypatch.setenv("NADOU_LEGACY_MEMBERSHIP", "0")
+    get_settings.cache_clear()
+    store = MemoryStorage()
+    set_storage(store)
+    yield store
+    set_storage(None)
+    get_settings.cache_clear()
+
+
+class V3Gateway(FakeGateway):
+    def __init__(self):
+        super().__init__()
+        self.refunds = []
+        self.refund_status = "PROCESSING"
+
+    def refund(self, **kwargs):
+        self.refunds.append(kwargs)
+        return {"refund_id": "wxr-1", "status": self.refund_status}
+
+    def refund_query(self, out_refund_no):
+        return {"refund_id": "wxr-1", "status": self.refund_status}
+
+
+def _ingest(session, now, store, *, rights=None):
+    if rights:
+        replace_rights(session, parse_rights_csv(rights.encode()), "t")
+    matrix, manifest, frames = samples.build(now)
+    batch = MatrixImporter(session, now).run(matrix, manifest)
+    copy_frames(session, store, lambda key: frames.get(key), now)
+    session.commit()
+    return batch
+
+
+@pytest.fixture
+def env(session, clock, v3_env):
+    holder = MutableClock(clock)
+    app = create_app(database=Database(engine=session.get_bind()), now=holder)
+    StaffDirectory.create(session, "v3-admin", "admin-pass-1", "admin", clock)
+    StaffDirectory.create(session, "v3-support", "support-pass-1", "support", clock)
+    session.commit()
+    client = TestClient(app)
+
+    def staff(name, password):
+        r = client.post("/api/v1/admin/auth/login", json={"username": name, "password": password})
+        assert r.status_code == 200, r.text
+        return {"Authorization": "Bearer " + r.json()["token"]}
+
+    def user(openid="openid-pay"):
+        u = User(id=str(uuid4()), created_at=clock, wechat_openid=openid)
+        session.add(u)
+        session.flush()
+        token = UserSessions.issue(session, u, clock)
+        session.commit()
+        return u, {"Authorization": "Bearer " + token}
+
+    return SimpleNamespace(
+        client=client,
+        clock=holder,
+        session=session,
+        store=v3_env,
+        user=user,
+        admin=staff("v3-admin", "admin-pass-1"),
+        support=staff("v3-support", "support-pass-1"),
+    )
+
+
+def _beans(env, user, delta):
+    r = env.client.post(
+        f"/api/v1/admin/v3/users/{user.id}/adjust",
+        headers=env.admin,
+        json={"delta": delta, "note": "测试加豆", "request_id": uuid4().hex},
+    )
+    assert r.status_code == 200, r.text
+
+
+# ---------------------------------------------------------------- matching & import
+
+
+def test_word_boundary_match_and_mask_label():
+    assert match_kind("狂飙", "狂飙 第二季") == "fuzzy"
+    assert match_kind("狂飙", "狂飙") == "exact"
+    assert match_kind("狂飙", "狂飙少年") is None
+    assert match_kind("friends", "Friendship") is None
+    assert masked_label("有线") == "XXXX有线"
+    assert masked_label("IPTV") == "XXXX IPTV"
+    assert masked_label("小程序") == "XXXX小程序"
+    assert masked_label("待分类") == "XXXX平台"
+
+
+def test_w3_import_cleans_classifies_delays_and_is_incremental(session, clock, v3_env):
+    batch = _ingest(session, clock, v3_env, rights="正名,英文名\n繁花,Blossoms Shanghai\n")
+    reasons = batch.excluded_by_reason
+    assert reasons.get("test", 0) > 0 and reasons.get("not_completed", 0) > 0
+    types = dict(
+        session.execute(
+            select(Listing.platform_type, func.count()).group_by(Listing.platform_type)
+        ).all()
+    )
+    assert {"有线", "IPTV", "OTT", "APP", "小程序", "待分类"} <= set(types)
+    one = session.scalar(select(Listing).where(Listing.platform_raw == "北京歌华有线").limit(1))
+    assert (
+        one.last_seen_on.astimezone(clock.tzinfo).strftime("%Y%m%d") in one.filename
+    )  # date from the filename
+    assert (
+        one.blur_key
+        and one.shot_key
+        and len(v3_env.get(one.blur_key)) < len(v3_env.get(one.shot_key))
+    )
+    fanhua = session.scalars(select(Listing).where(Listing.program_name == "繁花")).all()
+    assert fanhua and all(
+        x.rights_hit and x.publish_at == clock + timedelta(days=14) for x in fanhua
+    )
+    others = session.scalars(select(Listing).where(Listing.program_name == "狂飙")).all()
+    assert all(not x.rights_hit and x.publish_at == clock for x in others)
+    again = MatrixImporter(session, clock + timedelta(hours=1)).run(*samples.build(clock)[:2])
+    assert again.rows_new == 0 and again.excluded_by_reason.get("before_cursor", 0) > 0
+    assert again.cursor_from == batch.cursor_to
+
+
+def test_rights_action_exclude_and_recheck(session, clock, v3_env):
+    ConfigStore.put(session, "data", {"rights_action": "exclude"}, clock, "t")
+    _ingest(session, clock, v3_env)
+    assert (
+        session.scalar(
+            select(func.count()).select_from(Listing).where(Listing.status == "excluded")
+        )
+        == 0
+    )
+    replace_rights(session, parse_rights_csv("正名\n三体\n".encode()), "t2")
+    # 三体 is already visible, so only not-yet-visible rows move; nothing pending here.
+    assert recheck_rights(session, clock) == 0
+
+
+# ---------------------------------------------------------------- search & masking
+
+
+def test_locked_results_carry_only_type_and_no_real_names(env):
+    _ingest(env.session, env.clock.now, env.store)
+    _, headers = env.user()
+    r = env.client.post("/api/v3/search", json={"names": ["狂飙", "没有这个节目"]}, headers=headers)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    program = body["results"][0]["programs"][0]
+    assert program["unlocked"] is False and program["match"] == "exact"
+    raw = json.dumps(program, ensure_ascii=False)
+    for word in ("广东", "北京", "歌华", "移动", "电信", "腾讯", "奇异果", "四川", "专网", "公网"):
+        assert word not in raw
+    for row in program["listings"]:
+        assert set(row) == LOCKED_KEYS
+        assert row["platform_label"].startswith("XXXX")
+        assert row["period"].startswith("近") or row["period"] == "1年以上"
+    assert body["results"][1]["hit"] is False
+    assert (
+        env.client.get(
+            f"/api/v3/listings/{program['listings'][0]['listing_id']}", headers=headers
+        ).status_code
+        == 403
+    )
+
+
+def test_rights_hit_is_hidden_until_the_delay_passes(env):
+    _ingest(env.session, env.clock.now, env.store, rights="正名\n繁花\n")
+    user, headers = env.user()
+    hidden = env.client.post("/api/v3/search", json={"names": ["繁花"]}, headers=headers).json()
+    assert hidden["results"][0]["hit"] is False
+    env.clock.now += timedelta(days=14, minutes=1)
+    headers = {"Authorization": "Bearer " + UserSessions.issue(env.session, user, env.clock.now)}
+    env.session.commit()
+    shown = env.client.post("/api/v3/search", json={"names": ["繁花"]}, headers=headers).json()
+    assert shown["results"][0]["hit"] is True
+
+
+def test_unlock_quote_confirm_deduct_once_and_reveal(env):
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    quote = env.client.post(
+        "/api/v3/unlock/quote", json={"programs": ["狂飙", "三体"]}, headers=headers
+    ).json()
+    assert quote["total"] == 2 and quote["shortfall"] == 2 and quote["balance"] == 0
+    poor = env.client.post(
+        "/api/v3/unlock",
+        json={"programs": ["狂飙", "三体"], "request_id": "req-unlock-0"},
+        headers=headers,
+    )
+    assert poor.status_code == 402 and poor.json()["shortfall"] == 2
+    _beans(env, user, 5)
+    body = {"programs": ["狂飙", "三体"], "request_id": "req-unlock-1", "expected_total": 2}
+    first = env.client.post("/api/v3/unlock", json=body, headers=headers).json()
+    again = env.client.post("/api/v3/unlock", json=body, headers=headers).json()
+    assert first["balance"] == 3 and again["replayed"] is True and again["balance"] == 3
+    q2 = env.client.post(
+        "/api/v3/unlock/quote", json={"programs": ["狂飙"]}, headers=headers
+    ).json()
+    assert q2["total"] == 0 and q2["already_unlocked"] == ["狂飙"]
+    result = env.client.post("/api/v3/search", json={"names": ["狂飙"]}, headers=headers).json()
+    program = result["results"][0]["programs"][0]
+    assert program["unlocked"] and program["listings"][0]["platform_name"]
+    assert program["listings"][0]["image_url"].startswith("https://memory.invalid/shot/")
+    ledger = env.client.get("/api/v3/beans", headers=headers).json()
+    assert ledger["balance"] == 3 and [x["kind"] for x in ledger["ledger"]] == ["unlock", "adjust"]
+    history = env.client.get("/api/v3/searches", headers=headers).json()
+    sid = history["items"][0]["search_id"]
+    replay = env.client.get(f"/api/v3/searches/{sid}", headers=headers).json()
+    assert replay["historical"] and replay["results"][0]["programs"][0]["unlocked"]
+    xlsx = env.client.get(f"/api/v3/searches/{sid}/export", headers=headers)
+    assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
+
+
+# ---------------------------------------------------------------- recharge & payments
+
+
+@pytest.fixture
+def gateway(monkeypatch, pay_keys):  # noqa: F811
+    gw = V3Gateway()
+    monkeypatch.setattr("nadou.v3.pay.build_gateway", lambda _config: gw)
+    return gw
+
+
+def _notify(env, pay_keys, txn, path="/api/v3/pay/wechat/notify"):  # noqa: F811
+    body = notify_body(txn)
+    headers = sign_notify(pay_keys, body, str(int(env.clock.now.timestamp())))
+    return env.client.post(path, content=body, headers=headers)
+
+
+def test_recharge_credits_beans_once(env, gateway, pay_keys):  # noqa: F811
+    user, headers = env.user()
+    r = env.client.post(
+        "/api/v3/recharge/orders",
+        json={"package_id": "p50", "request_id": "req-recharge"},
+        headers=headers,
+    )
+    assert r.status_code == 200, r.text
+    order = r.json()["order"]
+    assert (
+        order["amount_fen"] == 72000
+        and r.json()["wechat_pay"]["package"] == "prepay_id=wx_prepay_test"
+    )
+    assert gateway.prepay_calls[0]["notify_url"].endswith("/api/v3/pay/wechat/notify")
+    txn = transaction(
+        order["order_no"], amount={"total": 72000, "payer_total": 72000, "currency": "CNY"}
+    )
+    assert _notify(env, pay_keys, txn).status_code == 204
+    assert _notify(env, pay_keys, txn).status_code == 204
+    assert env.client.get("/api/v3/beans", headers=headers).json()["balance"] == 50
+    bad = transaction(order["order_no"], amount={"total": 1, "payer_total": 1, "currency": "CNY"})
+    assert _notify(env, pay_keys, bad).status_code == 400
+
+
+def test_source_discount_rules_and_deduct(env):
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    _beans(env, user, 30)
+    env.client.post(
+        "/api/v3/unlock",
+        json={"programs": ["狂飙", "繁花", "三体"], "request_id": "req-u-src"},
+        headers=headers,
+    )
+    rows = {(x.program_name, x.platform_raw): x.id for x in env.session.scalars(select(Listing))}
+    same = [rows[("狂飙", "广东移动IPTV")], rows[("繁花", "广东移动IPTV")]]
+    q = env.client.post("/api/v3/source/quote", json={"listing_ids": same}, headers=headers).json()
+    assert q["rule"] == "discount" and [i["price"] for i in q["items"]] == [5, 5]
+    mixed = [rows[("狂飙", "广东移动IPTV")], rows[("狂飙", "北京歌华有线")]]
+    q2 = env.client.post(
+        "/api/v3/source/quote", json={"listing_ids": mixed}, headers=headers
+    ).json()
+    assert q2["rule"] == "full_multi_platform" and q2["total"] == 20
+    created = env.client.post(
+        "/api/v3/source/orders",
+        json={"listing_ids": same, "request_id": "req-src-1", "expected_total": 10},
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["order"]["status"] == "pending" and created.json()["balance"] == 17
+    dup = env.client.post(
+        "/api/v3/source/orders",
+        json={"listing_ids": same, "request_id": "req-src-2"},
+        headers=headers,
+    )
+    assert dup.status_code == 409
+
+
+def test_evidence_flow_deliver_and_refund(env, gateway, pay_keys):  # noqa: F811
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    _beans(env, user, 1)
+    env.client.post(
+        "/api/v3/unlock", json={"programs": ["狂飙"], "request_id": "req-u-ev"}, headers=headers
+    )
+    lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
+    locked = env.session.scalar(select(Listing.id).where(Listing.program_name == "三体").limit(1))
+    assert (
+        env.client.post(
+            "/api/v3/evidence/orders", json={"listing_id": locked}, headers=headers
+        ).status_code
+        == 403
+    )
+    r = env.client.post("/api/v3/evidence/orders", json={"listing_id": lid}, headers=headers)
+    assert r.status_code == 200, r.text
+    no = r.json()["order"]["order_no"]
+    txn = transaction(no, amount={"total": 50000, "payer_total": 50000, "currency": "CNY"})
+    assert _notify(env, pay_keys, txn).status_code == 204
+    base = f"/api/v1/admin/v3/orders/{no}"
+    assert env.client.post(base + "/accept", headers=env.support).json()["status"] == "accepted"
+    assert env.client.post(base + "/complete", headers=env.support).status_code == 409
+    env.client.put(
+        base + "/deliverable",
+        json={"link": "https://pan.baidu.com/s/test", "code": "ab12"},
+        headers=env.support,
+    )
+    pdf = env.client.put(
+        base + "/pdf", content=b"%PDF-1.4 test", headers={**env.support, "X-Filename": "report.pdf"}
+    )
+    assert pdf.status_code == 200, pdf.text
+    assert env.client.post(base + "/complete", headers=env.support).json()["status"] == "done"
+    detail = env.client.get(f"/api/v3/orders/{no}", headers=headers).json()
+    assert detail["deliverable"]["code"] == "ab12" and detail["deliverable"]["pdf_size"] == 13
+    assert env.client.get("/api/v3/beans", headers=headers).json()["ledger"][0]["kind"] == "unlock"
+
+    other = env.session.scalar(
+        select(Listing.id).where(Listing.program_name == "狂飙", Listing.id != lid).limit(1)
+    )
+    no2 = env.client.post(
+        "/api/v3/evidence/orders", json={"listing_id": other}, headers=headers
+    ).json()["order"]["order_no"]
+    _notify(
+        env,
+        pay_keys,
+        transaction(no2, amount={"total": 50000, "payer_total": 50000, "currency": "CNY"}),
+    )
+    path = f"/api/v1/admin/v3/orders/{no2}/not-retrieved"
+    assert env.client.post(path, json={"reason": "未取回"}, headers=env.support).status_code == 422
+    assert (
+        env.client.post(path, json={"confirm": True}, headers=env.support).json()["status"]
+        == "refunding"
+    )
+    assert gateway.refunds[0]["refund_fen"] == 50000
+    gateway.refund_status = "SUCCESS"
+    done = env.client.post(f"/api/v1/admin/v3/orders/{no2}/refund-sync", headers=env.support).json()
+    assert done["status"] == "refunded"
+
+
+# ---------------------------------------------------------------- workbench & switches
+
+
+def test_config_roles_and_platform_override(env):
+    _ingest(env.session, env.clock.now, env.store)
+    put = {"changes": {"unlock_beans": 2}}
+    assert (
+        env.client.put("/api/v1/admin/v3/config/pricing", json=put, headers=env.support).status_code
+        == 403
+    )
+    assert (
+        env.client.put(
+            "/api/v1/admin/v3/config/pricing",
+            json={"changes": {"unlock_scope": "x"}},
+            headers=env.admin,
+        ).status_code
+        == 422
+    )
+    assert (
+        env.client.put("/api/v1/admin/v3/config/pricing", json=put, headers=env.admin).status_code
+        == 200
+    )
+    unknown = env.client.get(
+        "/api/v1/admin/v3/platforms?platform_type=待分类", headers=env.support
+    ).json()
+    assert [x["platform_raw"] for x in unknown["items"]] == ["四川移动"]
+    r = env.client.put(
+        "/api/v1/admin/v3/platforms/四川移动", json={"platform_type": "IPTV"}, headers=env.support
+    )
+    assert r.status_code == 200 and r.json()["listings"] > 0
+    assert (
+        env.session.scalar(
+            select(func.count()).select_from(Listing).where(Listing.platform_type == "待分类")
+        )
+        == 0
+    )
+    logs = env.client.get("/api/v1/admin/audit-logs", headers=env.admin)
+    assert logs.status_code == 200
+
+
+def test_legacy_routes_are_off_by_default(env):
+    _, headers = env.user()
+    assert env.client.get("/api/v1/programs/search?name=x", headers=headers).status_code == 404
+    assert env.client.get("/api/v1/pay/tiers", headers=headers).status_code == 404
+    assert env.client.get("/api/v3/home").status_code == 200
+
+
+def test_production_guards(monkeypatch):
+    from nadou.devtools.trial_tools import trial_tools_enabled
+    from nadou.payments.config import user_may_use_test_tier
+
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("NADOU_TRIAL_TOOLS", "1")
+    monkeypatch.setenv("NADOU_WECHAT_PAY_TEST_TIER", "1")
+    monkeypatch.setenv("NADOU_WECHAT_PAY_TEST_USERS", "u1")
+    get_settings.cache_clear()
+    assert trial_tools_enabled() is False
+    assert user_may_use_test_tier("u1") is False
+
+
+def test_ledger_matches_balance(env):
+    user, headers = env.user()
+    _beans(env, user, 7)
+    _beans(env, user, -2)
+    total = env.session.scalar(
+        select(func.sum(BeanLedger.delta)).where(BeanLedger.user_id == user.id)
+    )
+    assert total == env.client.get("/api/v3/beans", headers=headers).json()["balance"] == 5
+    over = env.client.post(
+        f"/api/v1/admin/v3/users/{user.id}/adjust",
+        headers=env.admin,
+        json={"delta": -9, "note": "扣过头", "request_id": uuid4().hex},
+    )
+    assert over.status_code == 402
+    assert env.session.scalar(select(func.count()).select_from(V3Order)) == 0
+
+
+def test_w3_local_source_end_to_end(session, clock, tmp_path, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+
+    from nadou.v3.storage import LocalStorage
+    from nadou.v3.w3_import import W3Source, import_once
+
+    root = samples.write_dir(tmp_path / "w3", clock)
+    store = LocalStorage(str(tmp_path / "bucket"))
+    set_storage(store)
+    factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    result = import_once(factory, W3Source.local(root), clock)
+    assert (
+        result["batch"]["rows_new"] > 0
+        and result["frames"]["copied"] == result["batch"]["rows_new"]
+    )
+    assert (tmp_path / "bucket" / "blur").is_dir()
+    second = import_once(factory, W3Source.local(root), clock + timedelta(hours=1))
+    assert second["batch"]["rows_new"] == 0 and second["frames"]["copied"] == 0
+
+
+def test_xpay_evidence_delivery_and_refund_events(env, monkeypatch):
+    from nadou.payments import xpay
+    from nadou.v3.orders import handle_xpay_event
+
+    _ingest(env.session, env.clock.now, env.store)
+    user, _ = env.user()
+    lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
+    order = V3Order(
+        order_no="X3" + "a" * 26,
+        user_id=user.id,
+        kind="evidence",
+        status="unpaid",
+        channel="xpay",
+        amount_fen=50000,
+        listing_id=lid,
+        xpay_env=0,
+        xpay_product_id="item-ev",
+        created_at=env.clock.now,
+        updated_at=env.clock.now,
+        items=[],
+    )
+    env.session.add(order)
+    env.session.commit()
+    remote = {
+        "order_id": order.order_no,
+        "env_type": 1,
+        "status": 2,
+        "order_fee": 50000,
+        "paid_fee": 50000,
+        "wx_order_id": "wxo-1",
+        "left_fee": 50000,
+    }
+    monkeypatch.setattr(xpay, "query_order", lambda env_, openid, no: remote)
+    event = {
+        "Event": "xpay_goods_deliver_notify",
+        "OutTradeNo": order.order_no,
+        "OpenId": "openid-pay",
+        "Env": 0,
+        "GoodsInfo": {
+            "ProductId": "item-ev",
+            "Quantity": 1,
+            "ActualPrice": 50000,
+            "Attach": "v3:evidence",
+        },
+    }
+    assert handle_xpay_event(env.session, event, env.clock.now) is True
+    assert order.status == "pending" and order.wx_transaction_id == "wxo-1"
+    remote["left_fee"] = 0
+    refund = {
+        "Event": "xpay_refund_notify",
+        "MchOrderId": order.order_no,
+        "OpenId": "openid-pay",
+        "RetCode": 0,
+        "RefundFee": 50000,
+        "MchRefundId": "r1",
+        "WxRefundId": "wr1",
+    }
+    assert handle_xpay_event(env.session, refund, env.clock.now) is True
+    assert order.status == "refunded"
+    assert (
+        handle_xpay_event(
+            env.session,
+            {"Event": "xpay_goods_deliver_notify", "OutTradeNo": "XVlegacy"},
+            env.clock.now,
+        )
+        is False
+    )

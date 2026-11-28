@@ -141,4 +141,7 @@ class PlatformClassifier:
 
 def masked_label(platform_type: str) -> str:
     """What a locked row shows: XXXX + type. Nothing about province, operator or name."""
-    return "XXXX" + (platform_type if platform_type != PlatformClassifier.UNKNOWN else "平台")
+    if platform_type == PlatformClassifier.UNKNOWN:
+        return "XXXX平台"
+    # 功能清单 v3.8: “XXXX有线”“XXXX小程序”, Latin types with a space: “XXXX IPTV”.
+    return "XXXX " + platform_type if platform_type.isascii() else "XXXX" + platform_type

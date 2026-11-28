@@ -1,0 +1,7 @@
+[Unit]
+Description=DingTalk alert for failed unit %i
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/nadou/alert.env
+ExecStart=/bin/sh /home/nadou/nadouzaijia-deploy/ops/v3/dingtalk_alert.sh "%i 执行失败"

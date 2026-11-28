@@ -1,0 +1,9 @@
+[Unit]
+Description=nadou v3 W3 import every hour at :53
+
+[Timer]
+OnCalendar=*-*-* *:53:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,37 @@
+# Example only. The live file is /home/nadou/nadouzaijia-deploy/compose.prod.yml; merge the
+# marked lines by hand. Secrets live in api.env (not in git). 中文说明见部署与迁移说明。
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped                       # v3.7: restart policy
+    env_file: db.env                              # POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+  api:
+    image: nadouzaijia-api:${NADOU_IMAGE_TAG:-current}
+    restart: unless-stopped                       # v3.7: restart policy
+    env_file: api.env
+    environment:
+      APP_ENV: production
+      NADOU_WEB_CONCURRENCY: "2"                  # v3.7: workers (2 vCPU host: 2-3)
+      NADOU_LEGACY_MEMBERSHIP: "0"                # v3.7: 1 = roll back to the old routes
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - /home/nadou/nadou-data:/w2-index:ro       # old W2 chain, kept until W3 is verified
+      - /var/cache/nadou-frames:/tmp/nadou-frames
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  pgdata:

@@ -68,6 +68,10 @@ class NadouCommand:
             from nadou.summary_source import run
 
             raise SystemExit(run(args[1:]))
+        if args[:1] == ["backup-upload"]:
+            from nadou.v3.backup_upload import run as backup_upload
+
+            raise SystemExit(backup_upload(args[1:]))
         if args[:1] == ["v3-w3-import"]:
             from nadou.v3.w3_import import run_import
 
