@@ -462,7 +462,9 @@ def test_config_roles_and_platform_override(env):
     ).json()
     assert [x["platform_raw"] for x in unknown["items"]] == ["示例未知平台"]
     r = env.client.put(
-        "/api/v1/admin/v3/platforms/示例未知平台", json={"platform_type": "IPTV"}, headers=env.support
+        "/api/v1/admin/v3/platforms/示例未知平台",
+        json={"platform_type": "IPTV"},
+        headers=env.support,
     )
     assert r.status_code == 200 and r.json()["listings"] > 0
     assert (
@@ -1092,3 +1094,84 @@ def test_copy_frames_switch_defaults_off():
         assert get_settings().w3_frames_index_key.endswith("节目_平台_帧路径对照.csv")
     finally:
         get_settings.cache_clear()
+
+
+def test_full_import_unpublishes_absent_listings_without_deleting(session, clock):
+    """Weekly full reconcile: stale 未标注 (same title already labeled) is excluded, not deleted."""
+    tasks = (
+        "task_id,filename,completed_at,网络类型,status\n"
+        "tkeep,专网-广东电信-20261029.mp4,2026-10-29 19:22:10,专网,done\n"
+        "tstale,IMG_4141.mov,2026-10-29 19:22:10,,done\n"
+    ).encode("utf-8-sig")
+    first = (
+        "节目名称,平台,出现帧数,task_id列表,覆盖平台数\n"
+        "对账示例节目,广东电信,1,tkeep,1\n"
+        "对账示例节目,未标注,1,tstale,1\n"
+        "只在第一批,广东电信,1,tkeep,1\n"
+    ).encode("utf-8-sig")
+    MatrixImporter(session, clock).run(first, None, tasks=tasks, full=True)
+    assert session.scalar(select(func.count()).select_from(Listing)) == 3
+    second = (
+        "节目名称,平台,出现帧数,task_id列表,覆盖平台数\n对账示例节目,广东电信,2,tkeep,1\n"
+    ).encode("utf-8-sig")
+    batch = MatrixImporter(session, clock).run(second, None, tasks=tasks, full=True)
+    assert batch.excluded_by_reason.get("absent_from_source") == 2
+    rows = {(r.program_name, r.platform_raw): r for r in session.scalars(select(Listing))}
+    assert len(rows) == 3  # not hard-deleted
+    keep = rows[("对账示例节目", "广东电信")]
+    assert keep.status == "published" and keep.exclude_reason is None
+    stale = rows[("对账示例节目", "未标注")]
+    gone = rows[("只在第一批", "广东电信")]
+    assert stale.status == "excluded" and stale.exclude_reason == "absent_from_source"
+    assert gone.status == "excluded" and gone.exclude_reason == "absent_from_source"
+
+
+def test_incremental_import_does_not_unpublish_absent_listings(session, clock):
+    tasks = (
+        "task_id,filename,completed_at,网络类型,status\n"
+        "tkeep,专网-广东电信-20261029.mp4,2026-10-29 19:22:10,专网,done\n"
+        "told,专网-广东电信-20260901.mp4,2026-09-01 10:00:00,专网,done\n"
+    ).encode("utf-8-sig")
+    first = (
+        "节目名称,平台,出现帧数,task_id列表,覆盖平台数\n增量保留节目,广东电信,1,told,1\n"
+    ).encode("utf-8-sig")
+    MatrixImporter(session, clock).run(first, None, tasks=tasks, full=True)
+    later = (
+        "节目名称,平台,出现帧数,task_id列表,覆盖平台数\n增量新节目,广东电信,1,tkeep,1\n"
+    ).encode("utf-8-sig")
+    MatrixImporter(session, clock).run(later, None, tasks=tasks, full=False)
+    old = session.scalar(select(Listing).where(Listing.program_name == "增量保留节目"))
+    new = session.scalar(select(Listing).where(Listing.program_name == "增量新节目"))
+    assert old is not None and old.status == "published" and old.exclude_reason is None
+    assert new is not None and new.status == "published"
+
+
+def test_absent_listing_is_republished_when_it_returns(session, clock):
+    tasks = (
+        "task_id,filename,completed_at,网络类型,status\n"
+        "t1,专网-广东电信-20261029.mp4,2026-10-29 19:22:10,专网,done\n"
+    ).encode("utf-8-sig")
+    header = "节目名称,平台,出现帧数,task_id列表,覆盖平台数\n"
+    MatrixImporter(session, clock).run(
+        (header + "回归节目,广东电信,1,t1,1\n").encode("utf-8-sig"),
+        None,
+        tasks=tasks,
+        full=True,
+    )
+    MatrixImporter(session, clock).run(
+        (header + "另一节目,广东电信,1,t1,1\n").encode("utf-8-sig"),
+        None,
+        tasks=tasks,
+        full=True,
+    )
+    gone = session.scalar(select(Listing).where(Listing.program_name == "回归节目"))
+    assert gone.status == "excluded" and gone.exclude_reason == "absent_from_source"
+    MatrixImporter(session, clock).run(
+        (header + "回归节目,广东电信,1,t1,1\n").encode("utf-8-sig"),
+        None,
+        tasks=tasks,
+        full=True,
+    )
+    back = session.scalar(select(Listing).where(Listing.program_name == "回归节目"))
+    assert back.id == gone.id
+    assert back.status == "published" and back.exclude_reason is None

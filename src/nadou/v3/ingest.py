@@ -12,7 +12,10 @@ Rules (功能清单 v3.7 + 11-28 / 11-29 数据决定):
   fuzzy) is published ``delay_days`` after it is first ingested. Everything else is
   published at ingest time. Listings not yet visible are re-checked on every run.
 * 五分类 comes from ``PlatformClassifier`` unless a manual override exists.
-* Nothing is deleted. A listing missing from a later matrix stays as it was.
+* Nothing is hard-deleted. On a ``full`` run, listings whose (program, platform)
+  pair is no longer in the accepted snapshot are set to ``excluded``
+  (``absent_from_source``) rather than left visible; they are published again if
+  they reappear. Incremental runs do not reconcile absences.
 
 Real matrix (大刀, 2026-11-29): 节目名称,平台,出现帧数,task_id列表,覆盖平台数,
 UTF-8 with BOM. Column 1 is the program, column 2 is the platform. ``task_id列表``
@@ -763,6 +766,8 @@ class MatrixImporter:
         dates come from the filename, falling back to completed_at. When no
         completed_at values exist the whole snapshot is upserted every run.
         Rows are applied in chunks so a 114-万-row matrix is not held as one dict.
+        A ``full`` run also unpublishes (excludes, does not delete) listings whose
+        program×platform pair is absent from this accepted snapshot.
         """
         stats = IngestStats()
         catalog = tasks if isinstance(tasks, dict) else load_tasks(tasks)
@@ -789,10 +794,12 @@ class MatrixImporter:
         batch, ctx = self._start_batch(source, hashlib.sha256(matrix).hexdigest(), data)
         chunk: dict[tuple[str, str], MatrixRow] = {}
         cursor_to = since
+        seen: set[tuple[str, str]] = set()
         for item in iter_matrix(
             matrix, stats, since, catalog, title_extra=data.get("title_blacklist") or []
         ):
             _merge_matrix_row(chunk, item)
+            seen.add((item.program_name, item.platform_raw))
             if item.completed_at and (cursor_to is None or item.completed_at > cursor_to):
                 cursor_to = item.completed_at
             if len(chunk) >= _CHUNK:
@@ -802,6 +809,8 @@ class MatrixImporter:
         if chunk:
             self._apply_chunk(batch, chunk, stats, frames, ctx, index)
             self._expunge_listings()
+        if full:
+            self._unpublish_absent(stats, seen)
         self._finish_batch(batch, stats)
         batch.cursor_from = since
         batch.cursor_to = cursor_to
@@ -852,6 +861,30 @@ class MatrixImporter:
         for obj in list(self.session.identity_map.values()):
             if isinstance(obj, Listing):
                 self.session.expunge(obj)
+
+    def _unpublish_absent(self, stats: IngestStats, seen: set[tuple[str, str]]) -> None:
+        """Exclude listings that are no longer in the accepted full snapshot.
+
+        Rows stay in the table (no hard delete) with ``exclude_reason=absent_from_source``.
+        A later full or incremental upsert of the same pair publishes them again.
+        """
+        query = select(Listing).execution_options(yield_per=_CHUNK)
+        touched = 0
+        for listing in self.session.scalars(query):
+            key = (listing.program_name, listing.platform_raw)
+            if key in seen:
+                continue
+            if listing.status == "excluded" and listing.exclude_reason == "absent_from_source":
+                continue
+            listing.status = "excluded"
+            listing.exclude_reason = "absent_from_source"
+            listing.updated_at = self.now
+            stats.exclude("absent_from_source", listing.program_name)
+            touched += 1
+            if touched % _CHUNK == 0:
+                self.session.flush()
+        if touched:
+            self.session.flush()
 
     def _finish_batch(self, batch: IngestBatch, stats: IngestStats) -> None:
         batch.status = "success"
@@ -992,6 +1025,16 @@ class MatrixImporter:
                     and listing.publish_at > self.now
                 ):
                     listing.status, listing.exclude_reason = "excluded", "rights"
+                    changed = True
+
+                if listing.status == "excluded" and listing.exclude_reason == "absent_from_source":
+                    if matched and exclude_rights:
+                        listing.status, listing.exclude_reason = "excluded", "rights"
+                    else:
+                        listing.status, listing.exclude_reason = "published", None
+                        listing.publish_at = self.now + delay if matched else self.now
+                    listing.rights_hit = matched is not None
+                    listing.rights_match = matched
                     changed = True
                 if changed:
                     listing.updated_at = self.now

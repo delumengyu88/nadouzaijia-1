@@ -169,7 +169,11 @@ def run_import(argv: list[str]) -> int:
 
     parser = argparse.ArgumentParser(prog="v3-w3-import", description="W3 片名平台矩阵增量入库")
     parser.add_argument("--source", help="本地目录（跨账号权限开通前用样例数据）")
-    parser.add_argument("--full", action="store_true", help="忽略任务日期游标，全量重扫")
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="忽略任务日期游标，全量重扫；并对不在本批快照中的记录做下架（排除，不删除）",
+    )
     parser.add_argument("--no-frames", action="store_true", help="只入库，不拷截图（默认）")
     parser.add_argument("--copy-frames", action="store_true", help="把截图拷到新桶（默认关闭）")
     parser.add_argument("--frames-limit", type=int, default=2000)
