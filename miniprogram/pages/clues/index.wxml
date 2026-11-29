@@ -5,17 +5,24 @@
   </view>
 </view>
 <view style="height: {{navHeight}}px;"></view>
-<view class="pad" wx:if="{{groups.length}}">
-  <text class="link" bindtap="download">整单下载</text>
+<view class="stack" wx:if="{{groups.length}}">
+  <view class="row sp">
+    <text class="small">已解锁 {{groups.length}} 个节目</text>
+    <view class="pay-go" style="height: 64rpx; line-height: 64rpx; font-size: 26rpx;" bindtap="download">整单下载报告</view>
+  </view>
+  <view class="small" style="margin: 12rpx 0 20rpx;">下载免费，只包含已解锁的节目。</view>
 </view>
 <view class="card" wx:if="{{loaded && !groups.length}}">还没有线索记录。解锁节目后，这里会列出平台。</view>
-<view class="card" style="padding: 8rpx 28rpx;" wx:for="{{groups}}" wx:key="key">
-  <view class="menu-name" style="padding-top: 16rpx;">{{item.program_name}}</view>
-  <view class="menu-row" wx:for="{{item.rows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="open">
+<view class="stack" wx:for="{{groups}}" wx:key="key">
+  <view class="row sp" style="margin-bottom: 12rpx;">
+    <text class="pg-nm">《{{item.program_name}}》· {{item.rows.length}} 个平台</text>
+    <text class="link" data-name="{{item.program_name}}" bindtap="download">下载报告</text>
+  </view>
+  <view class="hit" wx:for="{{item.rows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="open">
     <view class="grow">
-      <view>{{row.platform_name}}</view>
-      <view class="small">{{row.platform_type}}</view>
+      <view class="pg-nm">{{row.platform_name}}</view>
+      <view class="small">{{row.platform_type}}<text wx:if="{{row.last_seen_on}}"> · 上架日期 {{row.last_seen_on}}</text></view>
     </view>
-    <view class="menu-extra">›</view>
+    <text class="chev">›</text>
   </view>
 </view>
