@@ -16,6 +16,7 @@ from nadou.v3.recognize_client import (
     HttpRecognizeClient,
     set_recognize_client,
     sign,
+    signature_path,
     verify,
 )
 from nadou.v3.recognize_storage import recognize_storage
@@ -129,6 +130,58 @@ def test_hmac_sign_and_http_client_roundtrip():
         raise AssertionError("stale timestamp should fail")
     except Exception as exc:
         assert getattr(exc, "code", None) == "bad_signature"
+
+
+def test_hmac_signature_path_omits_trailing_question_unless_query():
+    assert signature_path("/internal/recognize/jobs/prv-1") == "/internal/recognize/jobs/prv-1"
+    assert signature_path("/internal/recognize/jobs/prv-1", "") == "/internal/recognize/jobs/prv-1"
+    assert (
+        signature_path("/internal/recognize/jobs/prv-1", None) == "/internal/recognize/jobs/prv-1"
+    )
+    assert (
+        signature_path("/internal/recognize/jobs/prv-1", "wait=1")
+        == "/internal/recognize/jobs/prv-1?wait=1"
+    )
+    # A stray leading ? in the query part still yields a single separator.
+    assert (
+        signature_path("/internal/recognize/jobs/prv-1", "?wait=1")
+        == "/internal/recognize/jobs/prv-1?wait=1"
+    )
+
+
+def test_hmac_get_signs_query_when_present_and_omits_question_otherwise():
+    secret = "test-secret-not-real"
+    now = 1_700_000_000
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        signed = signature_path(request.url.path, request.url.query)
+        seen_paths.append(signed)
+        verify(
+            secret,
+            request.method,
+            signed,
+            request.content,
+            request.headers["X-Recognize-Timestamp"],
+            request.headers["X-Recognize-Nonce"],
+            request.headers["X-Recognize-Signature"],
+            now,
+        )
+        return httpx.Response(200, json={"job_id": "prv-1", "status": "running"})
+
+    client = HttpRecognizeClient(
+        "https://recognize.test",
+        secret,
+        transport=httpx.MockTransport(handler),
+        now=lambda: now,
+    )
+    client.get("prv-1")
+    client.get("prv-1", params={"wait": "1"})
+    assert seen_paths == [
+        "/internal/recognize/jobs/prv-1",
+        "/internal/recognize/jobs/prv-1?wait=1",
+    ]
+    assert not any(p.endswith("?") for p in seen_paths)
 
 
 def test_pdf_page_count_and_limit():

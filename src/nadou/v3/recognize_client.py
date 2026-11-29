@@ -52,6 +52,19 @@ class RecognizeServiceError(V3Error):
     pass
 
 
+def signature_path(path: str | bytes, query: str | bytes | None = "") -> str:
+    """Canonical path for HMAC: ``/path`` with no query, ``/path?x=1`` when one exists.
+
+    An empty query never adds a trailing ``?``. httpx may give the query as bytes.
+    """
+    if isinstance(path, bytes):
+        path = path.decode()
+    if isinstance(query, bytes):
+        query = query.decode()
+    query = (query or "").lstrip("?")
+    return f"{path}?{query}" if query else path
+
+
 def sign(secret: str, method: str, path: str, body: bytes, timestamp: str, nonce: str) -> str:
     digest = hashlib.sha256(body or b"").hexdigest()
     canonical = f"{timestamp}\n{nonce}\n{method.upper()}\n{path}\n{digest}"
@@ -124,7 +137,7 @@ class HttpRecognizeClient:
         request.read()
         body = request.content or b""
         parsed = urlparse(str(request.url))
-        sig_path = parsed.path
+        sig_path = signature_path(parsed.path, parsed.query)
         for key, value in self._headers(method, sig_path, body).items():
             request.headers[key] = value
         try:
@@ -154,8 +167,9 @@ class HttpRecognizeClient:
         ]
         return self._request("POST", "/internal/recognize/jobs", files=multipart)
 
-    def get(self, job_id: str) -> dict:
-        return self._request("GET", f"/internal/recognize/jobs/{job_id}")
+    def get(self, job_id: str, params: dict | None = None) -> dict:
+        kwargs = {} if not params else {"params": params}
+        return self._request("GET", f"/internal/recognize/jobs/{job_id}", **kwargs)
 
     def cancel(self, job_id: str) -> dict:
         return self._request("DELETE", f"/internal/recognize/jobs/{job_id}")
