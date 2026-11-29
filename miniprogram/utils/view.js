@@ -26,6 +26,41 @@ function book(name) {
   return '《' + text + '》'
 }
 
+function showTitle(name) {
+  var text = name == null ? '' : String(name)
+  if (!text) return ''
+  if (text.charAt(0) === '《' && text.charAt(text.length - 1) === '》') return text
+  return '《' + text + '》'
+}
+
+function programTitle(program) {
+  if (!program) return ''
+  if (typeof program.program_title === 'string' && program.program_title !== '') return program.program_title
+  if (program.program_name == null) return ''
+  return String(program.program_name)
+}
+
+var FAKE_NAMES = ['蓝海放映', '星河视界', '云岚剧场', '晴川影院', '南风频道', '拾光屏幕', '晚风放映', '青禾视界']
+var FAKE_SHOTS = [
+  '/assets/fake/land-1.png',
+  '/assets/fake/land-2.png',
+  '/assets/fake/land-3.png',
+  '/assets/fake/land-4.png',
+  '/assets/fake/land-5.png',
+  '/assets/fake/land-6.png'
+]
+
+function fakeSlot(id) {
+  var text = String(id || '')
+  var hash = 0
+  var i
+  for (i = 0; i < text.length; i++) hash = (hash * 33 + text.charCodeAt(i)) >>> 0
+  return {
+    name: FAKE_NAMES[hash % FAKE_NAMES.length],
+    shot: FAKE_SHOTS[(hash >>> 3) % FAKE_SHOTS.length]
+  }
+}
+
 function dateTime(iso) {
   var matched = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(iso || ''))
   return matched ? matched[1] + ' ' + matched[2] : ''
@@ -76,33 +111,51 @@ function periodText(listing, unlocked) {
 
 function decorateListing(listing, program) {
   var unlocked = !!program.unlocked
-  var mask = splitMask(listing.platform_label || '')
-  var name = unlocked ? (listing.platform_name || '') : ''
-  return {
+  var title = programTitle(program)
+  var base = {
     listing_id: listing.listing_id,
     unlocked: unlocked,
     program_name: program.program_name,
+    program_title: title,
     match: program.match || 'exact',
     matchText: matchText(program.match),
-    title: unlocked ? name : mask.full,
-    masked: !unlocked && mask.masked,
-    mask: mask.mask,
-    rest: unlocked ? name : mask.rest,
     period: periodText(listing, unlocked),
     platform_type: listing.platform_type || '',
-    platform_key: listing.platform_raw || listing.platform_name || listing.platform_label || listing.listing_id,
-    thumb_url: listing.thumb_url || '',
-    image_url: listing.image_url || '',
-    frame_pending: listing.frame_status === 'frame_pending',
-    thumb: '',
     selected: false
   }
+  if (!unlocked) {
+    var fake = fakeSlot(listing.listing_id)
+    base.fakeName = fake.name
+    base.fakeShot = fake.shot
+    base.rest = listing.platform_type || ''
+    base.masked = false
+    base.mask = ''
+    base.title = ''
+    base.thumb = ''
+    base.thumb_url = ''
+    base.image_url = ''
+    base.platform_key = listing.listing_id
+    return base
+  }
+  var name = listing.platform_name || ''
+  base.title = name
+  base.masked = false
+  base.mask = ''
+  base.rest = name
+  base.platform_key = listing.platform_raw || listing.platform_name || listing.listing_id
+  base.thumb_url = listing.thumb_url || ''
+  base.image_url = listing.image_url || ''
+  base.frame_pending = listing.frame_status === 'frame_pending'
+  base.thumb = ''
+  return base
 }
 
 function decorateProgram(program, query) {
   var unlocked = !!program.unlocked
+  var titled = Object.assign({}, program, { program_title: programTitle(program) })
   return {
     program_name: program.program_name,
+    program_title: titled.program_title,
     query: query || '',
     match: program.match === 'fuzzy' ? 'fuzzy' : 'exact',
     matchText: matchText(program.match),
@@ -111,7 +164,7 @@ function decorateProgram(program, query) {
     selected: false,
     open: false,
     listings: (program.listings || []).map(function (row) {
-      return decorateListing(row, program)
+      return decorateListing(row, titled)
     })
   }
 }
@@ -272,6 +325,8 @@ module.exports = {
   yuanLabel: yuanLabel,
   monthDay: monthDay,
   book: book,
+  showTitle: showTitle,
+  programTitle: programTitle,
   dateTime: dateTime,
   fileSize: fileSize,
   discountText: discountText,

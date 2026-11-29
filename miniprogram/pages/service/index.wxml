@@ -8,7 +8,13 @@
 <view class="card center">
   <view class="h2">联系客服</view>
   <view class="small mt">来源、取证对接，退款咨询，问题反馈</view>
-  <button class="btn" style="margin-top: 28rpx;" open-type="contact">联系客服</button>
+  <image wx:if="{{support.qr}}" class="support-qr" src="{{support.qr}}" mode="aspectFit" show-menu-by-longpress="{{true}}" />
+  <view class="small mt" wx:if="{{support.qrNote}}">{{support.qrNote}}</view>
+  <button wx:if="{{support.showContact}}" class="btn" style="margin-top: 28rpx;" open-type="contact">联系客服</button>
+  <view wx:elif="{{support.chat}}" class="btn" style="margin-top: 28rpx;" bindtap="openKf">联系客服</view>
+  <view class="small mt" wx:if="{{support.workHours}}">{{support.workHours}}</view>
+  <view class="small" wx:if="{{support.replyNote}}">{{support.replyNote}}</view>
+  <view class="small mt" wx:if="{{error}}">{{error}}</view>
 </view>
 <view class="card row sp">
   <view class="grow">
@@ -17,11 +23,13 @@
   </view>
   <text class="chev">›</text>
 </view>
-<view class="card">
+<view class="card" wx:if="{{support.faq.length}}">
   <view class="pg-nm mb">常见问题</view>
-  <view class="kv" wx:for="{{faqs}}" wx:key="q">
-    <text class="k">{{item.q}}</text>
-    <text>›</text>
+  <view class="kv" wx:for="{{support.faq}}" wx:key="q">
+    <view class="grow">
+      <view>{{item.q}}</view>
+      <view class="small" wx:if="{{item.a}}">{{item.a}}</view>
+    </view>
   </view>
 </view>
 <view class="note"><text class="strong">退款：</text>委托取证未取回时约 1 个月内全额退款。来源未查到不退豆。未使用的豆可按实付申请退还。</view>

@@ -261,6 +261,16 @@ Page({
     })
     this.publish()
   },
+  unlockProgram: function (e) {
+    var name = e.currentTarget.dataset.name
+    if (!name || !this.model || this.data.historical) return
+    this.model.programs.forEach(function (program) {
+      program.listings.forEach(function (row) { row.selected = false })
+      program.selected = program.program_name === name && !program.unlocked
+    })
+    this.publish()
+    this.openUnlock()
+  },
   unlockAll: function () {
     this.model.programs.forEach(function (program) {
       program.listings.forEach(function (row) { row.selected = false })
@@ -366,13 +376,19 @@ Page({
     ;(quote.items || []).forEach(function (item) {
       if (item.platform_name) platforms[item.platform_name] = true
     })
+    var titles = {}
+    ;(this.model && this.model.programs || []).forEach(function (program) {
+      ;(program.listings || []).forEach(function (row) {
+        if (row.listing_id) titles[row.listing_id] = program.program_title || program.program_name || ''
+      })
+    })
     var items = (quote.items || []).map(function (item, index) {
       var amount = beans ? (item.beans || item.price) : item.price
       var sub = item.platform_name || ''
       if (!sub && counts[item.program_name]) sub = '命中 ' + counts[item.program_name] + ' 个平台'
       return {
         key: item.listing_id || item.program_name || String(index),
-        name: view.book(item.program_name),
+        name: view.showTitle(titles[item.listing_id] || item.program_title || item.program_name),
         sub: sub,
         tag: item.discounted ? '五折' : '',
         listText: item.discounted && item.list_price ? (item.list_price + ' 豆') : '',

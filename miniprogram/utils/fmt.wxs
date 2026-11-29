@@ -7,4 +7,12 @@ function book(name) {
   return '《' + text + '》'
 }
 
+function showTitle(name) {
+  var text = name == null ? '' : (name + '')
+  if (!text) return ''
+  if (text.charAt(0) === '《' && text.charAt(text.length - 1) === '》') return text
+  return '《' + text + '》'
+}
+
 module.exports.book = book
+module.exports.showTitle = showTitle

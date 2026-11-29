@@ -531,8 +531,84 @@ button.btn {
   height: 100%;
 }
 
-.shot.blur image {
-  filter: blur(1.1px);
+.lock-card {
+  margin: 0 28rpx 16rpx;
+  background: #fff;
+  border-radius: 28rpx;
+  overflow: hidden;
+  box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.04);
+}
+
+.lock-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 16rpx 20rpx;
+}
+
+.lock-shot {
+  width: 176rpx;
+  height: 100rpx;
+  border-radius: 10rpx;
+  overflow: hidden;
+  flex: none;
+  background: #E7E4DC;
+}
+
+.lock-shot image {
+  width: 100%;
+  height: 100%;
+  filter: blur(2.2px);
+  transform: scale(1.12);
+}
+
+.lock-name {
+  font-size: 28rpx;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #2F2F2F;
+  filter: blur(3.2px);
+}
+
+.lock-meta {
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  color: #9A9A9A;
+  line-height: 1.4;
+}
+
+.lock-type {
+  margin-right: 12rpx;
+  color: #2F2F2F;
+  font-weight: 700;
+}
+
+.lock-foot {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 16rpx 20rpx 20rpx;
+  border-top: 1px solid #EDEDED;
+}
+
+.lock-note {
+  flex: 1;
+  min-width: 0;
+  font-size: 22rpx;
+  line-height: 1.45;
+  color: #6B6B6B;
+}
+
+.lock-go {
+  flex: none;
+  height: 64rpx;
+  line-height: 64rpx;
+  padding: 0 20rpx;
+  border-radius: 32rpx;
+  background: #2F2F2F;
+  color: #fff;
+  font-size: 24rpx;
+  font-weight: 700;
 }
 
 .ck {

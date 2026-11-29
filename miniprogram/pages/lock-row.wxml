@@ -1,0 +1,11 @@
+<template name="lockRow">
+  <view class="lock-row">
+    <view class="lock-shot">
+      <image src="{{fakeShot}}" mode="aspectFill" />
+    </view>
+    <view class="pr-in">
+      <view class="lock-name">{{fakeName}}</view>
+      <view class="lock-meta"><text class="lock-type">{{platformType}}</text>{{period}}</view>
+    </view>
+  </view>
+</template>

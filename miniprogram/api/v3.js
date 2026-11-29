@@ -11,6 +11,10 @@ function home() {
   return request('/api/v3/home', null, { public: true })
 }
 
+function support() {
+  return request('/api/v3/support', null, { public: true })
+}
+
 function pricing() {
   return request('/api/v3/pricing', null, { public: true })
 }
@@ -124,6 +128,7 @@ function sync(no) {
 module.exports = {
   requestId: requestId,
   home: home,
+  support: support,
   pricing: pricing,
   parseTitles: parseTitles,
   search: search,

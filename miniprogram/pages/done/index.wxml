@@ -10,8 +10,11 @@
   <view class="small mt" wx:if="{{orderNo}}">订单号 {{orderNo}}</view>
   <view class="support-card" wx:if="{{support.ready}}">
     <image wx:if="{{support.qr}}" class="support-qr" src="{{support.qr}}" mode="aspectFit" show-menu-by-longpress="{{true}}" />
-    <button wx:if="{{support.showContact}}" class="btn main support-contact" open-type="contact">{{support.contactLabel}}</button>
-    <view wx:elif="{{support.chat}}" class="btn main support-contact" bindtap="openKf">{{support.contactLabel}}</view>
+    <view class="small" wx:if="{{support.qrNote}}">{{support.qrNote}}</view>
+    <button wx:if="{{support.showContact}}" class="btn main support-contact" open-type="contact">联系客服</button>
+    <view wx:elif="{{support.chat}}" class="btn main support-contact" bindtap="openKf">联系客服</view>
+    <view class="small" wx:if="{{support.workHours}}">{{support.workHours}}</view>
+    <view class="small" wx:if="{{support.replyNote}}">{{support.replyNote}}</view>
     <view class="support-faq" wx:for="{{support.faq}}" wx:key="q">
       <view class="support-q">{{item.q}}</view>
       <view class="small" wx:if="{{item.a}}">{{item.a}}</view>

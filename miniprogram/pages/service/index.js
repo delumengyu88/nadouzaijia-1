@@ -1,16 +1,33 @@
+var api = require('../../api/v3')
+var contact = require('../../utils/contact')
 var nav = require('../../utils/nav')
-// TODO(api): 企业微信二维码等后端提供配置字段后再放回。当前只保留微信客服按钮。
+var view = require('../../utils/view')
+
+var EMPTY = { qr: '', qrNote: '', showContact: false, chat: null, contactLabel: '联系客服', workHours: '', replyNote: '', faq: [], ready: false }
 
 Page({
   data: {
     statusBarHeight: 20,
     navHeight: 64,
-    faqs: [
-      { q: '委托取证怎么进行？' },
-      { q: '未取回怎么退款？' },
-      { q: '线索可以直接当证据吗？' }
-    ]
+    support: EMPTY,
+    error: ''
   },
   onLoad: function () { this.setData(nav.layout()) },
+  onShow: function () {
+    var self = this
+    api.support().then(function (body) {
+      self.setData({ support: contact.presentSupport(body), error: '' })
+    }, function (error) {
+      self.setData({ support: EMPTY, error: view.messageOf(error) })
+    })
+  },
+  openKf: function () {
+    var chat = this.data.support.chat
+    if (!chat || !chat.url || typeof wx.openCustomerServiceChat !== 'function') return
+    wx.openCustomerServiceChat({
+      corpId: chat.corpId || '',
+      extInfo: { url: chat.url }
+    })
+  },
   back: function () { nav.back('/pages/me/index') }
 })

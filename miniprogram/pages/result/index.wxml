@@ -1,4 +1,5 @@
 <wxs src="../../utils/fmt.wxs" module="fmt" />
+<import src="../lock-row.wxml" />
 <view class="load-page" wx:if="{{phase === 'loading'}}">
   <view style="height: {{statusBarHeight}}px;"></view>
   <view class="ghost">LOADING</view>
@@ -59,7 +60,7 @@
     <view class="pg" wx:for="{{visiblePrograms}}" wx:key="program_name">
       <view class="pg-hd" data-name="{{item.program_name}}" bindtap="toggleOpen">
         <view class="pg-t">
-          <view class="pg-nm">{{fmt.book(item.program_name)}}</view>
+          <view class="pg-nm">{{fmt.showTitle(item.program_title)}}</view>
           <view class="pg-ct">
             <text class="chip">命中 {{item.platform_count}} 个平台</text>
             <text class="chip {{item.match === 'fuzzy' ? 'line' : 'ice'}}">{{item.matchText}}</text>
@@ -69,19 +70,24 @@
         <text class="chev">{{item.open ? '▴' : '▾'}}</text>
       </view>
       <view class="pg-bd" wx:if="{{item.open}}">
-        <view class="pr" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" data-open="{{row.unlocked}}" data-match="{{row.match}}" bindtap="openRow">
-          <view class="shot {{row.unlocked ? '' : 'blur'}}">
-            <image wx:if="{{row.thumb}}" src="{{row.thumb}}" mode="aspectFill" />
-          </view>
-          <view class="pr-in">
-            <view class="pg-nm">
-              <text class="mask" wx:if="{{row.masked}}">{{row.mask}}</text>
-              <text>{{row.rest}}</text>
+        <block wx:if="{{item.unlocked}}">
+          <view class="pr" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" data-open="{{row.unlocked}}" data-match="{{row.match}}" bindtap="openRow">
+            <view class="shot">
+              <image wx:if="{{row.thumb}}" src="{{row.thumb}}" mode="aspectFill" />
             </view>
-            <view class="small">{{row.unlocked ? '上架日期 ' : ''}}{{row.period}}</view>
+            <view class="pr-in">
+              <view class="pg-nm">{{row.rest}}</view>
+              <view class="small">上架日期 {{row.period}}</view>
+            </view>
+            <text class="chev">›</text>
           </view>
-          <text class="chev" wx:if="{{row.unlocked}}">›</text>
-        </view>
+        </block>
+        <block wx:else>
+          <template is="lockRow" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data="{{fakeShot: row.fakeShot, fakeName: row.fakeName, platformType: row.platform_type, period: row.period}}" />
+        </block>
+      </view>
+      <view class="lock-foot" wx:if="{{!item.unlocked}}">
+        <view class="lock-note">平台名称和截图已隐藏 / 解锁后可查看全部 {{item.platform_count}} 个平台详情</view>
       </view>
     </view>
     <view class="pg" wx:for="{{misses}}" wx:key="*this">
@@ -110,6 +116,7 @@
     </view>
   </view>
   <view class="pad mt" wx:if="{{mode === 'single'}}">
+    <view class="h2">{{fmt.showTitle(visiblePrograms[0].program_title)}}</view>
     <view class="hit-title">命中 <text class="mark">{{listingTotal}}</text> 个平台</view>
     <view class="small" wx:if="{{unlockedSingle}}">已解锁本节目 · 点平台看线索详情。</view>
     <block wx:else>
@@ -133,7 +140,7 @@
       <view class="pg-hd">
         <view class="ck {{item.selected ? 'on' : ''}}" wx:if="{{!item.unlocked}}" data-name="{{item.program_name}}" catchtap="toggleProgram">{{item.selected ? '✓' : ''}}</view>
         <view class="pg-t" data-name="{{item.program_name}}" bindtap="toggleOpen">
-          <view class="pg-nm">{{fmt.book(item.program_name)}}</view>
+          <view class="pg-nm">{{fmt.showTitle(item.program_title)}}</view>
           <view class="pg-ct">
             <text class="chip">命中 {{item.platform_count}} 个平台</text>
             <text class="chip {{item.match === 'fuzzy' ? 'line' : 'ice'}}">{{item.matchText}}</text>
@@ -143,20 +150,26 @@
         <text class="chev" data-name="{{item.program_name}}" bindtap="toggleOpen">{{item.open ? '▴' : '▾'}}</text>
       </view>
       <view class="pg-bd" wx:if="{{item.open}}">
-        <view class="pr" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id">
-          <view class="ck {{row.selected ? 'on' : ''}}" wx:if="{{row.unlocked}}" data-id="{{row.listing_id}}" catchtap="toggleSource">{{row.selected ? '✓' : ''}}</view>
-          <view class="shot {{row.unlocked ? '' : 'blur'}}">
-            <image wx:if="{{row.thumb}}" src="{{row.thumb}}" mode="aspectFill" />
-          </view>
-          <view class="pr-in" data-id="{{row.listing_id}}" data-open="{{row.unlocked}}" data-match="{{row.match}}" bindtap="openRow">
-            <view class="pg-nm">
-              <text class="mask" wx:if="{{row.masked}}">{{row.mask}}</text>
-              <text>{{row.rest}}</text>
+        <block wx:if="{{item.unlocked}}">
+          <view class="pr" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id">
+            <view class="ck {{row.selected ? 'on' : ''}}" data-id="{{row.listing_id}}" catchtap="toggleSource">{{row.selected ? '✓' : ''}}</view>
+            <view class="shot">
+              <image wx:if="{{row.thumb}}" src="{{row.thumb}}" mode="aspectFill" />
             </view>
-            <view class="small">{{row.unlocked ? '上架日期 ' : ''}}{{row.period}}</view>
+            <view class="pr-in" data-id="{{row.listing_id}}" data-open="{{true}}" data-match="{{row.match}}" bindtap="openRow">
+              <view class="pg-nm">{{row.rest}}</view>
+              <view class="small">上架日期 {{row.period}}</view>
+            </view>
+            <text class="chev" data-id="{{row.listing_id}}" data-open="{{true}}" data-match="{{row.match}}" bindtap="openRow">›</text>
           </view>
-          <text class="chev" wx:if="{{row.unlocked}}" data-id="{{row.listing_id}}" data-open="{{row.unlocked}}" data-match="{{row.match}}" bindtap="openRow">›</text>
-        </view>
+        </block>
+        <block wx:else>
+          <template is="lockRow" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data="{{fakeShot: row.fakeShot, fakeName: row.fakeName, platformType: row.platform_type, period: row.period}}" />
+        </block>
+      </view>
+      <view class="lock-foot" wx:if="{{!item.unlocked}}">
+        <view class="lock-note">平台名称和截图已隐藏 / 解锁后可查看全部 {{item.platform_count}} 个平台详情</view>
+        <view class="lock-go" data-name="{{item.program_name}}" bindtap="unlockProgram">解锁本节目</view>
       </view>
     </view>
     <view class="pg" wx:for="{{misses}}" wx:key="*this">
@@ -170,23 +183,27 @@
     </view>
   </view>
 
-  <block wx:if="{{mode === 'single'}}">
-    <view class="hit" wx:for="{{visible}}" wx:key="listing_id" data-id="{{item.listing_id}}" data-open="{{item.unlocked}}" data-match="{{item.match}}" bindtap="openRow">
-      <view class="shot {{item.unlocked ? '' : 'blur'}}">
+  <view class="lock-card" wx:if="{{mode === 'single' && !unlockedSingle}}">
+    <template is="lockRow" wx:for="{{visible}}" wx:key="listing_id" data="{{fakeShot: item.fakeShot, fakeName: item.fakeName, platformType: item.platform_type, period: item.period}}" />
+    <view class="lock-foot" wx:if="{{!historical}}">
+      <view class="lock-note">平台名称和截图已隐藏 / 解锁后可查看全部 {{visiblePrograms[0].platform_count}} 个平台详情</view>
+      <view class="lock-go" data-name="{{visiblePrograms[0].program_name}}" bindtap="unlockProgram">解锁本节目</view>
+    </view>
+  </view>
+  <block wx:if="{{mode === 'single' && unlockedSingle}}">
+    <view class="hit" wx:for="{{visible}}" wx:key="listing_id" data-id="{{item.listing_id}}" data-open="{{true}}" data-match="{{item.match}}" bindtap="openRow">
+      <view class="shot">
         <image wx:if="{{item.thumb}}" src="{{item.thumb}}" mode="aspectFill" />
       </view>
       <view class="grow">
-        <view class="menu-name">
-          <text class="mask" wx:if="{{item.masked}}">{{item.mask}}</text>
-          <text>{{item.rest}}</text>
-        </view>
-        <view class="small">{{item.unlocked ? '上架日期 ' : ''}}{{item.period}}</view>
+        <view class="menu-name">{{item.rest}}</view>
+        <view class="small">上架日期 {{item.period}}</view>
         <view class="mt">
           <text class="chip {{item.match === 'fuzzy' ? 'line' : 'ice'}}">{{item.matchText}}</text>
-          <text class="small"> {{fmt.book(item.program_name)}}</text>
+          <text class="small"> {{fmt.showTitle(item.program_title)}}</text>
         </view>
       </view>
-      <view wx:if="{{item.unlocked}}">›</view>
+      <view>›</view>
     </view>
   </block>
   <view class="dock-space"></view>
