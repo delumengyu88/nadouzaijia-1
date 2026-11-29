@@ -11,13 +11,15 @@
       <view class="h2">{{headline}}</view>
       <view class="chip {{kindTone}}" wx:if="{{kindLabel}}">{{kindLabel}}</view>
     </view>
-    <view class="steps {{stepTone}}" wx:if="{{steps.length}}">
-      <view class="step {{item.done ? 'done' : ''}} {{item.current ? 'current' : ''}}" wx:for="{{steps}}" wx:key="label">
-        <view class="step-dot"></view>
-        <view>{{item.label}}</view>
+    <view class="{{stepTone === 'refund' ? 'step-card' : ''}}" wx:if="{{steps.length || note}}">
+      <view class="steps {{stepTone}}" wx:if="{{steps.length}}">
+        <view class="step {{item.done ? 'done' : ''}} {{item.current ? 'current' : ''}}" wx:for="{{steps}}" wx:key="label">
+          <view class="step-dot"></view>
+          <view>{{item.label}}</view>
+        </view>
       </view>
+      <view class="small mt {{stepTone === 'refund' ? '' : 'center'}}" wx:if="{{note}}">{{note}}</view>
     </view>
-    <view class="small center mt" wx:if="{{note}}">{{note}}</view>
   </view>
   <view class="card" wx:if="{{deliverable}}">
     <view class="h3">交付物</view>

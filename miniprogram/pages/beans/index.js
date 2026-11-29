@@ -37,11 +37,18 @@ Page({
     self.loading = true
     return api.beans(30, beforeId).then(function (body) {
       var batch = (body.ledger || []).map(function (row) {
+        var kind = row.kind_text || view.kindText(row.kind)
+        var program = row.program_name || ''
+        var platform = row.platform_name || ''
+        var title = kind
+        if (program || platform) {
+          title = [kind, program ? view.book(program) : '', platform].filter(Boolean).join(' · ')
+        }
         return {
           id: row.id,
           kind: row.kind,
           side: view.ledgerSide(row.kind),
-          title: row.kind_text || view.kindText(row.kind),
+          title: title,
           note: row.note || '',
           when: view.dateTime(row.created_at) || view.monthDay(row.created_at),
           plus: row.delta > 0,

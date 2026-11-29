@@ -92,7 +92,11 @@ Page({
     next()
   },
   open: function (e) {
-    wx.navigateTo({ url: '/pages/listing/index?id=' + e.currentTarget.dataset.id })
+    var id = e.currentTarget.dataset.id
+    var match = e.currentTarget.dataset.match || ''
+    var url = '/pages/listing/index?id=' + id
+    if (match) url += '&match=' + match
+    wx.navigateTo({ url: url })
   },
   download: function () {
     api.exportClues().catch(ui.fail)

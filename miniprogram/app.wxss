@@ -676,7 +676,7 @@ button.btn {
 .menu-row {
   display: flex;
   align-items: center;
-  padding: 28rpx 28rpx;
+  padding: 16rpx 24rpx;
   background: #fff;
 }
 
@@ -1054,6 +1054,37 @@ button.btn {
   margin-right: 0;
 }
 
+.stack .hit {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.dl {
+  color: #2F2F2F;
+  font-size: 24rpx;
+  font-weight: 600;
+  text-decoration: underline;
+  flex: none;
+}
+
+.step-card {
+  margin-top: 16rpx;
+  padding: 12rpx 16rpx 20rpx;
+  border-radius: 24rpx;
+  background: #F1F0EF;
+}
+
+.qsplit {
+  border-top: 1px solid #DADAD8;
+  margin-top: 8rpx;
+}
+
+.hit-title {
+  font-size: 38rpx;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
 .banner-go {
   height: 80rpx;
   padding: 0 28rpx;
@@ -1197,30 +1228,34 @@ button.btn {
 .me-hero {
   position: relative;
   overflow: visible;
-  min-height: 560rpx;
-  padding: 0 32rpx 24rpx;
+  padding: 0 28rpx 16px;
   box-sizing: border-box;
 }
 
-.me-id {
+.me-row {
   position: relative;
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 24rpx;
-  padding-right: 220rpx;
+  gap: 20rpx;
 }
 
 .me-mascot {
-  position: absolute;
-  right: 8rpx;
   width: 200rpx;
-  height: 250rpx;
-  z-index: 4;
+  height: 244rpx;
+  flex: none;
+}
+
+.me-star {
+  position: absolute;
+  right: 210rpx;
+  top: 8rpx;
+  width: 48rpx;
+  height: 48rpx;
 }
 
 .me-menu {
-  margin-top: 8rpx;
+  margin-top: -12px;
   position: relative;
   z-index: 3;
 }
@@ -1236,9 +1271,15 @@ button.btn {
   margin: 0 auto;
 }
 
-.mascot-slot .hi {
-  right: -8rpx;
-  top: 0;
+.login-star {
+  left: 28rpx;
+  top: 120rpx;
+}
+
+.login-spark {
+  position: absolute;
+  right: 8rpx;
+  top: 300rpx;
 }
 
 .login .ghost {

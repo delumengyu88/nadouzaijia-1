@@ -70,7 +70,9 @@ Page({
         recent: (body.items || []).map(function (item) {
           return {
             search_id: item.search_id,
-            label: (item.names || []).slice(0, 2).join('、') || '检索'
+            label: (item.names || []).slice(0, 2).map(function (name) {
+              return String(name || '').replace(/^《/, '').replace(/》$/, '')
+            }).filter(Boolean).join('、') || '检索'
           }
         })
       })

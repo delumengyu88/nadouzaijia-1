@@ -21,15 +21,18 @@ function layout() {
     }
   } catch (err) {}
   var navHeight = Math.max(status + 44, (cap.bottom || status + 38) + 6)
+  var capsuleBottom = cap.bottom || status + 38
   var capsulePad = Math.max(12, width - (cap.left || width - 96) + 10)
   return {
     statusBarHeight: status,
     navHeight: navHeight,
     capsuleTop: cap.top || status + 4,
     capsuleHeight: cap.height || 32,
+    capsuleBottom: capsuleBottom,
     capsulePad: capsulePad,
     capsuleStar: capsulePad + 72,
-    headerTop: (cap.bottom || status + 38) + 10
+    safeTop: capsuleBottom + 8,
+    headerTop: capsuleBottom + 8
   }
 }
 

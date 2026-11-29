@@ -1,15 +1,15 @@
 <view class="tab-page">
-  <view class="hero me-hero">
-    <view class="ghost" style="top: 72px; font-size: 200rpx;">ME</view>
-    <view class="me-id" style="padding-top: {{headerTop}}px;">
+  <view class="hero me-hero" style="padding-top: {{safeTop}}px;">
+    <view class="ghost" style="top: 8px; font-size: 160rpx;">ME</view>
+    <view class="me-row">
       <view class="avatar">微</view>
       <view class="grow">
         <view class="menu-name">{{name}}</view>
         <view class="small">微信授权登录</view>
       </view>
+      <image class="me-star" src="/assets/star.png" mode="aspectFit" />
+      <image class="me-mascot" src="/assets/mascot.png" mode="aspectFit" />
     </view>
-    <image class="me-mascot" style="top: {{headerTop}}px;" src="/assets/mascot.png" mode="aspectFit" />
-    <image class="deco-star" style="top: {{headerTop}}px; right: 220rpx;" src="/assets/star.png" mode="aspectFit" />
   </view>
   <view class="menu me-menu">
     <view class="menu-row" wx:for="{{rows}}" wx:key="url" data-url="{{item.url}}" bindtap="open">
@@ -21,7 +21,7 @@
       <view class="menu-extra">{{item.extra}}</view>
     </view>
   </view>
-  <view class="center small">
+  <view class="center small" style="padding-bottom: 12rpx;">
     <text class="link" bindtap="doc" data-id="user">用户协议</text>
     <text> · </text>
     <text class="link" bindtap="doc" data-id="privacy">隐私政策</text>

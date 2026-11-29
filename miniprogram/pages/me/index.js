@@ -22,11 +22,12 @@ function programCount(body) {
 }
 
 Page({
-  data: { statusBarHeight: 20, headerTop: 96, name: '微信用户', rows: [] },
+  data: { statusBarHeight: 20, safeTop: 88, name: '微信用户', rows: [] },
   onLoad: function () {
     this.setData(nav.layout())
   },
   onShow: function () {
+    this.setData(nav.layout())
     nav.syncTab(this, 2)
     if (!guard.ensure()) return
     var user = state.user() || {}

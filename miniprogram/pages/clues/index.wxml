@@ -17,9 +17,9 @@
 <view class="stack" wx:for="{{groups}}" wx:key="key">
   <view class="row sp" style="margin-bottom: 12rpx;">
     <text class="pg-nm">{{fmt.book(item.program_name)}} · {{item.rows.length}} 个平台</text>
-    <text class="link" data-name="{{item.program_name}}" bindtap="download">下载报告</text>
+    <text class="dl" data-name="{{item.program_name}}" bindtap="download">下载报告</text>
   </view>
-  <view class="hit" wx:for="{{item.rows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="open">
+  <view class="hit" wx:for="{{item.rows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" data-match="{{row.match}}" bindtap="open">
     <view class="shot">
       <image wx:if="{{row.thumb}}" src="{{row.thumb}}" mode="aspectFill" />
     </view>

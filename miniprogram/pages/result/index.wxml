@@ -110,7 +110,7 @@
     </view>
   </view>
   <view class="pad mt" wx:if="{{mode === 'single'}}">
-    <view class="menu-name">命中 <text class="mark">{{listingTotal}}</text> 个平台</view>
+    <view class="hit-title">命中 <text class="mark">{{listingTotal}}</text> 个平台</view>
     <view class="small" wx:if="{{unlockedSingle}}">已解锁本节目 · 点平台看线索详情。</view>
     <block wx:else>
       <view class="small">精准匹配 {{exactListings}} 个 · 模糊匹配 {{fuzzyListings}} 个</view>
@@ -131,8 +131,7 @@
     </view>
     <view class="pg" wx:for="{{visiblePrograms}}" wx:key="program_name">
       <view class="pg-hd">
-        <view class="ck hold" wx:if="{{item.unlocked}}"></view>
-        <view class="ck {{item.selected ? 'on' : ''}}" wx:else data-name="{{item.program_name}}" catchtap="toggleProgram">{{item.selected ? '✓' : ''}}</view>
+        <view class="ck {{item.selected ? 'on' : ''}}" wx:if="{{!item.unlocked}}" data-name="{{item.program_name}}" catchtap="toggleProgram">{{item.selected ? '✓' : ''}}</view>
         <view class="pg-t" data-name="{{item.program_name}}" bindtap="toggleOpen">
           <view class="pg-nm">{{fmt.book(item.program_name)}}</view>
           <view class="pg-ct">
@@ -227,7 +226,7 @@
           <text class="strong">{{item.priceText}}</text>
         </view>
       </view>
-      <view class="kv"><text class="k">合计消耗</text><text class="qtotal">{{totalBeans}} <text class="bean">豆</text></text></view>
+      <view class="kv qsplit"><text class="k">合计消耗</text><text class="qtotal">{{totalBeans}} <text class="bean">豆</text></text></view>
       <view class="kv" wx:if="{{unit === 'beans'}}"><text class="k">当前余额</text><text class="strong">{{balance}} 豆</text></view>
       <view class="kv" wx:if="{{unit === 'beans' && !shortfall}}"><text class="k">支付后余额</text><text class="strong">{{after}} 豆</text></view>
       <view class="kv" wx:if="{{shortfall}}"><text class="k">还差</text><text class="chip pink">{{shortfall}} 豆</text></view>
