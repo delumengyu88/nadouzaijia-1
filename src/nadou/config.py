@@ -154,7 +154,7 @@ class Settings(BaseSettings):
         default="w2-index-export/片名平台矩阵.csv", validation_alias="NADOU_W3_MATRIX_KEY"
     )
     w3_manifest_key: str = Field(
-        default="frames_manifest.json", validation_alias="NADOU_W3_MANIFEST_KEY"
+        default="w2-index-export/frames_manifest.json", validation_alias="NADOU_W3_MANIFEST_KEY"
     )
     w3_frames_prefix: str = Field(
         default="w2-index-export", validation_alias="NADOU_W3_FRAMES_PREFIX"
