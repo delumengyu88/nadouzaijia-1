@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -63,6 +64,13 @@ class Listing(Base):
     shot_sha256: Mapped[str | None] = mapped_column(String(64))
     frame_error: Mapped[str | None] = mapped_column(String(200))
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+
+Index(
+    "ix_v3_listing_program_name_compact",
+    func.replace(Listing.program_name, " ", ""),
+)
 
 
 class IngestBatch(Base):
@@ -247,6 +255,9 @@ class V3Order(Base):
     deliver_pdf_name: Mapped[str | None] = mapped_column(String(200))
     deliver_pdf_size: Mapped[int | None] = mapped_column(Integer)
     staff_note: Mapped[str | None] = mapped_column(String(500))
+    contact_phone: Mapped[str | None] = mapped_column(String(11))
+    contact_wechat: Mapped[str | None] = mapped_column(String(64))
+    contact_note: Mapped[str | None] = mapped_column(String(200))
     # Virtual payment (xpay) snapshot: env and item id at order time.
     xpay_env: Mapped[int | None] = mapped_column(Integer)
     xpay_product_id: Mapped[str | None] = mapped_column(String(128))

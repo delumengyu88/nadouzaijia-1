@@ -53,7 +53,7 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);border-radius:12px;
 .qr{width:160px;height:160px;border-radius:14px;background:var(--bg);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--g2)}.qr img{width:100%;height:100%;object-fit:contain}
 </style></head><body>
 <div class="sd"><div class="lg"><i>那</i>那豆在架 · 后台</div>
-<a data-v="orders" class="on">订单</a><a data-v="recognize">片单复核</a><a data-v="price">价格配置</a><a data-v="data">数据入库</a><a data-v="users">用户</a><a data-v="info">数据说明</a><a data-v="support">客服设置</a><a data-v="logs">日志</a>
+<a data-v="orders" class="on">订单</a><a data-v="price">价格配置</a><a data-v="data">数据入库</a><a data-v="users">用户</a><a data-v="info">数据说明</a><a data-v="support">客服设置</a><a data-v="logs">日志</a>
 <div class="ft" id="who"></div></div>
 <div class="mn">
  <div class="v" id="v-login"><div class="card login" style="padding:24px"><h2>登录</h2>
@@ -62,19 +62,13 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);border-radius:12px;
 
  <div class="v" id="v-orders"><h2>订单</h2>
   <div class="tabs" id="otabs"><span data-t="evidence" class="on">委托取证</span><span data-t="source">获取来源</span><span data-t="unlock">解锁</span><span data-t="recharge">充值</span></div>
-  <div class="tb"><input id="oq" placeholder="订单号 / 微信昵称 / 节目名" style="width:280px"><select id="os"><option value="">全部状态</option><option value="pending">待处理</option><option value="accepted">已接单</option><option value="done">已完成</option><option value="refunding">退款中</option><option value="refunded">已退款</option><option value="paid">已支付</option><option value="unpaid">待支付</option></select><button class="b k" id="ob">查询</button><span style="flex:1"></span><button class="b" id="oe">导出</button></div>
+  <div class="tb"><input id="oq" placeholder="订单号 / 昵称 / 手机 / 微信 / 节目名" style="width:280px"><select id="os"><option value="">全部状态</option><option value="pending">待处理</option><option value="accepted">已接单</option><option value="done">已完成</option><option value="refunding">退款中</option><option value="refunded">已退款</option><option value="paid">已支付</option><option value="unpaid">待支付</option></select><button class="b k" id="ob">查询</button><span style="flex:1"></span><button class="b" id="oe">导出</button></div>
   <div class="note" id="onote"></div>
   <div id="expiring"></div>
   <div class="card"><table><thead id="oth"></thead><tbody id="otb"></tbody></table><div class="pg" id="opg"></div></div>
  </div>
 
 
- <div class="v" id="v-recognize"><h2>片单复核</h2>
-  <div class="note">用户把分歧或未识别的条目提交人工复核。领取后填写标准片名，审结后任务回到用户确认页。识别和复核免费，每天每用户最多 3 次。</div>
-  <div class="tb"><select id="rs"><option value="escalated">待复核</option><option value="needs_confirm">待用户确认</option><option value="confirmed">已确认</option><option value="all">全部</option></select>
-   <input id="rq" placeholder="任务 ID / 用户 ID / 领取人" style="width:240px"><button class="b k" id="rb">查询</button></div>
-  <div class="card"><table><thead><tr><th>任务</th><th>用户</th><th>来源</th><th>条目</th><th>分歧 / 未识别</th><th>提交时间</th><th>领取</th><th>状态</th><th></th></tr></thead><tbody id="rtb"></tbody></table><div class="pg" id="rpg"></div></div>
- </div>
 
  <div class="v" id="v-price"><h2>价格配置</h2>
   <div class="two"><div class="card" style="width:560px;padding:4px 20px;flex:none" id="pform"></div>

@@ -67,10 +67,6 @@ class RecognizeConfirmIn(BaseModel):
     items: list[RecognizeItemPatch] | None = Field(default=None, max_length=200)
 
 
-class RecognizeEscalateIn(BaseModel):
-    note: str | None = Field(default=None, max_length=500)
-
-
 class ProgramsIn(BaseModel):
     programs: list[str] = Field(min_length=1, max_length=200)
     search_id: str | None = Field(default=None, min_length=8, max_length=36)
@@ -97,6 +93,9 @@ class SourceIn(SourceQuoteIn):
     request_id: str = RequestId
     expected_total: int | None = None
     code: str | None = Field(default=None, max_length=256, repr=False)
+    contact_phone: str | None = Field(default=None, max_length=20)
+    contact_wechat: str | None = Field(default=None, max_length=64)
+    contact_note: str | None = Field(default=None, max_length=200)
 
 
 class EvidenceIn(BaseModel):
@@ -104,6 +103,9 @@ class EvidenceIn(BaseModel):
     request_id: str | None = OptionalRequestId
     code: str | None = Field(default=None, max_length=256, repr=False)
     client_os: Literal["ios", "android"]
+    contact_phone: str | None = Field(default=None, max_length=20)
+    contact_wechat: str | None = Field(default=None, max_length=64)
+    contact_note: str | None = Field(default=None, max_length=200)
 
 
 def register_v3(app: FastAPI, get_session, clock) -> None:
@@ -320,18 +322,6 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         )
         job, result = RecognizeService(session, clock()).confirm(user.id, job_id, updates)
         return JSONResponse({"job": job_view(session, job), "search": result}, headers=NO_STORE)
-
-    @app.post("/api/v3/recognize/jobs/{job_id}/escalate")
-    def recognize_escalate(
-        job_id: str,
-        payload: RecognizeEscalateIn | None = None,
-        user: User = Depends(user_dep),
-        session: Session = Depends(get_session, scope="function"),
-    ):
-        job = RecognizeService(session, clock()).escalate(
-            user.id, job_id, None if payload is None else payload.note
-        )
-        return JSONResponse(job_view(session, job), headers=NO_STORE)
 
     @app.delete("/api/v3/recognize/jobs/{job_id}")
     def recognize_cancel(
@@ -617,9 +607,17 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         result = Orders(session, user, clock()).create_source(
-            payload.listing_ids, payload.request_id, payload.expected_total, payload.code
+            payload.listing_ids,
+            payload.request_id,
+            payload.expected_total,
+            payload.code,
+            contact_phone=payload.contact_phone,
+            contact_wechat=payload.contact_wechat,
+            contact_note=payload.contact_note,
         )
         session.commit()
+        ttl = ConfigStore.get(session, "data")["signed_url_ttl"]
+        result["support"] = support_view(session, storage(), ttl)
         return JSONResponse(result, headers=NO_STORE)
 
     @app.post("/api/v3/evidence/orders")
@@ -629,8 +627,16 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         result = Orders(session, user, clock()).create_evidence(
-            payload.listing_id, payload.request_id, payload.code, payload.client_os
+            payload.listing_id,
+            payload.request_id,
+            payload.code,
+            payload.client_os,
+            contact_phone=payload.contact_phone,
+            contact_wechat=payload.contact_wechat,
+            contact_note=payload.contact_note,
         )
+        ttl = ConfigStore.get(session, "data")["signed_url_ttl"]
+        result["support"] = support_view(session, storage(), ttl)
         return JSONResponse(result, headers=NO_STORE)
 
     # ------------------------------------------------------------ orders

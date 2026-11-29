@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from nadou.v3.matching import contains_on_boundary, core, fold, match_kind
+from nadou.v3.matching import compact, contains_on_boundary, core, fold, match_kind
 from nadou.v3.models import Listing, ProgramAlias, RightsTitle
 from nadou.v3.policy import ConfigStore, Policy
 from nadou.v3.search import visible
@@ -56,27 +56,33 @@ class TitleIndex:
         self.fuzzy_limit = fuzzy_limit
         self._exact_fold: dict[str, str] = {}
         self._exact_core: dict[str, str] = {}
+        self._exact_compact: dict[str, str] = {}
         self._alias_fold: dict[str, str] = {}
         self._alias_core: dict[str, str] = {}
+        self._alias_compact: dict[str, str] = {}
         self._by_head: dict[str, list[tuple[str, str]]] = {}
         self._all: list[str] = []
         for name in titles:
             if not name or name in self._exact_fold.values() and fold(name) in self._exact_fold:
                 # still register if fold is new
                 pass
-            f, c = fold(name), core(name)
+            f, c, k = fold(name), core(name), compact(name)
             self._exact_fold.setdefault(f, name)
             if c:
                 self._exact_core.setdefault(c, name)
+            if k:
+                self._exact_compact.setdefault(k, name)
             self._add_head(c or f, name)
             self._all.append(name)
         for spelling, canonical in aliases.items():
             target = self._exact_fold.get(fold(canonical), canonical)
-            f, c = fold(spelling), core(spelling)
+            f, c, k = fold(spelling), core(spelling), compact(spelling)
             if f not in self._exact_fold:
                 self._alias_fold.setdefault(f, target)
             if c and c not in self._exact_core:
                 self._alias_core.setdefault(c, target)
+            if k and k not in self._exact_compact:
+                self._alias_compact.setdefault(k, target)
             self._add_head(c or f, target)
 
     def _add_head(self, key: str, name: str) -> None:
@@ -136,12 +142,18 @@ class TitleIndex:
         text = (query or "").strip().strip("《》\"'“”")
         if not text:
             return Lookup("miss")
-        f, c = fold(text), core(text)
+        f, c, k = fold(text), core(text), compact(text)
         if f in self._exact_fold:
             title = self._exact_fold[f]
             return Lookup("exact", title, [Hit(title, "exact")])
+        if k and k in self._exact_compact:
+            title = self._exact_compact[k]
+            return Lookup("exact", title, [Hit(title, "exact")])
         if f in self._alias_fold:
             title = self._alias_fold[f]
+            return Lookup("alias", title, [Hit(title, "alias")])
+        if k and k in self._alias_compact:
+            title = self._alias_compact[k]
             return Lookup("alias", title, [Hit(title, "alias")])
         if c and c in self._exact_core:
             title = self._exact_core[c]

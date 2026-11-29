@@ -24,13 +24,14 @@ from nadou.v3.ingest import (
     recheck_rights,
     replace_rights,
 )
-from nadou.v3.matching import masked_label, match_kind
+from nadou.v3.matching import RightsIndex, compact, masked_label, match_kind
 from nadou.v3.models import BeanAccount, BeanLedger, Listing, V3Order
 from nadou.v3.policy import ConfigStore
 from nadou.v3.recognize_client import set_recognize_client
 from nadou.v3.recognize_storage import set_recognize_storage
-from nadou.v3.search import LOCKED_KEYS
+from nadou.v3.search import LOCKED_KEYS, Images, Searcher
 from nadou.v3.storage import MemoryStorage, set_storage
+from nadou.v3.title_index import TitleIndex
 from tests.conftest import MutableClock
 from tests.test_wechat_pay import (  # noqa: F401  (pay_keys is a fixture)
     FakeGateway,
@@ -147,6 +148,99 @@ def _force_jsapi(env, *, recharge=False, evidence=False):
 
 
 # ---------------------------------------------------------------- matching & import
+
+
+def test_compact_case_and_space_match_on_rights_and_title_index():
+    assert compact("Hello Kitty的天堂") == compact("hello kitty 的天堂") == "hellokitty的天堂"
+    assert compact("Ｋｉｋｉ玩具") == "kiki玩具"
+    assert compact("A计划") == compact("ａ计划") == "a计划"
+    rights = RightsIndex(
+        {
+            "hello kitty 的天堂": "Hello Kitty 的天堂",
+            "kiki玩具": "Kiki玩具",
+            "a计划": "A计划",
+        }
+    )
+    assert rights.match("Hello Kitty的天堂")
+    assert rights.match("hello kitty 的天堂")
+    assert rights.match("Ｋｉｋｉ玩具")
+    assert rights.match("A计划")
+    idx = TitleIndex(["hello kitty 的天堂", "kiki玩具", "a计划"], {})
+    hello = idx.lookup("Hello Kitty的天堂")
+    assert hello.match == "exact" and hello.title == "hello kitty 的天堂"
+    assert idx.lookup("hello kitty 的天堂").match == "exact"
+    assert idx.lookup("Kiki玩具").title == "kiki玩具"
+    assert idx.lookup("A计划").title == "a计划"
+
+
+def _named_listing(env, *, program_name, program_title, publish_at=None, platform_raw=None):
+    now = env.clock.now
+    tmpl = env.session.scalar(select(Listing).where(Listing.program_name == "狂飙").limit(1))
+    row = Listing(
+        id=str(uuid4()),
+        program_name=program_name,
+        program_title=program_title,
+        platform_raw=platform_raw or f"测试平台-{program_name}",
+        platform_name=platform_raw or f"测试平台-{program_name}",
+        platform_type="OTT",
+        rights_hit=False,
+        status="published",
+        ingested_at=now,
+        publish_at=publish_at or now,
+        last_seen_on=now,
+        batch_id=tmpl.batch_id if tmpl is not None else "t-norm",
+        source_frame_key=tmpl.source_frame_key if tmpl is not None else None,
+        shot_key=tmpl.shot_key if tmpl is not None else None,
+        blur_key=tmpl.blur_key if tmpl is not None else None,
+        shot_sha256=tmpl.shot_sha256 if tmpl is not None else None,
+        updated_at=now,
+    )
+    env.session.add(row)
+    env.session.commit()
+    return row
+
+
+def test_search_folds_case_and_spaces_and_prefers_program_title(env):
+    _ingest(env.session, env.clock.now, env.store)
+    _named_listing(
+        env,
+        program_name="hello kitty 的天堂",
+        program_title="Hello Kitty 的天堂",
+    )
+    _named_listing(env, program_name="a计划", program_title="A计划")
+    _named_listing(
+        env,
+        program_name="kiki玩具",
+        program_title="Kiki玩具",
+        publish_at=env.clock.now + timedelta(days=14),
+    )
+    user, headers = env.user()
+    found = _search(
+        env,
+        headers,
+        ["Hello Kitty的天堂", "hello kitty 的天堂", "A计划", "Kiki玩具"],
+    )
+    by_query = {row["query"]: row for row in found["results"]}
+    hello = by_query["Hello Kitty的天堂"]
+    assert hello["hit"] is True
+    prog = hello["programs"][0]
+    assert prog["match"] == "exact"
+    assert prog["program_title"] == "Hello Kitty 的天堂"
+    assert prog["program_name"] == "Hello Kitty 的天堂"
+    same = by_query["hello kitty 的天堂"]
+    assert same["hit"] is True
+    assert same["programs"][0]["program_title"] == "Hello Kitty 的天堂"
+    plan = by_query["A计划"]
+    assert plan["hit"] is True
+    assert plan["programs"][0]["program_title"] == "A计划"
+    assert plan["programs"][0]["program_name"] == "A计划"
+    delayed = by_query["Kiki玩具"]
+    assert delayed["hit"] is False
+    assert delayed["programs"] == []
+    searcher = Searcher(env.session, env.clock.now, Images(env.store, 60))
+    assert searcher.resolve_stored_name("Kiki玩具") == "kiki玩具"
+    assert searcher.resolve_stored_name("Hello Kitty的天堂") == "hello kitty 的天堂"
+    assert searcher.resolve_stored_name("Ａ计划") == "a计划"
 
 
 def test_word_boundary_match_and_mask_label():
@@ -409,7 +503,12 @@ def test_source_discount_rules_and_deduct(env):
     assert q2["rule"] == "full_multi_platform" and q2["total"] == 20
     created = env.client.post(
         "/api/v3/source/orders",
-        json={"listing_ids": same, "request_id": "req-src-1", "expected_total": 10},
+        json={
+            "listing_ids": same,
+            "request_id": "req-src-1",
+            "expected_total": 10,
+            "contact_phone": "13800138000",
+        },
         headers=headers,
     )
     assert created.status_code == 200, created.text
@@ -424,6 +523,61 @@ def test_source_discount_rules_and_deduct(env):
     assert dup.json()["order"] is None
     assert dup.json()["balance"] == 17
     assert env.client.get("/api/v3/beans", headers=headers).json()["balance"] == 17
+
+
+def test_source_order_requires_contact_and_returns_support(env):
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    _beans(env, user, 20)
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    assert (
+        env.client.post(
+            "/api/v3/unlock",
+            json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-u-src-contact"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
+    missing = env.client.post(
+        "/api/v3/source/orders",
+        json={"listing_ids": [lid], "request_id": "req-src-nocontact", "expected_total": 10},
+        headers=headers,
+    )
+    assert missing.status_code == 422 and missing.json()["code"] == "contact_required"
+    created = env.client.post(
+        "/api/v3/source/orders",
+        json={
+            "listing_ids": [lid],
+            "request_id": "req-src-contact",
+            "expected_total": 10,
+            "contact_phone": "13900139000",
+            "contact_wechat": "source_wx",
+            "contact_note": "来源单联系",
+        },
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    body = created.json()
+    order = body["order"]
+    assert order["contact_phone"] == "13900139000"
+    assert order["contact_wechat"] == "source_wx"
+    assert order["contact_note"] == "来源单联系"
+    assert "faq" in body["support"]
+    no = order["order_no"]
+    listed = env.client.get("/api/v1/admin/v3/orders?kind=source", headers=env.support).json()
+    row = next(x for x in listed["items"] if x["order_no"] == no)
+    assert row["contact_phone"] == "13900139000"
+    assert row["contact_wechat"] == "source_wx"
+    detail = env.client.get(f"/api/v1/admin/v3/orders/{no}", headers=env.support).json()
+    assert detail["contact_phone"] == "13900139000"
+    exported = env.client.get(
+        "/api/v1/admin/v3/orders/export?kind=source", headers=env.support
+    )
+    assert exported.status_code == 200, exported.text
+    text = exported.content.decode("utf-8-sig")
+    assert "联系手机" in text and "13900139000" in text
+    assert "source_wx" in text and "来源单联系" in text
 
 
 def test_evidence_flow_deliver_and_refund(env, gateway, pay_keys):  # noqa: F811
@@ -443,14 +597,14 @@ def test_evidence_flow_deliver_and_refund(env, gateway, pay_keys):  # noqa: F811
     assert (
         env.client.post(
             "/api/v3/evidence/orders",
-            json={"listing_id": locked, "client_os": "android"},
+            json={"listing_id": locked, "client_os": "android", "contact_phone": "13800138000"},
             headers=headers,
         ).status_code
         == 403
     )
     r = env.client.post(
         "/api/v3/evidence/orders",
-        json={"listing_id": lid, "client_os": "android"},
+        json={"listing_id": lid, "client_os": "android", "contact_phone": "13800138000"},
         headers=headers,
     )
     assert r.status_code == 200, r.text
@@ -479,7 +633,7 @@ def test_evidence_flow_deliver_and_refund(env, gateway, pay_keys):  # noqa: F811
     )
     no2 = env.client.post(
         "/api/v3/evidence/orders",
-        json={"listing_id": other, "client_os": "android"},
+        json={"listing_id": other, "client_os": "android", "contact_phone": "13800138000"},
         headers=headers,
     ).json()["order"]["order_no"]
     _notify(
@@ -519,7 +673,12 @@ def test_evidence_beans_deducts_refunds_and_is_idempotent(env):
     env.session.commit()
     short = env.client.post(
         "/api/v3/evidence/orders",
-        json={"listing_id": lid, "client_os": "android", "request_id": "req-ev-short"},
+        json={
+            "listing_id": lid,
+            "client_os": "android",
+            "request_id": "req-ev-short",
+            "contact_phone": "13800138000",
+        },
         headers=headers,
     )
     assert short.status_code == 402, short.text
@@ -530,7 +689,12 @@ def test_evidence_beans_deducts_refunds_and_is_idempotent(env):
     env.session.commit()
     created = env.client.post(
         "/api/v3/evidence/orders",
-        json={"listing_id": lid, "client_os": "android", "request_id": "req-ev-beans-1"},
+        json={
+            "listing_id": lid,
+            "client_os": "android",
+            "request_id": "req-ev-beans-1",
+            "contact_phone": "13800138000",
+        },
         headers=headers,
     )
     assert created.status_code == 200, created.text
@@ -541,7 +705,12 @@ def test_evidence_beans_deducts_refunds_and_is_idempotent(env):
     assert payload["balance"] == 11 and payload["replayed"] is False
     replay = env.client.post(
         "/api/v3/evidence/orders",
-        json={"listing_id": lid, "client_os": "ios", "request_id": "req-ev-beans-1"},
+        json={
+            "listing_id": lid,
+            "client_os": "ios",
+            "request_id": "req-ev-beans-1",
+            "contact_phone": "13800138000",
+        },
         headers=headers,
     )
     assert replay.status_code == 200, replay.text
@@ -584,7 +753,12 @@ def test_evidence_timeout_auto_refunds_beans_when_enabled(env):
     lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
     created = env.client.post(
         "/api/v3/evidence/orders",
-        json={"listing_id": lid, "client_os": "ios", "request_id": "req-ev-to-beans"},
+        json={
+            "listing_id": lid,
+            "client_os": "ios",
+            "request_id": "req-ev-to-beans",
+            "contact_phone": "13800138000",
+        },
         headers=headers,
     )
     assert created.status_code == 200, created.text
@@ -1148,7 +1322,7 @@ def test_order_list_prefers_nickname_and_falls_back_to_id(env, gateway, pay_keys
     lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
     created = env.client.post(
         "/api/v3/evidence/orders",
-        json={"listing_id": lid, "client_os": "android"},
+        json={"listing_id": lid, "client_os": "android", "contact_phone": "13800138000"},
         headers=headers,
     )
     assert created.status_code == 200, created.text
@@ -1168,6 +1342,91 @@ def test_order_list_prefers_nickname_and_falls_back_to_id(env, gateway, pay_keys
     row = next(x for x in again["items"] if x["order_no"] == no)
     assert row["display_name"] is None
     assert row["user_id"] == named.id
+
+
+
+def test_evidence_order_requires_contact_and_returns_support(env, gateway, pay_keys):  # noqa: F811
+    _force_jsapi(env, evidence=True)
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    _beans(env, user, 1)
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    assert (
+        env.client.post(
+            "/api/v3/unlock",
+            json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-u-contact"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
+    missing = env.client.post(
+        "/api/v3/evidence/orders",
+        json={"listing_id": lid, "client_os": "android"},
+        headers=headers,
+    )
+    assert missing.status_code == 422 and missing.json()["code"] == "contact_required"
+    blank = env.client.post(
+        "/api/v3/evidence/orders",
+        json={"listing_id": lid, "client_os": "android", "contact_phone": "  "},
+        headers=headers,
+    )
+    assert blank.status_code == 422 and blank.json()["code"] == "contact_required"
+    bad = env.client.post(
+        "/api/v3/evidence/orders",
+        json={"listing_id": lid, "client_os": "android", "contact_phone": "12345"},
+        headers=headers,
+    )
+    assert bad.status_code == 422 and bad.json()["code"] == "invalid_phone"
+    created = env.client.post(
+        "/api/v3/evidence/orders",
+        json={
+            "listing_id": lid,
+            "client_os": "android",
+            "contact_phone": "13800138000",
+            "contact_wechat": "kiki_wx",
+            "contact_note": "晚上方便接听",
+            "request_id": "req-ev-contact",
+        },
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    body = created.json()
+    order = body["order"]
+    assert order["contact_phone"] == "13800138000"
+    assert order["contact_wechat"] == "kiki_wx"
+    assert order["contact_note"] == "晚上方便接听"
+    assert "support" in body
+    assert "faq" in body["support"]
+    no = order["order_no"]
+    # pay so the order is listed for staff (jsapi starts unpaid)
+    txn = transaction(
+        no,
+        amount={
+            "total": order["amount_fen"],
+            "payer_total": order["amount_fen"],
+            "currency": "CNY",
+        },
+    )
+    assert _notify(env, pay_keys, txn).status_code == 204
+    listed = env.client.get("/api/v1/admin/v3/orders?kind=evidence", headers=env.support).json()
+    row = next(x for x in listed["items"] if x["order_no"] == no)
+    assert row["contact_phone"] == "13800138000"
+    assert row["contact_wechat"] == "kiki_wx"
+    assert row["contact_note"] == "晚上方便接听"
+    detail = env.client.get(f"/api/v1/admin/v3/orders/{no}", headers=env.support).json()
+    assert detail["contact_phone"] == "13800138000"
+    by_phone = env.client.get(
+        "/api/v1/admin/v3/orders?kind=evidence&q=13800138000", headers=env.support
+    ).json()
+    assert any(x["order_no"] == no for x in by_phone["items"])
+    exported = env.client.get(
+        "/api/v1/admin/v3/orders/export?kind=evidence", headers=env.support
+    )
+    assert exported.status_code == 200, exported.text
+    text = exported.content.decode("utf-8-sig")
+    assert "联系手机" in text and "13800138000" in text
+    assert "kiki_wx" in text and "晚上方便接听" in text
 
 
 def test_require_frame_defaults_off(env):
@@ -1373,7 +1632,12 @@ def test_source_already_purchased_is_free_on_quote_and_reorder(env):
     ids = env.session.scalars(select(Listing.id).where(Listing.program_name == "狂飙")).all()
     first = env.client.post(
         "/api/v3/source/orders",
-        json={"listing_ids": ids[:1], "request_id": "req-own-1", "expected_total": 10},
+        json={
+            "listing_ids": ids[:1],
+            "request_id": "req-own-1",
+            "expected_total": 10,
+            "contact_phone": "13800138000",
+        },
         headers=headers,
     )
     assert first.status_code == 200, first.text
@@ -1418,7 +1682,7 @@ def test_evidence_timeout_lists_soon_and_auto_refunds_only_when_enabled(env, gat
     lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
     created = env.client.post(
         "/api/v3/evidence/orders",
-        json={"listing_id": lid, "client_os": "android"},
+        json={"listing_id": lid, "client_os": "android", "contact_phone": "13800138000"},
         headers=headers,
     )
     no = created.json()["order"]["order_no"]

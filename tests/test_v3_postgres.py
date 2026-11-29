@@ -162,7 +162,7 @@ def test_recognize_job_confirms_into_search(factory):
             assert result["search_id"] == job.search_id
             hits = {q["query"]: q["hit"] for q in result["results"]}
             assert hits["狂飙"] is True
-            assert hits["没有这个节目"] is False
+            assert "没有这个节目" not in hits
     finally:
         set_storage(None)
         set_recognize_storage(None)

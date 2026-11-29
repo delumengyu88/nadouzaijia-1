@@ -21,11 +21,44 @@ function fail(e) { toast(e.message || String(e)); }
 function show(v) {
   document.querySelectorAll('.v').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v));
   document.querySelectorAll('.sd a').forEach((a) => a.classList.toggle('on', a.dataset.v === v));
-  ({ orders: loadOrders, recognize: loadRecognize, price: loadPrice, data: loadData, users: loadUsers, info: loadInfo, support: loadSupport, logs: loadLogs })[v]?.();
+  ({ orders: loadOrders, price: loadPrice, data: loadData, users: loadUsers, info: loadInfo, support: loadSupport, logs: loadLogs })[v]?.();
 }
 function dialog(html, wide) { $('mkb').innerHTML = html; $('mkb').classList.toggle('wide', !!wide); $('mk').classList.add('on'); }
 function close() { $('mk').classList.remove('on'); $('mkb').classList.remove('wide'); }
 const chip = (s) => `<span class="chip ${s === 'done' ? 'k' : s === 'refunding' || s === 'refunded' ? 'p' : s === 'pending' ? 'o' : 'i'}">${ST[s] || s}</span>`;
+
+function copyText(v) {
+  const text = String(v ?? '');
+  if (!text) return;
+  const ok = () => toast('已复制');
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(ok, () => fallbackCopy(text, ok));
+  } else fallbackCopy(text, ok);
+}
+function fallbackCopy(text, ok) {
+  const ta = document.createElement('textarea');
+  ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); ok(); } catch (e) { fail(e); }
+  ta.remove();
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-copy]'); if (!b) return;
+  ev.preventDefault();
+  copyText(b.getAttribute('data-copy'));
+});
+function contactBlock(o) {
+  if (o.kind && o.kind !== 'evidence' && o.kind !== 'source') return '';
+  const line = (label, v) => v ? `<div class="kv"><span class="mut">${label}</span><b>${esc(v)}</b> <button class="b" type="button" data-copy="${esc(v)}">复制</button></div>` : '';
+  const body = line('手机', o.contact_phone) + line('微信', o.contact_wechat) + line('备注', o.contact_note);
+  return body || `<div class="kv"><span class="mut">联系方式</span><span class="mut">旧单未留联系方式</span></div>`;
+}
+function contactCell(o) {
+  const bits = [];
+  const add = (label, v) => { if (v) bits.push(`${esc(label)} <b>${esc(v)}</b> <button class="b" type="button" data-copy="${esc(v)}">复制</button>`); };
+  add('手机', o.contact_phone); add('微信', o.contact_wechat); add('备注', o.contact_note);
+  return bits.length ? bits.join('<br>') : '<span class="mut">旧单未留</span>';
+}
+
 
 // ---------------------------------------------------------------- orders
 const NOTES = {
@@ -44,7 +77,7 @@ async function loadOrders() {
   const data = await call('/orders?' + q).catch(fail); if (!data) return;
   const money = kind === 'evidence' || kind === 'recharge';
   const showCh = kind === 'unlock' || kind === 'recharge' || kind === 'evidence';
-  $('oth').innerHTML = `<tr><th>订单号</th><th>用户</th><th>${kind === 'evidence' || kind === 'source' ? '节目 · 平台' : '内容'}</th><th>${money ? '金额' : '消耗'}</th>${showCh ? '<th>通道</th>' : ''}<th>下单时间</th><th>状态</th>${kind === 'evidence' || kind === 'source' ? '<th>交付物</th><th>操作</th>' : ''}</tr>`;
+  $('oth').innerHTML = `<tr><th>订单号</th><th>用户</th>${kind === 'evidence' || kind === 'source' ? '<th>联系方式</th>' : ''}<th>${kind === 'evidence' || kind === 'source' ? '节目 · 平台' : '内容'}</th><th>${money ? '金额' : '消耗'}</th>${showCh ? '<th>通道</th>' : ''}<th>下单时间</th><th>状态</th>${kind === 'evidence' || kind === 'source' ? '<th>交付物</th><th>操作</th>' : ''}</tr>`;
   $('otb').innerHTML = data.items.map((o) => {
     const d = o.deliverable || {}; const has = d.link && d.code && d.pdf_name;
     let act = '';
@@ -56,7 +89,8 @@ async function loadOrders() {
     const amount = (kind === 'evidence' && o.channel === 'beans') || !money ? o.beans + ' 豆' : '¥' + (o.amount_fen / 100).toFixed(0);
     const extra = kind === 'evidence' || kind === 'source' ? `<td>${has ? '<span class="chip i">已上传</span>' : '<span class="mut">未上传</span>'}</td><td>${act || '<span class="mut">—</span>'}</td>` : '';
     const ch = showCh ? `<td>${o.channel}</td>` : '';
-    return `<tr><td>${o.order_no}</td><td>${esc(o.display_name || o.user_id)}</td><td class="w">${content(o)}</td><td><b>${amount}</b></td>${ch}<td>${T(o.created_at)}</td><td>${chip(o.status)}</td>${extra}</tr>`;
+    const contact = kind === 'evidence' || kind === 'source' ? `<td class="w">${contactCell(o)}</td>` : '';
+    return `<tr><td>${o.order_no}</td><td>${esc(o.display_name || o.user_id)}</td>${contact}<td class="w">${content(o)}</td><td><b>${amount}</b></td>${ch}<td>${T(o.created_at)}</td><td>${chip(o.status)}</td>${extra}</tr>`;
   }).join('') || '<tr><td colspan="9" class="mut">没有订单</td></tr>';
   $('opg').innerHTML = `共 ${data.total} 条 <button class="b" ${page ? '' : 'disabled'} id="pp">上一页</button><button class="b" ${(page + 1) * 50 < data.total ? '' : 'disabled'} id="pn">下一页</button>`;
   $('pp').onclick = () => { page--; loadOrders(); }; $('pn').onclick = () => { page++; loadOrders(); };
@@ -64,11 +98,11 @@ async function loadOrders() {
 }
 async function loadExpiring() {
   const data = await call('/orders/evidence-expiring?within_days=7').catch(fail); if (!data) return;
-  const row = (o, tag) => `<tr><td>${o.order_no}</td><td>${esc(o.display_name || o.user_id)}</td><td>${content(o)}</td><td>${o.channel === 'beans' ? (o.beans + ' 豆') : ('¥' + (o.amount_fen/100).toFixed(0))}</td><td>${T(o.deadline_at)}</td><td>${chip(o.status)} <span class="chip ${tag==='已超时'?'p':'o'}">${tag}</span></td></tr>`;
+  const row = (o, tag) => `<tr><td>${o.order_no}</td><td>${esc(o.display_name || o.user_id)}</td><td class="w">${contactCell(o)}</td><td>${content(o)}</td><td>${o.channel === 'beans' ? (o.beans + ' 豆') : ('¥' + (o.amount_fen/100).toFixed(0))}</td><td>${T(o.deadline_at)}</td><td>${chip(o.status)} <span class="chip ${tag==='已超时'?'p':'o'}">${tag}</span></td></tr>`;
   const rows = (data.overdue || []).map((o) => row(o, '已超时')).concat((data.soon || []).map((o) => row(o, '即将超时')));
   if (!rows.length) { $('expiring').innerHTML = ''; return; }
   $('expiring').innerHTML = `<div class="card" style="margin-bottom:12px"><div style="font-weight:800;padding:8px 0">即将超时 / 已超时（${data.evidence_refund_days} 天未交付；自动退款开关${data.evidence_auto_refund ? '已开' : '关闭'}）</div>
-    <table><thead><tr><th>订单号</th><th>用户</th><th>节目 · 平台</th><th>金额</th><th>截止</th><th>状态</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+    <table><thead><tr><th>订单号</th><th>用户</th><th>联系方式</th><th>节目 · 平台</th><th>金额</th><th>截止</th><th>状态</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 $('otb').addEventListener('click', async (ev) => {
   const b = ev.target.closest('button[data-a]'); if (!b) return;
@@ -87,7 +121,7 @@ async function askMiss(no) {
   const refundText = beansOrder ? '全额退回豆余额（记入流水）' : '全额原路退回微信';
   const afterText = beansOrder ? '标记后订单变为「已退款」，<b>' + refundText + '</b>。此操作不可撤销。' : '标记后订单变为「退款中」，<b>' + refundText + '</b>，退款完成后变「已退款」。此操作不可撤销。';
   dialog(`<h3>确认标记未取回？</h3><p>${afterText}</p>
-  <div class="kv"><span class="mut">订单</span><b>${no}</b></div><div class="kv"><span class="mut">节目 · 平台</span><b>${content(o)}</b></div><div class="kv"><span class="mut">退款</span><b>${refundText}</b></div>
+  <div class="kv"><span class="mut">订单</span><b>${no}</b></div><div class="kv"><span class="mut">节目 · 平台</span><b>${content(o)}</b></div>${contactBlock(o)}<div class="kv"><span class="mut">退款</span><b>${refundText}</b></div>
   <div style="text-align:right;margin-top:14px"><button class="b" id="c0">取消</button> <button class="b k" id="c1">确认并退款</button></div>`);
   $('c0').onclick = close;
   $('c1').onclick = async () => { try { const r = await call(`/orders/${no}/not-retrieved`, { method: 'POST', json: { confirm: true, reason: '未取回' } }); close(); toast(ST[r.status]); loadOrders(); } catch (e) { fail(e); } };
@@ -100,7 +134,7 @@ async function openUpload(no) {
   const o = await call('/orders/' + no); const d = o.deliverable || {};
   let file = null;
   dialog(`<h3>上传${o.kind === 'evidence' ? '取证' : '来源'}交付物</h3><p>交付物只有两项：百度网盘链接 + 提取码，以及一份 PDF。用户在「我的」记录详情里查看。</p>
-  <div class="kv"><span class="mut">订单</span><b>${no}</b></div><div class="kv"><span class="mut">节目 · 平台</span><b>${content(o)}</b></div>
+  <div class="kv"><span class="mut">订单</span><b>${no}</b></div><div class="kv"><span class="mut">节目 · 平台</span><b>${content(o)}</b></div>${contactBlock(o)}
   <div style="margin:8px 0 4px;font-weight:700">① 百度网盘链接</div><div style="display:flex;gap:8px"><input class="fi2" style="flex:1" id="ulk" value="${esc(d.link)}" placeholder="粘贴百度网盘分享链接"><input class="fi2" style="width:92px;text-align:center" id="ucd" value="${esc(d.code)}" placeholder="提取码"></div>
   <div style="margin:14px 0 2px;font-weight:700">② PDF 文档</div>
   <div class="dz" id="upz">点击或拖入 PDF 文件上传<input type="file" accept="application/pdf" id="upf" style="display:none"></div>
@@ -295,64 +329,6 @@ $('drt').onclick = () => pick('/rights?kind=titles', '.csv,.xlsx');
 $('dal').onclick = () => pick('/rights?kind=alias_map', '.json,.csv');
 $('dfile').onchange = async () => { const f = $('dfile').files[0]; if (!f) return; toast('上传中…'); try { const r = await call(uploadTarget, { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } }); toast('完成：' + JSON.stringify(r).slice(0, 80)); loadData(); } catch (e) { fail(e); } };
 
-// ---------------------------------------------------------------- recognize review
-const RST = { queued: '排队中', running: '识别中', needs_confirm: '待用户确认', escalated: '待复核', confirmed: '已确认', failed: '失败', cancelled: '已取消', expired: '已过期' };
-let rpage = 0;
-async function loadRecognize() {
-  const q = new URLSearchParams({ limit: 50, offset: rpage * 50, status: $('rs').value });
-  if ($('rq').value.trim()) q.set('q', $('rq').value.trim());
-  const data = await call('/recognize/jobs?' + q).catch(fail); if (!data) return;
-  $('rtb').innerHTML = data.items.map((j) => `<tr>
-    <td>${esc(j.id.slice(0, 8))}</td>
-    <td class="w">${esc(j.user_id)}</td>
-    <td>${esc(j.source_kind)}</td>
-    <td>${j.title_count}</td>
-    <td>${j.conflicts} / ${j.unrecognized}</td>
-    <td>${T(j.escalated_at || j.created_at)}</td>
-    <td>${esc(j.claimed_by || '—')}</td>
-    <td><span class="chip ${j.status === 'escalated' ? 'o' : j.status === 'confirmed' ? 'k' : 'i'}">${RST[j.status] || j.status}</span></td>
-    <td><button class="b k" data-j="${j.id}">打开</button></td></tr>`).join('') || '<tr><td colspan="9" class="mut">没有任务</td></tr>';
-  $('rpg').innerHTML = `共 ${data.total} 条 <button class="b" ${rpage ? '' : 'disabled'} id="rpp">上一页</button><button class="b" ${(rpage + 1) * 50 < data.total ? '' : 'disabled'} id="rpn">下一页</button>`;
-  $('rpp').onclick = () => { rpage--; loadRecognize(); };
-  $('rpn').onclick = () => { rpage++; loadRecognize(); };
-}
-$('rb').onclick = () => { rpage = 0; loadRecognize(); };
-$('rs').onchange = () => { rpage = 0; loadRecognize(); };
-$('rtb').addEventListener('click', async (ev) => {
-  const b = ev.target.closest('button[data-j]'); if (!b) return;
-  const j = await call('/recognize/jobs/' + b.dataset.j).catch(fail); if (!j) return;
-  const loc = (i) => {
-    const pts = (i.locations && i.locations.length)
-      ? i.locations
-      : ((i.page != null || i.row != null) ? [{ page: i.page, row: i.row }] : []);
-    const text = pts.map((p) => [p.page, p.row].filter((x) => x != null).join(':')).filter(Boolean).join('、');
-    return text || '—';
-  };
-  const rows = (j.items || []).map((i) => `<tr>
-    <td>${i.line_no}</td><td class="w">${esc(i.raw_text)}</td><td>${esc(i.verdict)}</td>
-    <td>${esc(i.matrix_title || '—')}</td>
-    <td class="mut">${esc(loc(i))}</td>
-    <td><input class="fi2" data-item="${i.id}" value="${esc(i.selected_title || '')}" style="width:160px"></td>
-    <td>${i.no_listing ? '暂无在架记录' : esc(i.catalog_title || '')}</td></tr>`).join('');
-  const trail = (j.reviews || []).map((r) => `<div class="mut">${T(r.created_at)} · ${esc(r.staff_username || '用户')} · ${esc(r.action)}${r.note ? '：' + esc(r.note) : ''}</div>`).join('');
-  dialog(`<h3>片单 ${esc(j.id.slice(0, 8))}</h3>
-    <p>用户 ${esc(j.user_id)} · ${RST[j.status] || j.status} · 矩阵 ${esc(j.matrix_version || '—')}${j.truncated ? ' · 已截断' : ''}</p>
-    <table><thead><tr><th>#</th><th>原文</th><th>判定</th><th>矩阵名</th><th>位置</th><th>标准片名</th><th>在架</th></tr></thead><tbody>${rows}</tbody></table>
-    <div style="margin-top:10px">${trail || ''}</div>
-    <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
-      <input class="fi2" id="rn2" placeholder="备注（可选）" style="flex:1">
-      <button class="b i" id="rc">领取</button>
-      <button class="b k" id="rr">审结</button>
-      <button class="b" id="rnote">只记备注</button>
-    </div>`, true);
-  $('rc').onclick = async () => { try { await call(`/recognize/jobs/${j.id}/claim`, { method: 'POST' }); toast('已领取'); close(); loadRecognize(); } catch (e) { fail(e); } };
-  $('rnote').onclick = async () => { try { await call(`/recognize/jobs/${j.id}/note`, { method: 'POST', json: { note: $('rn2').value } }); toast('已记录'); close(); loadRecognize(); } catch (e) { fail(e); } };
-  $('rr').onclick = async () => {
-    const items = [...document.querySelectorAll('input[data-item]')].map((el) => ({ id: Number(el.dataset.item), selected_title: el.value.trim() })).filter((x) => x.selected_title);
-    try { await call(`/recognize/jobs/${j.id}/resolve`, { method: 'POST', json: { items, note: $('rn2').value } }); toast('已审结，用户可确认'); close(); loadRecognize(); } catch (e) { fail(e); }
-  };
-});
-
 // ---------------------------------------------------------------- users & logs
 async function loadUsers() {
   const q = $('uq').value.trim(); const r = await call('/users?' + new URLSearchParams(q ? { q } : {})).catch(fail); if (!r) return;
@@ -434,10 +410,10 @@ async function loadInfo(refresh) {
   <div class="ic"><h3>7 · 片单识别</h3>
    <div class="flw"><span>上传片单</span><i>→</i><span>截图 / PDF：识别服务</span><span>Excel / 手输：本地解析</span><i>→</i><span>逐条比对片名库</span><i>→</i><span>用户确认</span><i>→</i><span>检索</span></div>
    <ol><li>截图和 PDF 交给识别服务（大刀维护，独立部署，只读 W3 片名矩阵，约 33 万个片名）；Excel、CSV 和手输的片单由后端直接解析，不经过识别服务。</li>
-   <li>每条结果分三类：<b>一致</b>（直接用标准名）、<b>分歧</b>（给出候选，用户选）、<b>未识别</b>（用户改写或删掉）。识别服务没认出的，后端再做一次模糊匹配。</li>
-   <li>用户可以把分歧和未识别的条目提交<b>人工复核</b>，客服在「片单复核」里处理，审结后回到用户确认页。识别和复核都免费，每人每天最多 3 次。</li>
+   <li>只把<b>一致</b>的片名提供给用户确认并检索。用户可取消勾选不想查的一致条目。</li>
+   <li><b>分歧</b>和<b>未识别</b>在用户端都按未识别展示，只显示原文，不给出候选、不进入检索，也没有人工复核。</li>
    <li>源文件保留 30 天，识别结果保留 90 天，到期自动清理。</li></ol>
-   <div class="st">${stat(rc.service_configured ? '已接入' : '未接入', '识别服务')}${stat(N(rc.jobs_total), '识别任务')}${stat(N(rc.jobs_escalated), '待人工复核')}${stat(N(rc.jobs_confirmed), '已确认')}</div></div>
+   <div class="st">${stat(rc.service_configured ? '已接入' : '未接入', '识别服务')}${stat(N(rc.jobs_total), '识别任务')}${stat(N(rc.jobs_confirmed), '已确认')}</div></div>
   <div class="ic"><h3>8 · 使用时请了解</h3><ol>
    <li>检测结果是某一时刻的在架证据，不保证现在仍在架。</li>
    <li>节目名来自画面识别（OCR），可能有误。</li>

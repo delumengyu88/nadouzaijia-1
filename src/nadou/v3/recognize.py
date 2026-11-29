@@ -1,4 +1,4 @@
-"""片单识别 jobs: parse, index match, recognition-service handoff, confirm, escalate."""
+"""片单识别 jobs: parse, index match, recognition-service handoff, confirm."""
 
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ from nadou.v3.models import (
     RecognizeFile,
     RecognizeItem,
     RecognizeJob,
-    RecognizeReview,
     SearchRecord,
 )
 from nadou.v3.policy import Policy
@@ -32,7 +31,7 @@ from nadou.v3.storage import storage as v3_storage
 from nadou.v3.title_index import TitleIndex
 
 ACTIVE = ("queued", "running", "needs_confirm", "escalated")
-EDITABLE = ("needs_confirm", "escalated")
+EDITABLE = ("needs_confirm",)
 TTL = timedelta(hours=24)
 MAX_TITLES = 200
 MAX_IMAGES = 9
@@ -40,7 +39,6 @@ IMAGE_MAX = 10 * 1024 * 1024
 PDF_MAX = 20 * 1024 * 1024
 SHEET_MAX = 5 * 1024 * 1024
 PDF_PAGES = 20
-ESCALATE_DAILY = 3
 IMAGE_TYPES = {
     "image/jpeg": "image",
     "image/jpg": "image",
@@ -267,6 +265,9 @@ class RecognizeService:
 
     def refresh(self, job: RecognizeJob) -> RecognizeJob:
         self._expire_one(job)
+        if job.status == "escalated":
+            job.status = "needs_confirm"
+            job.updated_at = self.now
         if job.status in ("queued", "running") and job.provider_job_id:
             self._poll_provider(job)
         return job
@@ -299,13 +300,12 @@ class RecognizeService:
             if item is None:
                 raise V3Error(404, "not_found", "条目不存在")
             if "selected_title" in upd and upd["selected_title"] is not None:
-                title = str(upd["selected_title"]).strip().strip("《》\"'“”")
-                if not title or len(title) > 100:
-                    raise V3Error(400, "bad_title", "节目名不能为空且不超过 100 字")
-                item.selected_title = title
-                self._apply_catalog(item, title)
+                raise V3Error(400, "title_not_editable", "不能修改识别结果中的节目名")
             if "included" in upd:
-                item.included = bool(upd["included"])
+                want = bool(upd["included"])
+                if want and item.verdict != "一致":
+                    raise V3Error(400, "item_not_selectable", "未识别条目不能纳入检索")
+                item.included = want
             item.updated_at = self.now
         job.updated_at = self.now
         self.session.flush()
@@ -323,9 +323,9 @@ class RecognizeService:
             raise V3Error(409, "job_not_editable", "当前状态不能提交确认")
         names = []
         for item in self._items(job):
-            if not item.included:
+            if not item.included or item.verdict != "一致":
                 continue
-            title = (item.selected_title or item.matrix_title or item.raw_text or "").strip()
+            title = (item.selected_title or item.matrix_title or "").strip()
             if title and title not in names:
                 names.append(title)
         if not names:
@@ -345,43 +345,6 @@ class RecognizeService:
         self.session.flush()
         return job, result
 
-    def escalate(self, user_id: str, job_id: str, note: str | None = None) -> RecognizeJob:
-        job = self.refresh(self._owned(user_id, job_id))
-        if job.status != "needs_confirm":
-            raise V3Error(409, "job_not_editable", "只有待确认的任务可以提交人工复核")
-        items = self._items(job)
-        if not any(i.verdict in {"分歧", "未识别"} for i in items):
-            raise V3Error(400, "nothing_to_escalate", "没有分歧或未识别的条目需要复核")
-        start = self.now.replace(hour=0, minute=0, second=0, microsecond=0)
-        used = (
-            self.session.scalar(
-                select(func.count())
-                .select_from(RecognizeReview)
-                .join(RecognizeJob, RecognizeJob.id == RecognizeReview.job_id)
-                .where(
-                    RecognizeReview.action == "escalate",
-                    RecognizeReview.created_at >= start,
-                    RecognizeJob.user_id == user_id,
-                )
-            )
-            or 0
-        )
-        if used >= ESCALATE_DAILY:
-            raise V3Error(429, "escalate_limit", "人工复核每天最多 3 次")
-        job.status = "escalated"
-        job.escalated_at = self.now
-        job.updated_at = self.now
-        self.session.add(
-            RecognizeReview(
-                job_id=job.id,
-                action="escalate",
-                note=(note or "")[:500] or None,
-                created_at=self.now,
-            )
-        )
-        self.session.flush()
-        return job
-
     def cancel(self, user_id: str, job_id: str) -> RecognizeJob:
         job = self.refresh(self._owned(user_id, job_id))
         if job.status in ("confirmed", "cancelled"):
@@ -394,102 +357,6 @@ class RecognizeService:
         job.updated_at = self.now
         self.session.flush()
         return job
-
-    # ---- admin -------------------------------------------------------
-
-    def claim(self, job_id: str, username: str) -> RecognizeJob:
-        job = self._job(job_id)
-        if job.status != "escalated":
-            raise V3Error(409, "job_not_editable", "只能领取待复核的任务")
-        if job.claimed_by and job.claimed_by != username:
-            raise V3Error(409, "already_claimed", f"已被 {job.claimed_by} 领取")
-        job.claimed_by = username
-        job.claimed_at = self.now
-        job.updated_at = self.now
-        self.session.add(
-            RecognizeReview(
-                job_id=job.id, action="claim", staff_username=username, created_at=self.now
-            )
-        )
-        self.session.flush()
-        return job
-
-    def resolve(
-        self, job_id: str, username: str, updates: list[dict], note: str | None = None
-    ) -> RecognizeJob:
-        job = self._job(job_id)
-        if job.status != "escalated":
-            raise V3Error(409, "job_not_editable", "只能审结待复核的任务")
-        by_id = {i.id: i for i in self._items(job)}
-        for upd in updates or []:
-            item = by_id.get(int(upd["id"])) if "id" in upd else None
-            if item is None:
-                raise V3Error(404, "not_found", "条目不存在")
-            if upd.get("selected_title"):
-                title = str(upd["selected_title"]).strip().strip("《》\"'“”")
-                item.selected_title = title
-                self._apply_catalog(item, title)
-                # Staff pick counts as resolved for this row; keep verdict for history.
-            if "included" in upd:
-                item.included = bool(upd["included"])
-            item.updated_at = self.now
-        job.status = "needs_confirm"
-        job.resolved_at = self.now
-        job.updated_at = self.now
-        self.session.add(
-            RecognizeReview(
-                job_id=job.id,
-                action="resolve",
-                staff_username=username,
-                note=(note or "")[:500] or None,
-                payload={"items": updates or []},
-                created_at=self.now,
-            )
-        )
-        self.session.flush()
-        return job
-
-    def note(self, job_id: str, username: str, note: str) -> RecognizeJob:
-        job = self._job(job_id)
-        self.session.add(
-            RecognizeReview(
-                job_id=job.id,
-                action="note",
-                staff_username=username,
-                note=(note or "")[:500],
-                created_at=self.now,
-            )
-        )
-        job.updated_at = self.now
-        self.session.flush()
-        return job
-
-    def list_admin(
-        self, *, status: str | None = "escalated", q: str = "", limit=50, offset=0
-    ) -> tuple[list[RecognizeJob], int]:
-        query = select(RecognizeJob)
-        if status:
-            query = query.where(RecognizeJob.status == status)
-        if q:
-            like = f"%{q}%"
-            query = query.where(
-                RecognizeJob.id.like(like)
-                | RecognizeJob.user_id.like(like)
-                | RecognizeJob.claimed_by.like(like)
-            )
-        total = self.session.scalar(select(func.count()).select_from(query.subquery())) or 0
-        rows = list(
-            self.session.scalars(
-                query.order_by(
-                    RecognizeJob.escalated_at.desc().nullslast(), RecognizeJob.created_at.desc()
-                )
-                .offset(offset)
-                .limit(limit)
-            )
-        )
-        return rows, total
-
-    # ---- internals ---------------------------------------------------
 
     def _owned(self, user_id: str, job_id: str) -> RecognizeJob:
         job = self.session.get(RecognizeJob, job_id)
@@ -678,26 +545,17 @@ class RecognizeService:
         if verdict is None:
             if lookup.match == "miss":
                 verdict = "未识别"
-                fb = visible.lookup(raw)
-                if fb.match != "miss":
-                    lookup = LookupMerge(fb, source="catalog_fallback")
             else:
                 verdict = "一致"
                 matrix_title = lookup.title
-        else:
-            # Provider already decided. If 未识别, run visible fuzzy fallback.
-            if verdict == "未识别":
-                fb = visible.lookup(raw)
-                if fb.match != "miss" and not candidates:
-                    lookup = fb
-            elif matrix_title:
-                # still record our catalog view of the matrix title
-                pass
-            elif lookup.match != "miss":
-                matrix_title = lookup.title
+        elif verdict == "一致" and not matrix_title and lookup.match != "miss":
+            matrix_title = lookup.title
 
-        selected = matrix_title or (lookup.title if lookup.match != "miss" else None)
-        cand_dicts = candidates if candidates else lookup.as_dicts()
+        agreed = verdict == "一致"
+        selected = (
+            matrix_title or (lookup.title if lookup.match != "miss" else None) if agreed else None
+        )
+        cand_dicts = (candidates if candidates else lookup.as_dicts()) if agreed else []
         item = RecognizeItem(
             job_id=job.id,
             line_no=line_no,
@@ -707,7 +565,7 @@ class RecognizeService:
             verdict=verdict,
             matrix_title=matrix_title,
             selected_title=selected,
-            included=True,
+            included=agreed,
             index_match=lookup.match,
             candidates=cand_dicts,
             engine_primary=(str(engine_primary)[:64] if engine_primary else None),
@@ -720,7 +578,11 @@ class RecognizeService:
             created_at=self.now,
             updated_at=self.now,
         )
-        self._apply_catalog(item, selected or raw, visible)
+        if agreed:
+            self._apply_catalog(item, selected or raw, visible)
+        else:
+            item.catalog_match = "miss"
+            item.catalog_title = None
         self.session.add(item)
         return item
 
@@ -741,9 +603,9 @@ class RecognizeService:
     def _recount(self, job: RecognizeJob) -> None:
         items = self._items(job)
         job.title_count = len(items)
-        job.conflicts = sum(1 for i in items if i.verdict == "分歧")
-        job.unrecognized = sum(1 for i in items if i.verdict == "未识别")
-        job.recognized = sum(1 for i in items if i.verdict in {"一致", "分歧"})
+        job.recognized = sum(1 for i in items if i.verdict == "一致")
+        job.unrecognized = sum(1 for i in items if i.verdict != "一致")
+        job.conflicts = 0
 
     def _purge_files(self, job: RecognizeJob) -> None:
         rows = list(
@@ -753,23 +615,6 @@ class RecognizeService:
             if row.storage_key:
                 delete_key(row.storage_key)
                 row.storage_key = None
-
-
-class LookupMerge:
-    """Thin adapter when fallback replaces a miss."""
-
-    def __init__(self, lookup, source: str) -> None:
-        self.match = lookup.match
-        self.title = lookup.title
-        self.candidates = lookup.candidates
-        self.source = source
-
-    def as_dicts(self):
-        return (
-            self.candidates
-            and [{"title": h.title, "match": h.match} for h in self.candidates]
-            or ([{"title": self.title, "match": self.match}] if self.title else [])
-        )
 
 
 def job_view(session: Session, job: RecognizeJob, *, include_items: bool = True) -> dict:
@@ -825,55 +670,35 @@ def job_view(session: Session, job: RecognizeJob, *, include_items: bool = True)
 
 
 def item_view(item: RecognizeItem) -> dict:
+    # Only 一致 items are offered to the client as searchable titles.
+    # 分歧 is stored internally but shown as 未识别, with OCR text only.
+    agreed = item.verdict == "一致"
+    locations = item.locations or (
+        [{"page": item.page, "row": item.row}]
+        if item.page is not None or item.row is not None
+        else []
+    )
     return {
         "id": item.id,
         "line_no": item.line_no,
         "page": item.page,
         "row": item.row,
         "raw_text": item.raw_text,
-        "verdict": item.verdict,
-        "matrix_title": item.matrix_title,
-        "selected_title": item.selected_title,
-        "included": item.included,
-        "index_match": item.index_match,
-        "catalog_match": item.catalog_match,
-        "catalog_title": item.catalog_title,
-        "candidates": item.candidates or [],
-        "engine_primary": item.engine_primary,
-        "engine_review": item.engine_review,
-        "title_primary": item.title_primary,
-        "title_review": item.title_review,
+        "verdict": "一致" if agreed else "未识别",
+        "matrix_title": item.matrix_title if agreed else None,
+        "selected_title": item.selected_title if agreed else None,
+        "included": bool(item.included) if agreed else False,
+        "index_match": item.index_match if agreed else "miss",
+        "catalog_match": item.catalog_match if agreed else "miss",
+        "catalog_title": item.catalog_title if agreed else None,
+        "candidates": (item.candidates or []) if agreed else [],
+        "engine_primary": item.engine_primary if agreed else None,
+        "engine_review": item.engine_review if agreed else None,
+        "title_primary": item.title_primary if agreed else None,
+        "title_review": item.title_review if agreed else None,
         "ocr_primary": item.ocr_primary,
-        "ocr_review": item.ocr_review,
-        "locations": item.locations
-        or (
-            [{"page": item.page, "row": item.row}]
-            if item.page is not None or item.row is not None
-            else []
-        ),
-        "no_listing": item.catalog_match == "miss",
+        "ocr_review": item.ocr_review if agreed else None,
+        "locations": locations,
+        "no_listing": (item.catalog_match == "miss") if agreed else True,
     }
 
-
-def admin_job_view(session: Session, job: RecognizeJob) -> dict:
-    body = job_view(session, job, include_items=True)
-    reviews = list(
-        session.scalars(
-            select(RecognizeReview)
-            .where(RecognizeReview.job_id == job.id)
-            .order_by(RecognizeReview.created_at, RecognizeReview.id)
-        )
-    )
-    body["reviews"] = [
-        {
-            "id": r.id,
-            "action": r.action,
-            "staff_username": r.staff_username,
-            "note": r.note,
-            "payload": r.payload,
-            "created_at": iso(r.created_at),
-        }
-        for r in reviews
-    ]
-    body["user_id"] = job.user_id
-    return body

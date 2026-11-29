@@ -238,17 +238,27 @@ def test_text_job_matches_catalog_hides_delayed_and_confirms(env):
     assert by_raw["庆余年"]["selected_title"] == "庆余年 第二季"
     assert by_raw["一部没有的片子"]["verdict"] == "未识别"
     assert by_raw["一部没有的片子"]["no_listing"] is True
+    assert by_raw["一部没有的片子"]["included"] is False
+    assert by_raw["一部没有的片子"]["candidates"] == []
+    assert by_raw["一部没有的片子"]["selected_title"] is None
+
+    # Unrecognized items cannot be included or retitled.
+    blocked = env.client.patch(
+        f"/api/v3/recognize/jobs/{job['id']}/items",
+        headers=headers,
+        json={"items": [{"id": by_raw["一部没有的片子"]["id"], "included": True}]},
+    )
+    assert blocked.status_code == 400 and blocked.json()["code"] == "item_not_selectable"
+    blocked = env.client.patch(
+        f"/api/v3/recognize/jobs/{job['id']}/items",
+        headers=headers,
+        json={"items": [{"id": by_raw["狂飙"]["id"], "selected_title": "别的名字"}]},
+    )
+    assert blocked.status_code == 400 and blocked.json()["code"] == "title_not_editable"
 
     # Second in-progress job is rejected.
     again = env.client.post("/api/v3/recognize/jobs", headers=headers, json={"text": "三体"})
     assert again.status_code == 409 and again.json()["code"] == "job_in_progress"
-
-    edited = env.client.patch(
-        f"/api/v3/recognize/jobs/{job['id']}/items",
-        headers=headers,
-        json={"items": [{"id": by_raw["一部没有的片子"]["id"], "included": False}]},
-    )
-    assert edited.status_code == 200, edited.text
 
     confirmed = env.client.post(
         f"/api/v3/recognize/jobs/{job['id']}/confirm", headers=headers, json={}
@@ -258,6 +268,7 @@ def test_text_job_matches_catalog_hides_delayed_and_confirms(env):
     assert body["job"]["status"] == "confirmed"
     names = [q["query"] for q in body["search"]["results"]]
     assert "狂飙" in names
+    assert "一部没有的片子" not in names
     assert "繁花" in names
     # Delayed title is in the search but has no visible listings.
     fanhua = next(q for q in body["search"]["results"] if q["query"] == "繁花")
@@ -328,8 +339,10 @@ def test_image_requires_config_and_works_with_mock(env):
     by_raw = {i["raw_text"]: i for i in done["items"]}
     # Unrecognized OCR text gets an in-library fuzzy fallback.
     assert by_raw["庆余年"]["verdict"] == "未识别"
-    assert by_raw["庆余年"]["selected_title"] == "庆余年 第二季"
-    assert by_raw["庆余年"]["catalog_title"] == "庆余年 第二季"
+    assert by_raw["庆余年"]["selected_title"] is None
+    assert by_raw["庆余年"]["catalog_title"] is None
+    assert by_raw["庆余年"]["included"] is False
+    assert by_raw["庆余年"]["candidates"] == []
     assert by_raw["狂飙"]["verdict"] == "一致"
     assert by_raw["狂飙"]["title_primary"] == "狂飙"
     assert by_raw["狂飙"]["ocr_primary"] == "狂飙"
@@ -365,7 +378,7 @@ def test_pdf_page_limit_and_too_many_images(env):
     set_recognize_client(None)
 
 
-def test_expire_escalate_limit_and_admin_review(env):
+def test_expire_and_review_routes_removed(env):
     _ingest(env.session, env.clock.now, env.store)
     env.session.commit()
     user, headers = env.user()
@@ -375,65 +388,85 @@ def test_expire_escalate_limit_and_admin_review(env):
         json={"titles": ["一部没有的片子"]},
     )
     job_id = r.json()["id"]
-    item_id = r.json()["items"][0]["id"]
     assert r.json()["items"][0]["verdict"] == "未识别"
+    assert r.json()["items"][0]["included"] is False
+    # A job of only unrecognized titles cannot be confirmed into a search.
+    empty = env.client.post(f"/api/v3/recognize/jobs/{job_id}/confirm", headers=headers, json={})
+    assert empty.status_code == 400 and empty.json()["code"] == "nothing_to_confirm"
 
-    # Daily cap: 3 successful escalations, the 4th is rejected.
-    for i in range(3):
-        got = env.client.post(
-            f"/api/v3/recognize/jobs/{job_id}/escalate",
-            headers=headers,
-            json={"note": f"n{i}"},
-        )
-        assert got.status_code == 200, got.text
-        # Resolve back to needs_confirm so we can escalate again.
-        resolved = env.client.post(
-            f"/api/v1/admin/v3/recognize/jobs/{job_id}/resolve",
-            headers=env.support,
-            json={"items": [{"id": item_id, "selected_title": "狂飙"}], "note": "先退回"},
-        )
-        assert resolved.status_code == 200, resolved.text
-        assert resolved.json()["status"] == "needs_confirm"
-    fourth = env.client.post(f"/api/v3/recognize/jobs/{job_id}/escalate", headers=headers)
-    assert fourth.status_code == 429 and fourth.json()["code"] == "escalate_limit"
-
-    # Fresh user to exercise claim / note / resolve once.
-    _, headers2 = env.user("openid-review-2")
-    r2 = env.client.post(
-        "/api/v3/recognize/jobs",
-        headers=headers2,
-        json={"titles": ["没有这个节目"]},
+    gone = env.client.post(f"/api/v3/recognize/jobs/{job_id}/escalate", headers=headers, json={})
+    assert gone.status_code == 404
+    assert env.client.get("/api/v1/admin/v3/recognize/jobs", headers=env.support).status_code == 404
+    assert (
+        env.client.post(
+            f"/api/v1/admin/v3/recognize/jobs/{job_id}/claim", headers=env.support
+        ).status_code
+        == 404
     )
-    j2 = r2.json()
-    env.client.post(f"/api/v3/recognize/jobs/{j2['id']}/escalate", headers=headers2)
-    listed = env.client.get("/api/v1/admin/v3/recognize/jobs?status=escalated", headers=env.support)
-    assert listed.status_code == 200
-    assert any(j["id"] == j2["id"] for j in listed.json()["items"])
-    claimed = env.client.post(
-        f"/api/v1/admin/v3/recognize/jobs/{j2['id']}/claim", headers=env.support
-    )
-    assert claimed.status_code == 200 and claimed.json()["claimed_by"] == "v3-support"
-    noted = env.client.post(
-        f"/api/v1/admin/v3/recognize/jobs/{j2['id']}/note",
-        headers=env.admin,
-        json={"note": "看起来是狂飙"},
-    )
-    assert noted.status_code == 200
-    resolved = env.client.post(
-        f"/api/v1/admin/v3/recognize/jobs/{j2['id']}/resolve",
-        headers=env.support,
-        json={"items": [{"id": j2["items"][0]["id"], "selected_title": "狂飙"}], "note": "已改"},
-    )
-    assert resolved.status_code == 200 and resolved.json()["status"] == "needs_confirm"
-    assert resolved.json()["items"][0]["selected_title"] == "狂飙"
-    assert resolved.json()["items"][0]["catalog_title"] == "狂飙"
 
     # Expiry: an unconfirmed job older than 24h becomes expired, freeing the slot.
     env.clock.advance(timedelta(hours=25))
-    expired = env.client.get(f"/api/v3/recognize/jobs/{j2['id']}", headers=headers2)
+    expired = env.client.get(f"/api/v3/recognize/jobs/{job_id}", headers=headers)
     assert expired.status_code == 200 and expired.json()["status"] == "expired"
-    third = env.client.post("/api/v3/recognize/jobs", headers=headers2, json={"titles": ["三体"]})
+    third = env.client.post("/api/v3/recognize/jobs", headers=headers, json={"titles": ["三体"]})
     assert third.status_code == 201, third.text
+
+
+def test_disagreement_is_hidden_from_client_and_skipped_on_confirm(env):
+    _ingest(env.session, env.clock.now, env.store)
+    env.session.commit()
+    user, headers = env.user()
+    fake = FakeRecognizeClient()
+    fake.auto_succeed = False
+    fake.default_items = [
+        {
+            "title": "狂飙",
+            "title_primary": "狂飙",
+            "title_review": "狂飙",
+            "ocr_primary": "狂飙",
+            "ocr_review": "狂飙",
+            "status": "一致",
+            "location": {"page": 1, "row": 1},
+        },
+        {
+            "title": "传奇乐章",
+            "title_primary": "传奇乐章",
+            "title_review": "传奇乐 章",
+            "ocr_primary": "传奇乐章",
+            "ocr_review": "传奇乐 章",
+            "status": "分歧",
+            "location": {"page": 1, "row": 2},
+            "locations": [{"page": 1, "row": 2}],
+        },
+    ]
+    set_recognize_client(fake)
+    queued = env.client.post(
+        "/api/v3/recognize/jobs",
+        headers=headers,
+        files={"files": ("shot.jpg", _jpeg(), "image/jpeg")},
+    )
+    assert queued.status_code == 201, queued.text
+    fake.finish(next(iter(fake.jobs)))
+    done = env.client.get(
+        f"/api/v3/recognize/jobs/{queued.json()['id']}", headers=headers
+    ).json()
+    by_raw = {i["raw_text"]: i for i in done["items"]}
+    assert by_raw["狂飙"]["verdict"] == "一致" and by_raw["狂飙"]["included"] is True
+    hidden = by_raw["传奇乐章"]
+    assert hidden["verdict"] == "未识别"
+    assert hidden["included"] is False
+    assert hidden["candidates"] == []
+    assert hidden["title_primary"] is None and hidden["title_review"] is None
+    assert hidden["matrix_title"] is None and hidden["selected_title"] is None
+    assert hidden["raw_text"] == "传奇乐章"
+    assert done["recognized"] == 1 and done["unrecognized"] == 1 and done["conflicts"] == 0
+    confirmed = env.client.post(
+        f"/api/v3/recognize/jobs/{done['id']}/confirm", headers=headers, json={}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    names = [q["query"] for q in confirmed.json()["search"]["results"]]
+    assert names == ["狂飙"]
+    set_recognize_client(None)
 
 
 def test_cleanup_drops_old_files_and_results(env):
@@ -567,13 +600,7 @@ def test_provider_truncated_locations_and_split_image_pdf(env):
     assert done["truncated"] is True
     assert len(done["items"]) == 2  # one item from each provider job
     assert done["items"][0]["locations"] == [{"page": 1, "row": 1}, {"page": 4, "row": 2}]
-    admin = env.client.get(
-        f"/api/v1/admin/v3/recognize/jobs/{queued.json()['id']}",
-        headers=env.support,
-    )
-    assert admin.status_code == 200, admin.text
-    assert admin.json()["truncated"] is True
-    assert admin.json()["items"][0]["locations"][1] == {"page": 4, "row": 2}
+    assert done["items"][0]["locations"][1] == {"page": 4, "row": 2}
     set_recognize_client(None)
 
 

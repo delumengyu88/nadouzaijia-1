@@ -11,6 +11,7 @@ Channel per order type comes from pricing config (``recharge_channel``,
 """
 
 import logging
+import re
 import secrets
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -76,6 +77,10 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
         )
     if order.kind == "evidence":
         body["refund_reason"] = order.refund_reason
+    if order.kind in ("evidence", "source"):
+        body["contact_phone"] = order.contact_phone
+        body["contact_wechat"] = order.contact_wechat
+        body["contact_note"] = order.contact_note
     if staff:
         body.update(
             user_id=order.user_id,
@@ -98,6 +103,33 @@ def _item(listing: Listing) -> dict:
         "platform_type": listing.platform_type,
         "network_type": listing.network_type,
     }
+
+
+CN_MOBILE = re.compile(r"^1[3-9]\d{9}$")
+
+
+def normalize_contact_phone(value: str | None) -> str:
+    """Required mainland 11-digit mobile. Missing → contact_required."""
+    if value is None or not str(value).strip():
+        raise V3Error(422, "contact_required", "请填写联系手机号")
+    text = re.sub(r"[\s\-()+]", "", str(value).strip())
+    text = text.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+    if text.startswith("86") and len(text) == 13:
+        text = text[2:]
+    if not CN_MOBILE.fullmatch(text):
+        raise V3Error(422, "invalid_phone", "请填写正确的大陆手机号")
+    return text
+
+
+def normalize_optional_text(value: str | None, *, limit: int, code: str, label: str) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if len(text) > limit:
+        raise V3Error(422, code, f"{label}不能超过 {limit} 字")
+    return text
 
 
 class Orders:
@@ -179,6 +211,22 @@ class Orders:
         self.session.flush()
         goods = SimpleNamespace(amount_fen=order.amount_fen, code=xpay_attach(order))
         return {"virtual_payment": gateway.purchase(goods, product_id, order.order_no, session_key)}
+
+    def _require_contact(
+        self,
+        contact_phone: str | None,
+        contact_wechat: str | None,
+        contact_note: str | None,
+    ) -> tuple[str, str | None, str | None]:
+        return (
+            normalize_contact_phone(contact_phone),
+            normalize_optional_text(
+                contact_wechat, limit=64, code="wechat_too_long", label="微信号"
+            ),
+            normalize_optional_text(
+                contact_note, limit=200, code="note_too_long", label="备注"
+            ),
+        )
 
     def _new(self, kind: str, channel: str, prefix: str, **fields) -> V3Order:
         return V3Order(
@@ -310,7 +358,15 @@ class Orders:
         return [self._unlocked_listing(i) for i in ids]
 
     def create_source(
-        self, listing_ids: list[str], request_id: str, expected_total: int | None, code: str | None
+        self,
+        listing_ids: list[str],
+        request_id: str,
+        expected_total: int | None,
+        code: str | None,
+        *,
+        contact_phone: str | None = None,
+        contact_wechat: str | None = None,
+        contact_note: str | None = None,
     ) -> dict:
         prior = self._prior(request_id, "source")
         if prior is not None:
@@ -356,6 +412,9 @@ class Orders:
                     "items": quote["items"],
                     "total": 0,
                 }
+            phone, wechat, note = self._require_contact(
+                contact_phone, contact_wechat, contact_note
+            )
             if balance < quote["total"]:
                 raise Insufficient(quote["total"], balance)
             # Persist only newly charged items on the order.
@@ -370,6 +429,9 @@ class Orders:
                 items=items,
                 price_snapshot=snapshot,
                 paid_at=self.now,
+                contact_phone=phone,
+                contact_wechat=wechat,
+                contact_note=note,
             )
             self.session.add(order)
             self.session.flush()
@@ -390,6 +452,9 @@ class Orders:
         if channel == "xpay":
             # Virtual-goods items have a fixed price; per-order discounts cannot map to one item.
             raise V3Error(503, "xpay_not_supported", "按元计价的来源订单暂只支持微信支付")
+        phone, wechat, note = self._require_contact(
+            contact_phone, contact_wechat, contact_note
+        )
         order = self._new(
             "source",
             channel,
@@ -399,6 +464,9 @@ class Orders:
             amount_fen=quote["total"],
             items=items,
             price_snapshot=snapshot,
+            contact_phone=phone,
+            contact_wechat=wechat,
+            contact_note=note,
         )
         payload = self._start_payment(order, f"那豆在架-来源 {len(items)} 条", code, None)
         return {"order": order_view(order), **payload}
@@ -411,6 +479,10 @@ class Orders:
         request_id: str | None,
         code: str | None,
         client_os: str | None = None,
+        *,
+        contact_phone: str | None = None,
+        contact_wechat: str | None = None,
+        contact_note: str | None = None,
     ) -> dict:
         prior = self._prior(request_id, "evidence")
         if prior is not None:
@@ -418,6 +490,13 @@ class Orders:
             if prior.channel == "beans":
                 out["balance"] = self.book.balance(self.user.id)
             return out
+        phone = normalize_contact_phone(contact_phone)
+        wechat = normalize_optional_text(
+            contact_wechat, limit=64, code="wechat_too_long", label="微信号"
+        )
+        note = normalize_optional_text(
+            contact_note, limit=200, code="note_too_long", label="备注"
+        )
         listing = self._unlocked_listing(listing_id)
         busy = self.session.scalar(
             select(V3Order.order_no)
@@ -453,6 +532,9 @@ class Orders:
                     "refund_days": self.policy.c["evidence_refund_days"],
                 },
                 paid_at=self.now,
+                contact_phone=phone,
+                contact_wechat=wechat,
+                contact_note=note,
             )
             self.session.add(order)
             self.session.flush()
@@ -485,6 +567,9 @@ class Orders:
                 "evidence_fen": amount,
                 "refund_days": self.policy.c["evidence_refund_days"],
             },
+            contact_phone=phone,
+            contact_wechat=wechat,
+            contact_note=note,
         )
         payload = self._start_payment(
             order,
