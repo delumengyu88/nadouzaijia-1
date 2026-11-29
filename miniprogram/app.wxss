@@ -13,6 +13,8 @@ view, text, button, input, textarea, image {
 button {
   margin: 0;
   padding: 0;
+  width: auto;
+  max-width: 100%;
   background: transparent;
   line-height: inherit;
   font-size: inherit;
@@ -124,7 +126,10 @@ button::after {
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
   height: 92rpx;
+  line-height: 92rpx;
   border-radius: 46rpx;
   background: linear-gradient(135deg, #14B8C9 0%, #0A8FA8 100%);
   color: #fff;
@@ -148,9 +153,13 @@ button::after {
 }
 
 .btn.sm {
+  width: auto;
+  flex: none;
+  display: inline-flex;
   height: 64rpx;
+  line-height: 64rpx;
   padding: 0 28rpx;
-  font-size: 28rpx;
+  font-size: 26rpx;
   border-radius: 32rpx;
 }
 
@@ -254,22 +263,120 @@ button::after {
   position: fixed;
   left: 28rpx;
   right: 28rpx;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: calc(22px + env(safe-area-inset-bottom));
   height: 120rpx;
+  box-sizing: border-box;
   background: #fff;
   border-radius: 60rpx;
   box-shadow: 0 12rpx 48rpx rgba(11, 14, 19, 0.14);
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16rpx 0 36rpx;
-  z-index: 15;
+  padding: 0 16rpx 0 40rpx;
+  z-index: 30;
 }
 
-.paybar .go {
+.pay-l {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.pay-sub {
+  display: block;
+  font-size: 22rpx;
+  color: #9A9A9A;
+  line-height: 1.25;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pay-main {
+  display: block;
+  margin-top: 2rpx;
+  font-size: 30rpx;
+  font-weight: 800;
+  color: #2F2F2F;
+  line-height: 1.25;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pay-go {
+  flex: none;
   height: 88rpx;
+  margin-left: 16rpx;
   padding: 0 36rpx;
   border-radius: 44rpx;
+  background: linear-gradient(135deg, #14B8C9 0%, #0A8FA8 100%);
+  color: #fff;
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 88rpx;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pay-go.dis {
+  opacity: 0.45;
+}
+
+.dock-space {
+  height: calc(120rpx + 22px + env(safe-area-inset-bottom) + 36rpx);
+}
+
+.dock-space.tab {
+  height: calc(120rpx + 50px + 16px + env(safe-area-inset-bottom) + 36rpx);
+}
+
+.stack {
+  padding: 24rpx 28rpx 0;
+}
+
+.hist {
+  margin: 0 0 20rpx;
+  padding: 20rpx 28rpx;
+  background: #D8FCFF;
+  color: #0A7F96;
+  border-radius: 36rpx;
+  font-size: 26rpx;
+  line-height: 1.4;
+}
+
+.search.mini {
+  height: 84rpx;
+  border-radius: 42rpx;
+  padding: 0 8rpx 0 28rpx;
+  box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.04);
+}
+
+.search.mini .grow {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 28rpx;
+  line-height: 84rpx;
+}
+
+.research {
+  flex: none;
+  height: 68rpx;
+  line-height: 68rpx;
+  padding: 0 20rpx;
+  margin-left: 8rpx;
+  font-size: 26rpx;
+  color: #6B6B6B;
+}
+
+.dl-row {
+  text-align: center;
+  margin: 28rpx 0 24rpx;
+  font-size: 28rpx;
 }
 
 .hit {
@@ -527,6 +634,7 @@ button::after {
 
 .search input {
   flex: 1;
+  min-width: 0;
   height: 96rpx;
   font-size: 28rpx;
 }
@@ -588,15 +696,6 @@ button::after {
 
 .banner text {
   color: #7AF5FE;
-}
-
-.hist {
-  margin: 0 28rpx 16rpx;
-  background: #D8FCFF;
-  color: #0A7F96;
-  border-radius: 24rpx;
-  padding: 16rpx 24rpx;
-  font-size: 24rpx;
 }
 
 .agree {
@@ -685,7 +784,7 @@ button::after {
 }
 
 .paybar.above-tab {
-  bottom: calc(50px + env(safe-area-inset-bottom) + 12px);
+  bottom: calc(50px + env(safe-area-inset-bottom) + 16px);
 }
 
 .bob {

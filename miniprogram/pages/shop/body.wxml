@@ -15,11 +15,11 @@
   </view>
 </view>
 <view class="small" style="padding: 8rpx 40rpx 0;">豆不过期。未使用的豆可按实付金额申请退还。</view>
-<view class="gap"></view>
+<view class="dock-space {{tab ? 'tab' : ''}}"></view>
 <view class="paybar {{tab ? 'above-tab' : ''}}">
-  <view>
-    <view class="small">已选套餐</view>
-    <view style="font-weight: 800; font-size: 34rpx;">{{selectedTitle}}</view>
+  <view class="pay-l">
+    <text class="pay-sub">已选套餐</text>
+    <text class="pay-main">{{selectedTitle}}</text>
   </view>
-  <button class="btn go" bindtap="pay" loading="{{paying}}" disabled="{{paying}}">微信支付</button>
+  <view class="pay-go {{paying ? 'dis' : ''}}" bindtap="pay">{{paying ? '支付中' : '微信支付'}}</view>
 </view>

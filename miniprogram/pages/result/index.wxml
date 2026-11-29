@@ -26,11 +26,11 @@
 </view>
 
 <block wx:if="{{phase === 'ready'}}">
-  <view class="hist" wx:if="{{historical}}">历史结果，不含新数据</view>
-  <view class="pad">
-    <view class="search">
+  <view class="stack">
+    <view class="hist" wx:if="{{historical}}">历史结果，不含新数据</view>
+    <view class="search mini">
       <view class="grow">{{queryLabel}}</view>
-      <text class="link" bindtap="again">重搜</text>
+      <text class="research" bindtap="again">重搜</text>
     </view>
   </view>
   <view class="pad mt" wx:if="{{mode === 'single'}}">
@@ -48,7 +48,7 @@
   </view>
   <view class="small pad" wx:if="{{misses.length}}">未找到：{{missText}}</view>
   <view class="small center" wx:if="{{phase === 'ready' && !visible.length && mode === 'single'}}">这个筛选下没有平台</view>
-  <view class="center small mt" wx:if="{{historical}}">
+  <view class="dl-row" wx:if="{{historical}}">
     <text class="link" bindtap="download">整单下载</text>
   </view>
 
@@ -100,25 +100,23 @@
       </block>
     </view>
   </block>
-  <view class="gap"></view>
+  <view class="dock-space"></view>
 </block>
 
 <view class="paybar" wx:if="{{bar === 'unlock'}}">
-  <view>
-    <view class="small">{{barSub}}</view>
-    <view style="font-weight: 800;" wx:if="{{mode === 'batch'}}">解锁已选</view>
+  <view class="pay-l">
+    <text class="pay-sub">{{barSub}}</text>
+    <text class="pay-main" wx:if="{{mode === 'batch'}}">解锁后看全部平台详情</text>
   </view>
-  <button class="btn go" bindtap="openUnlock">{{mode === 'single' ? '解锁本节目' : '解锁已选'}}</button>
+  <view class="pay-go" bindtap="openUnlock">{{mode === 'single' ? '解锁本节目' : '解锁已选'}}</view>
 </view>
 <view class="paybar" wx:if="{{bar === 'source'}}">
-  <view>
-    <view class="small">已选 {{sourceCount}} 条</view>
-    <view style="font-weight: 800;">获取来源</view>
+  <view class="pay-l">
+    <text class="pay-sub">已选</text>
+    <text class="pay-main">{{sourceCount}} 条</text>
   </view>
-  <view class="row">
-    <text class="tag-off" wx:if="{{showDiscount}}">五折</text>
-    <button class="btn go" bindtap="openSource">获取来源</button>
-  </view>
+  <text class="tag-off" wx:if="{{showDiscount}}">五折</text>
+  <view class="pay-go" bindtap="openSource">获取来源</view>
 </view>
 
 <view class="sheet-mask" wx:if="{{sheet}}" bindtap="closeSheet">
