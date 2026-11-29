@@ -1,8 +1,8 @@
 [Unit]
-Description=nadou v3 W3 import every hour at :53
+Description=nadou v3 W3 incremental import daily at 04:30 CST (05:30 Asia/Tokyo)
 
 [Timer]
-OnCalendar=*-*-* *:53:00
+OnCalendar=*-*-* 04:30:00
 Persistent=true
 
 [Install]

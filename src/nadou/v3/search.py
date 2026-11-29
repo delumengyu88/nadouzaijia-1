@@ -20,7 +20,7 @@ from nadou.text import RecordAge
 from nadou.v3.beans import BeanBook, Insufficient
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
-from nadou.v3.matching import core, masked_label, match_kind
+from nadou.v3.matching import compact, core, fold, masked_label, match_kind
 from nadou.v3.models import AccessPass, Listing, ProgramUnlock, SearchRecord, V3Order
 from nadou.v3.placeholder import PLACEHOLDER_BLUR_PATH
 from nadou.v3.policy import ConfigStore, Policy
@@ -57,6 +57,23 @@ def period_label(last_seen: datetime | None, now: datetime) -> str:
 
 def _day(value: datetime | None) -> str | None:
     return value.astimezone(RecordAge.TZ).date().isoformat() if value else None
+
+
+
+def display_title(program_name: str, rows: list[Listing], query: str | None = None) -> str:
+    """Prefer the matrix original casing (program_title) or the user's query."""
+    keys = {fold(program_name), compact(program_name)} - {""}
+    if query and (fold(query) in keys or compact(query) in keys):
+        for row in rows:
+            title = (row.program_title or "").strip()
+            if title and (fold(title) in keys or compact(title) in keys):
+                return title
+        return query.strip()
+    for row in rows:
+        title = (row.program_title or "").strip()
+        if title and (fold(title) in keys or compact(title) in keys):
+            return title
+    return program_name
 
 
 class Images:
@@ -227,11 +244,16 @@ class Searcher:
         canonical = ProgramNormalizer.canonical(query)
         if not canonical:
             return []
+        squeezed = compact(canonical)
         base = select(Listing.program_name).where(
             *visible(self.now, self.data["require_frame"]),
             or_(self._window(), Listing.last_seen_on.is_(None)),
         )
         exact = self.session.scalar(base.where(Listing.program_name == canonical).limit(1))
+        if not exact and squeezed:
+            exact = self.session.scalar(
+                base.where(func.replace(Listing.program_name, " ", "") == squeezed).limit(1)
+            )
         out: list[tuple[str, str]] = [(exact, "exact")] if exact else []
         needle = core(canonical)
         if len(needle) < self.data["fuzzy_min_len"]:
@@ -243,16 +265,39 @@ class Searcher:
             .distinct()
             .limit(200)
         )
+        seen = {exact} if exact else set()
         fuzzy = []
         for name in candidates:
+            if name in seen or (squeezed and compact(name) == squeezed):
+                continue
             kind = match_kind(canonical, name, self.data["fuzzy_min_len"])
             if kind == "exact" and not out:
                 out.append((name, "exact"))
+                seen.add(name)
             elif kind:
                 fuzzy.append(name)
         fuzzy.sort(key=lambda n: (len(n), n))
         out.extend((n, "fuzzy") for n in fuzzy[: self.data["fuzzy_limit"]])
         return out
+
+    def resolve_stored_name(self, query: str) -> str | None:
+        """Stored program_name via fold + compact, ignoring delay and visibility."""
+        canonical = ProgramNormalizer.canonical(query)
+        if not canonical:
+            return None
+        found = self.session.scalar(
+            select(Listing.program_name).where(Listing.program_name == canonical).limit(1)
+        )
+        if found:
+            return found
+        squeezed = compact(canonical)
+        if not squeezed:
+            return None
+        return self.session.scalar(
+            select(Listing.program_name)
+            .where(func.replace(Listing.program_name, " ", "") == squeezed)
+            .limit(1)
+        )
 
     def listings(self, programs: list[str]) -> dict[str, list[Listing]]:
         if not programs:
@@ -270,13 +315,22 @@ class Searcher:
             grouped[row.program_name].append(row)
         return grouped
 
-    def program_view(self, name: str, kind: str, rows: list[Listing], access: Access) -> dict:
+    def program_view(
+        self,
+        name: str,
+        kind: str,
+        rows: list[Listing],
+        access: Access,
+        query: str | None = None,
+    ) -> dict:
         is_open = access.unlocked(name)
         types: dict[str, int] = defaultdict(int)
         for row in rows:
             types[row.platform_type] += 1
+        title = display_title(name, rows, query)
         return {
-            "program_name": name,
+            "program_name": title,
+            "program_title": title,
             "match": kind,
             "unlocked": is_open,
             "platform_count": len(rows),
@@ -312,7 +366,7 @@ class Searcher:
                 if not rows:
                     continue
                 hit_programs.add(name)
-                views.append(self.program_view(name, kind, rows, access))
+                views.append(self.program_view(name, kind, rows, access, query=q))
                 snap.append(
                     {"program_name": name, "match": kind, "listing_ids": [r.id for r in rows]}
                 )
@@ -355,7 +409,11 @@ class Searcher:
             for p in q["programs"]:
                 listed = [rows[i] for i in p["listing_ids"] if i in rows]
                 if listed:
-                    views.append(self.program_view(p["program_name"], p["match"], listed, access))
+                    views.append(
+                        self.program_view(
+                            p["program_name"], p["match"], listed, access, query=q.get("query")
+                        )
+                    )
             results.append({"query": q["query"], "hit": bool(views), "programs": views})
         return {
             "search_id": record.id,
@@ -449,10 +507,30 @@ class Unlocker:
                 .distinct()
             )
         )
+        missing_keys = [n for n in names if n not in have]
+        if missing_keys:
+            squeezed = {compact(n): n for n in missing_keys if compact(n)}
+            if squeezed:
+                for stored in self.session.scalars(
+                    select(Listing.program_name)
+                    .where(
+                        func.replace(Listing.program_name, " ", "").in_(list(squeezed)),
+                        *visible(self.now, self.data["require_frame"]),
+                    )
+                    .distinct()
+                ):
+                    have.add(stored)
+                    # rewrite the caller's name to the stored key so unlock rows match
+                    src = squeezed.get(compact(stored))
+                    if src and src in names:
+                        names[names.index(src)] = stored
         allowed = self._in_search()
+        # Snapshot stores canonical program_name; also accept compact-equal keys.
+        allowed_compact = {compact(x) for x in allowed} if allowed is not None else None
         todo, done, missing = [], [], []
         for n in names:
-            if n not in have or (allowed is not None and n not in allowed):
+            in_search = allowed is None or n in allowed or compact(n) in allowed_compact
+            if n not in have or not in_search:
                 missing.append(n)
             elif self.access.unlocked(n):
                 done.append(n)

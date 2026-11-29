@@ -25,6 +25,8 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+import httpx
+
 from nadou.config import get_settings
 from nadou.cos_frames import CosObjectClient
 from nadou.text import RecordAge
@@ -60,11 +62,13 @@ class W3Source:
         s = get_settings()
         if not s.w3_cos_configured:
             raise W3SourceError("NADOU_W3_COS_* 未配置（跨账号只读权限开通后填写）")
+        # Matrix CSV is ~50MB; the default 4s client timeout is too short for a full pull.
         client = CosObjectClient(
             s.w3_cos_secret_id,
             s.w3_cos_secret_key.get_secret_value(),
             s.w3_cos_bucket,
             s.w3_cos_region,
+            timeout=httpx.Timeout(180.0, connect=15.0),
         )
 
         def read(key: str) -> bytes | None:
@@ -112,9 +116,8 @@ def import_once(
     if matrix is None:
         raise W3SourceError(f"源里没有 {s.w3_matrix_key}")
     frames_index = source.file(s.w3_frames_index_key) if s.w3_frames_index_key else None
-    manifest = (
-        source.file(s.w3_manifest_key) if not frames_index else source.file(s.w3_manifest_key)
-    )
+    # Root frames_manifest.json is 403 on the W3 readonly prefix; 对照表 is preferred.
+    manifest = None if frames_index else source.file(s.w3_manifest_key)
     catalog = load_tasks(source.file(s.w3_tasks_key) if s.w3_tasks_key else None)
     if s.w3_tasks_latest_key:
         catalog = merge_tasks(catalog, load_tasks(source.file(s.w3_tasks_latest_key)))

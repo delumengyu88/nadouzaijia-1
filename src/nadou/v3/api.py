@@ -24,6 +24,7 @@ from nadou.v3.models import Listing, ProgramUnlock, V3Order
 from nadou.v3.orders import Orders, handle_jsapi_notify, handle_refund_notify, order_view
 from nadou.v3.placeholder import placeholder_blur_jpeg
 from nadou.v3.policy import ConfigStore, Policy
+from nadou.v3.recognize import RecognizeService, job_view
 from nadou.v3.search import (
     Access,
     Images,
@@ -36,6 +37,7 @@ from nadou.v3.search import (
     visible,
 )
 from nadou.v3.storage import storage
+from nadou.v3.support import public_view as support_view
 
 NO_STORE = {"Cache-Control": "private, no-store"}
 RequestId = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
@@ -44,6 +46,25 @@ OptionalRequestId = Field(default=None, min_length=8, max_length=64, pattern=r"^
 
 class SearchIn(BaseModel):
     names: list[str] = Field(min_length=1, max_length=200)
+
+
+class RecognizeTextIn(BaseModel):
+    text: str | None = Field(default=None, max_length=40000)
+    titles: list[str] | None = Field(default=None, max_length=200)
+
+
+class RecognizeItemPatch(BaseModel):
+    id: int
+    selected_title: str | None = Field(default=None, max_length=100)
+    included: bool | None = None
+
+
+class RecognizeItemsIn(BaseModel):
+    items: list[RecognizeItemPatch] = Field(min_length=1, max_length=200)
+
+
+class RecognizeConfirmIn(BaseModel):
+    items: list[RecognizeItemPatch] | None = Field(default=None, max_length=200)
 
 
 class ProgramsIn(BaseModel):
@@ -72,6 +93,9 @@ class SourceIn(SourceQuoteIn):
     request_id: str = RequestId
     expected_total: int | None = None
     code: str | None = Field(default=None, max_length=256, repr=False)
+    contact_phone: str | None = Field(default=None, max_length=20)
+    contact_wechat: str | None = Field(default=None, max_length=64)
+    contact_note: str | None = Field(default=None, max_length=200)
 
 
 class EvidenceIn(BaseModel):
@@ -79,6 +103,9 @@ class EvidenceIn(BaseModel):
     request_id: str | None = OptionalRequestId
     code: str | None = Field(default=None, max_length=256, repr=False)
     client_os: Literal["ios", "android"]
+    contact_phone: str | None = Field(default=None, max_length=20)
+    contact_wechat: str | None = Field(default=None, max_length=64)
+    contact_note: str | None = Field(default=None, max_length=200)
 
 
 def register_v3(app: FastAPI, get_session, clock) -> None:
@@ -131,10 +158,26 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             "source_discount_rate": p["source_discount_rate"],
             "source_discount_min_programs": p["source_discount_min_programs"],
             "evidence_fen": p["evidence_fen"],
+            "evidence_price_beans": p["evidence_price_beans"],
             "evidence_refund_days": p["evidence_refund_days"],
             "evidence_auto_refund": p["evidence_auto_refund"],
             **Policy(p).channels_public(),
         }
+
+    @app.get("/api/v3/support")
+    def support(session: Session = Depends(get_session, scope="function")):
+        ttl = ConfigStore.get(session, "data")["signed_url_ttl"]
+        return JSONResponse(support_view(session, storage(), ttl), headers=NO_STORE)
+
+    @app.get("/api/v3/support/qr")
+    def support_qr(session: Session = Depends(get_session, scope="function")):
+        """Fallback when the bucket cannot sign (local storage)."""
+        key = ConfigStore.get(session, "support")["wecom_qr_key"]
+        data = storage().get(key) if key else None
+        if data is None:
+            raise V3Error(404, "not_found", "未配置客服二维码")
+        media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+        return Response(data, media_type=media, headers={"Cache-Control": "private, max-age=300"})
 
     # ------------------------------------------------------------ search
 
@@ -198,6 +241,96 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                 "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
             },
         )
+
+    # ------------------------------------------------------------ recognize
+
+    @app.post("/api/v3/recognize/jobs")
+    async def recognize_create(
+        request: Request,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        ctype = (request.headers.get("content-type") or "").lower()
+        text = None
+        titles = None
+        uploads: list[tuple[str, bytes, str]] = []
+        if "application/json" in ctype:
+            payload = RecognizeTextIn.model_validate(await request.json())
+            text, titles = payload.text, payload.titles
+        else:
+            form = await request.form()
+            raw_text = form.get("text")
+            if raw_text:
+                text = str(raw_text)
+            raw_titles = form.get("titles")
+            if raw_titles:
+                titles = [line.strip() for line in str(raw_titles).splitlines() if line.strip()]
+            for value in form.getlist("files"):
+                if hasattr(value, "read"):
+                    data = await value.read()
+                    uploads.append((value.filename or "upload", data, value.content_type or ""))
+        job = RecognizeService(session, clock()).create(
+            user.id, text=text, titles=titles, uploads=uploads
+        )
+        return JSONResponse(job_view(session, job), status_code=201, headers=NO_STORE)
+
+    @app.get("/api/v3/recognize/jobs")
+    def recognize_list(
+        limit: int = Query(20, ge=1, le=100),
+        offset: int = Query(0, ge=0),
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        rows, total = RecognizeService(session, clock()).list_for_user(
+            user.id, limit=limit, offset=offset
+        )
+        return JSONResponse(
+            {"total": total, "items": [job_view(session, j, include_items=False) for j in rows]},
+            headers=NO_STORE,
+        )
+
+    @app.get("/api/v3/recognize/jobs/{job_id}")
+    def recognize_get(
+        job_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        job = RecognizeService(session, clock()).get(user.id, job_id)
+        return JSONResponse(job_view(session, job), headers=NO_STORE)
+
+    @app.patch("/api/v3/recognize/jobs/{job_id}/items")
+    def recognize_patch(
+        job_id: str,
+        payload: RecognizeItemsIn,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        job = RecognizeService(session, clock()).patch_items(
+            user.id, job_id, [i.model_dump(exclude_unset=True) for i in payload.items]
+        )
+        return JSONResponse(job_view(session, job), headers=NO_STORE)
+
+    @app.post("/api/v3/recognize/jobs/{job_id}/confirm")
+    def recognize_confirm(
+        job_id: str,
+        payload: RecognizeConfirmIn | None = None,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        updates = (
+            [i.model_dump(exclude_unset=True) for i in (payload.items or [])] if payload else None
+        )
+        job, result = RecognizeService(session, clock()).confirm(user.id, job_id, updates)
+        return JSONResponse({"job": job_view(session, job), "search": result}, headers=NO_STORE)
+
+    @app.delete("/api/v3/recognize/jobs/{job_id}")
+    def recognize_cancel(
+        job_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        job = RecognizeService(session, clock()).cancel(user.id, job_id)
+        return JSONResponse(job_view(session, job, include_items=False), headers=NO_STORE)
 
     # ------------------------------------------------------------ unlock
 
@@ -474,9 +607,17 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         result = Orders(session, user, clock()).create_source(
-            payload.listing_ids, payload.request_id, payload.expected_total, payload.code
+            payload.listing_ids,
+            payload.request_id,
+            payload.expected_total,
+            payload.code,
+            contact_phone=payload.contact_phone,
+            contact_wechat=payload.contact_wechat,
+            contact_note=payload.contact_note,
         )
         session.commit()
+        ttl = ConfigStore.get(session, "data")["signed_url_ttl"]
+        result["support"] = support_view(session, storage(), ttl)
         return JSONResponse(result, headers=NO_STORE)
 
     @app.post("/api/v3/evidence/orders")
@@ -486,8 +627,16 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         result = Orders(session, user, clock()).create_evidence(
-            payload.listing_id, payload.request_id, payload.code, payload.client_os
+            payload.listing_id,
+            payload.request_id,
+            payload.code,
+            payload.client_os,
+            contact_phone=payload.contact_phone,
+            contact_wechat=payload.contact_wechat,
+            contact_note=payload.contact_note,
         )
+        ttl = ConfigStore.get(session, "data")["signed_url_ttl"]
+        result["support"] = support_view(session, storage(), ttl)
         return JSONResponse(result, headers=NO_STORE)
 
     # ------------------------------------------------------------ orders

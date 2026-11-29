@@ -32,6 +32,9 @@ class MemoryStorage:
         found = self.objects.get(key)
         return found[0] if found else None
 
+    def delete(self, key: str) -> None:
+        self.objects.pop(key, None)
+
     def url(self, key: str, ttl: int, filename: str | None = None) -> str | None:
         if not self.signed or key not in self.objects:
             return None
@@ -58,6 +61,11 @@ class LocalStorage:
     def get(self, key: str) -> bytes | None:
         path = self._path(key)
         return path.read_bytes() if path.is_file() else None
+
+    def delete(self, key: str) -> None:
+        path = self._path(key)
+        if path.is_file():
+            path.unlink()
 
     def url(self, key: str, ttl: int, filename: str | None = None) -> str | None:
         return None

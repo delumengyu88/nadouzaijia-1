@@ -18,19 +18,37 @@ _JSAPI_PATH = "/v3/pay/transactions/jsapi"
 
 
 class WeChatUpstreamError(Exception):
-    def __init__(self, status: int, code: str | None) -> None:
+    def __init__(self, status: int, code: str | None, message: str | None = None) -> None:
         self.status = status
         self.code = code
+        self.message = message
 
 
-def _error_code(payload: bytes) -> str | None:
+def _error_detail(payload: bytes) -> tuple[str | None, str | None]:
     try:
         data = json.loads(payload)
     except ValueError:
-        return None
-    if isinstance(data, dict) and isinstance(data.get("code"), str):
-        return data["code"][:64]
-    return None
+        return None, None
+    if not isinstance(data, dict):
+        return None, None
+    code = data["code"][:64] if isinstance(data.get("code"), str) else None
+    message = data["message"][:300] if isinstance(data.get("message"), str) else None
+    return code, message
+
+
+def _error_code(payload: bytes) -> str | None:
+    return _error_detail(payload)[0]
+
+
+def _raise_upstream(status: int, raw: bytes, fallback_code: str | None = None) -> None:
+    code, message = _error_detail(raw)
+    logger.warning(
+        "wechat pay upstream failed status=%s code=%s message=%s",
+        status,
+        code or fallback_code,
+        message,
+    )
+    raise WeChatUpstreamError(status, code or fallback_code, message)
 
 
 def httpx_transport(
@@ -71,13 +89,15 @@ class HttpxWeChatPayGateway:
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
         status, raw = self._call("POST", _JSAPI_PATH, body)
         if status != 200:
-            raise WeChatUpstreamError(status, _error_code(raw))
+            _raise_upstream(status, raw)
         try:
             data = json.loads(raw)
         except ValueError:
+            logger.warning("wechat pay prepay returned non-json status=%s", status)
             raise WeChatUpstreamError(status, None) from None
         prepay_id = data.get("prepay_id") if isinstance(data, dict) else None
         if not isinstance(prepay_id, str) or not prepay_id or len(prepay_id) > 64:
+            logger.warning("wechat pay prepay missing prepay_id status=%s", status)
             raise WeChatUpstreamError(status, "prepay_id")
         return prepay_id
 
@@ -89,12 +109,14 @@ class HttpxWeChatPayGateway:
         if status == 404:
             return None
         if status != 200:
-            raise WeChatUpstreamError(status, _error_code(raw))
+            _raise_upstream(status, raw)
         try:
             data = json.loads(raw)
         except ValueError:
+            logger.warning("wechat pay query returned non-json status=%s", status)
             raise WeChatUpstreamError(status, None) from None
         if not isinstance(data, dict):
+            logger.warning("wechat pay query returned non-object status=%s", status)
             raise WeChatUpstreamError(status, None)
         return data
 

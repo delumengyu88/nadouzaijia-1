@@ -25,7 +25,8 @@ pytestmark = pytest.mark.postgres
 V3_TABLES = (
     "v3_unlocks, v3_passes, v3_searches, v3_bean_ledger, v3_bean_accounts, v3_orders, "
     "v3_listings, v3_ingest_batches, v3_rights_titles, v3_platform_overrides, "
-    "v3_config_history, v3_config"
+    "v3_config_history, v3_config, v3_recognize_reviews, v3_recognize_items, "
+    "v3_recognize_files, v3_recognize_jobs, v3_program_aliases"
 )
 
 
@@ -83,3 +84,85 @@ def test_w3_import_and_concurrent_unlock_never_overdraws(factory):
         total = s.scalar(select(func.sum(BeanLedger.delta)).where(BeanLedger.user_id == user.id))
         assert total == 0
         s.execute(text("DELETE FROM user_sessions WHERE user_id = :u"), {"u": user.id})
+
+
+def test_evidence_beans_ledger_kind_allowed_and_refund_credits(factory):
+    """Migration 0033 widens ck_v3_ledger_kind so evidence deductions persist."""
+    from datetime import UTC
+
+    from sqlalchemy.exc import IntegrityError
+
+    from nadou.v3.models import V3Order
+    from nadou.v3.orders import start_refund
+
+    now = datetime.now(tz=UTC)
+    with factory() as s, s.begin():
+        user = User(id=str(uuid4()), created_at=now)
+        s.add(user)
+        s.flush()
+        book = BeanBook(s, now)
+        book.apply(user.id, 28, "adjust", "seed-ev-" + user.id)
+        book.apply(
+            user.id,
+            -28,
+            "evidence",
+            "evidence:req-pg-1",
+            note="委托取证",
+        )
+        assert book.balance(user.id) == 0
+        order = V3Order(
+            order_no="NEpgtest000000000000000001",
+            user_id=user.id,
+            kind="evidence",
+            channel="beans",
+            status="pending",
+            beans=28,
+            amount_fen=0,
+            created_at=now,
+            updated_at=now,
+            paid_at=now,
+            program_name="狂飙",
+        )
+        s.add(order)
+        s.flush()
+        start_refund(s, order, "未取回", now)
+        assert order.status == "refunded"
+        assert book.balance(user.id) == 28
+        # Constraint still rejects unknown kinds.
+        try:
+            with s.begin_nested():
+                book.apply(user.id, 1, "not_a_kind", "bad-kind-" + user.id)
+            raise AssertionError("expected check constraint to reject unknown kind")
+        except IntegrityError:
+            pass
+
+
+def test_recognize_job_confirms_into_search(factory):
+    from nadou.v3.recognize import RecognizeService
+    from nadou.v3.recognize_storage import set_recognize_storage
+    from nadou.v3.storage import MemoryStorage, set_storage
+
+    now = datetime(2026, 11, 21, 12, tzinfo=RecordAge.TZ)
+    store = MemoryStorage()
+    set_storage(store)
+    set_recognize_storage(MemoryStorage())
+    try:
+        with factory() as s, s.begin():
+            matrix, manifest, frames, tasks = samples.build(now)
+            MatrixImporter(s, now).run(matrix, manifest, tasks=tasks)
+            copy_frames(s, store, frames.get, now)
+            user = User(id=str(uuid4()), created_at=now)
+            s.add(user)
+            s.flush()
+            job = RecognizeService(s, now).create(user.id, titles=["狂飙", "没有这个节目"])
+            assert job.status == "needs_confirm"
+            assert job.recognized == 1 and job.unrecognized == 1
+            job, result = RecognizeService(s, now).confirm(user.id, job.id)
+            assert job.status == "confirmed"
+            assert result["search_id"] == job.search_id
+            hits = {q["query"]: q["hit"] for q in result["results"]}
+            assert hits["狂飙"] is True
+            assert "没有这个节目" not in hits
+    finally:
+        set_storage(None)
+        set_recognize_storage(None)

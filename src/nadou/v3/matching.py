@@ -27,6 +27,16 @@ def fold(text: str) -> str:
     return TextNormalizer.fold(text or "")
 
 
+def compact(text: str) -> str:
+    """Folded form with internal spaces removed.
+
+    Import stores ``program_name`` as ``fold(title)``, which keeps a single
+    space between words. ``Hello Kitty的天堂`` and ``hello kitty 的天堂``
+    therefore share the same compact key ``hellokitty的天堂``.
+    """
+    return fold(text).replace(" ", "")
+
+
 def core(text: str) -> str:
     """Fold and drop trailing quality/language/bracket suffixes, then squeeze punctuation."""
     value = fold(text)
@@ -88,8 +98,12 @@ class RightsIndex:
     def __init__(self, spellings: dict[str, str], min_len: int = 2) -> None:
         self.spellings = {core(k): v for k, v in spellings.items() if core(k)}
         self.min_len = min_len
+        self._compact: dict[str, str] = {}
         self._by_first: dict[str, list[str]] = {}
         for key in self.spellings:
+            ck = compact(key)
+            if ck:
+                self._compact.setdefault(ck, key)
             for token in key.split(" "):
                 if token:
                     self._by_first.setdefault(token[:1], []).append(key)
@@ -101,6 +115,9 @@ class RightsIndex:
             return None
         if c in self.spellings:
             return c
+        squeezed = compact(program)
+        if squeezed and squeezed in self._compact:
+            return self._compact[squeezed]
         seen: set[str] = set()
         for ch in set(c):
             for key in self._by_first.get(ch, ()):

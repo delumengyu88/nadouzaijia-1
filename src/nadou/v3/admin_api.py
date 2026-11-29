@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from nadou.admin.audit import AuditWriter
 from nadou.admin.auth import ClientAddress, RequestToken, StaffSessions
 from nadou.models import StaffAccount, User
+from nadou.v3 import data_overview
 from nadou.v3.bean_refund import apply as apply_bean_refund
 from nadou.v3.bean_refund import preview as preview_bean_refund
 from nadou.v3.beans import BeanBook, ledger_view
@@ -47,6 +48,7 @@ from nadou.v3.models import (
 from nadou.v3.orders import STATUS_TEXT, order_view, start_refund, sync_refund
 from nadou.v3.policy import ConfigError, ConfigStore
 from nadou.v3.storage import storage
+from nadou.v3.support import MAX_QR, qr_key, sniff_image
 
 PREFIX = "/api/v1/admin/v3"
 MAX_PDF = 20 * 1024 * 1024
@@ -500,6 +502,8 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                     V3Order.program_name.like(like),
                     V3Order.user_id.like(like),
                     User.display_name.like(like),
+                    V3Order.contact_phone.like(like),
+                    V3Order.contact_wechat.like(like),
                 )
             )
         return query
@@ -557,8 +561,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     ):
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(
-            [
+        headers = [
                 "订单号",
                 "类型",
                 "状态",
@@ -572,8 +575,10 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                 "完成时间",
                 "退款时间",
                 "微信交易号",
-            ]
-        )
+        ]
+        if kind in ("evidence", "source"):
+            headers.extend(["联系手机", "微信", "备注"])
+        w.writerow(headers)
         rows = list(session.scalars(order_query(kind, status, None).order_by(V3Order.created_at)))
         users = order_users(session, rows)
         for o in rows:
@@ -582,8 +587,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                 f"{'@' + i['platform_name'] if i.get('platform_name') else ''}"
                 for i in o.items or []
             )
-            w.writerow(
-                [
+            row = [
                     o.order_no,
                     o.kind,
                     STATUS_TEXT[o.status],
@@ -597,8 +601,10 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                     (iso(o.completed_at) or ""),
                     (iso(o.refunded_at) or ""),
                     o.wx_transaction_id or "",
-                ]
-            )
+            ]
+            if kind in ("evidence", "source"):
+                row.extend([o.contact_phone or "", o.contact_wechat or "", o.contact_note or ""])
+            w.writerow(row)
         name = f"orders-{kind}-{clock().strftime('%Y%m%d%H%M')}.csv"
         return Response(
             "\ufeff" + buf.getvalue(),
@@ -903,6 +909,76 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             },
         )
         return result
+
+    # ------------------------------------------------------------ 数据说明 & 客服设置
+
+    @app.get(f"{PREFIX}/data-overview")
+    def data_overview_view(
+        refresh: bool = False,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        return data_overview.cached(session, clock(), refresh=refresh)
+
+    @app.post(f"{PREFIX}/support/qr")
+    async def upload_support_qr(request: Request):
+        """Raw body: PNG or JPEG, ≤2MB. Stored in the private bucket, served by signed URL."""
+        body = await request.body()
+        if not body or len(body) > MAX_QR:
+            raise V3Error(413, "bad_size", "二维码图片为空或超过 2MB")
+        found = sniff_image(body)
+        if found is None:
+            raise V3Error(415, "bad_type", "只支持 PNG / JPG 图片")
+        content_type, ext = found
+
+        def work(session, account):
+            if account.role != "admin":
+                raise HTTPException(403, "admin only")
+            key = qr_key(body, ext)
+            storage().put(key, body, content_type)
+            before = ConfigStore.get(session, "support")
+            after = ConfigStore.put(
+                session, "support", {"wecom_qr_key": key}, clock(), account.username
+            )
+            audit(session, account, request).write(
+                "v3_config",
+                "support",
+                "upload_qr",
+                {"wecom_qr_key": before["wecom_qr_key"]},
+                {"wecom_qr_key": key, "bytes": len(body)},
+            )
+            return {"key": "support", "value": after}
+
+        return await _run_sync(request, work)
+
+    @app.delete(f"{PREFIX}/support/qr")
+    def clear_support_qr(
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """Stop showing the QR. The object stays in the bucket (no deletes from the workbench)."""
+        before = ConfigStore.get(session, "support")
+        after = ConfigStore.put(session, "support", {"wecom_qr_key": ""}, clock(), account.username)
+        audit(session, account, request).write(
+            "v3_config",
+            "support",
+            "clear_qr",
+            {"wecom_qr_key": before["wecom_qr_key"]},
+            {"wecom_qr_key": ""},
+        )
+        return {"key": "support", "value": after}
+
+    @app.get(f"{PREFIX}/support/qr-preview")
+    def support_qr_preview(
+        account=Depends(staff), session: Session = Depends(get_session, scope="function")
+    ):
+        key = ConfigStore.get(session, "support")["wecom_qr_key"]
+        data = storage().get(key) if key else None
+        if data is None:
+            raise not_found("二维码")
+        media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+        return Response(data, media_type=media, headers={"Cache-Control": "no-store"})
 
     @app.exception_handler(ConfigError)
     def config_error(request, exc: ConfigError):

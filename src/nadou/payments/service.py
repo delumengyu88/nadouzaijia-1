@@ -100,7 +100,12 @@ class PaymentService:
         try:
             txn = build_gateway(config).query(order.order_number)
         except WeChatUpstreamError as exc:
-            logger.warning("wechat query failed status=%s code=%s", exc.status, exc.code)
+            logger.warning(
+                "wechat query failed status=%s code=%s message=%s",
+                exc.status,
+                exc.code,
+                exc.message,
+            )
             raise PayError(502, "微信支付查询失败") from None
         if isinstance(txn, dict) and txn.get("trade_state") == "SUCCESS":
             self._confirm(session, order, config, txn, notify=False)
@@ -164,7 +169,12 @@ class PaymentService:
                     notify_url=config.notify_url,
                 )
             except WeChatUpstreamError as exc:
-                logger.warning("wechat prepay failed status=%s code=%s", exc.status, exc.code)
+                logger.warning(
+                    "wechat prepay failed status=%s code=%s message=%s",
+                    exc.status,
+                    exc.code,
+                    exc.message,
+                )
                 raise PayError(502, "微信支付下单失败") from None
             order = Order(
                 id=str(uuid4()),

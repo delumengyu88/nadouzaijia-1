@@ -9,12 +9,16 @@ Switching to a pass (权益) plan or RMB-per-item is a config change, not a code
   opens every program), ``free``. ``program`` is accepted as an alias of ``permanent``.
 * ``source_mode``: ``beans`` (deduct beans) or ``rmb`` (WeChat Pay per order).
 * ``packages``: each ``kind`` is ``beans`` (credit beans) or ``pass`` (extend a pass).
-* ``recharge_channel`` / ``evidence_channel`` / ``source_channel``: ``jsapi`` or ``xpay``.
+* ``recharge_channel`` / ``source_channel``: ``jsapi`` or ``xpay``. Evidence channels
+  also accept ``beans`` (deduct from the bean balance; the default on both OS).
 * Per-OS overrides ``recharge_channel_ios`` / ``_android`` and ``evidence_channel_ios`` /
   ``_android``; the client sends ``client_os`` (ios|android) and the server picks the
-  channel. Defaults: evidence jsapi on both; recharge xpay on iOS and jsapi on Android.
-* ``evidence_auto_refund``: auto original-path refund when an evidence order is still
-  undelivered after ``evidence_refund_days`` (default 30). Switch defaults off.
+  channel. Defaults: evidence ``beans`` on both; recharge ``xpay`` on iOS and Android.
+* ``evidence_price_beans``: bean price per evidence item (default 28), used when the
+  evidence channel is ``beans``. ``evidence_fen`` remains for leftover jsapi/xpay orders.
+* ``evidence_auto_refund``: auto refund when an evidence order is still undelivered after
+  ``evidence_refund_days`` (default 30). Beans orders credit beans; jsapi uses the original
+  WeChat path. Switch defaults off.
 """
 
 import copy
@@ -38,16 +42,17 @@ PRICING_DEFAULTS: dict = {
     "source_discount_min_programs": 2,
     "evidence_fen": 50000,
     "evidence_fen_by_network": {},
+    "evidence_price_beans": 28,
     "evidence_refund_days": 30,
     # 虚拟支付道具 id (WeChat MP backend), used only when a channel is xpay. Packages carry
     # their own "xpay_product_id".
     "evidence_xpay_product_id": "",
     "recharge_channel": "jsapi",
     "recharge_channel_ios": "xpay",
-    "recharge_channel_android": "jsapi",
-    "evidence_channel": "jsapi",
-    "evidence_channel_ios": "jsapi",
-    "evidence_channel_android": "jsapi",
+    "recharge_channel_android": "xpay",
+    "evidence_channel": "beans",
+    "evidence_channel_ios": "beans",
+    "evidence_channel_android": "beans",
     "source_channel": "jsapi",
     "evidence_auto_refund": False,
     "membership_enabled": False,
@@ -135,8 +140,35 @@ DATA_DEFAULTS: dict = {
     ],
 }
 
+SUPPORT_DEFAULTS: dict = {
+    # COS key of the 企业微信 QR image (uploaded in the workbench). Empty = not configured;
+    # the mini program then shows only the 微信客服 button.
+    "wecom_qr_key": "",
+    "wecom_qr_note": "扫码添加企业微信客服",
+    # 微信客服: the mini program's built-in contact button (open-type=contact) by default.
+    # Fill corp_id + url to open a 企业微信客服 account via wx.openCustomerServiceChat.
+    "wechat_kf_enabled": True,
+    "wechat_kf_corp_id": "",
+    "wechat_kf_url": "",
+    "work_hours": "工作日 9:30–18:30",
+    "reply_note": "非工作时间留言，次个工作日内回复",
+    "faq": [
+        {"q": "搜索收费吗？", "a": "搜索免费。解锁和获取来源按次扣豆。"},
+        {"q": "解锁后能一直看吗？", "a": "解锁只对当次搜索有效。历史结果可免费回看已解锁的内容。"},
+        {"q": "委托取证多少钱？", "a": "每条 ¥500，微信支付。没能取回证据的，原路全额退款。"},
+        {
+            "q": "片单识别不准怎么办？",
+            "a": (
+                "确认页只列出识别一致的片名，可取消勾选后再检索。"
+                "未识别的条目只显示原文，不进入检索。"
+            ),
+        },
+    ],
+}
+
 SCOPES = {"search", "permanent", "pass", "free", "program"}
 CHANNELS = {"jsapi", "xpay"}
+EVIDENCE_CHANNELS = {"jsapi", "xpay", "beans"}
 
 
 class ConfigError(ValueError):
@@ -144,7 +176,7 @@ class ConfigError(ValueError):
 
 
 class ConfigStore:
-    KEYS = {"pricing": PRICING_DEFAULTS, "data": DATA_DEFAULTS}
+    KEYS = {"pricing": PRICING_DEFAULTS, "data": DATA_DEFAULTS, "support": SUPPORT_DEFAULTS}
 
     @staticmethod
     def get(session: Session, key: str) -> dict:
@@ -192,6 +224,7 @@ class ConfigStore:
                 "source_beans",
                 "source_fen",
                 "evidence_fen",
+                "evidence_price_beans",
                 "evidence_refund_days",
                 "source_discount_min_programs",
             ):
@@ -209,13 +242,17 @@ class ConfigStore:
                 "recharge_channel",
                 "recharge_channel_ios",
                 "recharge_channel_android",
-                "evidence_channel",
-                "evidence_channel_ios",
-                "evidence_channel_android",
                 "source_channel",
             ):
                 if value[ch] not in CHANNELS:
                     raise ConfigError(f"{ch} 只能是 jsapi / xpay")
+            for ch in (
+                "evidence_channel",
+                "evidence_channel_ios",
+                "evidence_channel_android",
+            ):
+                if value[ch] not in EVIDENCE_CHANNELS:
+                    raise ConfigError(f"{ch} 只能是 jsapi / xpay / beans")
             if value.get("evidence_auto_refund") not in (True, False):
                 raise ConfigError("evidence_auto_refund 只能是 true / false")
             days = value.get("unlock_days")
@@ -243,6 +280,42 @@ class ConfigStore:
                 field = "beans" if p.get("kind", "beans") == "beans" else "days"
                 if not isinstance(p.get(field), int) or p[field] < 1:
                     raise ConfigError(f"档位 {field} 必须是正整数")
+        if key == "support":
+            for name in (
+                "wecom_qr_key",
+                "wecom_qr_note",
+                "wechat_kf_corp_id",
+                "wechat_kf_url",
+                "work_hours",
+                "reply_note",
+            ):
+                v = value.get(name)
+                if not isinstance(v, str) or len(v) > 300:
+                    raise ConfigError(f"{name} 必须是不超过 300 字的文本")
+            if value.get("wechat_kf_enabled") not in (True, False):
+                raise ConfigError("wechat_kf_enabled 只能是 true / false")
+            url = value["wechat_kf_url"].strip()
+            if url and not url.startswith("https://work.weixin.qq.com/"):
+                raise ConfigError("wechat_kf_url 应是 https://work.weixin.qq.com/ 开头的客服链接")
+            if bool(url) != bool(value["wechat_kf_corp_id"].strip()):
+                raise ConfigError("企业微信客服的 corp_id 和链接要一起填")
+            key_ = value["wecom_qr_key"]
+            if key_ and not key_.startswith("support/"):
+                raise ConfigError("wecom_qr_key 只能由上传接口写入")
+            faq = value.get("faq")
+            if not isinstance(faq, list) or len(faq) > 20:
+                raise ConfigError("faq 最多 20 条")
+            for row in faq:
+                if (
+                    not isinstance(row, dict)
+                    or set(row) - {"q", "a"}
+                    or not isinstance(row.get("q"), str)
+                    or not isinstance(row.get("a"), str)
+                    or not row["q"].strip()
+                    or len(row["q"]) > 100
+                    or len(row["a"]) > 500
+                ):
+                    raise ConfigError("faq 每条是 {q: 问题(≤100字), a: 回答(≤500字)}")
         if key == "data":
             for name in ("signed_url_ttl", "blur_width", "fuzzy_limit", "history_days"):
                 positive_int(name)
@@ -320,7 +393,7 @@ class Policy:
         return SourceQuote(lines, sum(x.price for x in lines), unit, discount, rule)
 
     def channel_for(self, kind: str, client_os: str | None) -> str:
-        """Pick jsapi/xpay for recharge or evidence from the client OS."""
+        """Pick jsapi/xpay (or beans, for evidence) from the client OS."""
         if kind not in {"recharge", "evidence"}:
             raise ConfigError(f"未知通道类型：{kind}")
         os_key = (client_os or "").strip().lower()

@@ -7,14 +7,14 @@ import re
 from openpyxl import Workbook, load_workbook
 
 _SPLIT = re.compile(r"[\n\r,，、;；\t]+")
-MAX_UPLOAD = 2 * 1024 * 1024
+MAX_UPLOAD = 5 * 1024 * 1024
 _HEADERS = {"片名", "节目名", "节目名称", "节目", "title", "name", "program"}
 
 
 def parse_titles(body: bytes, content_type: str) -> dict:
     """Return {titles, invalid_rows}. xlsx/csv: first column; a header row is skipped."""
     if len(body) > MAX_UPLOAD:
-        raise ValueError("文件超过 2MB")
+        raise ValueError("文件超过 5MB")
     cells: list[str] = []
     if body[:2] == b"PK":
         wb = load_workbook(io.BytesIO(body), read_only=True, data_only=True)

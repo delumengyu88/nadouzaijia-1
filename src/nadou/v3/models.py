@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -63,6 +64,13 @@ class Listing(Base):
     shot_sha256: Mapped[str | None] = mapped_column(String(64))
     frame_error: Mapped[str | None] = mapped_column(String(200))
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+
+Index(
+    "ix_v3_listing_program_name_compact",
+    func.replace(Listing.program_name, " ", ""),
+)
 
 
 class IngestBatch(Base):
@@ -158,7 +166,7 @@ class BeanLedger(Base):
     __tablename__ = "v3_bean_ledger"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('recharge', 'unlock', 'source', 'adjust', 'refund', 'legacy')",
+            "kind IN ('recharge', 'unlock', 'source', 'evidence', 'adjust', 'refund', 'legacy')",
             name="ck_v3_ledger_kind",
         ),
         UniqueConstraint("user_id", "request_id", name="uq_v3_ledger_request"),
@@ -247,6 +255,9 @@ class V3Order(Base):
     deliver_pdf_name: Mapped[str | None] = mapped_column(String(200))
     deliver_pdf_size: Mapped[int | None] = mapped_column(Integer)
     staff_note: Mapped[str | None] = mapped_column(String(500))
+    contact_phone: Mapped[str | None] = mapped_column(String(11))
+    contact_wechat: Mapped[str | None] = mapped_column(String(64))
+    contact_note: Mapped[str | None] = mapped_column(String(200))
     # Virtual payment (xpay) snapshot: env and item id at order time.
     xpay_env: Mapped[int | None] = mapped_column(Integer)
     xpay_product_id: Mapped[str | None] = mapped_column(String(128))
@@ -302,3 +313,127 @@ class SearchRecord(Base):
     snapshot: Mapped[list] = mapped_column(JSON, nullable=False)
     hit_programs: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     unlocked_programs: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    recognize_job_id: Mapped[str | None] = mapped_column(String(36), index=True)
+
+
+class ProgramAlias(Base):
+    """A spelling that should resolve to a catalog program name (not the rights list)."""
+
+    __tablename__ = "v3_program_aliases"
+    __table_args__ = (UniqueConstraint("spelling_norm", name="uq_v3_program_alias_norm"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    spelling: Mapped[str] = mapped_column(String(200), nullable=False)
+    spelling_norm: Mapped[str] = mapped_column(String(200), nullable=False)
+    program_name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class RecognizeJob(Base):
+    """One 片单识别 task. Image/PDF jobs go to the recognition service; text is local."""
+
+    __tablename__ = "v3_recognize_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'needs_confirm', 'escalated', "
+            "'confirmed', 'failed', 'cancelled', 'expired')",
+            name="ck_v3_recognize_job_status",
+        ),
+        CheckConstraint(
+            "source_kind IN ('text', 'xlsx', 'csv', 'image', 'pdf', 'mixed')",
+            name="ck_v3_recognize_job_kind",
+        ),
+        Index("ix_v3_recognize_job_user", "user_id", "created_at"),
+        Index("ix_v3_recognize_job_status", "status", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    source_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    provider_job_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    matrix_version: Mapped[str | None] = mapped_column(String(64))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    error_message: Mapped[str | None] = mapped_column(String(500))
+    title_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    recognized: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unrecognized: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    conflicts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    search_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    expires_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    confirmed_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    escalated_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    cancelled_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    claimed_by: Mapped[str | None] = mapped_column(String(64))
+    claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    resolved_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    truncated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class RecognizeFile(Base):
+    """A source upload kept on local disk (not COS). Deleted after 30 days, or at once on cancel."""
+
+    __tablename__ = "v3_recognize_files"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(
+        ForeignKey("v3_recognize_jobs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    filename: Mapped[str] = mapped_column(String(200), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    size: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    storage_key: Mapped[str | None] = mapped_column(String(400))
+    page_count: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class RecognizeItem(Base):
+    """One candidate title in a job, after parse or recognition."""
+
+    __tablename__ = "v3_recognize_items"
+    __table_args__ = (Index("ix_v3_recognize_item_job", "job_id", "line_no"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(
+        ForeignKey("v3_recognize_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    line_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    page: Mapped[int | None] = mapped_column(Integer)
+    row: Mapped[int | None] = mapped_column(Integer)
+    raw_text: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    verdict: Mapped[str] = mapped_column(String(16), nullable=False)
+    matrix_title: Mapped[str | None] = mapped_column(String(200))
+    selected_title: Mapped[str | None] = mapped_column(String(200))
+    included: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    index_match: Mapped[str] = mapped_column(String(16), nullable=False, default="miss")
+    catalog_match: Mapped[str] = mapped_column(String(16), nullable=False, default="miss")
+    catalog_title: Mapped[str | None] = mapped_column(String(200))
+    candidates: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    engine_primary: Mapped[str | None] = mapped_column(String(64))
+    engine_review: Mapped[str | None] = mapped_column(String(64))
+    title_primary: Mapped[str | None] = mapped_column(String(200))
+    title_review: Mapped[str | None] = mapped_column(String(200))
+    ocr_primary: Mapped[str | None] = mapped_column(String(200))
+    ocr_review: Mapped[str | None] = mapped_column(String(200))
+    locations: Mapped[list | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class RecognizeReview(Base):
+    """Staff claim / note / resolve trail for an escalated job."""
+
+    __tablename__ = "v3_recognize_reviews"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(
+        ForeignKey("v3_recognize_jobs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    staff_username: Mapped[str | None] = mapped_column(String(64))
+    note: Mapped[str | None] = mapped_column(String(500))
+    payload: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)

@@ -154,7 +154,7 @@ class Settings(BaseSettings):
         default="w2-index-export/片名平台矩阵.csv", validation_alias="NADOU_W3_MATRIX_KEY"
     )
     w3_manifest_key: str = Field(
-        default="frames_manifest.json", validation_alias="NADOU_W3_MANIFEST_KEY"
+        default="w2-index-export/frames_manifest.json", validation_alias="NADOU_W3_MANIFEST_KEY"
     )
     w3_frames_prefix: str = Field(
         default="w2-index-export", validation_alias="NADOU_W3_FRAMES_PREFIX"
@@ -181,6 +181,15 @@ class Settings(BaseSettings):
     )
     # Production refuses test tiers unless this is exactly 1 (a deliberate live test).
     allow_prod_test_tier: str = Field(default="0", validation_alias="NADOU_ALLOW_PROD_TEST_TIER")
+    # 大刀 recognition service. Both empty = image/PDF path is off (text/Excel still work).
+    recognize_base_url: str = Field(default="", validation_alias="NADOU_RECOGNIZE_BASE_URL")
+    recognize_hmac_secret: SecretStr = Field(
+        default=SecretStr(""), validation_alias="NADOU_RECOGNIZE_HMAC_SECRET"
+    )
+    recognize_timeout: float = Field(
+        default=30.0, ge=1, le=120, validation_alias="NADOU_RECOGNIZE_TIMEOUT"
+    )
+    recognize_dir: str = Field(default="", validation_alias="NADOU_RECOGNIZE_DIR")
 
     @property
     def is_production(self) -> bool:
@@ -222,6 +231,13 @@ class Settings(BaseSettings):
                 self.frames_cos_region.strip(),
                 self.frames_cos_prefix.strip(),
             )
+        )
+
+    @property
+    def recognize_configured(self) -> bool:
+        return bool(
+            self.recognize_base_url.strip()
+            and self.recognize_hmac_secret.get_secret_value().strip()
         )
 
     @property
