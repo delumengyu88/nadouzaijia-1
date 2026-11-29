@@ -315,7 +315,7 @@ def test_recharge_credits_beans_once(env, gateway, pay_keys):  # noqa: F811
     user, headers = env.user()
     r = env.client.post(
         "/api/v3/recharge/orders",
-        json={"package_id": "p50", "request_id": "req-recharge"},
+        json={"package_id": "p50", "request_id": "req-recharge", "client_os": "android"},
         headers=headers,
     )
     assert r.status_code == 200, r.text
@@ -368,7 +368,11 @@ def test_source_discount_rules_and_deduct(env):
         json={"listing_ids": same, "request_id": "req-src-2"},
         headers=headers,
     )
-    assert dup.status_code == 409
+    assert dup.status_code == 200, dup.text
+    assert dup.json()["already_purchased"] is True
+    assert dup.json()["order"] is None
+    assert dup.json()["balance"] == 17
+    assert env.client.get("/api/v3/beans", headers=headers).json()["balance"] == 17
 
 
 def test_evidence_flow_deliver_and_refund(env, gateway, pay_keys):  # noqa: F811
@@ -386,11 +390,17 @@ def test_evidence_flow_deliver_and_refund(env, gateway, pay_keys):  # noqa: F811
     locked = env.session.scalar(select(Listing.id).where(Listing.program_name == "三体").limit(1))
     assert (
         env.client.post(
-            "/api/v3/evidence/orders", json={"listing_id": locked}, headers=headers
+            "/api/v3/evidence/orders",
+            json={"listing_id": locked, "client_os": "android"},
+            headers=headers,
         ).status_code
         == 403
     )
-    r = env.client.post("/api/v3/evidence/orders", json={"listing_id": lid}, headers=headers)
+    r = env.client.post(
+        "/api/v3/evidence/orders",
+        json={"listing_id": lid, "client_os": "android"},
+        headers=headers,
+    )
     assert r.status_code == 200, r.text
     no = r.json()["order"]["order_no"]
     txn = transaction(no, amount={"total": 50000, "payer_total": 50000, "currency": "CNY"})
@@ -416,7 +426,9 @@ def test_evidence_flow_deliver_and_refund(env, gateway, pay_keys):  # noqa: F811
         select(Listing.id).where(Listing.program_name == "狂飙", Listing.id != lid).limit(1)
     )
     no2 = env.client.post(
-        "/api/v3/evidence/orders", json={"listing_id": other}, headers=headers
+        "/api/v3/evidence/orders",
+        json={"listing_id": other, "client_os": "android"},
+        headers=headers,
     ).json()["order"]["order_no"]
     _notify(
         env,
@@ -973,7 +985,11 @@ def test_order_list_prefers_nickname_and_falls_back_to_id(env, gateway, pay_keys
         == 200
     )
     lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
-    created = env.client.post("/api/v3/evidence/orders", json={"listing_id": lid}, headers=headers)
+    created = env.client.post(
+        "/api/v3/evidence/orders",
+        json={"listing_id": lid, "client_os": "android"},
+        headers=headers,
+    )
     assert created.status_code == 200, created.text
     no = created.json()["order"]["order_no"]
     txn = transaction(no, amount={"total": 50000, "payer_total": 50000, "currency": "CNY"})
@@ -1175,3 +1191,211 @@ def test_absent_listing_is_republished_when_it_returns(session, clock):
     back = session.scalar(select(Listing).where(Listing.program_name == "回归节目"))
     assert back.id == gone.id
     assert back.status == "published" and back.exclude_reason is None
+
+
+# ---------------------------------------------------------------- repurchase / timeout / refund
+
+
+def test_source_already_purchased_is_free_on_quote_and_reorder(env):
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    _beans(env, user, 27)
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    assert (
+        env.client.post(
+            "/api/v3/unlock",
+            json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-u-own"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    ids = env.session.scalars(select(Listing.id).where(Listing.program_name == "狂飙")).all()
+    first = env.client.post(
+        "/api/v3/source/orders",
+        json={"listing_ids": ids[:1], "request_id": "req-own-1", "expected_total": 10},
+        headers=headers,
+    )
+    assert first.status_code == 200, first.text
+    after = first.json()["balance"]
+    quoted = env.client.post(
+        "/api/v3/source/quote", json={"listing_ids": ids[:1]}, headers=headers
+    ).json()
+    assert quoted["total"] == 0 and quoted["items"][0]["already_purchased"] is True
+    again = env.client.post(
+        "/api/v3/source/orders",
+        json={"listing_ids": ids[:1], "request_id": "req-own-2"},
+        headers=headers,
+    )
+    assert again.status_code == 200 and again.json()["balance"] == after
+    # Unlock is still billed per search, even when the listing was already sourced.
+    sid2 = _search(env, headers, ["狂飙"])["search_id"]
+    unlock = env.client.post(
+        "/api/v3/unlock",
+        json={"programs": ["狂飙"], "search_id": sid2, "request_id": "req-u-own-2"},
+        headers=headers,
+    )
+    assert unlock.status_code == 200
+    assert unlock.json()["balance"] == after - 1
+
+
+def test_evidence_timeout_lists_soon_and_auto_refunds_only_when_enabled(env, gateway, pay_keys):  # noqa: F811
+    from nadou.v3.evidence_timeout import expiring, process
+
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    _beans(env, user, 1)
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    assert (
+        env.client.post(
+            "/api/v3/unlock",
+            json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-u-to"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
+    created = env.client.post(
+        "/api/v3/evidence/orders",
+        json={"listing_id": lid, "client_os": "android"},
+        headers=headers,
+    )
+    no = created.json()["order"]["order_no"]
+    _notify(
+        env,
+        pay_keys,
+        transaction(no, amount={"total": 50000, "payer_total": 50000, "currency": "CNY"}),
+    )
+    listed = env.client.get(
+        "/api/v1/admin/v3/orders/evidence-expiring?within_days=7", headers=env.support
+    ).json()
+    assert listed["evidence_auto_refund"] is False
+    assert listed["overdue"] == []
+    assert any(x["order_no"] == no for x in listed["soon"]) is False  # paid just now, due in 30d
+
+    def support():
+        r = env.client.post(
+            "/api/v1/admin/auth/login",
+            json={"username": "v3-support", "password": "support-pass-1"},
+        )
+        assert r.status_code == 200, r.text
+        return {"Authorization": "Bearer " + r.json()["token"]}
+
+    env.clock.advance(timedelta(days=24))
+    soon = env.client.get(
+        "/api/v1/admin/v3/orders/evidence-expiring?within_days=7", headers=support()
+    ).json()
+    assert any(x["order_no"] == no for x in soon["soon"])
+
+    env.clock.advance(timedelta(days=7))
+    overdue = expiring(env.session, env.clock.now, within_days=7)
+    assert any(x["order_no"] == no for x in overdue["overdue"])
+    skipped = process(env.session, env.clock.now, apply=True)
+    env.session.commit()
+    assert skipped["applied"] == 0 and skipped.get("skipped_reason") == "evidence_auto_refund_off"
+    order = env.session.get(V3Order, no)
+    assert order.status == "pending"
+
+    ConfigStore.put(env.session, "pricing", {"evidence_auto_refund": True}, env.clock.now, "t")
+    env.session.commit()
+    applied = process(env.session, env.clock.now, apply=True)
+    env.session.commit()
+    assert applied["applied"] == 1 and no in applied["refunded_order_nos"]
+    env.session.refresh(order)
+    assert order.status == "refunding"
+    assert gateway.refunds and gateway.refunds[0]["refund_fen"] == 50000
+
+
+def test_admin_bean_refund_uses_paid_price_and_requires_confirm(env, gateway, pay_keys):  # noqa: F811
+    user, headers = env.user()
+    created = env.client.post(
+        "/api/v3/recharge/orders",
+        json={"package_id": "p50", "request_id": "req-rf-pay", "client_os": "android"},
+        headers=headers,
+    )
+    no = created.json()["order"]["order_no"]
+    fen = created.json()["order"]["amount_fen"]
+    beans = created.json()["order"]["beans"]
+    txn = transaction(no, amount={"total": fen, "payer_total": fen, "currency": "CNY"})
+    assert _notify(env, pay_keys, txn).status_code == 204
+    # Spend 10 beans (adjust), leftover should refund at the package unit price.
+    env.client.post(
+        f"/api/v1/admin/v3/users/{user.id}/adjust",
+        headers=env.admin,
+        json={"delta": -10, "note": "花掉 10 豆", "request_id": uuid4().hex},
+    )
+    preview = env.client.get(
+        f"/api/v1/admin/v3/users/{user.id}/bean-refund?beans={beans - 10}", headers=env.admin
+    ).json()
+    expect = fen * (beans - 10) // beans
+    assert preview["amount_fen"] == expect and preview["balance"] == beans - 10
+    denied = env.client.post(
+        f"/api/v1/admin/v3/users/{user.id}/bean-refund",
+        headers=env.admin,
+        json={
+            "beans": beans - 10,
+            "expected_fen": expect,
+            "confirm": False,
+            "request_id": "refund-no",
+            "note": "测试退豆",
+        },
+    )
+    assert denied.status_code == 422
+    support = env.client.post(
+        f"/api/v1/admin/v3/users/{user.id}/bean-refund",
+        headers=env.support,
+        json={
+            "beans": beans - 10,
+            "expected_fen": expect,
+            "confirm": True,
+            "request_id": "refund-no-s",
+            "note": "测试退豆",
+        },
+    )
+    assert support.status_code == 403
+    done = env.client.post(
+        f"/api/v1/admin/v3/users/{user.id}/bean-refund",
+        headers=env.admin,
+        json={
+            "beans": beans - 10,
+            "expected_fen": expect,
+            "confirm": True,
+            "request_id": "refund-yes-1",
+            "note": "测试退豆",
+        },
+    )
+    assert done.status_code == 200, done.text
+    body = done.json()
+    assert body["balance"] == 0 and body["amount_fen"] == expect
+    ledger = env.client.get("/api/v3/beans", headers=headers).json()["ledger"]
+    assert ledger[0]["kind"] == "refund" and ledger[0]["delta"] == -(beans - 10)
+
+
+def test_pay_channel_follows_client_os_defaults(env, gateway):
+    user, headers = env.user()
+    missing = env.client.post(
+        "/api/v3/recharge/orders",
+        json={"package_id": "p50", "request_id": "req-ch-miss"},
+        headers=headers,
+    )
+    assert missing.status_code == 422
+    ios = env.client.post(
+        "/api/v3/recharge/orders",
+        json={"package_id": "p50", "request_id": "req-ch-ios", "client_os": "ios"},
+        headers=headers,
+    )
+    # Default iOS channel is xpay; test packages have no product id, so start fails after selection.
+    assert ios.status_code == 503, ios.text
+    assert ios.json()["code"] == "xpay_item_missing"
+    android = env.client.post(
+        "/api/v3/recharge/orders",
+        json={"package_id": "p50", "request_id": "req-ch-and", "client_os": "android"},
+        headers=headers,
+    )
+    assert android.status_code == 200, android.text
+    assert android.json()["order"]["channel"] == "jsapi"
+    pricing = env.client.get("/api/v3/pricing").json()
+    assert pricing["recharge_channel_ios"] == "xpay"
+    assert pricing["recharge_channel_android"] == "jsapi"
+    assert pricing["evidence_channel_ios"] == "jsapi"
+    assert pricing["evidence_channel_android"] == "jsapi"
+    assert pricing["evidence_auto_refund"] is False

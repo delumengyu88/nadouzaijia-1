@@ -17,8 +17,11 @@ from sqlalchemy.orm import Session
 from nadou.admin.audit import AuditWriter
 from nadou.admin.auth import ClientAddress, RequestToken, StaffSessions
 from nadou.models import StaffAccount, User
+from nadou.v3.bean_refund import apply as apply_bean_refund
+from nadou.v3.bean_refund import preview as preview_bean_refund
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
+from nadou.v3.evidence_timeout import expiring as evidence_expiring
 from nadou.v3.fmt import iso
 from nadou.v3.ingest import (
     IngestError,
@@ -77,6 +80,14 @@ class AdjustIn(BaseModel):
     delta: int = Field(ge=-10000, le=10000)
     note: str = Field(min_length=2, max_length=200)
     request_id: str = Field(min_length=8, max_length=64)
+
+
+class BeanRefundIn(BaseModel):
+    beans: int = Field(ge=1, le=100000)
+    expected_fen: int = Field(ge=0)
+    confirm: bool = False
+    request_id: str = Field(min_length=8, max_length=64)
+    note: str = Field(min_length=2, max_length=200)
 
 
 class ConfigIn(BaseModel):
@@ -529,6 +540,14 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             "items": [staff_order(o, users.get(o.user_id)) for o in rows],
         }
 
+    @app.get(f"{PREFIX}/orders/evidence-expiring")
+    def evidence_expiring_list(
+        within_days: int = Query(7, ge=0, le=90),
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        return evidence_expiring(session, clock(), within_days=within_days)
+
     @app.get(f"{PREFIX}/orders/export")
     def export_orders(
         kind: str = Query(..., pattern="^(evidence|source|unlock|recharge)$"),
@@ -832,6 +851,58 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             {"balance": row.balance_after, "delta": payload.delta, "note": payload.note},
         )
         return {"balance": row.balance_after, "entry": ledger_view(row)}
+
+    @app.get(f"{PREFIX}/users/{{user_id}}/bean-refund")
+    def bean_refund_preview(
+        user_id: str,
+        beans: int | None = Query(default=None, ge=1, le=100000),
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        if session.get(User, user_id) is None:
+            raise not_found("用户")
+        return preview_bean_refund(session, user_id, beans)
+
+    @app.post(f"{PREFIX}/users/{{user_id}}/bean-refund")
+    def bean_refund(
+        user_id: str,
+        payload: BeanRefundIn,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        if session.get(User, user_id) is None:
+            raise not_found("用户")
+        quoted = preview_bean_refund(session, user_id, payload.beans)
+        result = apply_bean_refund(
+            session,
+            user_id,
+            payload.beans,
+            payload.expected_fen,
+            payload.confirm,
+            payload.request_id,
+            payload.note,
+            clock(),
+            account.username,
+        )
+        audit(session, account, request).write(
+            "v3_beans",
+            user_id,
+            "bean_refund",
+            {
+                "balance": quoted["balance"],
+                "beans": payload.beans,
+                "amount_fen": payload.expected_fen,
+            },
+            {
+                "balance": result["balance"],
+                "beans": result["beans"],
+                "amount_fen": result["amount_fen"],
+                "lots": result["lots"],
+                "note": payload.note,
+            },
+        )
+        return result
 
     @app.exception_handler(ConfigError)
     def config_error(request, exc: ConfigError):

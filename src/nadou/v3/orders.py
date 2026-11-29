@@ -196,7 +196,12 @@ class Orders:
     # ------------------------------------------------------------ recharge
 
     def create_recharge(
-        self, package_id: str, request_id: str | None, return_to: str | None, code: str | None
+        self,
+        package_id: str,
+        request_id: str | None,
+        return_to: str | None,
+        code: str | None,
+        client_os: str | None = None,
     ) -> dict:
         prior = self._prior(request_id, "recharge")
         if prior is not None:
@@ -204,7 +209,7 @@ class Orders:
         package = self.policy.package(package_id)
         if package is None:
             raise V3Error(422, "bad_package", "套餐不存在")
-        channel = self.policy.c["recharge_channel"]
+        channel = self.policy.channel_for("recharge", client_os)
         order = self._new(
             "recharge",
             channel,
@@ -233,31 +238,66 @@ class Orders:
 
     # ------------------------------------------------------------ source
 
+    def source_owned_pairs(self) -> set[tuple[str, str]]:
+        """Program×platform pairs this user already paid for (pending/accepted/done)."""
+        owned: set[tuple[str, str]] = set()
+        for order in self.session.scalars(
+            select(V3Order).where(
+                V3Order.user_id == self.user.id,
+                V3Order.kind == "source",
+                V3Order.status.in_(("pending", "accepted", "done")),
+            )
+        ):
+            for it in order.items or []:
+                name = it.get("program_name")
+                plat = it.get("platform_name") or it.get("platform_raw")
+                if name and plat:
+                    owned.add((name, plat))
+        return owned
+
     def source_quote(self, listing_ids: list[str]) -> dict:
         listings = self._source_listings(listing_ids)
         quote = self.policy.source_quote([(x.id, x.program_name, x.platform_raw) for x in listings])
         by_id = {x.id: x for x in listings}
+        owned = self.source_owned_pairs()
+        items = []
+        total = 0
+        owned_n = 0
+        for line in quote.lines:
+            listing = by_id[line.listing_id]
+            already = (listing.program_name, listing.platform_raw) in owned or (
+                listing.program_name,
+                listing.platform_name,
+            ) in owned
+            price = 0 if already else line.price
+            if already:
+                owned_n += 1
+            else:
+                total += price
+            items.append(
+                {
+                    **_item(listing),
+                    "price": price,
+                    "list_price": line.list_price,
+                    "discounted": line.discounted and not already,
+                    "already_purchased": already,
+                }
+            )
+        rule = "already_purchased" if owned_n == len(items) else quote.rule
         balance = self.book.balance(self.user.id)
         body = {
             "unit": quote.unit,
-            "rule": quote.rule,
-            "discount_applied": quote.discount_applied,
-            "items": [
-                {
-                    **_item(by_id[line.listing_id]),
-                    "price": line.price,
-                    "list_price": line.list_price,
-                    "discounted": line.discounted,
-                }
-                for line in quote.lines
-            ],
-            "total": quote.total,
+            "rule": rule,
+            "discount_applied": quote.discount_applied and owned_n < len(items),
+            "items": items,
+            "total": total,
+            "already_purchased": owned_n,
         }
         if quote.unit == "beans":
             body.update(
                 balance=balance,
-                after=balance - quote.total,
-                shortfall=max(0, quote.total - balance),
+                after=balance - total,
+                shortfall=max(0, total - balance),
             )
         return body
 
@@ -267,20 +307,7 @@ class Orders:
             raise V3Error(422, "empty_items", "请勾选平台")
         if len(ids) > 100:
             raise V3Error(422, "too_many", "一次最多 100 条")
-        listings = [self._unlocked_listing(i) for i in ids]
-        open_ids = set()
-        for order in self.session.scalars(
-            select(V3Order).where(
-                V3Order.user_id == self.user.id,
-                V3Order.kind == "source",
-                V3Order.status.in_(OPEN_STATUSES),
-            )
-        ):
-            open_ids.update(i["listing_id"] for i in order.items or [])
-        dup = [x.id for x in listings if x.id in open_ids]
-        if dup:
-            raise V3Error(409, "duplicate_open_order", "已有处理中的来源订单", listing_ids=dup)
-        return listings
+        return [self._unlocked_listing(i) for i in ids]
 
     def create_source(
         self, listing_ids: list[str], request_id: str, expected_total: int | None, code: str | None
@@ -306,6 +333,7 @@ class Orders:
                     "price",
                     "list_price",
                     "discounted",
+                    "already_purchased",
                 )
             }
             for it in quote["items"]
@@ -319,8 +347,19 @@ class Orders:
         }
         if quote["unit"] == "beans":
             balance = self.book.balance(self.user.id)
+            if quote["total"] == 0:
+                return {
+                    "order": None,
+                    "balance": balance,
+                    "replayed": False,
+                    "already_purchased": True,
+                    "items": quote["items"],
+                    "total": 0,
+                }
             if balance < quote["total"]:
                 raise Insufficient(quote["total"], balance)
+            # Persist only newly charged items on the order.
+            items = [it for it in items if not it.get("already_purchased")]
             order = self._new(
                 "source",
                 "beans",
@@ -366,7 +405,13 @@ class Orders:
 
     # ------------------------------------------------------------ evidence
 
-    def create_evidence(self, listing_id: str, request_id: str | None, code: str | None) -> dict:
+    def create_evidence(
+        self,
+        listing_id: str,
+        request_id: str | None,
+        code: str | None,
+        client_os: str | None = None,
+    ) -> dict:
         prior = self._prior(request_id, "evidence")
         if prior is not None:
             return {"order": order_view(prior), "replayed": True}
@@ -383,7 +428,7 @@ class Orders:
         )
         if busy:
             raise V3Error(409, "duplicate_open_order", "该平台已有处理中的取证订单", order_no=busy)
-        channel = self.policy.c["evidence_channel"]
+        channel = self.policy.channel_for("evidence", client_os)
         amount = self.policy.evidence_fen(listing.network_type)
         order = self._new(
             "evidence",

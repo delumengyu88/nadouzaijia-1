@@ -88,6 +88,10 @@ class NadouCommand:
             from nadou.v3.legacy_convert import run as convert_legacy
 
             raise SystemExit(convert_legacy(args[1:]))
+        if args[:1] == ["v3-evidence-timeout"]:
+            from nadou.v3.evidence_timeout import run as evidence_timeout
+
+            raise SystemExit(evidence_timeout(args[1:]))
         if args[:1] == ["w2-import"]:
             from nadou.w2_import import run
 
@@ -112,6 +116,7 @@ class NadouCommand:
             "| python -m nadou v3-w3-import [--source DIR] [--full] "
             "| python -m nadou v3-copy-frames | python -m nadou v3-import-rights --titles FILE "
             "| python -m nadou v3-convert-legacy [--apply] "
+            "| python -m nadou v3-evidence-timeout [--apply] "
             "| python -m nadou create-admin USERNAME"
         )
 

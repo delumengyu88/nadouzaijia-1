@@ -1,6 +1,7 @@
 """User-facing v3 routes under /api/v3. Auth: ``Authorization: Bearer <token>`` from
 /api/v1/auth/wechat/login. Errors: ``{"code", "message", ...}`` with the HTTP status."""
 
+from typing import Literal
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
@@ -60,6 +61,7 @@ class RechargeIn(BaseModel):
     request_id: str | None = OptionalRequestId
     return_to: str | None = Field(default=None, max_length=300)
     code: str | None = Field(default=None, max_length=256, repr=False)
+    client_os: Literal["ios", "android"]
 
 
 class SourceQuoteIn(BaseModel):
@@ -76,6 +78,7 @@ class EvidenceIn(BaseModel):
     listing_id: str = Field(min_length=1, max_length=36)
     request_id: str | None = OptionalRequestId
     code: str | None = Field(default=None, max_length=256, repr=False)
+    client_os: Literal["ios", "android"]
 
 
 def register_v3(app: FastAPI, get_session, clock) -> None:
@@ -129,9 +132,8 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             "source_discount_min_programs": p["source_discount_min_programs"],
             "evidence_fen": p["evidence_fen"],
             "evidence_refund_days": p["evidence_refund_days"],
-            "recharge_channel": p["recharge_channel"],
-            "evidence_channel": p["evidence_channel"],
-            "source_channel": p["source_channel"],
+            "evidence_auto_refund": p["evidence_auto_refund"],
+            **Policy(p).channels_public(),
         }
 
     # ------------------------------------------------------------ search
@@ -433,6 +435,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         policy = Policy.load(session)
         return {
             "channel": policy.c["recharge_channel"],
+            "channels": policy.channels_public(),
             "bean_price_fen": policy.c["bean_price_fen"],
             "packages": policy.public_packages(),
         }
@@ -444,7 +447,11 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         result = Orders(session, user, clock()).create_recharge(
-            payload.package_id, payload.request_id, payload.return_to, payload.code
+            payload.package_id,
+            payload.request_id,
+            payload.return_to,
+            payload.code,
+            payload.client_os,
         )
         return JSONResponse(result, headers=NO_STORE)
 
@@ -479,7 +486,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         result = Orders(session, user, clock()).create_evidence(
-            payload.listing_id, payload.request_id, payload.code
+            payload.listing_id, payload.request_id, payload.code, payload.client_os
         )
         return JSONResponse(result, headers=NO_STORE)
 

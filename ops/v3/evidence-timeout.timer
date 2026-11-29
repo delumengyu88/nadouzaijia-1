@@ -1,0 +1,9 @@
+[Unit]
+Description=nadou v3 evidence timeout check daily (disabled by default; enable only when evidence_auto_refund is on)
+
+[Timer]
+OnCalendar=*-*-* 03:17:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

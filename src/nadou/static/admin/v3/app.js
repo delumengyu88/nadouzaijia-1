@@ -29,7 +29,7 @@ const chip = (s) => `<span class="chip ${s === 'done' ? 'k' : s === 'refunding' 
 
 // ---------------------------------------------------------------- orders
 const NOTES = {
-  evidence: '客服依次点「接单 → 上传交付物 → 完成」。未取回时点「标记未取回」，二次确认后全额退款；<b>退款只适用于委托取证，1 个月内有效</b>。',
+  evidence: '客服依次点「接单 → 上传交付物 → 完成」。未取回时点「标记未取回」，二次确认后全额退款；<b>退款只适用于委托取证，30 天内有效</b>。自动原路退款开关默认关闭。',
   source: '来源订单：接单后上传<b>百度网盘链接 + 提取码，以及一份 PDF</b>，传完才能点完成。来源不退款。',
   unlock: '解锁订单只有「已支付」，没有状态操作。', recharge: '充值订单：支付成功即到账。',
 };
@@ -60,6 +60,15 @@ async function loadOrders() {
   }).join('') || '<tr><td colspan="9" class="mut">没有订单</td></tr>';
   $('opg').innerHTML = `共 ${data.total} 条 <button class="b" ${page ? '' : 'disabled'} id="pp">上一页</button><button class="b" ${(page + 1) * 50 < data.total ? '' : 'disabled'} id="pn">下一页</button>`;
   $('pp').onclick = () => { page--; loadOrders(); }; $('pn').onclick = () => { page++; loadOrders(); };
+  if (kind === 'evidence') loadExpiring(); else $('expiring').innerHTML = '';
+}
+async function loadExpiring() {
+  const data = await call('/orders/evidence-expiring?within_days=7').catch(fail); if (!data) return;
+  const row = (o, tag) => `<tr><td>${o.order_no}</td><td>${esc(o.display_name || o.user_id)}</td><td>${content(o)}</td><td>¥${(o.amount_fen/100).toFixed(0)}</td><td>${T(o.deadline_at)}</td><td>${chip(o.status)} <span class="chip ${tag==='已超时'?'p':'o'}">${tag}</span></td></tr>`;
+  const rows = (data.overdue || []).map((o) => row(o, '已超时')).concat((data.soon || []).map((o) => row(o, '即将超时')));
+  if (!rows.length) { $('expiring').innerHTML = ''; return; }
+  $('expiring').innerHTML = `<div class="card" style="margin-bottom:12px"><div style="font-weight:800;padding:8px 0">即将超时 / 已超时（${data.evidence_refund_days} 天未交付；自动退款开关${data.evidence_auto_refund ? '已开' : '关闭'}）</div>
+    <table><thead><tr><th>订单号</th><th>用户</th><th>节目 · 平台</th><th>金额</th><th>截止</th><th>状态</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 $('otb').addEventListener('click', async (ev) => {
   const b = ev.target.closest('button[data-a]'); if (!b) return;
@@ -137,11 +146,16 @@ const PRICE_FIELDS = [
 ];
 const PRICE_CHAN = [
   ['source_discount_min_programs', '折扣起点', '同一平台节目数达到此值才打折'],
-  ['recharge_channel', '充值通道', 'jsapi / xpay'],
-  ['evidence_channel', '取证通道', 'jsapi / xpay'],
+  ['recharge_channel', '充值通道（兜底）', '未传 client_os 时使用；前端应传 ios / android'],
+  ['recharge_channel_ios', '充值 · iOS', '默认 xpay'],
+  ['recharge_channel_android', '充值 · 安卓', '默认 jsapi'],
+  ['evidence_channel', '取证通道（兜底）', '未传 client_os 时使用'],
+  ['evidence_channel_ios', '取证 · iOS', '默认 jsapi'],
+  ['evidence_channel_android', '取证 · 安卓', '默认 jsapi'],
+  ['evidence_auto_refund', '取证超时自动退款', '超过有效期仍未交付时原路退款；默认关闭（false）'],
   ['evidence_xpay_product_id', '取证虚拟支付道具 id', 'xpay 时必填'],
   ['unlock_scope', '解锁口径', 'search / permanent / pass / free'],
-  ['source_mode', '来源计价', 'beans / rmb'],
+  ['source_mode', '来源计价', 'beans / rmb；来源扣豆，不走支付通道'],
 ];
 const DATA_FIELDS = [
   ['delay_days', '维权片单命中延迟', '天'], ['rights_action', '维权命中处理', 'delay=延迟 / exclude=不入库'],
@@ -287,10 +301,20 @@ $('utb').addEventListener('click', async (ev) => {
   const b = ev.target.closest('button[data-u]'); if (!b) return;
   const u = await call('/users/' + b.dataset.u).catch(fail); if (!u) return;
   $('ud').innerHTML = `<b>${esc(u.display_name || u.id)}</b><div class="kv"><span class="mut">豆余额</span><b>${u.balance}</b></div>
-  ${me && me.role === 'admin' ? `<div style="display:flex;gap:6px;margin:8px 0"><input class="fi2" id="ad" style="width:80px" placeholder="±豆"><input class="fi2" id="an" style="flex:1" placeholder="原因（必填）"><button class="b k" id="ab">调整</button></div>` : ''}
+  ${me && me.role === 'admin' ? `<div style="display:flex;gap:6px;margin:8px 0"><input class="fi2" id="ad" style="width:80px" placeholder="±豆"><input class="fi2" id="an" style="flex:1" placeholder="原因（必填）"><button class="b k" id="ab">调整</button></div>
+  <div style="display:flex;gap:6px;margin:8px 0"><input class="fi2" id="rb" style="width:80px" placeholder="退豆数"><input class="fi2" id="rn" style="flex:1" placeholder="退款原因（必填）"><button class="b" id="rf">按实付价退款</button></div>` : ''}
   <div style="font-weight:700;margin-top:8px">流水</div><table>${u.ledger.map((l) => `<tr><td>${T(l.created_at)}</td><td>${esc(l.kind)}</td><td><b>${l.delta > 0 ? '+' : ''}${l.delta}</b></td><td>${l.balance_after}</td><td class="w mut">${esc(l.note)}</td></tr>`).join('')}</table>
   <div style="font-weight:700;margin-top:8px">订单</div><table>${u.orders.map((o) => `<tr><td>${o.order_no}</td><td>${o.kind}</td><td>${chip(o.status)}</td><td>${T(o.created_at)}</td></tr>`).join('')}</table>`;
   if ($('ab')) $('ab').onclick = async () => { try { await call(`/users/${u.id}/adjust`, { method: 'POST', json: { delta: Number($('ad').value), note: $('an').value, request_id: crypto.randomUUID() } }); toast('已调整'); b.click(); loadUsers(); } catch (e) { fail(e); } };
+  if ($('rf')) $('rf').onclick = async () => {
+    try {
+      const beans = Number($('rb').value);
+      const pre = await call(`/users/${u.id}/bean-refund?beans=${beans}`);
+      if (!confirm(`确认退 ${pre.beans} 豆，按实付价 ¥${(pre.amount_fen/100).toFixed(2)} 记录退款？此操作不可撤销。`)) return;
+      await call(`/users/${u.id}/bean-refund`, { method: 'POST', json: { beans: pre.beans, expected_fen: pre.amount_fen, confirm: true, request_id: crypto.randomUUID(), note: $('rn').value } });
+      toast('已退豆'); b.click(); loadUsers();
+    } catch (e) { fail(e); }
+  };
 });
 async function loadLogs() {
   const r = await call('/api/v1/admin/audit-logs?limit=100').catch(fail); if (!r) return;

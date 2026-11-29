@@ -67,6 +67,9 @@ class MutableClock:
     def __call__(self) -> datetime:
         return self.now
 
+    def advance(self, delta) -> None:
+        self.now = self.now + delta
+
 
 @pytest.fixture
 def workbench(session, clock):

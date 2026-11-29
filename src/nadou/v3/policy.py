@@ -10,6 +10,11 @@ Switching to a pass (权益) plan or RMB-per-item is a config change, not a code
 * ``source_mode``: ``beans`` (deduct beans) or ``rmb`` (WeChat Pay per order).
 * ``packages``: each ``kind`` is ``beans`` (credit beans) or ``pass`` (extend a pass).
 * ``recharge_channel`` / ``evidence_channel`` / ``source_channel``: ``jsapi`` or ``xpay``.
+* Per-OS overrides ``recharge_channel_ios`` / ``_android`` and ``evidence_channel_ios`` /
+  ``_android``; the client sends ``client_os`` (ios|android) and the server picks the
+  channel. Defaults: evidence jsapi on both; recharge xpay on iOS and jsapi on Android.
+* ``evidence_auto_refund``: auto original-path refund when an evidence order is still
+  undelivered after ``evidence_refund_days`` (default 30). Switch defaults off.
 """
 
 import copy
@@ -38,8 +43,13 @@ PRICING_DEFAULTS: dict = {
     # their own "xpay_product_id".
     "evidence_xpay_product_id": "",
     "recharge_channel": "jsapi",
+    "recharge_channel_ios": "xpay",
+    "recharge_channel_android": "jsapi",
     "evidence_channel": "jsapi",
+    "evidence_channel_ios": "jsapi",
+    "evidence_channel_android": "jsapi",
     "source_channel": "jsapi",
+    "evidence_auto_refund": False,
     "membership_enabled": False,
     "packages": [
         {"id": "p10", "kind": "beans", "beans": 10, "amount_fen": 18000, "title": "10 豆"},
@@ -195,9 +205,19 @@ class ConfigStore:
                 value["unlock_scope"] = "permanent"
             if value["source_mode"] not in {"beans", "rmb"}:
                 raise ConfigError("source_mode 只能是 beans / rmb")
-            for ch in ("recharge_channel", "evidence_channel", "source_channel"):
+            for ch in (
+                "recharge_channel",
+                "recharge_channel_ios",
+                "recharge_channel_android",
+                "evidence_channel",
+                "evidence_channel_ios",
+                "evidence_channel_android",
+                "source_channel",
+            ):
                 if value[ch] not in CHANNELS:
                     raise ConfigError(f"{ch} 只能是 jsapi / xpay")
+            if value.get("evidence_auto_refund") not in (True, False):
+                raise ConfigError("evidence_auto_refund 只能是 true / false")
             days = value.get("unlock_days")
             if days is not None and (not isinstance(days, int) or days < 1):
                 raise ConfigError("unlock_days 为空或正整数")
@@ -298,6 +318,28 @@ class Policy:
         else:
             rule = "single"
         return SourceQuote(lines, sum(x.price for x in lines), unit, discount, rule)
+
+    def channel_for(self, kind: str, client_os: str | None) -> str:
+        """Pick jsapi/xpay for recharge or evidence from the client OS."""
+        if kind not in {"recharge", "evidence"}:
+            raise ConfigError(f"未知通道类型：{kind}")
+        os_key = (client_os or "").strip().lower()
+        if os_key and os_key not in {"ios", "android"}:
+            raise ConfigError("client_os 只能是 ios / android")
+        if os_key:
+            return self.c[f"{kind}_channel_{os_key}"]
+        return self.c[f"{kind}_channel"]
+
+    def channels_public(self) -> dict:
+        return {
+            "recharge_channel": self.c["recharge_channel"],
+            "recharge_channel_ios": self.c["recharge_channel_ios"],
+            "recharge_channel_android": self.c["recharge_channel_android"],
+            "evidence_channel": self.c["evidence_channel"],
+            "evidence_channel_ios": self.c["evidence_channel_ios"],
+            "evidence_channel_android": self.c["evidence_channel_android"],
+            "source_channel": self.c["source_channel"],
+        }
 
     def evidence_fen(self, network_type: str | None) -> int:
         by_net = self.c.get("evidence_fen_by_network") or {}
