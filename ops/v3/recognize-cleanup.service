@@ -1,0 +1,9 @@
+[Unit]
+Description=nadou v3 片单识别清理（源文件 30 天、结果 90 天）
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/nadou/nadouzaijia-deploy
+ExecStart=/usr/bin/docker compose -p nadou -f compose.prod.yml --env-file /home/nadou/nadouzaijia-deploy/.env.prod run --rm --no-deps -T --entrypoint python api -m nadou v3-recognize-cleanup --apply
+OnFailure=nadou-alert@%n.service

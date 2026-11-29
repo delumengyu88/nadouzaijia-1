@@ -1,0 +1,9 @@
+[Unit]
+Description=nadou v3 片单识别清理 daily at 03:40 CST (04:40 Asia/Tokyo)
+
+[Timer]
+OnCalendar=*-*-* 03:40:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

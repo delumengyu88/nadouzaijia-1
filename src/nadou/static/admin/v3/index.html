@@ -46,9 +46,14 @@ table .b{padding:0 11px;height:30px;font-size:12px}td,th{padding-left:7px!import
 .err{color:#c0392b;margin-top:8px;min-height:18px}
 td.w{white-space:normal;min-width:160px;max-width:320px}
 pre{white-space:pre-wrap;font-size:12px;background:var(--bg);border-radius:12px;padding:10px;max-height:300px;overflow:auto}
+.st{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:10px 0 12px}.st div{background:var(--bg);border-radius:14px;padding:12px;text-align:center}.st b{display:block;font-size:20px;font-weight:800}.st span{font-size:11.5px;color:var(--g1)}
+.ic{background:#fff;border-radius:20px;padding:16px 20px;margin-bottom:12px;box-shadow:0 2px 10px rgba(0,0,0,.04);line-height:1.75}.ic h3{font-size:15px;font-weight:800;margin-bottom:8px}.ic ol{padding-left:20px}.ic li{padding:2px 0}.ic table td,.ic table th{white-space:normal}
+.flw{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}.flw span{background:var(--ice2);border-radius:14px;padding:5px 12px;font-weight:600;font-size:12px}.flw i{font-style:normal;color:var(--g2)}
+.sf{display:flex;gap:12px;align-items:flex-start;padding:12px 4px;border-bottom:1px solid var(--g4)}.sf>label{width:130px;flex:none;font-weight:700;padding-top:9px}.sf .fi2{width:100%}.sf textarea{width:100%;min-height:90px;border:0;border-radius:14px;padding:10px 14px;background:var(--bg);font-family:inherit;font-size:13px}
+.qr{width:160px;height:160px;border-radius:14px;background:var(--bg);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--g2)}.qr img{width:100%;height:100%;object-fit:contain}
 </style></head><body>
 <div class="sd"><div class="lg"><i>那</i>那豆在架 · 后台</div>
-<a data-v="orders" class="on">订单</a><a data-v="recognize">片单复核</a><a data-v="price">价格配置</a><a data-v="data">数据入库</a><a data-v="users">用户</a><a data-v="logs">日志</a>
+<a data-v="orders" class="on">订单</a><a data-v="recognize">片单复核</a><a data-v="price">价格配置</a><a data-v="data">数据入库</a><a data-v="users">用户</a><a data-v="info">数据说明</a><a data-v="support">客服设置</a><a data-v="logs">日志</a>
 <div class="ft" id="who"></div></div>
 <div class="mn">
  <div class="v" id="v-login"><div class="card login" style="padding:24px"><h2>登录</h2>
@@ -104,6 +109,25 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);border-radius:12px;
   <div class="card" style="width:460px;padding:14px 18px;flex:none" id="ud"><span class="mut">选择一个用户</span></div></div>
  </div>
 
+
+ <div class="v" id="v-info"><h2>数据说明</h2>
+  <div class="tb"><span class="mut" id="igen"></span><span style="flex:1"></span><button class="b" id="iref">刷新数字</button></div>
+  <div id="ibody"></div>
+ </div>
+
+ <div class="v" id="v-support"><h2>客服设置</h2>
+  <div class="note">小程序「客服」页调用 <b>GET /api/v3/support</b> 取这里的内容。没有上传企业微信二维码时，只显示微信客服按钮。修改后立即生效，每次保存都记入日志。</div>
+  <div class="two">
+   <div class="card" style="flex:1;padding:6px 20px" id="sform"></div>
+   <div class="card" style="width:260px;padding:16px 18px;flex:none"><div style="font-weight:800;margin-bottom:10px">企业微信二维码</div>
+    <div class="qr" id="sqr">未上传</div>
+    <div style="margin-top:12px;display:flex;gap:8px"><button class="b i" id="squp">上传图片</button><button class="b" id="sqclr">不显示</button></div>
+    <input type="file" id="sqf" accept="image/png,image/jpeg" style="display:none">
+    <div class="mut" style="font-size:12px;margin-top:8px">PNG / JPG，不超过 2MB。存私有桶，小程序拿到的是限时签名链接。</div></div>
+  </div>
+  <div style="text-align:right;margin-top:12px"><button class="b k" id="ssave" style="height:40px;padding:0 30px">保存</button></div>
+  <div class="card" style="margin-top:14px;padding:10px 16px"><b>最近修改</b><div id="shist" class="mut"></div></div>
+ </div>
  <div class="v" id="v-logs"><h2>日志</h2>
   <div class="card"><table><thead><tr><th>时间</th><th>操作人</th><th>对象</th><th>动作</th><th>IP</th><th>内容</th></tr></thead><tbody id="ltb"></tbody></table></div>
  </div>

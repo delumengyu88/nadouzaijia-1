@@ -21,7 +21,7 @@ function fail(e) { toast(e.message || String(e)); }
 function show(v) {
   document.querySelectorAll('.v').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v));
   document.querySelectorAll('.sd a').forEach((a) => a.classList.toggle('on', a.dataset.v === v));
-  ({ orders: loadOrders, recognize: loadRecognize, price: loadPrice, data: loadData, users: loadUsers, logs: loadLogs })[v]?.();
+  ({ orders: loadOrders, recognize: loadRecognize, price: loadPrice, data: loadData, users: loadUsers, info: loadInfo, support: loadSupport, logs: loadLogs })[v]?.();
 }
 function dialog(html, wide) { $('mkb').innerHTML = html; $('mkb').classList.toggle('wide', !!wide); $('mk').classList.add('on'); }
 function close() { $('mk').classList.remove('on'); $('mkb').classList.remove('wide'); }
@@ -151,11 +151,11 @@ const PRICE_FIELDS = [
 const PRICE_CHAN = [
   ['source_discount_min_programs', '折扣起点', '同一平台节目数达到此值才打折'],
   ['recharge_channel', '充值通道（兜底）', '未传 client_os 时使用；前端应传 ios / android'],
-  ['recharge_channel_ios', '充值 · iOS', '默认 xpay'],
-  ['recharge_channel_android', '充值 · 安卓', '默认 xpay'],
-  ['evidence_channel', '取证通道（兜底）', '默认 beans（扣豆）；jsapi / xpay 仅兼容旧单'],
-  ['evidence_channel_ios', '取证 · iOS', '默认 beans'],
-  ['evidence_channel_android', '取证 · 安卓', '默认 beans'],
+  ['recharge_channel_ios', '充值 · iOS', '现用 jsapi（微信支付）；审核受阻时改 xpay，不用发版'],
+  ['recharge_channel_android', '充值 · 安卓', '现用 jsapi'],
+  ['evidence_channel', '取证通道（兜底）', 'jsapi（¥ 金额见取证价）/ xpay / beans（扣豆）'],
+  ['evidence_channel_ios', '取证 · iOS', '现用 jsapi'],
+  ['evidence_channel_android', '取证 · 安卓', '现用 jsapi'],
   ['evidence_auto_refund', '取证超时自动退款', '超过有效期仍未交付时自动退回（豆订单退豆，微信订单原路退）；默认关闭'],
   ['evidence_xpay_product_id', '取证虚拟支付道具 id', 'xpay 时必填'],
   ['unlock_scope', '解锁口径', 'search / permanent / pass / free'],
@@ -383,6 +383,125 @@ async function loadLogs() {
   const items = r.items || r;
   $('ltb').innerHTML = items.map((l) => `<tr><td>${T(l.created_at)}</td><td>${esc(l.actor_username || '系统')}</td><td>${esc(l.object_type)} · ${esc(String(l.object_id).slice(0, 24))}</td><td>${esc(l.action)}</td><td>${esc(l.ip)}</td><td class="w"><pre>${esc(JSON.stringify(l.after || l.after_json || {}, null, 0)).slice(0, 300)}</pre></td></tr>`).join('');
 }
+
+
+// ---------------------------------------------------------------- 数据说明
+const N = (n) => (n == null ? '—' : Number(n).toLocaleString('zh-CN'));
+const W = (n) => (n == null ? '—' : n >= 10000 ? '约 ' + (n / 10000).toFixed(n >= 1000000 ? 0 : 1).replace(/\.0$/, '') + ' 万' : N(n));
+const stat = (v, l, title) => `<div title="${esc(title || '')}"><b>${v}</b><span>${l}</span></div>`;
+const yuanFen = (fen) => '¥' + (fen / 100).toFixed(fen % 100 ? 2 : 0);
+const CH = { jsapi: '微信支付', xpay: '虚拟支付', beans: '扣豆' };
+async function loadInfo(refresh) {
+  const d = await call('/data-overview' + (refresh ? '?refresh=true' : '')).catch(fail); if (!d) return;
+  const p = d.pricing, t = d.by_type, rc = d.recognize;
+  $('igen').textContent = `数字取自生产库，统计于 ${T(d.generated_at)}（北京时间），5 分钟内重复打开用缓存。`;
+  const evPay = p.evidence_channel_ios === 'beans' && p.evidence_channel_android === 'beans' ? `${p.evidence_price_beans} 豆` : `${yuanFen(p.evidence_fen)}，${CH[p.evidence_channel_ios] || p.evidence_channel_ios}`;
+  const last = d.last_import ? `最近一次成功入库：${T(d.last_import.finished_at)}，新增 ${N(d.last_import.rows_new)}、更新 ${N(d.last_import.rows_updated)}。` : '还没有成功的入库批次。';
+  $('ibody').innerHTML = `
+  <div class="ic"><h3>1 · 数据从哪来</h3>
+   <p>在架数据来自 W3「视频消消乐」对各平台菜单的录屏和截图检测。检测结果经过延迟、复核后进入那豆在架自己的数据库，再供小程序检索和交付。那豆只读 W3 导出的文件，不改 W3 的规则和数据。</p>
+   <div class="st">${stat(W(d.listings_visible), '「节目 × 平台」在架记录', N(d.listings_visible))}${stat(W(d.programs), '节目', N(d.programs))}${stat(N(d.platforms), '平台')}${stat(N(d.tasks), '检测任务')}${stat(esc((d.detect_since || '—').slice(0, 7)), '检测起始')}${stat(esc(d.data_updated_to || '—'), '数据更新至')}</div>
+   <b>五类分布</b>
+   <div class="st">${['IPTV', 'OTT', 'APP', '有线', '小程序'].map((k) => stat(t[k] ? W(t[k]) : '—', k + (t[k] ? '' : '（暂无记录）'), N(t[k]))).join('')}${t['待分类'] ? stat(N(t['待分类']), '待分类') : ''}</div>
+   <div class="mut">一条记录 = 一个节目在一个平台上被检测到在架。平台只归五类：有线 / IPTV / OTT / APP / 小程序。悬停数字可看精确值。</div></div>
+  <div class="ic"><h3>2 · 入库规则</h3><ol>
+   <li>只用已完成的检测任务，测试任务不入库。</li>
+   <li>上架日期优先取录屏文件名上的日期；文件名没有日期时，用该次检测的完成时间。</li>
+   <li>过滤识别错误：把平台名、导航文字当成节目名的，以及停用词，一律去掉。</li>
+   <li>平台归入五类。归不了的进「待分类」，人工归类后再对外展示。</li></ol></div>
+  <div class="ic"><h3>3 · 去重</h3><ol>
+   <li>唯一键是「节目 + 平台」。同一节目在同一平台多次检测，只保留一条，记最早和最近一次日期；「近 N 个月内」按最近一次算。</li>
+   <li>节目名先归一（去空格、书名号，统一全角半角），英文名、又名等其他写法合并到正名。</li>
+   <li>增量按同一规则合并，只更新日期和截图，不产生重复记录。</li></ol></div>
+  <div class="ic"><h3>4 · 怎样更新</h3>
+   <div class="flw"><span>每天 05:30（东京）/ 04:30（北京）</span><i>→</i><span>读 W3 导出的矩阵和任务列表</span><i>→</i><span>入库前校验</span><i>→</i><span>按「节目 + 平台」合并</span></div>
+   <ol><li>增量按任务完成时间往后取，接在上一次成功批次之后。</li>
+   <li>校验不通过（文件没更新、行数异常、格式不对）整批跳过，线上继续用上一批数据。</li>
+   <li>需要全量对账时由后端手动跑一次全量；源数据里已经没有的记录标为下架，不删除。</li>
+   <li>小程序首页显示「数据更新至 ${esc(d.data_updated_to || 'X 月 X 日')}」；列表里的上架时间只显示「近 N 个月内」。</li></ol>
+   <div class="mut">${last}</div></div>
+  <div class="ic"><h3>5 · 维权片单</h3>
+   <p>维权片单共 <b>${N(d.rights_titles)}</b> 部。命中的记录照常入库，但${d.rights_action === 'exclude' ? '<b>不公开</b>' : `<b>延迟 ${d.delay_days} 天</b>后才公开`}；未到时间的不出现在搜索结果里，到期自动可见。当前等待公开 <b>${N(d.listings_delayed)}</b> 条。</p></div>
+  <div class="ic"><h3>6 · 怎么用</h3>
+   <div class="flw"><span>提交片单或节目名</span><i>→</i><span>免费搜索</span><i>→</i><span>未解锁：XXXX + 平台类型 + 近 N 个月内 + 打码图</span><i>→</i><span>扣豆解锁（仅当次搜索）</span><i>→</i><span>真实平台名和截图</span></div>
+   <table><thead><tr><th>动作</th><th>计费</th><th>说明</th></tr></thead><tbody>
+    <tr><td>搜索</td><td>免费</td><td>按片单或节目名匹配。</td></tr>
+    <tr><td>解锁</td><td>每个节目 ${p.unlock_beans} 豆</td><td>${p.unlock_scope === 'search' ? '只对当次搜索有效；历史结果只能回看已解锁的内容，想看别的要重新搜索。' : '口径：' + esc(p.unlock_scope)}</td></tr>
+    <tr><td>获取来源</td><td>${p.source_mode === 'beans' ? `每条 ${p.source_beans} 豆` : '按条付费'}</td><td>按「节目 × 平台」计。同一平台 ${p.source_discount_min_programs} 个及以上节目打 ${Math.round(p.source_discount_rate * 10)} 折。</td></tr>
+    <tr><td>委托取证</td><td>每条 ${evPay}</td><td>交付百度网盘链接、提取码和 PDF。取不回的全额退款（微信支付原路退回）。</td></tr>
+    <tr><td>充值</td><td>1 豆 = ${yuanFen(p.bean_price_fen)}</td><td>iOS ${CH[p.recharge_channel_ios] || p.recharge_channel_ios}，安卓 ${CH[p.recharge_channel_android] || p.recharge_channel_android}。档位在「价格配置」。</td></tr>
+   </tbody></table></div>
+  <div class="ic"><h3>7 · 片单识别</h3>
+   <div class="flw"><span>上传片单</span><i>→</i><span>截图 / PDF：识别服务</span><span>Excel / 手输：本地解析</span><i>→</i><span>逐条比对片名库</span><i>→</i><span>用户确认</span><i>→</i><span>检索</span></div>
+   <ol><li>截图和 PDF 交给识别服务（大刀维护，独立部署，只读 W3 片名矩阵，约 33 万个片名）；Excel、CSV 和手输的片单由后端直接解析，不经过识别服务。</li>
+   <li>每条结果分三类：<b>一致</b>（直接用标准名）、<b>分歧</b>（给出候选，用户选）、<b>未识别</b>（用户改写或删掉）。识别服务没认出的，后端再做一次模糊匹配。</li>
+   <li>用户可以把分歧和未识别的条目提交<b>人工复核</b>，客服在「片单复核」里处理，审结后回到用户确认页。识别和复核都免费，每人每天最多 3 次。</li>
+   <li>源文件保留 30 天，识别结果保留 90 天，到期自动清理。</li></ol>
+   <div class="st">${stat(rc.service_configured ? '已接入' : '未接入', '识别服务')}${stat(N(rc.jobs_total), '识别任务')}${stat(N(rc.jobs_escalated), '待人工复核')}${stat(N(rc.jobs_confirmed), '已确认')}</div></div>
+  <div class="ic"><h3>8 · 使用时请了解</h3><ol>
+   <li>检测结果是某一时刻的在架证据，不保证现在仍在架。</li>
+   <li>节目名来自画面识别（OCR），可能有误。</li>
+   <li>截图上的日期可能被伪造或抹掉。正式维权以委托取证的结果为准。</li></ol></div>`;
+}
+$('iref').onclick = () => loadInfo(true);
+
+// ---------------------------------------------------------------- 客服设置
+let support = null;
+async function loadSupport() {
+  const r = await call('/config/support').catch(fail); if (!r) return; support = r.value;
+  const ro = me && me.role !== 'admin' ? 'disabled' : '';
+  const f = (k, label, ph) => `<div class="sf"><label>${label}</label><input class="fi2" data-k="${k}" value="${esc(support[k])}" placeholder="${esc(ph || '')}" ${ro}></div>`;
+  $('sform').innerHTML = `
+   <div class="sf"><label>微信客服按钮</label><div class="rd" style="padding-top:8px"><input type="checkbox" id="skf" ${support.wechat_kf_enabled ? 'checked' : ''} ${ro}> <span>在客服页显示</span></div></div>
+   ${f('wechat_kf_corp_id', '企业微信 corpId', '留空：用小程序自带客服（open-type=contact）')}
+   ${f('wechat_kf_url', '企业微信客服链接', 'https://work.weixin.qq.com/kfid/…，和 corpId 一起填')}
+   ${f('wecom_qr_note', '二维码说明', '')}
+   ${f('work_hours', '工作时间', '')}
+   ${f('reply_note', '回复说明', '')}
+   <div class="sf"><label>常见问题</label><div style="flex:1"><textarea id="sfaq" ${ro} placeholder="每条两行：第一行「问：」，第二行「答：」，条目之间空一行">${esc((support.faq || []).map((x) => '问：' + x.q + '\n答：' + x.a).join('\n\n'))}</textarea><div class="mut" style="font-size:12px">每条两行：「问：」一行、「答：」一行，条目之间空一行。最多 20 条。</div></div></div>`;
+  $('shist').innerHTML = r.history.slice(0, 5).map((h) => `${T(h.created_at)} · ${esc(h.created_by)}`).join('<br>') || '—';
+  showQr();
+}
+async function showQr() {
+  if (!support || !support.wecom_qr_key) { $('sqr').textContent = '未上传'; return; }
+  try {
+    const res = await fetch(API + '/support/qr-preview', { credentials: 'same-origin' });
+    if (!res.ok) throw new Error();
+    const url = URL.createObjectURL(await res.blob());
+    $('sqr').innerHTML = `<img src="${url}" alt="企业微信二维码">`;
+  } catch (e) { $('sqr').textContent = '预览失败'; }
+}
+function parseFaq(text) {
+  const out = [];
+  for (const block of text.split(/\n\s*\n/)) {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) continue;
+    const q = lines[0].replace(/^问[:：]\s*/, '');
+    const a = lines.slice(1).join(' ').replace(/^答[:：]\s*/, '');
+    out.push({ q, a });
+  }
+  return out;
+}
+$('ssave').onclick = async () => {
+  if (!support) return;
+  const changes = {};
+  document.querySelectorAll('#sform input[data-k]').forEach((i) => { if (i.value.trim() !== support[i.dataset.k]) changes[i.dataset.k] = i.value.trim(); });
+  if ($('skf').checked !== support.wechat_kf_enabled) changes.wechat_kf_enabled = $('skf').checked;
+  const faq = parseFaq($('sfaq').value);
+  if (JSON.stringify(faq) !== JSON.stringify(support.faq)) changes.faq = faq;
+  if (!Object.keys(changes).length) return toast('没有修改');
+  try { await call('/config/support', { method: 'PUT', json: { changes } }); toast('已保存'); loadSupport(); } catch (e) { fail(e); }
+};
+$('squp').onclick = () => $('sqf').click();
+$('sqf').onchange = async () => {
+  const file = $('sqf').files[0]; $('sqf').value = ''; if (!file) return;
+  try { await call('/support/qr', { method: 'POST', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream' } }); toast('二维码已上传'); loadSupport(); } catch (e) { fail(e); }
+};
+$('sqclr').onclick = async () => {
+  if (!support || !support.wecom_qr_key) return toast('还没有二维码');
+  if (!confirm('小程序客服页将不再显示二维码，确定？')) return;
+  try { await call('/support/qr', { method: 'DELETE' }); toast('已停止显示'); loadSupport(); } catch (e) { fail(e); }
+};
 
 // ---------------------------------------------------------------- boot
 document.querySelectorAll('.sd a').forEach((a) => (a.onclick = () => show(a.dataset.v)));

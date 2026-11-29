@@ -37,6 +37,7 @@ from nadou.v3.search import (
     visible,
 )
 from nadou.v3.storage import storage
+from nadou.v3.support import public_view as support_view
 
 NO_STORE = {"Cache-Control": "private, no-store"}
 RequestId = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
@@ -160,6 +161,21 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             "evidence_auto_refund": p["evidence_auto_refund"],
             **Policy(p).channels_public(),
         }
+
+    @app.get("/api/v3/support")
+    def support(session: Session = Depends(get_session, scope="function")):
+        ttl = ConfigStore.get(session, "data")["signed_url_ttl"]
+        return JSONResponse(support_view(session, storage(), ttl), headers=NO_STORE)
+
+    @app.get("/api/v3/support/qr")
+    def support_qr(session: Session = Depends(get_session, scope="function")):
+        """Fallback when the bucket cannot sign (local storage)."""
+        key = ConfigStore.get(session, "support")["wecom_qr_key"]
+        data = storage().get(key) if key else None
+        if data is None:
+            raise V3Error(404, "not_found", "未配置客服二维码")
+        media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+        return Response(data, media_type=media, headers={"Cache-Control": "private, max-age=300"})
 
     # ------------------------------------------------------------ search
 

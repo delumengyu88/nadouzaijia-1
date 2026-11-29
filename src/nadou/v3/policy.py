@@ -140,6 +140,26 @@ DATA_DEFAULTS: dict = {
     ],
 }
 
+SUPPORT_DEFAULTS: dict = {
+    # COS key of the 企业微信 QR image (uploaded in the workbench). Empty = not configured;
+    # the mini program then shows only the 微信客服 button.
+    "wecom_qr_key": "",
+    "wecom_qr_note": "扫码添加企业微信客服",
+    # 微信客服: the mini program's built-in contact button (open-type=contact) by default.
+    # Fill corp_id + url to open a 企业微信客服 account via wx.openCustomerServiceChat.
+    "wechat_kf_enabled": True,
+    "wechat_kf_corp_id": "",
+    "wechat_kf_url": "",
+    "work_hours": "工作日 9:30–18:30",
+    "reply_note": "非工作时间留言，次个工作日内回复",
+    "faq": [
+        {"q": "搜索收费吗？", "a": "搜索免费。解锁和获取来源按次扣豆。"},
+        {"q": "解锁后能一直看吗？", "a": "解锁只对当次搜索有效。历史结果可免费回看已解锁的内容。"},
+        {"q": "委托取证多少钱？", "a": "每条 ¥500，微信支付。没能取回证据的，原路全额退款。"},
+        {"q": "片单识别不准怎么办？", "a": "在确认页修改，或提交人工复核，复核免费。"},
+    ],
+}
+
 SCOPES = {"search", "permanent", "pass", "free", "program"}
 CHANNELS = {"jsapi", "xpay"}
 EVIDENCE_CHANNELS = {"jsapi", "xpay", "beans"}
@@ -150,7 +170,7 @@ class ConfigError(ValueError):
 
 
 class ConfigStore:
-    KEYS = {"pricing": PRICING_DEFAULTS, "data": DATA_DEFAULTS}
+    KEYS = {"pricing": PRICING_DEFAULTS, "data": DATA_DEFAULTS, "support": SUPPORT_DEFAULTS}
 
     @staticmethod
     def get(session: Session, key: str) -> dict:
@@ -254,6 +274,42 @@ class ConfigStore:
                 field = "beans" if p.get("kind", "beans") == "beans" else "days"
                 if not isinstance(p.get(field), int) or p[field] < 1:
                     raise ConfigError(f"档位 {field} 必须是正整数")
+        if key == "support":
+            for name in (
+                "wecom_qr_key",
+                "wecom_qr_note",
+                "wechat_kf_corp_id",
+                "wechat_kf_url",
+                "work_hours",
+                "reply_note",
+            ):
+                v = value.get(name)
+                if not isinstance(v, str) or len(v) > 300:
+                    raise ConfigError(f"{name} 必须是不超过 300 字的文本")
+            if value.get("wechat_kf_enabled") not in (True, False):
+                raise ConfigError("wechat_kf_enabled 只能是 true / false")
+            url = value["wechat_kf_url"].strip()
+            if url and not url.startswith("https://work.weixin.qq.com/"):
+                raise ConfigError("wechat_kf_url 应是 https://work.weixin.qq.com/ 开头的客服链接")
+            if bool(url) != bool(value["wechat_kf_corp_id"].strip()):
+                raise ConfigError("企业微信客服的 corp_id 和链接要一起填")
+            key_ = value["wecom_qr_key"]
+            if key_ and not key_.startswith("support/"):
+                raise ConfigError("wecom_qr_key 只能由上传接口写入")
+            faq = value.get("faq")
+            if not isinstance(faq, list) or len(faq) > 20:
+                raise ConfigError("faq 最多 20 条")
+            for row in faq:
+                if (
+                    not isinstance(row, dict)
+                    or set(row) - {"q", "a"}
+                    or not isinstance(row.get("q"), str)
+                    or not isinstance(row.get("a"), str)
+                    or not row["q"].strip()
+                    or len(row["q"]) > 100
+                    or len(row["a"]) > 500
+                ):
+                    raise ConfigError("faq 每条是 {q: 问题(≤100字), a: 回答(≤500字)}")
         if key == "data":
             for name in ("signed_url_ttl", "blur_width", "fuzzy_limit", "history_days"):
                 positive_int(name)
