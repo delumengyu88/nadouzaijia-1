@@ -6,6 +6,11 @@ var view = require('../../utils/view')
 
 var TITLES = { unlock: '解锁记录', source: '来源记录', evidence: '取证记录' }
 
+function clock(iso) {
+  var matched = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(iso || ''))
+  return matched ? matched[1] + ' ' + matched[2] : ''
+}
+
 function lineTitle(order) {
   var names = (order.items || []).map(function (item) { return item.program_name }).filter(Boolean)
   var unique = []
@@ -46,7 +51,7 @@ Page({
             status_text: order.status_text || '',
             tone: view.statusTone(order.status),
             sub: sub,
-            when: order.kind === 'evidence' ? '' : view.monthDay(order.created_at)
+            when: clock(order.created_at)
           }
         })
       })

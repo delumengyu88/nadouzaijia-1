@@ -6,6 +6,11 @@ var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 
+function stamp(iso) {
+  var matched = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(iso || ''))
+  return matched ? matched[1] + ' ' + matched[2] : ''
+}
+
 Page({
   data: {
     statusBarHeight: 20,
@@ -24,6 +29,7 @@ Page({
     fuzzyListings: 0,
     lockedCount: 0,
     queryLabel: '',
+    searchedText: '',
     bar: '',
     barSub: '',
     showDiscount: false,
@@ -116,6 +122,7 @@ Page({
       phase: this.model.empty ? 'empty' : 'ready',
       mode: this.model.single ? 'single' : 'batch',
       historical: historical,
+      searchedText: stamp(body.searched_at),
       title: historical ? '历史结果' : '搜索结果',
       misses: this.model.misses,
       missText: this.model.misses.join('、'),
@@ -131,6 +138,14 @@ Page({
   publish: function () {
     if (!this.model) return
     var programs = this.model.programs
+    if (this.data.historical) {
+      this.setData({
+        visiblePrograms: programs,
+        bar: 'download',
+        lockedCount: view.lockedPrograms(programs).length
+      })
+      return
+    }
     var filter = this.data.filter
     var visiblePrograms = view.applyFilter({ programs: programs }, filter)
     var visible = []

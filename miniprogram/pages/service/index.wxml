@@ -6,14 +6,23 @@
 </view>
 <view style="height: {{navHeight}}px;"></view>
 <view class="card center">
-  <view class="menu-name">联系客服</view>
-  <view class="small mt">大客户批量检索请说明节目数量，客服会线下报价。</view>
+  <view class="h2">添加客服企业微信</view>
+  <view class="small mt">来源、取证对接，退款咨询，问题反馈</view>
+  <view class="qr"></view>
   <button class="btn" style="margin-top: 28rpx;" open-type="contact">联系客服</button>
 </view>
+<view class="card row sp">
+  <view class="grow">
+    <view class="pg-nm">大客户 · 批量检索</view>
+    <view class="small">几百上千个节目，请联系客服线下报价</view>
+  </view>
+  <text class="chev">›</text>
+</view>
 <view class="card">
-  <view class="menu-name mb">常见问题</view>
-  <view class="note" style="margin-bottom: 16rpx;" wx:for="{{faqs}}" wx:key="q">
-    <view class="strong">{{item.q}}</view>
-    <view>{{item.a}}</view>
+  <view class="pg-nm mb">常见问题</view>
+  <view class="kv" wx:for="{{faqs}}" wx:key="q">
+    <text class="k">{{item.q}}</text>
+    <text>›</text>
   </view>
 </view>
+<view class="note"><text class="strong">退款：</text>委托取证未取回时约 1 个月内全额退款。来源未查到不退豆。未使用的豆可按实付申请退还。</view>

@@ -25,9 +25,54 @@
   <button class="btn lite" style="margin-top: 32rpx;" bindtap="again">重新搜索</button>
 </view>
 
-<block wx:if="{{phase === 'ready'}}">
+<block wx:if="{{phase === 'ready' && historical}}">
   <view class="stack">
-    <view class="hist" wx:if="{{historical}}">历史结果，不含新数据</view>
+    <view class="hist-banner">
+      <view class="hist-bang">!</view>
+      <view class="grow">
+        <view class="hist-title">历史结果，不含新数据</view>
+        <view class="hist-sub">检索于 {{searchedText}} · 免费回看</view>
+      </view>
+    </view>
+    <view class="pg" wx:for="{{visiblePrograms}}" wx:key="program_name">
+      <view class="pg-hd" data-name="{{item.program_name}}" bindtap="toggleOpen">
+        <view class="pg-t">
+          <view class="pg-nm">《{{item.program_name}}》</view>
+          <view class="pg-ct">
+            <text class="chip">命中 {{item.platform_count}} 个平台</text>
+            <text class="chip {{item.match === 'fuzzy' ? 'line' : 'ice'}}">{{item.matchText}}</text>
+          </view>
+        </view>
+        <text class="chip dark" wx:if="{{item.unlocked}}">已解锁</text>
+        <text class="chev">{{item.open ? '▴' : '▾'}}</text>
+      </view>
+      <view class="pg-bd" wx:if="{{item.open}}">
+        <view class="pr" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" data-open="{{row.unlocked}}" bindtap="openRow">
+          <view class="shot pr-sm {{row.unlocked ? '' : 'blur'}}">
+            <image wx:if="{{row.thumb}}" src="{{row.thumb}}" mode="aspectFill" />
+          </view>
+          <view class="pr-in">
+            <view class="pg-nm">
+              <text class="mask" wx:if="{{row.masked}}">{{row.mask}}</text>
+              <text>{{row.rest}}</text>
+            </view>
+            <view class="small">{{row.unlocked ? '上架日期 ' : ''}}{{row.period}}</view>
+          </view>
+          <text class="chev" wx:if="{{row.unlocked}}">›</text>
+        </view>
+      </view>
+    </view>
+    <view class="note">想看最新数据？从首页重新检索，按新一次检索重新付费。</view>
+  </view>
+  <view class="dock-space"></view>
+  <view class="paybar">
+    <view class="pay-l"><text class="pay-sub">整单报告（已解锁部分）</text></view>
+    <view class="pay-go" bindtap="download">整单下载报告</view>
+  </view>
+</block>
+
+<block wx:if="{{phase === 'ready' && !historical}}">
+  <view class="stack">
     <view class="search mini">
       <view class="grow">{{queryLabel}}</view>
       <text class="research" bindtap="again">重搜</text>
@@ -48,9 +93,6 @@
   </view>
   <view class="small pad" wx:if="{{misses.length}}">未找到：{{missText}}</view>
   <view class="small center" wx:if="{{phase === 'ready' && !visible.length && mode === 'single'}}">这个筛选下没有平台</view>
-  <view class="dl-row" wx:if="{{historical}}">
-    <text class="link" bindtap="download">整单下载</text>
-  </view>
 
   <block wx:if="{{mode === 'single'}}">
     <view class="hit" wx:for="{{visible}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">

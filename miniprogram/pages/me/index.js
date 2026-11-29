@@ -41,7 +41,7 @@ Page({
       self.setData({
         rows: [
           { mark: '搜', name: '检索记录', desc: '历史结果免费回看', extra: countOf(all[0], 20) + ' 次 ›', url: '/pages/searches/index' },
-          { mark: '索', name: '线索记录', desc: '已解锁节目的平台明细', extra: countOf(all[1], 50) + ' 条 ›', url: '/pages/clues/index' },
+          { mark: '索', name: '线索记录', desc: '报告、原图，整单下载', extra: countOf(all[1], 50) + ' 条 ›', url: '/pages/clues/index' },
           { mark: '解', name: '解锁记录', desc: '每次解锁的付款明细', extra: countOf(all[2], 20) + ' 笔 ›', url: '/pages/orders/index?kind=unlock' },
           { mark: '源', name: '来源记录', desc: '买过的提供方来源', extra: countOf(all[3], 20) + ' 笔 ›', url: '/pages/orders/index?kind=source' },
           { mark: '证', name: '取证记录', desc: '委托进度、交付物、退款状态', extra: countOf(all[4], 20) + ' 笔 ›', url: '/pages/orders/index?kind=evidence' },

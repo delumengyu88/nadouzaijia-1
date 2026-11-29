@@ -5,13 +5,16 @@
   </view>
 </view>
 <view style="height: {{navHeight}}px;"></view>
+<view class="note ice" wx:if="{{items.length}}">历史结果可免费回看，不含最新数据。想看最新结果，从首页重新检索。</view>
 <view class="card" wx:if="{{!items.length && loaded}}">还没有检索记录</view>
-<view class="menu" wx:if="{{items.length}}">
-  <view class="menu-row" wx:for="{{items}}" wx:key="search_id" data-id="{{item.search_id}}" bindtap="open">
-    <view class="grow">
-      <view class="menu-name">{{item.label}}</view>
-      <view class="small">{{item.when}} · {{item.query_count}} 个节目 · 命中 {{item.hit_programs}}</view>
+<view class="card row sp" wx:for="{{items}}" wx:key="search_id" data-id="{{item.search_id}}" bindtap="open">
+  <view class="grow">
+    <view class="pg-nm">{{item.label}}</view>
+    <view class="small">检索于 {{item.when}}</view>
+    <view class="pg-ct">
+      <text class="chip">{{item.query_count}} 个节目</text>
+      <text class="chip ice">命中 {{item.hit_programs}}</text>
     </view>
-    <view class="menu-extra">›</view>
   </view>
+  <text class="chev">›</text>
 </view>

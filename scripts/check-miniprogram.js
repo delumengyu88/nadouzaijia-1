@@ -130,23 +130,23 @@ var iconRule = declMap(ruleBody(tabCss, '.icon'))
 var labelRule = declMap(ruleBody(tabCss, '.label'))
 var labelOnRule = declMap(ruleBody(tabCss, '.label.on'))
 if (barRule['box-sizing'] !== 'border-box') fail('tab bar must set box-sizing:border-box')
-if (barRule.height !== 'calc(50px + env(safe-area-inset-bottom))') {
-  fail('tab bar height must be calc(50px + env(safe-area-inset-bottom)), got ' + barRule.height)
+if (barRule.height !== 'calc(52px + env(safe-area-inset-bottom))') {
+  fail('tab bar height must be calc(52px + env(safe-area-inset-bottom)), got ' + barRule.height)
 }
 if (barRule['padding-bottom'] !== 'env(safe-area-inset-bottom)') {
   fail('tab bar padding-bottom must be the safe area, got ' + barRule['padding-bottom'])
 }
 if (barRule.border || barRule['border-top'] || barRule['border-width'] || barRule['border-bottom']) {
-  fail('tab bar border would shrink the 50px content box under border-box')
+  fail('tab bar border would shrink the content box under border-box')
 }
 if (itemRule['flex-direction'] !== 'column') fail('tab icon must sit above the label')
 if (itemRule['justify-content'] !== 'center' || itemRule['align-items'] !== 'center') {
-  fail('tab icon and label must be centered in the 50px content area')
+  fail('tab icon and label must be centered in the content area')
 }
-if (itemRule.height !== '50px') fail('tab item content height must be 50px, got ' + itemRule.height)
-if (iconRule.width !== '24px' || iconRule.height !== '24px') fail('tab icon box must be 24px')
+if (itemRule.height !== '52px') fail('tab item content height must be 52px, got ' + itemRule.height)
+if (iconRule.width !== '22px' || iconRule.height !== '22px') fail('tab icon box must be 22px')
 if (iconRule['flex-shrink'] !== '0' || labelRule['flex-shrink'] !== '0') fail('tab icon and label must not shrink')
-if (labelRule['font-size'] !== '10px') fail('tab label must stay 10px')
+if (labelRule['font-size'] !== '11px') fail('tab label must stay 11px')
 if ((labelRule.color || '').toLowerCase() !== '#9a9a9a') fail('tab label color changed')
 if ((labelOnRule.color || '').toLowerCase() !== '#2f2f2f') fail('tab selected color changed')
 var tabWxml = fs.readFileSync(path.join(root, 'custom-tab-bar/index.wxml'), 'utf8')
@@ -174,8 +174,8 @@ iconSpecs.forEach(function (spec) {
 var appCss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
 var tabPageRule = declMap(ruleBody(appCss, '.tab-page'))
 if (tabPageRule['box-sizing'] !== 'border-box') fail('tab page must keep border-box')
-if (tabPageRule['padding-bottom'] !== 'calc(50px + env(safe-area-inset-bottom))') {
-  fail('tab page bottom space must be calc(50px + env(safe-area-inset-bottom)), got ' + tabPageRule['padding-bottom'])
+if (tabPageRule['padding-bottom'] !== 'calc(52px + env(safe-area-inset-bottom))') {
+  fail('tab page bottom space must be calc(52px + env(safe-area-inset-bottom)), got ' + tabPageRule['padding-bottom'])
 }
 if (app.sitemapLocation && !fs.existsSync(path.join(root, app.sitemapLocation))) fail('missing sitemap')
 

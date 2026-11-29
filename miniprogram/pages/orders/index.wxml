@@ -6,11 +6,16 @@
 </view>
 <view style="height: {{navHeight}}px;"></view>
 <view class="card" wx:if="{{loaded && !items.length}}">还没有{{title}}</view>
-<view class="card" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
+<view class="small pad" wx:if="{{kind === 'source' && items.length}}">点开可看交付物（网盘链接和 PDF）</view>
+<view class="small pad" wx:if="{{kind === 'evidence' && items.length}}">委托进度和交付物在详情里看；未取回时约 1 个月内全额退款。</view>
+<view class="order" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
   <view class="row sp">
-    <view class="menu-name">{{item.title}}</view>
-    <view class="chip {{item.tone}}">{{item.status_text}}</view>
+    <text class="chip {{kind === 'evidence' ? 'dark' : 'ice'}}">{{kind === 'unlock' ? '解锁' : kind === 'source' ? '来源' : '委托取证'}}</text>
+    <text class="chip {{item.tone}}">{{item.status_text}}</text>
   </view>
-  <view class="small mt">{{item.sub}}</view>
-  <view class="small" wx:if="{{item.when}}">{{item.when}}</view>
+  <view class="order-title">{{item.title}}</view>
+  <view class="row sp">
+    <text class="small">{{item.when}}<text wx:if="{{item.order_no}}"> · {{item.order_no}}</text></text>
+    <text class="order-price">{{item.sub}}</text>
+  </view>
 </view>
