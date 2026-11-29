@@ -257,7 +257,11 @@ async function loadData() {
     let note = '';
     if (plat.length) note += `片名是平台名已过滤：${plat.join('、')}${ex.title_is_platform > plat.length ? '…' : ''}（${ex.title_is_platform} 条）。`;
     if (tk.total) note += `任务列表 ${tk.total} 条，采用 ${tk.used}，未完成 ${tk.not_done || 0}，测试 ${tk.test || 0}。`;
+    const fi = ex.frames_index || {};
+    if (fi.rows) note += `对照表 ${fi.rows} 帧、${fi.combos || 0} 个节目×平台组合。`;
     $('drep').textContent = note;
+    const orphans = ex.orphan_frame_tasks || [];
+    $('dorph').innerHTML = orphans.map((o) => `<tr><td>${esc(o.task_id)}</td><td>${esc(o.platform)}</td><td>${o.frames || ''}</td><td><span class="chip o">${esc(o.status || '待核验')}</span></td></tr>`).join('') || '<tr><td colspan="4" class="mut">没有待核验的帧任务</td></tr>';
     const opts = ['有线', 'IPTV', 'OTT', 'APP', '小程序'];
     $('dpt').innerHTML = p.items.map((x) => `<tr><td>${esc(x.platform_raw)}</td><td>${x.listings}</td><td>${opts.map((o) => `<button class="b" data-raw="${esc(x.platform_raw)}" data-t="${o}">${o}</button>`).join(' ')}</td></tr>`).join('') || '<tr><td colspan="3" class="mut">没有待分类平台</td></tr>';
     dataCfg = d.value; $('dform').innerHTML = form(DATA_FIELDS, dataCfg);

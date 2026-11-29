@@ -1,7 +1,8 @@
 """W3 import chain (independent of the W2 sync-puller / w2-import chain).
 
-Source: 大刀账号下 COS 桶 (NADOU_W3_COS_*): w2-index-export/片名平台矩阵.csv, frames_manifest.json,
-``w2-index-export/任务列表.csv`` and ``w2-index-export/frames/``. Until
+Source: 大刀账号下 COS 桶 (NADOU_W3_COS_*): w2-index-export/片名平台矩阵.csv,
+``w2-index-export/节目_平台_帧路径对照.csv`` (preferred) or frames_manifest.json,
+``w2-index-export/任务列表.csv`` plus ``task_status_latest.csv``, and frames/. Until
 cross-account read access exists, ``--source DIR`` reads the same objects from a
 local directory (``DIR/w2-index-export/片名平台矩阵.csv``, ``DIR/frames_manifest.json``,
 ``DIR/w2-index-export/任务列表.csv``, ``DIR/<frames prefix>/frames/...``).
@@ -13,7 +14,7 @@ cursor uses completed_at. Local tasks (same id set as W2) fill missing ids.
 Rights hits delayed, 五分类, then screenshots copied to the new bucket. Each
 step has its own transaction; a failed import keeps serving the previous data.
 
-    python -m nadou v3-w3-import [--source DIR] [--full] [--no-frames] [--frames-limit N]
+    python -m nadou v3-w3-import [--source DIR] [--full] [--no-frames | --copy-frames]
     python -m nadou v3-copy-frames [--source DIR] [--limit N] [--retry-failed]
     python -m nadou v3-import-rights --titles FILE [--alias-map FILE] [--version V]
 """
@@ -96,7 +97,7 @@ def import_once(
     now: datetime,
     *,
     full: bool = False,
-    frames: bool = True,
+    frames: bool | None = None,
     frames_limit: int = 2000,
 ) -> dict:
     from nadou.v3.frames_copy import copy_frames
@@ -105,16 +106,28 @@ def import_once(
     from nadou.v3.storage import storage
 
     s = get_settings()
+    from nadou.v3.ingest import load_tasks, merge_tasks
+
     matrix = source.file(s.w3_matrix_key)
     if matrix is None:
         raise W3SourceError(f"源里没有 {s.w3_matrix_key}")
-    manifest = source.file(s.w3_manifest_key)
-    tasks = source.file(s.w3_tasks_key) if s.w3_tasks_key else None
+    frames_index = source.file(s.w3_frames_index_key) if s.w3_frames_index_key else None
+    manifest = (
+        source.file(s.w3_manifest_key) if not frames_index else source.file(s.w3_manifest_key)
+    )
+    catalog = load_tasks(source.file(s.w3_tasks_key) if s.w3_tasks_key else None)
+    if s.w3_tasks_latest_key:
+        catalog = merge_tasks(catalog, load_tasks(source.file(s.w3_tasks_latest_key)))
     result: dict = {}
     try:
         with session_factory() as session, session.begin():
             batch = MatrixImporter(session, now).run(
-                matrix, manifest, f"{source.label}/{s.w3_matrix_key}", full=full, tasks=tasks
+                matrix,
+                manifest,
+                f"{source.label}/{s.w3_matrix_key}",
+                full=full,
+                tasks=catalog,
+                frames_index=frames_index,
             )
             result["batch"] = {
                 "id": batch.id,
@@ -141,7 +154,9 @@ def import_once(
                 )
             )
         raise
-    if frames:
+    copy = s.w3_copy_frames_enabled if frames is None else frames
+    result["copy_frames"] = copy
+    if copy:
         with session_factory() as session, session.begin():
             result["frames"] = copy_frames(
                 session, storage(), source.frame, now, limit=frames_limit
@@ -155,9 +170,13 @@ def run_import(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="v3-w3-import", description="W3 片名平台矩阵增量入库")
     parser.add_argument("--source", help="本地目录（跨账号权限开通前用样例数据）")
     parser.add_argument("--full", action="store_true", help="忽略任务日期游标，全量重扫")
-    parser.add_argument("--no-frames", action="store_true", help="只入库，不拷截图")
+    parser.add_argument("--no-frames", action="store_true", help="只入库，不拷截图（默认）")
+    parser.add_argument("--copy-frames", action="store_true", help="把截图拷到新桶（默认关闭）")
     parser.add_argument("--frames-limit", type=int, default=2000)
     args = parser.parse_args(argv)
+    if args.copy_frames and args.no_frames:
+        parser.error("不能同时使用 --copy-frames 和 --no-frames")
+    copy_flag = True if args.copy_frames else False if args.no_frames else None
     database = Database(get_settings().database_url)
     try:
         result = import_once(
@@ -165,7 +184,7 @@ def run_import(argv: list[str]) -> int:
             _source(args),
             datetime.now(RecordAge.TZ),
             full=args.full,
-            frames=not args.no_frames,
+            frames=copy_flag,
             frames_limit=args.frames_limit,
         )
     except Exception as exc:  # noqa: BLE001

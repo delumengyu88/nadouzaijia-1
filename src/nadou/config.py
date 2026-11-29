@@ -163,6 +163,17 @@ class Settings(BaseSettings):
     w3_tasks_key: str = Field(
         default="w2-index-export/任务列表.csv", validation_alias="NADOU_W3_TASKS_KEY"
     )
+    w3_tasks_latest_key: str = Field(
+        default="w2-index-export/task_status_latest.csv",
+        validation_alias="NADOU_W3_TASKS_LATEST_KEY",
+    )
+    w3_frames_index_key: str = Field(
+        default="w2-index-export/节目_平台_帧路径对照.csv",
+        validation_alias="NADOU_W3_FRAMES_INDEX_KEY",
+    )
+    # Keep off unless staff explicitly enable a copy into the destination bucket.
+    w3_copy_frames: str = Field(default="0", validation_alias="NADOU_W3_COPY_FRAMES")
+    w3_source_dir: str = Field(default="", validation_alias="NADOU_W3_SOURCE_DIR")
     # Notify URLs for v3 orders. Empty: derived from NADOU_WECHAT_NOTIFY_URL's origin.
     wechat_notify_url_v3: str = Field(default="", validation_alias="NADOU_WECHAT_NOTIFY_URL_V3")
     wechat_refund_notify_url: str = Field(
@@ -174,6 +185,10 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env.strip().lower() in {"production", "prod"}
+
+    @property
+    def w3_copy_frames_enabled(self) -> bool:
+        return self.w3_copy_frames.strip().lower() in {"1", "true", "yes", "on"}
 
     @property
     def w3_cos_configured(self) -> bool:

@@ -67,12 +67,16 @@ class Images:
         self.ttl = ttl
 
     def url(self, listing: Listing, variant: str) -> str | None:
-        key = listing.shot_key if variant == "shot" else listing.blur_key
-        if not key:
-            # Locked thumbs must never be empty or leak platform / province.
-            return PLACEHOLDER_BLUR_PATH if variant == "blur" else None
-        signed = self.store.url(key, self.ttl) if self.store is not None else None
-        return signed or f"/api/v3/listings/{listing.id}/image?variant={variant}"
+        # Never return a source/CDN path: locked thumbs must not leak the frame URL,
+        # platform or province. Unlocked shots go through the same authenticated route
+        # unless the destination store can sign a copied object.
+        dest = listing.shot_key if variant == "shot" else listing.blur_key
+        if dest:
+            signed = self.store.url(dest, self.ttl) if self.store is not None else None
+            return signed or f"/api/v3/listings/{listing.id}/image?variant={variant}"
+        if listing.source_frame_key:
+            return f"/api/v3/listings/{listing.id}/image?variant={variant}"
+        return PLACEHOLDER_BLUR_PATH if variant == "blur" else None
 
 
 def locked_listing(listing: Listing, images: Images, now: datetime) -> dict:
@@ -88,7 +92,7 @@ def locked_listing(listing: Listing, images: Images, now: datetime) -> dict:
 
 
 def unlocked_listing(listing: Listing, images: Images) -> dict:
-    ready = bool(listing.shot_key)
+    ready = bool(listing.shot_key or listing.source_frame_key)
     return {
         "listing_id": listing.id,
         "platform_name": listing.platform_name,

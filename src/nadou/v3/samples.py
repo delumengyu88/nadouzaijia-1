@@ -26,7 +26,7 @@ PLATFORMS = [
     ("腾讯视频APP", "公网"),
     ("银河奇异果OTT", "公网"),
     ("某某短剧小程序", "公网"),
-    ("四川移动", "公网"),  # no type keyword: 待分类
+    ("示例未知平台", "公网"),  # no type keyword: 待分类
 ]
 PROGRAMS = ["狂飙", "繁花", "漫长的季节", "三体", "庆余年 第二季", "Friends", "test_样例"]
 
@@ -213,6 +213,71 @@ def build(
     return buf.getvalue().encode("utf-8"), manifest, frames, tbuf.getvalue().encode("utf-8")
 
 
+def frames_index(now: datetime, **kwargs) -> bytes:
+    """对照表 for the sample matrix. Also includes two orphan OCR tasks (待确认)."""
+    matrix, manifest, _frames, _tasks = build(now, **kwargs)
+    import json as _json
+
+    entries = _json.loads(manifest)["entries"]
+    # program -> platforms from the matrix
+    text = matrix.decode("utf-8-sig")
+    reader = csv.reader(io.StringIO(text))
+    next(reader)
+    platforms_of: dict[str, list[str]] = {}
+    tasks_of: dict[tuple[str, str], list[str]] = {}
+    for row in reader:
+        if len(row) < 4:
+            continue
+        program, platform, _n, ids = row[0], row[1], row[2], row[3]
+        platforms_of.setdefault(program, [])
+        if platform not in platforms_of[program]:
+            platforms_of[program].append(platform)
+        tasks_of[(program, platform)] = [x for x in ids.replace("，", ",").split(",") if x]
+
+    buf = io.StringIO()
+    buf.write("﻿")
+    writer = csv.writer(buf)
+    writer.writerow(["节目名称", "平台", "task_id", "时间点", "帧路径", "帧URL"])
+    used = set()
+    for entry in entries:
+        program = entry["program_name"]
+        tid = entry["task_id"]
+        platform = None
+        for plat in platforms_of.get(program, []):
+            if tid in tasks_of.get((program, plat), []):
+                platform = plat
+                break
+        if platform is None:
+            continue
+        path = entry["path"]
+        # Fake CDN URL — tests assert this never appears in API payloads.
+        url = f"https://xiaoxiaole.youroem.cn/{path}"
+        writer.writerow([program, platform, tid, entry["ts"], path, url])
+        used.add((program, platform, tid))
+    # Orphan frames: not in the task catalog, platform from first-frame OCR.
+    writer.writerow(
+        [
+            "三国演义",
+            "NewTV",
+            "3e72ff66",
+            "00:01:00",
+            "w2-index-export/frames/3e72ff66/00-01-00.jpg",
+            "https://xiaoxiaole.youroem.cn/w2-index-export/frames/3e72ff66/00-01-00.jpg",
+        ]
+    )
+    writer.writerow(
+        [
+            "我们这一家",
+            "广东IPTV",
+            "ea1e8102",
+            "00:02:00",
+            "w2-index-export/frames/ea1e8102/00-02-00.jpg",
+            "https://xiaoxiaole.youroem.cn/w2-index-export/frames/ea1e8102/00-02-00.jpg",
+        ]
+    )
+    return buf.getvalue().encode("utf-8")
+
+
 def write_dir(target: Path, now: datetime) -> Path:
     matrix, manifest, frames, tasks = build(now)
     target.mkdir(parents=True, exist_ok=True)
@@ -221,6 +286,7 @@ def write_dir(target: Path, now: datetime) -> Path:
     (export / "片名平台矩阵.csv").write_bytes(matrix)
     (target / "frames_manifest.json").write_bytes(manifest)
     (export / "任务列表.csv").write_bytes(tasks)
+    (export / "节目_平台_帧路径对照.csv").write_bytes(frames_index(now))
     for key, data in frames.items():
         path = target / key
         path.parent.mkdir(parents=True, exist_ok=True)

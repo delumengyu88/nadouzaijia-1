@@ -1,4 +1,5 @@
-"""W3 import chain: 片名平台矩阵.csv + frames_manifest.json (大刀 COS 桶) into v3_listings,
+"""W3 import chain: 片名平台矩阵.csv + 节目_平台_帧路径对照.csv (or frames_manifest.json)
+into v3_listings,
 and load the rights list.
 
 Rules (功能清单 v3.7 + 11-28 / 11-29 数据决定):
@@ -46,6 +47,7 @@ from nadou.normalize import ProgramNormalizer
 from nadou.platform_names import PlatformNames
 from nadou.program_titles import ProgramTitleGuard
 from nadou.text import RecordAge, TextNormalizer
+from nadou.v3.frames_index import FrameIndex, load_frames_index
 from nadou.v3.matching import PlatformClassifier, RightsIndex, core
 from nadou.v3.models import IngestBatch, Listing, PlatformOverride, RightsTitle
 from nadou.v3.policy import ConfigStore
@@ -68,7 +70,7 @@ COLUMNS = {
 TASK_COLUMNS = {
     "task_id": ("task_id", "任务id", "任务ID"),
     "filename": ("filename", "文件名", "视频文件名", "file_name", "raw_filename"),
-    "completed_at": ("completed_at", "完成时间", "file_uploaded_at"),
+    "completed_at": ("completed_at", "完成时间", "file_uploaded_at", "提交时间"),
     "collected": ("采集日期", "采集时间", "collected_at", "date"),
     "network": ("网络类型", "network_type", "公网/专网"),
     "status": ("status", "状态"),
@@ -310,7 +312,10 @@ def _meta_from_row(task_id: str, filename, completed_at, collected, network, sta
 
 
 def load_tasks(content: bytes | None) -> dict[str, TaskMeta]:
-    """任务列表.csv: task_id, filename, completed_at, 网络类型, status (and aliases).
+    """Task catalog CSV: 任务列表.csv or task_status_latest.csv.
+
+    任务列表.csv: task_id, filename, completed_at, 网络类型, status.
+    task_status_latest.csv: task_id, 状态, 提交时间, filename, 公网/专网, 平台名.
 
     Headers are folded so a UTF-8 BOM and surrounding spaces are tolerated.
     Every parsed row is returned; callers filter with ``is_usable_task``.
@@ -415,6 +420,8 @@ class IngestStats:
     excluded: dict = field(default_factory=dict)
     examples: dict = field(default_factory=dict)
     task_report: dict = field(default_factory=dict)
+    orphan_frame_tasks: list = field(default_factory=list)
+    frames_index: dict = field(default_factory=dict)
 
     def exclude(self, reason: str, sample: str | None = None) -> None:
         self.excluded[reason] = self.excluded.get(reason, 0) + 1
@@ -430,6 +437,10 @@ class IngestStats:
             out["examples"] = self.examples
         if self.task_report:
             out["tasks"] = self.task_report
+        if self.frames_index:
+            out["frames_index"] = self.frames_index
+        if self.orphan_frame_tasks:
+            out["orphan_frame_tasks"] = self.orphan_frame_tasks
         return out
 
 
@@ -580,6 +591,26 @@ def load_manifest(content: bytes | None) -> dict[tuple[str, str], str]:
         raise IngestError("frames_manifest.json 不是有效 JSON") from exc
 
 
+def pick_frame(
+    item: MatrixRow,
+    frames: dict[tuple[str, str], str],
+    index: FrameIndex | None,
+) -> tuple[str | None, str | None]:
+    """Prefer the 对照表 (节目+平台+task), then frames_manifest, then a guessed path."""
+    ref = index.lookup(item.program_name, item.platform_raw, item.task_ids) if index else None
+    if ref is None and index is not None and item.program_title != item.program_name:
+        ref = index.lookup(item.program_title, item.platform_raw, item.task_ids)
+    if ref is not None:
+        return ref.path, ref.ts or item.frame_ts
+    for tid in item.task_ids:
+        path = frames.get((tid, item.program_title)) or frames.get((tid, item.program_name))
+        if path:
+            return path, item.frame_ts
+    if item.task_id and item.frame_ts:
+        return f"frames/{item.task_id}/{item.frame_ts.replace(':', '-')}.jpg", item.frame_ts
+    return None, item.frame_ts
+
+
 # ---------------------------------------------------------------- rights list
 
 _SPLIT = re.compile(r"[/／、,，;；|｜\n]+")
@@ -724,6 +755,7 @@ class MatrixImporter:
         *,
         full: bool = False,
         tasks: dict[str, TaskMeta] | bytes | None = None,
+        frames_index: bytes | FrameIndex | None = None,
     ) -> IngestBatch:
         """W3 片名平台矩阵.csv.
 
@@ -740,6 +772,20 @@ class MatrixImporter:
         dated = any(m.completed_at or m.collected for m in catalog.values())
         since = None if full or not dated else self.last_cursor()
         frames = load_manifest(manifest)
+        index = (
+            frames_index
+            if isinstance(frames_index, FrameIndex)
+            else load_frames_index(frames_index)
+        )
+        if index.rows:
+            stats.frames_index = {
+                "rows": index.rows,
+                "programs": len(index.programs),
+                "platforms": len(index.platforms),
+                "tasks": len(index.tasks),
+                "combos": index.combos,
+            }
+            stats.orphan_frame_tasks = index.orphans(set(catalog))
         batch, ctx = self._start_batch(source, hashlib.sha256(matrix).hexdigest(), data)
         chunk: dict[tuple[str, str], MatrixRow] = {}
         cursor_to = since
@@ -750,11 +796,11 @@ class MatrixImporter:
             if item.completed_at and (cursor_to is None or item.completed_at > cursor_to):
                 cursor_to = item.completed_at
             if len(chunk) >= _CHUNK:
-                self._apply_chunk(batch, chunk, stats, frames, ctx)
+                self._apply_chunk(batch, chunk, stats, frames, ctx, index)
                 chunk.clear()
                 self._expunge_listings()
         if chunk:
-            self._apply_chunk(batch, chunk, stats, frames, ctx)
+            self._apply_chunk(batch, chunk, stats, frames, ctx, index)
             self._expunge_listings()
         self._finish_batch(batch, stats)
         batch.cursor_from = since
@@ -775,7 +821,7 @@ class MatrixImporter:
         keys = list(rows)
         for start in range(0, len(keys), _CHUNK):
             part = {k: rows[k] for k in keys[start : start + _CHUNK]}
-            self._apply_chunk(batch, part, stats, frames, ctx)
+            self._apply_chunk(batch, part, stats, frames, ctx, index=None)
         self._finish_batch(batch, stats)
         self.session.flush()
         return batch
@@ -825,6 +871,7 @@ class MatrixImporter:
         stats: IngestStats,
         frames: dict[tuple[str, str], str],
         ctx: dict,
+        index: FrameIndex | None = None,
     ) -> None:
         delay = ctx["delay"]
         exclude_rights = ctx["exclude_rights"]
@@ -844,18 +891,31 @@ class MatrixImporter:
         }
         for key, item in rows.items():
             listing = existing.get(key)
+            retargeted = False
+            if listing is None and TextNormalizer.fold(item.platform_raw) not in _UNLABELED:
+                alt = existing.get((item.program_name, "未标注"))
+                if alt is not None and (
+                    not alt.task_id or not item.task_ids or alt.task_id in item.task_ids
+                ):
+                    listing = alt
+                    existing.pop((item.program_name, "未标注"), None)
+                    existing[key] = listing
+                    listing.platform_raw = item.platform_raw[:200]
+                    listing.platform_name = display_platform(item.platform_raw)[:200]
+                    retargeted = True
             ptype, manual = classify.classify(item.platform_raw, item.filename, item.network)
             matched = rights_of(item.program_name, item.program_title)
-            frame_key = None
-            for tid in item.task_ids:
-                frame_key = frames.get((tid, item.program_title)) or frames.get(
-                    (tid, item.program_name)
+            frame_key, frame_ts = pick_frame(item, frames, index)
+            if frame_key:
+                # Prefer the task that actually has the frame when recording task_id.
+                ref = (
+                    index.lookup(item.program_name, item.platform_raw, item.task_ids)
+                    if index
+                    else None
                 )
-                if frame_key:
-                    item.task_ids = [tid] + [x for x in item.task_ids if x != tid]
-                    break
-            if frame_key is None and item.task_id and item.frame_ts:
-                frame_key = f"frames/{item.task_id}/{item.frame_ts.replace(':', '-')}.jpg"
+                if ref and ref.task_id in item.task_ids:
+                    item.task_ids = [ref.task_id] + [x for x in item.task_ids if x != ref.task_id]
+            item.frame_ts = frame_ts or item.frame_ts
             first = item.first_seen or item.collected
             if listing is None:
                 listing = Listing(
@@ -886,7 +946,7 @@ class MatrixImporter:
                 self.session.add(listing)
                 stats.new += 1
             else:
-                changed = False
+                changed = retargeted
                 if item.collected and (
                     listing.last_seen_on is None or item.collected > listing.last_seen_on
                 ):
@@ -894,15 +954,24 @@ class MatrixImporter:
                     listing.task_id = item.task_id or listing.task_id
                     listing.filename = (item.filename or "")[:500] or listing.filename
                     listing.frame_ts = item.frame_ts or listing.frame_ts
-                    if frame_key and frame_key != listing.source_frame_key:
-                        listing.source_frame_key = frame_key
-                        listing.shot_key = listing.blur_key = listing.shot_sha256 = None
+                    changed = True
+                if not listing.filename and item.filename:
+                    listing.filename = item.filename[:500]
+                    listing.task_id = item.task_id or listing.task_id
                     changed = True
                 if first and (listing.first_seen_on is None or first < listing.first_seen_on):
                     listing.first_seen_on = first
                     changed = True
                 if item.completed_at and item.completed_at != listing.completed_at:
                     listing.completed_at = item.completed_at
+                    changed = True
+                if frame_key and frame_key != listing.source_frame_key:
+                    listing.source_frame_key = frame_key
+                    listing.shot_key = listing.blur_key = listing.shot_sha256 = None
+                    listing.frame_ts = item.frame_ts or listing.frame_ts
+                    changed = True
+                elif item.frame_ts and not listing.frame_ts:
+                    listing.frame_ts = item.frame_ts
                     changed = True
                 if not listing.platform_type_manual and ptype != listing.platform_type:
                     listing.platform_type = ptype

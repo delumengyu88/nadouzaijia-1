@@ -16,6 +16,8 @@ from nadou.v3 import files
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
+from nadou.v3.frames_copy import blurred
+from nadou.v3.frames_source import fetch_source_frame
 from nadou.v3.ingest import data_updated_to
 from nadou.v3.models import Listing, ProgramUnlock, V3Order
 from nadou.v3.orders import Orders, handle_jsapi_notify, handle_refund_notify, order_view
@@ -376,19 +378,16 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             session, user.id, now, Policy.load(session)
         ).listing_unlocked(row):
             raise V3Error(403, "not_unlocked", "请先解锁该节目")
-        key = row.shot_key if variant == "shot" else row.blur_key
-        if variant == "shot" and not key:
-            return JSONResponse(
-                {"status": "frame_pending", "code": "frame_pending", "message": "截图尚未就绪"},
-                headers=NO_STORE,
-            )
-        if not key:
-            return Response(
-                placeholder_blur_jpeg(),
-                media_type="image/jpeg",
-                headers={"Cache-Control": "private, max-age=86400"},
-            )
-        data = storage().get(key)
+        dest = row.shot_key if variant == "shot" else row.blur_key
+        data = storage().get(dest) if dest else None
+        if data is None and row.source_frame_key:
+            source = fetch_source_frame(row.source_frame_key)
+            if source is not None:
+                if variant == "shot":
+                    data = source
+                else:
+                    cfg = ConfigStore.get(session, "data")
+                    data = blurred(source, cfg["blur_width"], cfg["blur_radius"])
         if data is None:
             if variant == "shot":
                 return JSONResponse(

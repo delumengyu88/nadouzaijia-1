@@ -460,9 +460,9 @@ def test_config_roles_and_platform_override(env):
     unknown = env.client.get(
         "/api/v1/admin/v3/platforms?platform_type=待分类", headers=env.support
     ).json()
-    assert [x["platform_raw"] for x in unknown["items"]] == ["四川移动"]
+    assert [x["platform_raw"] for x in unknown["items"]] == ["示例未知平台"]
     r = env.client.put(
-        "/api/v1/admin/v3/platforms/四川移动", json={"platform_type": "IPTV"}, headers=env.support
+        "/api/v1/admin/v3/platforms/示例未知平台", json={"platform_type": "IPTV"}, headers=env.support
     )
     assert r.status_code == 200 and r.json()["listings"] > 0
     assert (
@@ -523,13 +523,15 @@ def test_w3_local_source_end_to_end(session, clock, tmp_path, monkeypatch):
     set_storage(store)
     factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
     result = import_once(factory, W3Source.local(root), clock)
-    assert (
-        result["batch"]["rows_new"] > 0
-        and result["frames"]["copied"] == result["batch"]["rows_new"]
-    )
+    assert result["batch"]["rows_new"] > 0 and result["copy_frames"] is False
+    assert "frames" not in result
+    assert not (tmp_path / "bucket" / "blur").is_dir()
+    copied = import_once(factory, W3Source.local(root), clock + timedelta(hours=1), frames=True)
+    assert copied["copy_frames"] is True
+    assert copied["frames"]["copied"] == result["batch"]["rows_new"]
     assert (tmp_path / "bucket" / "blur").is_dir()
-    second = import_once(factory, W3Source.local(root), clock + timedelta(hours=1))
-    assert second["batch"]["rows_new"] == 0 and second["frames"]["copied"] == 0
+    again = import_once(factory, W3Source.local(root), clock + timedelta(hours=2), frames=True)
+    assert again["batch"]["rows_new"] == 0 and again["frames"]["copied"] == 0
 
 
 def test_xpay_evidence_delivery_and_refund_events(env, monkeypatch):
@@ -804,6 +806,38 @@ def test_w3_unlabeled_platform_and_completed_at_date_fallback(session, clock):
     assert app.platform_type == "APP"
 
 
+def test_expanded_platform_vocab_maps_to_five_types():
+    from nadou.v3.matching import PlatformClassifier
+    from nadou.v3.policy import DATA_DEFAULTS
+
+    clf = PlatformClassifier(DATA_DEFAULTS["platform_rules"], DATA_DEFAULTS["network_fallback"], {})
+    cases = {
+        "有线": ["山东有线", "宁夏有线", "华数"],
+        "IPTV": ["哈尔滨联通", "广东移动", "湖南电信", "广东IPTV"],
+        "OTT": [
+            "海尔",
+            "长虹",
+            "海信",
+            "影视大全",
+            "人人剧场",
+            "埋堆堆",
+            "搜狗",
+            "华为视频",
+            "喜福",
+            "360",
+            "西瓜视频",
+            "oppo",
+            "聚力视频",
+        ],
+        "APP": ["哈趣", "风行"],
+        "待分类": ["NewTV", "未标注"],
+    }
+    for typ, names in cases.items():
+        for name in names:
+            got, manual = clf.classify(name, None, None)
+            assert got == typ and manual is False, (name, got, typ)
+
+
 def test_legacy_membership_converts_remaining_days_to_beans(session, clock):
     from nadou.models import Entitlement, Order, OrderIssuance
     from nadou.v3.legacy_convert import apply, beans_for, plan
@@ -872,6 +906,7 @@ def test_listings_without_frames_are_searchable_and_use_placeholder_thumb(env):
     row = env.session.scalar(select(Listing).where(Listing.program_name == "狂飙").limit(1))
     row.blur_key = None
     row.shot_key = None
+    row.source_frame_key = None
     env.session.commit()
     user, headers = env.user()
     found = _search(env, headers, ["狂飙"])
@@ -895,6 +930,7 @@ def test_unlocked_shot_without_frame_returns_frame_pending(env):
     row = env.session.scalar(select(Listing).where(Listing.program_name == "狂飙").limit(1))
     row.blur_key = None
     row.shot_key = None
+    row.source_frame_key = None
     env.session.commit()
     user, headers = env.user()
     _beans(env, user, 1)
@@ -957,3 +993,102 @@ def test_order_list_prefers_nickname_and_falls_back_to_id(env, gateway, pay_keys
 
 def test_require_frame_defaults_off(env):
     assert ConfigStore.get(env.session, "data")["require_frame"] is False
+
+
+def test_frames_index_associates_by_program_platform_task_and_marks_orphans(session, clock, v3_env):
+    matrix, manifest, frames, tasks = samples.build(clock)
+    index = samples.frames_index(clock)
+    header = index.decode("utf-8-sig").splitlines()[0]
+    assert header.split(",") == ["节目名称", "平台", "task_id", "时间点", "帧路径", "帧URL"]
+    for key, data in frames.items():
+        v3_env.put(key, data, "image/jpeg")
+    batch = MatrixImporter(session, clock).run(matrix, manifest, tasks=tasks, frames_index=index)
+    info = batch.excluded_by_reason["frames_index"]
+    assert info["rows"] >= 1 and info["combos"] >= 1
+    orphans = {o["task_id"]: o for o in batch.excluded_by_reason["orphan_frame_tasks"]}
+    assert orphans["3e72ff66"]["platform"] == "NewTV" and orphans["3e72ff66"]["status"] == "待核验"
+    assert orphans["ea1e8102"]["platform"] == "广东IPTV"
+    row = session.scalar(
+        select(Listing).where(
+            Listing.program_name == "狂飙", Listing.platform_raw == "广东移动IPTV"
+        )
+    )
+    assert row.source_frame_key and row.source_frame_key.startswith("w2-index-export/frames/")
+    assert row.shot_key is None and row.blur_key is None
+
+
+def test_unlocked_source_frame_is_proxied_and_hides_cdn(env):
+    matrix, manifest, frames, tasks = samples.build(env.clock.now)
+    index = samples.frames_index(env.clock.now)
+    for key, data in frames.items():
+        env.store.put(key, data, "image/jpeg")
+    MatrixImporter(env.session, env.clock.now).run(
+        matrix, manifest, tasks=tasks, frames_index=index
+    )
+    env.session.commit()
+    user, headers = env.user()
+    found = _search(env, headers, ["狂飙"])
+    item = found["results"][0]["programs"][0]["listings"][0]
+    raw = json.dumps(found, ensure_ascii=False)
+    assert "youroem.cn" not in raw and "xiaoxiaole" not in raw
+    assert item["thumb_url"]
+    assert item["thumb_url"].startswith("/api/v3/listings/")
+    _beans(env, user, 1)
+    sid = found["search_id"]
+    assert (
+        env.client.post(
+            "/api/v3/unlock",
+            json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-u-srcframe"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    lid = item["listing_id"]
+    detail = env.client.get(f"/api/v3/listings/{lid}", headers=headers).json()
+    assert detail["frame_status"] == "ready"
+    assert detail["image_url"].startswith(f"/api/v3/listings/{lid}/image")
+    assert "youroem.cn" not in json.dumps(detail, ensure_ascii=False)
+    shot = env.client.get(f"/api/v3/listings/{lid}/image?variant=shot", headers=headers)
+    assert shot.status_code == 200, shot.text
+    assert shot.headers["content-type"].startswith("image/jpeg")
+    assert shot.content[:2] == b"\xff\xd8"
+    blur = env.client.get(f"/api/v3/listings/{lid}/image?variant=blur", headers=headers)
+    assert blur.status_code == 200 and blur.content[:2] == b"\xff\xd8"
+
+
+def test_task_status_latest_fills_dates_and_retargets_unlabeled(session, clock):
+    from nadou.v3.ingest import load_tasks, merge_tasks
+
+    latest = (
+        "task_id,状态,提交时间,filename,公网/专网,平台名\n"
+        "c273865a,done,2026-10-29 19:22:10,专网-广东电信1-20261029.mp4,专网,广东电信1-20261029\n"
+    ).encode("utf-8-sig")
+    catalog = merge_tasks(load_tasks(None), load_tasks(latest))
+    assert catalog["c273865a"].filename.startswith("专网-广东电信1")
+    assert catalog["c273865a"].network == "专网"
+    matrix = (
+        "节目名称,平台,出现帧数,task_id列表,覆盖平台数\n示例补任务节目,未标注,1,c273865a,1\n"
+    ).encode("utf-8-sig")
+    MatrixImporter(session, clock).run(matrix, None, tasks=catalog)
+    row = session.scalar(select(Listing).where(Listing.program_name == "示例补任务节目"))
+    assert row is not None
+    assert row.platform_raw == "广东电信1"
+    assert row.filename and "20261029" in row.filename
+    assert row.first_seen_on is not None and row.last_seen_on is not None
+    assert (
+        session.scalar(
+            select(func.count()).select_from(Listing).where(Listing.platform_raw == "未标注")
+        )
+        == 0
+    )
+
+
+def test_copy_frames_switch_defaults_off():
+    from nadou.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        assert get_settings().w3_copy_frames_enabled is False
+        assert get_settings().w3_frames_index_key.endswith("节目_平台_帧路径对照.csv")
+    finally:
+        get_settings.cache_clear()
