@@ -23,13 +23,13 @@ function show(v) {
   document.querySelectorAll('.sd a').forEach((a) => a.classList.toggle('on', a.dataset.v === v));
   ({ orders: loadOrders, price: loadPrice, data: loadData, users: loadUsers, logs: loadLogs })[v]?.();
 }
-function dialog(html) { $('mkb').innerHTML = html; $('mk').classList.add('on'); }
-function close() { $('mk').classList.remove('on'); }
+function dialog(html, wide) { $('mkb').innerHTML = html; $('mkb').classList.toggle('wide', !!wide); $('mk').classList.add('on'); }
+function close() { $('mk').classList.remove('on'); $('mkb').classList.remove('wide'); }
 const chip = (s) => `<span class="chip ${s === 'done' ? 'k' : s === 'refunding' || s === 'refunded' ? 'p' : s === 'pending' ? 'o' : 'i'}">${ST[s] || s}</span>`;
 
 // ---------------------------------------------------------------- orders
 const NOTES = {
-  evidence: '客服依次点「接单 → 上传交付物 → 完成」。未取回时点「标记未取回」，<b>二次确认后全额原路退款</b>。',
+  evidence: '客服依次点「接单 → 上传交付物 → 完成」。未取回时点「标记未取回」，二次确认后全额退款；<b>退款只适用于委托取证，1 个月内有效</b>。',
   source: '来源订单：接单后上传<b>百度网盘链接 + 提取码，以及一份 PDF</b>，传完才能点完成。来源不退款。',
   unlock: '解锁订单只有「已支付」，没有状态操作。', recharge: '充值订单：支付成功即到账。',
 };
@@ -43,7 +43,8 @@ async function loadOrders() {
   if ($('oq').value.trim()) q.set('q', $('oq').value.trim());
   const data = await call('/orders?' + q).catch(fail); if (!data) return;
   const money = kind === 'evidence' || kind === 'recharge';
-  $('oth').innerHTML = `<tr><th>订单号</th><th>用户</th><th>内容</th><th>${money ? '金额' : '消耗'}</th><th>通道</th><th>下单时间</th><th>状态</th>${kind === 'evidence' || kind === 'source' ? '<th>交付物</th><th>操作</th>' : ''}</tr>`;
+  const showCh = kind === 'unlock' || kind === 'recharge';
+  $('oth').innerHTML = `<tr><th>订单号</th><th>用户</th><th>${kind === 'evidence' || kind === 'source' ? '节目 · 平台' : '内容'}</th><th>${money ? '金额' : '消耗'}</th>${showCh ? '<th>通道</th>' : ''}<th>下单时间</th><th>状态</th>${kind === 'evidence' || kind === 'source' ? '<th>交付物</th><th>操作</th>' : ''}</tr>`;
   $('otb').innerHTML = data.items.map((o) => {
     const d = o.deliverable || {}; const has = d.link && d.code && d.pdf_name;
     let act = '';
@@ -54,7 +55,8 @@ async function loadOrders() {
     if (o.status === 'refunding' && o.channel === 'jsapi') act += ` <button class="b" data-a="rsync" data-o="${o.order_no}">查询退款</button>`;
     const amount = money ? '¥' + (o.amount_fen / 100).toFixed(0) : o.beans + ' 豆';
     const extra = kind === 'evidence' || kind === 'source' ? `<td>${has ? '<span class="chip i">已上传</span>' : '<span class="mut">未上传</span>'}</td><td>${act || '<span class="mut">—</span>'}</td>` : '';
-    return `<tr><td>${o.order_no}</td><td>${esc(o.user_id).slice(0, 8)}</td><td class="w">${content(o)}</td><td><b>${amount}</b></td><td>${o.channel}</td><td>${T(o.created_at)}</td><td>${chip(o.status)}</td>${extra}</tr>`;
+    const ch = showCh ? `<td>${o.channel}</td>` : '';
+    return `<tr><td>${o.order_no}</td><td>${esc(o.display_name || o.user_id)}</td><td class="w">${content(o)}</td><td><b>${amount}</b></td>${ch}<td>${T(o.created_at)}</td><td>${chip(o.status)}</td>${extra}</tr>`;
   }).join('') || '<tr><td colspan="9" class="mut">没有订单</td></tr>';
   $('opg').innerHTML = `共 ${data.total} 条 <button class="b" ${page ? '' : 'disabled'} id="pp">上一页</button><button class="b" ${(page + 1) * 50 < data.total ? '' : 'disabled'} id="pn">下一页</button>`;
   $('pp').onclick = () => { page--; loadOrders(); }; $('pn').onclick = () => { page++; loadOrders(); };
@@ -72,27 +74,50 @@ $('otb').addEventListener('click', async (ev) => {
 });
 async function askMiss(no) {
   const o = await call('/orders/' + no);
-  dialog(`<h3>确认标记未取回？</h3><p>标记后订单变为「退款中」，<b>全额原路退回</b>，退款完成后变「已退款」。此操作不可撤销。</p>
-  <div class="kv"><span class="mut">订单</span><b>${no}</b></div><div class="kv"><span class="mut">节目 · 平台</span><b>${content(o)}</b></div><div class="kv"><span class="mut">退款</span><b>¥${(o.amount_fen / 100).toFixed(0)}</b></div>
+  dialog(`<h3>确认标记未取回？</h3><p>标记后订单变为「退款中」，<b>全额原路退回微信</b>，退款完成后变「已退款」。此操作不可撤销。</p>
+  <div class="kv"><span class="mut">订单</span><b>${no}</b></div><div class="kv"><span class="mut">节目 · 平台</span><b>${content(o)}</b></div><div class="kv"><span class="mut">退款</span><b>全额原路退回微信</b></div>
   <div style="text-align:right;margin-top:14px"><button class="b" id="c0">取消</button> <button class="b k" id="c1">确认并退款</button></div>`);
   $('c0').onclick = close;
   $('c1').onclick = async () => { try { const r = await call(`/orders/${no}/not-retrieved`, { method: 'POST', json: { confirm: true, reason: '未取回' } }); close(); toast(ST[r.status]); loadOrders(); } catch (e) { fail(e); } };
 }
+function fmtSize(n) {
+  if (!n) return '';
+  return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+}
 async function openUpload(no) {
   const o = await call('/orders/' + no); const d = o.deliverable || {};
+  let file = null;
   dialog(`<h3>上传${o.kind === 'evidence' ? '取证' : '来源'}交付物</h3><p>交付物只有两项：百度网盘链接 + 提取码，以及一份 PDF。用户在「我的」记录详情里查看。</p>
   <div class="kv"><span class="mut">订单</span><b>${no}</b></div><div class="kv"><span class="mut">节目 · 平台</span><b>${content(o)}</b></div>
   <div style="margin:8px 0 4px;font-weight:700">① 百度网盘链接</div><div style="display:flex;gap:8px"><input class="fi2" style="flex:1" id="ulk" value="${esc(d.link)}" placeholder="粘贴百度网盘分享链接"><input class="fi2" style="width:92px;text-align:center" id="ucd" value="${esc(d.code)}" placeholder="提取码"></div>
-  <div style="margin:14px 0 2px;font-weight:700">② PDF 文档</div><label class="dz" style="display:block">点击选择 PDF<input type="file" accept="application/pdf" id="upf" style="display:none"></label>
-  <div class="fl"><i>PDF</i><div style="flex:1"><b id="upn">${esc(d.pdf_name || '未上传')}</b><div class="mut" style="font-size:11px">${d.pdf_size ? (d.pdf_size / 1048576).toFixed(1) + ' MB' : ''}</div></div>${d.pdf_url ? `<a href="${esc(d.pdf_url)}" target="_blank">查看</a>` : ''}</div>
-  <div style="text-align:right;margin-top:14px"><button class="b" id="c0">取消</button> <button class="b k" id="c1">保存交付物</button></div>`);
-  $('upf').onchange = () => { $('upn').textContent = $('upf').files[0]?.name || ''; };
+  <div style="margin:14px 0 2px;font-weight:700">② PDF 文档</div>
+  <div class="dz" id="upz">点击或拖入 PDF 文件上传<input type="file" accept="application/pdf" id="upf" style="display:none"></div>
+  <div class="fl" id="upcard" style="${d.pdf_name ? '' : 'display:none'}">
+    <i>PDF</i>
+    <div style="flex:1"><b id="upn">${esc(d.pdf_name || '')}</b><div class="mut" style="font-size:11px" id="ups">${d.pdf_size ? fmtSize(d.pdf_size) + ' · 已选择' : (d.pdf_name ? '已选择' : '')}</div></div>
+    ${d.pdf_url ? `<a href="${esc(d.pdf_url)}" target="_blank">查看</a>` : ''}
+    <button class="b" type="button" id="uprm">移除</button>
+  </div>
+  <div style="text-align:right;margin-top:14px"><button class="b" id="c0">取消</button> <button class="b k" id="c1">保存交付物</button></div>`, true);
+  const showFile = (f) => {
+    file = f || null;
+    if (!file && !d.pdf_name) { $('upcard').style.display = 'none'; return; }
+    $('upcard').style.display = 'flex';
+    if (file) { $('upn').textContent = file.name; $('ups').textContent = '已选择 · ' + fmtSize(file.size); }
+    else { $('upn').textContent = d.pdf_name; $('ups').textContent = (d.pdf_size ? fmtSize(d.pdf_size) + ' · ' : '') + '已选择'; }
+  };
+  const take = (f) => { if (f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) showFile(f); else if (f) toast('请上传 PDF 文件'); };
+  $('upz').onclick = (e) => { if (e.target.id !== 'upf') $('upf').click(); };
+  $('upf').onchange = () => take($('upf').files[0]);
+  $('upz').ondragover = (e) => { e.preventDefault(); $('upz').classList.add('on'); };
+  $('upz').ondragleave = () => $('upz').classList.remove('on');
+  $('upz').ondrop = (e) => { e.preventDefault(); $('upz').classList.remove('on'); take(e.dataTransfer.files[0]); };
+  $('uprm').onclick = () => { $('upf').value = ''; d.pdf_name = ''; d.pdf_size = 0; d.pdf_url = ''; showFile(null); };
   $('c0').onclick = close;
   $('c1').onclick = async () => {
     try {
       await call(`/orders/${no}/deliverable`, { method: 'PUT', json: { link: $('ulk').value.trim(), code: $('ucd').value.trim() } });
-      const f = $('upf').files[0];
-      if (f) await call(`/orders/${no}/pdf`, { method: 'PUT', body: f, headers: { 'Content-Type': 'application/pdf', 'X-Filename': encodeURIComponent(f.name) } });
+      if (file) await call(`/orders/${no}/pdf`, { method: 'PUT', body: file, headers: { 'Content-Type': 'application/pdf', 'X-Filename': encodeURIComponent(file.name) } });
       close(); toast('交付物已保存'); loadOrders();
     } catch (e) { fail(e); }
   };
@@ -103,19 +128,61 @@ $('oe').onclick = () => { const q = new URLSearchParams({ kind }); if ($('os').v
 
 // ---------------------------------------------------------------- price & data config
 const PRICE_FIELDS = [
-  ['bean_price_fen', '豆单价（分）', '1 豆 = 18 元 → 1800'], ['unlock_beans', '解锁', '豆/节目'],
-  ['source_beans', '获取来源（原价）', '豆/条'], ['source_discount_rate', '同平台多节目折扣', '0.5 = 五折'],
-  ['source_discount_min_programs', '折扣起点', '同一平台节目数'], ['evidence_fen', '委托取证（分）', '50000 = ¥500'],
-  ['evidence_refund_days', '取证退款有效期', '天'], ['recharge_channel', '充值通道', 'jsapi / xpay'],
-  ['evidence_channel', '取证通道', 'jsapi / xpay'], ['evidence_xpay_product_id', '取证虚拟支付道具 id', 'xpay 时必填'],
-  ['unlock_scope', '解锁口径', 'search / permanent / pass / free'], ['source_mode', '来源计价', 'beans / rmb'],
+  ['bean_price_fen', '豆单价', '1 豆 = 18 元，仅用于对账和充值定价，不在用户端展示', '元/豆'],
+  ['unlock_beans', '解锁', '按节目计费；多个或全部解锁按节目数累加，无折扣', '豆/节目'],
+  ['source_beans', '获取来源（原价）', '按「节目 × 平台」计费', '豆/条'],
+  ['source_discount_rate', '同平台多节目折扣', '一笔订单只含 1 个平台、2 个及以上节目时每条打折；含 2 个及以上平台时全部原价', '折'],
+  ['evidence_fen', '委托取证', '按「节目 × 平台」单条计费，无折扣；微信支付，不扣豆', '元/条'],
+  ['evidence_refund_days', '取证退款有效期', '未取回后 1 个月内全额原路退回微信（固定，不可改）', '天'],
+];
+const PRICE_CHAN = [
+  ['source_discount_min_programs', '折扣起点', '同一平台节目数达到此值才打折'],
+  ['recharge_channel', '充值通道', 'jsapi / xpay'],
+  ['evidence_channel', '取证通道', 'jsapi / xpay'],
+  ['evidence_xpay_product_id', '取证虚拟支付道具 id', 'xpay 时必填'],
+  ['unlock_scope', '解锁口径', 'search / permanent / pass / free'],
+  ['source_mode', '来源计价', 'beans / rmb'],
 ];
 const DATA_FIELDS = [
   ['delay_days', '维权片单命中延迟', '天'], ['rights_action', '维权命中处理', 'delay=延迟 / exclude=不入库'],
-  ['require_frame', '无截图不对外', 'true / false'], ['signed_url_ttl', '签名 URL 有效期', '秒'],
+  ['require_frame', '无截图不对外', '默认关闭；搜索和匹配只看矩阵，截图不是上架门槛'], ['signed_url_ttl', '签名 URL 有效期', '秒'],
   ['blur_radius', '模糊半径', 'px'], ['fuzzy_limit', '模糊匹配个数上限', '每个检索词'], ['history_days', '数据保留', '天'],
   ['title_blacklist', '节目名黑名单（追加）', '逗号分隔；另会自动并入内置平台品牌和矩阵「平台」列'],
 ];
+const TIER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+function yuan(fen) { return (Number(fen) || 0) / 100; }
+function zheOfRate(rate) { return Math.round(Number(rate) * 100) / 10; }
+function packageZhe(p, beanFen) {
+  const list = (Number(p.beans) || 0) * (Number(beanFen) || 0);
+  if (!list) return 10;
+  return Math.round((Number(p.amount_fen) / list) * 100) / 10;
+}
+function zheInput(z) { return z >= 10 ? '原价' : String(z); }
+function parseZhe(v) {
+  const s = String(v).trim();
+  if (s === '原价' || s === '10' || s === '10折') return 10;
+  return Number(s.replace(/折$/, ''));
+}
+function showPriceVal(k, v) {
+  if (k === 'bean_price_fen' || k === 'evidence_fen') return yuan(v);
+  if (k === 'source_discount_rate') return zheOfRate(v);
+  return showVal(v);
+}
+function priceForm(fields, cfg) {
+  return fields.map(([k, t, s, unit]) => {
+    const ro = k === 'evidence_refund_days' ? 'disabled' : '';
+    return `<div class="fr"><div>${t}<small>${s}</small></div><div class="in"><input data-k="${k}" value="${esc(showPriceVal(k, cfg[k]))}" ${ro}><span class="un">${unit || ''}</span></div></div>`;
+  }).join('');
+}
+function parsePriceField(k, raw, old) {
+  const v = String(raw).trim();
+  if (k === 'bean_price_fen' || k === 'evidence_fen') return Math.round(Number(v) * 100);
+  if (k === 'source_discount_rate') return Number(v) / 10;
+  if (typeof old === 'number') return Number(v);
+  if (typeof old === 'boolean') return v === 'true';
+  if (Array.isArray(old) || k === 'title_blacklist') return v.split(/[,，\n]+/).map((s) => s.trim()).filter(Boolean);
+  return v;
+}
 let pricing = null, dataCfg = null;
 const showVal = (v) => Array.isArray(v) ? v.join('，') : v;
 const form = (fields, cfg) => fields.map(([k, t, s]) => `<div class="fr"><div>${t}<small>${s}</small></div><div class="in"><input data-k="${k}" value="${esc(showVal(cfg[k]))}" style="width:${Array.isArray(cfg[k]) || k === 'title_blacklist' ? 360 : 150}px"></div></div>`).join('');
@@ -129,16 +196,53 @@ function readForm(box, cfg) {
   });
   return out;
 }
+function renderPackages() {
+  const fen = pricing.bean_price_fen;
+  $('ptb').innerHTML = (pricing.packages || []).map((p, i) => {
+    const z = packageZhe(p, fen);
+    return `<tr><td><b>${TIER[i] || esc(p.id)}</b></td><td><input class="fi2" style="width:80px" data-p="${i}" data-f="beans" value="${p.beans ?? ''}"></td><td><div class="in"><input class="fi2" style="width:64px" data-p="${i}" data-f="zhe" value="${zheInput(z)}"><span class="un">${z >= 10 ? '' : '折'}</span></div></td><td><span class="chip o">${p.xpay_product_id ? '已配置' : '待定'}</span></td></tr>`;
+  }).join('');
+}
+function readPriceBox(box, cfg) {
+  const out = {};
+  box.querySelectorAll('input[data-k]').forEach((i) => {
+    if (i.disabled) return;
+    const k = i.dataset.k, val = parsePriceField(k, i.value, cfg[k]);
+    if (JSON.stringify(val) !== JSON.stringify(cfg[k])) out[k] = val;
+  });
+  return out;
+}
 async function loadPrice() {
   const r = await call('/config/pricing').catch(fail); if (!r) return; pricing = r.value;
-  $('pform').innerHTML = form(PRICE_FIELDS, pricing);
-  $('ptb').innerHTML = pricing.packages.map((p, i) => `<tr><td>${esc(p.id)}</td><td><input class="fi2" style="width:70px" data-p="${i}" data-f="beans" value="${p.beans ?? ''}"></td><td><input class="fi2" style="width:90px" data-p="${i}" data-f="amount_fen" value="${p.amount_fen}"></td><td><input class="fi2" style="width:90px" data-p="${i}" data-f="title" value="${esc(p.title)}"></td><td><input class="fi2" style="width:110px" data-p="${i}" data-f="xpay_product_id" value="${esc(p.xpay_product_id || '')}"></td></tr>`).join('');
+  $('pform').innerHTML = priceForm(PRICE_FIELDS, pricing);
+  $('pchan').innerHTML = priceForm(PRICE_CHAN, pricing);
+  renderPackages();
   $('phist').innerHTML = r.history.slice(0, 5).map((h) => `${T(h.created_at)} · ${esc(h.created_by)}`).join('<br>') || '—';
 }
+$('padd').onclick = () => {
+  if (!pricing) return;
+  const n = (pricing.packages || []).length + 1;
+  const beans = 10;
+  pricing.packages = pricing.packages || [];
+  pricing.packages.push({ id: 'p' + n, beans, amount_fen: beans * (pricing.bean_price_fen || 0), title: beans + ' 豆', xpay_product_id: '' });
+  renderPackages();
+};
 $('psave').onclick = async () => {
-  const changes = readForm($('pform'), pricing);
-  const pk = JSON.parse(JSON.stringify(pricing.packages)); let pchg = false;
-  document.querySelectorAll('#ptb input').forEach((i) => { const p = pk[i.dataset.p], f = i.dataset.f; const v = f === 'beans' || f === 'amount_fen' ? Number(i.value) : i.value.trim(); if (p[f] !== v && !(v === '' && p[f] === undefined)) { p[f] = v; pchg = true; } });
+  const changes = { ...readPriceBox($('pform'), pricing), ...readPriceBox($('pchan'), pricing) };
+  const beanFen = changes.bean_price_fen ?? pricing.bean_price_fen;
+  const pk = JSON.parse(JSON.stringify(pricing.packages || [])); let pchg = pk.length !== (pricing.packages || []).length;
+  document.querySelectorAll('#ptb input').forEach((i) => {
+    const p = pk[i.dataset.p]; if (!p) return;
+    if (i.dataset.f === 'beans') {
+      const v = Number(i.value); if (p.beans !== v) { p.beans = v; pchg = true; }
+    }
+  });
+  document.querySelectorAll('#ptb input[data-f="zhe"]').forEach((i) => {
+    const p = pk[i.dataset.p]; if (!p) return;
+    const z = parseZhe(i.value);
+    const amount = Math.round((p.beans || 0) * beanFen * (z / 10));
+    if (p.amount_fen !== amount) { p.amount_fen = amount; pchg = true; }
+  });
   if (pchg) changes.packages = pk;
   if (!Object.keys(changes).length) return toast('没有修改');
   try { await call('/config/pricing', { method: 'PUT', json: { changes } }); toast('已保存'); loadPrice(); } catch (e) { fail(e); }

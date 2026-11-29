@@ -22,6 +22,7 @@ from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
 from nadou.v3.matching import core, masked_label, match_kind
 from nadou.v3.models import AccessPass, Listing, ProgramUnlock, SearchRecord, V3Order
+from nadou.v3.placeholder import PLACEHOLDER_BLUR_PATH
 from nadou.v3.policy import ConfigStore, Policy
 
 MAX_NAMES = 200
@@ -34,6 +35,11 @@ def new_order_no(prefix: str, now: datetime) -> str:
 
 
 def visible(now: datetime, require_frame: bool = False):
+    """Published and not delayed.
+
+    ``require_frame`` is off by default: search and matching use matrix rows even
+    when no screenshot has been copied yet. Rights-list hits still delay publish.
+    """
     cond = (Listing.status == "published", Listing.publish_at <= now)
     return cond + (Listing.blur_key.is_not(None),) if require_frame else cond
 
@@ -63,7 +69,8 @@ class Images:
     def url(self, listing: Listing, variant: str) -> str | None:
         key = listing.shot_key if variant == "shot" else listing.blur_key
         if not key:
-            return None
+            # Locked thumbs must never be empty or leak platform / province.
+            return PLACEHOLDER_BLUR_PATH if variant == "blur" else None
         signed = self.store.url(key, self.ttl) if self.store is not None else None
         return signed or f"/api/v3/listings/{listing.id}/image?variant={variant}"
 
@@ -81,6 +88,7 @@ def locked_listing(listing: Listing, images: Images, now: datetime) -> dict:
 
 
 def unlocked_listing(listing: Listing, images: Images) -> dict:
+    ready = bool(listing.shot_key)
     return {
         "listing_id": listing.id,
         "platform_name": listing.platform_name,
@@ -89,8 +97,9 @@ def unlocked_listing(listing: Listing, images: Images) -> dict:
         "network_type": listing.network_type,
         "first_seen_on": _day(listing.first_seen_on),
         "last_seen_on": _day(listing.last_seen_on),
-        "image_url": images.url(listing, "shot"),
+        "image_url": images.url(listing, "shot") if ready else None,
         "thumb_url": images.url(listing, "blur"),
+        "frame_status": "ready" if ready else "frame_pending",
     }
 
 

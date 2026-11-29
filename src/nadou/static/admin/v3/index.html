@@ -28,7 +28,7 @@ td{white-space:nowrap;padding:12px 10px;border-bottom:1px solid var(--g4);vertic
 .fr .in{display:flex;align-items:center;gap:8px}.fr input{width:84px;height:38px;border:0;border-radius:19px;padding:0 16px;text-align:right;background:var(--bg);font-weight:800;font-size:16px;font-family:inherit}
 .v{display:none}.v.on{display:block}
 .mask{position:fixed;inset:0;background:rgba(11,14,19,.55);display:none;align-items:center;justify-content:center;z-index:9}.mask.on{display:flex}
-.dg{background:#fff;border-radius:24px;padding:26px;width:440px}
+.dg{background:#fff;border-radius:24px;padding:26px;width:440px}.dg.wide{width:520px}.dz.on{border-color:#14B8C9;background:var(--ice2)}.un{font-weight:600;color:var(--g1);font-size:13px;white-space:nowrap}
 .dg h3{font-size:18px;font-weight:800;margin-bottom:8px}.dg p{color:var(--g1);line-height:1.7;margin-bottom:6px}
 .dg .kv{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--g4)}
 .toast{position:fixed;left:50%;top:40px;transform:translateX(-50%);background:var(--black);color:#fff;padding:11px 22px;border-radius:22px;display:none;z-index:20}.toast.on{display:block}
@@ -57,18 +57,20 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);border-radius:12px;
 
  <div class="v" id="v-orders"><h2>订单</h2>
   <div class="tabs" id="otabs"><span data-t="evidence" class="on">委托取证</span><span data-t="source">获取来源</span><span data-t="unlock">解锁</span><span data-t="recharge">充值</span></div>
-  <div class="tb"><input id="oq" placeholder="订单号 / 用户 ID / 节目名" style="width:280px"><select id="os"><option value="">全部状态</option><option value="pending">待处理</option><option value="accepted">已接单</option><option value="done">已完成</option><option value="refunding">退款中</option><option value="refunded">已退款</option><option value="paid">已支付</option><option value="unpaid">待支付</option></select><button class="b k" id="ob">查询</button><span style="flex:1"></span><button class="b" id="oe">导出</button></div>
+  <div class="tb"><input id="oq" placeholder="订单号 / 微信昵称 / 节目名" style="width:280px"><select id="os"><option value="">全部状态</option><option value="pending">待处理</option><option value="accepted">已接单</option><option value="done">已完成</option><option value="refunding">退款中</option><option value="refunded">已退款</option><option value="paid">已支付</option><option value="unpaid">待支付</option></select><button class="b k" id="ob">查询</button><span style="flex:1"></span><button class="b" id="oe">导出</button></div>
   <div class="note" id="onote"></div>
   <div class="card"><table><thead id="oth"></thead><tbody id="otb"></tbody></table><div class="pg" id="opg"></div></div>
  </div>
 
  <div class="v" id="v-price"><h2>价格配置</h2>
   <div class="two"><div class="card" style="width:560px;padding:4px 20px;flex:none" id="pform"></div>
-  <div class="card" style="flex:1;padding:14px 18px"><div style="font-weight:800;font-size:15px;margin-bottom:6px">充值套餐</div>
-   <table><thead><tr><th>id</th><th>豆数</th><th>金额（分）</th><th>标题</th><th>虚拟支付道具</th></tr></thead><tbody id="ptb"></tbody></table>
-   <div class="mut" style="font-size:12px;margin-top:8px">通道：充值 / 取证 / 来源 可选 jsapi（微信支付商户）或 xpay（虚拟支付）。</div></div></div>
-  <div class="note" style="margin-top:14px">改价只影响之后的新订单；已下单的按下单时的价格快照结算。</div>
+  <div class="card" style="flex:1;padding:14px 18px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><div style="font-weight:800;font-size:15px">充值套餐</div><span class="chip o">档位待定</span></div>
+   <table><thead><tr><th>档位</th><th>豆数</th><th>折扣</th><th>状态</th></tr></thead><tbody id="ptb"></tbody></table>
+   <div style="margin-top:10px"><button class="b i" type="button" id="padd">+ 新增档位</button></div>
+   <div class="mut" style="font-size:12px;margin-top:8px">用户端只显示豆数和折扣，最低五折。金额按豆单价和折扣换算后以分存储。</div></div></div>
+  <div class="note" style="margin-top:14px">改价只影响之后的新订单。除同平台多节目打折外，来源和取证不叠加优惠，不做打包价；送豆、转赠本期不做。已下单的按下单时的价格快照结算。</div>
   <div style="text-align:right"><button class="b k" id="psave" style="height:40px;padding:0 30px">保存</button></div>
+  <div class="card" style="margin-top:14px;padding:4px 20px"><div style="font-weight:800;font-size:13px;padding:12px 8px 0">通道与口径</div><div id="pchan"></div></div>
   <div class="card" style="margin-top:14px;padding:10px 16px"><b>最近修改</b><div id="phist" class="mut"></div></div>
  </div>
 

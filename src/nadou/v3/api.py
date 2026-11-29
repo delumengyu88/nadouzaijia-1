@@ -19,6 +19,7 @@ from nadou.v3.fmt import iso
 from nadou.v3.ingest import data_updated_to
 from nadou.v3.models import Listing, ProgramUnlock, V3Order
 from nadou.v3.orders import Orders, handle_jsapi_notify, handle_refund_notify, order_view
+from nadou.v3.placeholder import placeholder_blur_jpeg
 from nadou.v3.policy import ConfigStore, Policy
 from nadou.v3.search import (
     Access,
@@ -376,10 +377,39 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         ).listing_unlocked(row):
             raise V3Error(403, "not_unlocked", "请先解锁该节目")
         key = row.shot_key if variant == "shot" else row.blur_key
-        data = storage().get(key) if key else None
+        if variant == "shot" and not key:
+            return JSONResponse(
+                {"status": "frame_pending", "code": "frame_pending", "message": "截图尚未就绪"},
+                headers=NO_STORE,
+            )
+        if not key:
+            return Response(
+                placeholder_blur_jpeg(),
+                media_type="image/jpeg",
+                headers={"Cache-Control": "private, max-age=86400"},
+            )
+        data = storage().get(key)
         if data is None:
-            raise not_found("截图")
+            if variant == "shot":
+                return JSONResponse(
+                    {"status": "frame_pending", "code": "frame_pending", "message": "截图尚未就绪"},
+                    headers=NO_STORE,
+                )
+            return Response(
+                placeholder_blur_jpeg(),
+                media_type="image/jpeg",
+                headers={"Cache-Control": "private, max-age=86400"},
+            )
         return Response(data, media_type="image/jpeg", headers=NO_STORE)
+
+    @app.get("/api/v3/media/placeholder-blur")
+    def placeholder_blur(user: User = Depends(user_dep)):
+        """Unified blurred thumb used when a listing has no frame. No identifying text."""
+        return Response(
+            placeholder_blur_jpeg(),
+            media_type="image/jpeg",
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
 
     # ------------------------------------------------------------ beans & recharge
 

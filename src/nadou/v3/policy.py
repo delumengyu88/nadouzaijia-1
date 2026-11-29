@@ -53,8 +53,9 @@ DATA_DEFAULTS: dict = {
     # Rights-list hits: "delay" = publish after delay_days (已定为延迟 2 周);
     # "exclude" = never publish. 后台仍可改.
     "rights_action": "delay",
-    # 没有截图的记录不对外 (会议: 没有图片的视为不良品).
-    "require_frame": True,
+    # Search and match use the matrix only; a missing screenshot is not a publish gate.
+    # The workbench switch remains so staff can turn the old gate back on if needed.
+    "require_frame": False,
     "signed_url_ttl": 300,
     "blur_radius": 8,
     "blur_width": 360,

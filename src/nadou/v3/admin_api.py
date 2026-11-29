@@ -483,14 +483,30 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             query = query.where(V3Order.status == status)
         if q:
             like = f"%{q.strip()}%"
-            query = query.where(
+            query = query.outerjoin(User, User.id == V3Order.user_id).where(
                 or_(
                     V3Order.order_no.like(like),
                     V3Order.program_name.like(like),
                     V3Order.user_id.like(like),
+                    User.display_name.like(like),
                 )
             )
         return query
+
+    def order_users(session, rows):
+        ids = {o.user_id for o in rows}
+        if not ids:
+            return {}
+        return {u.id: u for u in session.scalars(select(User).where(User.id.in_(ids)))}
+
+    def staff_order(order, user):
+        body = order_view(order, staff=True)
+        body["display_name"] = user.display_name if user and user.display_name else None
+        return body
+
+    def user_label(order, user):
+        name = user.display_name if user and user.display_name else None
+        return name or order.user_id
 
     @app.get(f"{PREFIX}/orders")
     def orders(
@@ -504,10 +520,14 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     ):
         query = order_query(kind, status, q)
         total = session.scalar(select(func.count()).select_from(query.subquery()))
-        rows = session.scalars(
-            query.order_by(V3Order.created_at.desc()).limit(limit).offset(offset)
+        rows = list(
+            session.scalars(query.order_by(V3Order.created_at.desc()).limit(limit).offset(offset))
         )
-        return {"total": total, "items": [order_view(o, staff=True) for o in rows]}
+        users = order_users(session, rows)
+        return {
+            "total": total,
+            "items": [staff_order(o, users.get(o.user_id)) for o in rows],
+        }
 
     @app.get(f"{PREFIX}/orders/export")
     def export_orders(
@@ -535,7 +555,9 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                 "微信交易号",
             ]
         )
-        for o in session.scalars(order_query(kind, status, None).order_by(V3Order.created_at)):
+        rows = list(session.scalars(order_query(kind, status, None).order_by(V3Order.created_at)))
+        users = order_users(session, rows)
+        for o in rows:
             content = "；".join(
                 f"{i.get('program_name') or i.get('package_id')}"
                 f"{'@' + i['platform_name'] if i.get('platform_name') else ''}"
@@ -547,7 +569,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                     o.kind,
                     STATUS_TEXT[o.status],
                     o.channel,
-                    o.user_id,
+                    user_label(o, users.get(o.user_id)),
                     content,
                     o.beans,
                     f"{o.amount_fen / 100:.2f}",

@@ -865,3 +865,95 @@ def test_legacy_membership_converts_remaining_days_to_beans(session, clock):
     assert len(rows) == 1
     assert rows[0].kind == "legacy" and rows[0].delta == 5 and rows[0].order_no == "NLEGACY0001"
     assert "老会员折算" in (rows[0].note or "")
+
+
+def test_listings_without_frames_are_searchable_and_use_placeholder_thumb(env):
+    _ingest(env.session, env.clock.now, env.store)
+    row = env.session.scalar(select(Listing).where(Listing.program_name == "狂飙").limit(1))
+    row.blur_key = None
+    row.shot_key = None
+    env.session.commit()
+    user, headers = env.user()
+    found = _search(env, headers, ["狂飙"])
+    assert found["results"][0]["hit"] is True
+    program = found["results"][0]["programs"][0]
+    item = next(x for x in program["listings"] if x["listing_id"] == row.id)
+    assert set(item) == LOCKED_KEYS
+    assert item["thumb_url"]
+    assert "placeholder-blur" in item["thumb_url"]
+    assert "平台" not in item["thumb_url"]
+    low = item["thumb_url"].lower()
+    assert "province" not in low and "platform" not in low
+    thumb = env.client.get(item["thumb_url"], headers=headers)
+    assert thumb.status_code == 200, thumb.text
+    assert thumb.headers["content-type"].startswith("image/jpeg")
+    assert thumb.content[:2] == b"\xff\xd8"
+
+
+def test_unlocked_shot_without_frame_returns_frame_pending(env):
+    _ingest(env.session, env.clock.now, env.store)
+    row = env.session.scalar(select(Listing).where(Listing.program_name == "狂飙").limit(1))
+    row.blur_key = None
+    row.shot_key = None
+    env.session.commit()
+    user, headers = env.user()
+    _beans(env, user, 1)
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    unlocked = env.client.post(
+        "/api/v3/unlock",
+        json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-u-pending"},
+        headers=headers,
+    )
+    assert unlocked.status_code == 200, unlocked.text
+    detail = env.client.get(f"/api/v3/listings/{row.id}", headers=headers)
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    assert body["frame_status"] == "frame_pending"
+    assert body["image_url"] is None
+    assert body["thumb_url"]
+    shot = env.client.get(f"/api/v3/listings/{row.id}/image?variant=shot", headers=headers)
+    assert shot.status_code == 200, shot.text
+    assert shot.json()["status"] == "frame_pending"
+    assert shot.json()["code"] == "frame_pending"
+    blur = env.client.get(f"/api/v3/listings/{row.id}/image?variant=blur", headers=headers)
+    assert blur.status_code == 200 and blur.content[:2] == b"\xff\xd8"
+
+
+def test_order_list_prefers_nickname_and_falls_back_to_id(env, gateway, pay_keys):  # noqa: F811
+    _ingest(env.session, env.clock.now, env.store)
+    named, headers = env.user()
+    named.display_name = "示例用户甲"
+    env.session.commit()
+    _beans(env, named, 1)
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    assert (
+        env.client.post(
+            "/api/v3/unlock",
+            json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-u-nick"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
+    created = env.client.post("/api/v3/evidence/orders", json={"listing_id": lid}, headers=headers)
+    assert created.status_code == 200, created.text
+    no = created.json()["order"]["order_no"]
+    txn = transaction(no, amount={"total": 50000, "payer_total": 50000, "currency": "CNY"})
+    assert _notify(env, pay_keys, txn).status_code == 204
+    listed = env.client.get("/api/v1/admin/v3/orders?kind=evidence", headers=env.support).json()
+    row = next(x for x in listed["items"] if x["order_no"] == no)
+    assert row["display_name"] == "示例用户甲"
+    by_name = env.client.get(
+        "/api/v1/admin/v3/orders?kind=evidence&q=示例用户甲", headers=env.support
+    ).json()
+    assert any(x["order_no"] == no for x in by_name["items"])
+    named.display_name = None
+    env.session.commit()
+    again = env.client.get("/api/v1/admin/v3/orders?kind=evidence", headers=env.support).json()
+    row = next(x for x in again["items"] if x["order_no"] == no)
+    assert row["display_name"] is None
+    assert row["user_id"] == named.id
+
+
+def test_require_frame_defaults_off(env):
+    assert ConfigStore.get(env.session, "data")["require_frame"] is False
