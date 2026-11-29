@@ -12,8 +12,8 @@
     <view class="pg-nm">{{item.label}}</view>
     <view class="small">检索于 {{item.when}}</view>
     <view class="pg-ct">
-      <text class="chip">{{item.query_count}} 个节目</text>
-      <text class="chip ice">命中 {{item.hit_programs}}</text>
+      <text class="chip">{{item.hitText}}</text>
+      <text class="chip ice" wx:if="{{item.unlockedText}}">{{item.unlockedText}}</text>
     </view>
   </view>
   <text class="chev">›</text>

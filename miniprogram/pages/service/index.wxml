@@ -6,9 +6,8 @@
 </view>
 <view style="height: {{navHeight}}px;"></view>
 <view class="card center">
-  <view class="h2">添加客服企业微信</view>
+  <view class="h2">联系客服</view>
   <view class="small mt">来源、取证对接，退款咨询，问题反馈</view>
-  <view class="qr"></view>
   <button class="btn" style="margin-top: 28rpx;" open-type="contact">联系客服</button>
 </view>
 <view class="card row sp">

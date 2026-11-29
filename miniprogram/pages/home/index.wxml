@@ -1,29 +1,29 @@
 <view class="tab-page">
-  <view class="hero" style="padding-top: {{statusBarHeight}}px;">
-    <view class="nav-bar"></view>
-    <view class="hero-row">
-      <view class="grow">
-        <view class="h1">侵权线索，</view>
-        <view class="h1"><text class="mark">免费先查</text></view>
-        <view class="sub mt">免费查线索，一键委托取证</view>
-      </view>
-      <image class="mascot" src="/assets/mascot.png" mode="aspectFit" />
+  <view class="hero home-hero">
+    <view class="home-copy" style="padding-top: {{headerTop}}px;">
+      <view class="h1">侵权线索，</view>
+      <view class="h1"><text class="mark">免费先查</text></view>
+      <view class="sub mt">免费查线索，一键委托取证</view>
     </view>
-  </view>
-  <view class="flow">
-    <view class="flow-step"><view class="flow-ico">搜</view>免费搜索</view>
-    <view class="flow-line"></view>
-    <view class="flow-step"><view class="flow-ico">解</view>解锁线索</view>
-    <view class="flow-line"></view>
-    <view class="flow-step"><view class="flow-ico">源</view>获取来源</view>
-    <view class="flow-line"></view>
-    <view class="flow-step last"><view class="flow-ico">证</view>委托取证</view>
+    <image class="home-mascot" style="top: {{headerTop}}px;" src="/assets/mascot.png" mode="aspectFit" />
+    <view class="hi" style="top: {{capsuleTop}}px; right: {{capsulePad}}px;">Hi</view>
+    <image class="deco-star" style="top: {{capsuleTop}}px; right: {{capsuleStar}}px;" src="/assets/star.png" mode="aspectFit" />
+    <view class="flow">
+      <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-search.png" mode="aspectFit" /></view>免费搜索</view>
+      <view class="flow-line"></view>
+      <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-lock.png" mode="aspectFit" /></view>解锁线索</view>
+      <view class="flow-line"></view>
+      <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-globe.png" mode="aspectFit" /></view>获取来源</view>
+      <view class="flow-line"></view>
+      <view class="flow-step last"><view class="flow-ico"><image src="/assets/ico-flow-shield.png" mode="aspectFit" /></view>委托取证</view>
+    </view>
   </view>
   <view class="pad">
     <view class="search">
-      <input placeholder="输入节目名" value="{{keyword}}" bindinput="onInput" confirm-type="search" bindconfirm="go" />
-      <view class="tool" bindtap="openSheet">贴</view>
-      <view class="tool" bindtap="pickFile">传</view>
+      <input placeholder="输入节目名，模糊也能搜" value="{{keyword}}" bindinput="onInput" confirm-type="search" bindconfirm="go" />
+      <view class="tool-gap"></view>
+      <view class="tool" bindtap="openSheet"><image src="/assets/ico-paste.png" mode="aspectFit" /></view>
+      <view class="tool" bindtap="pickFile"><image src="/assets/ico-upload.png" mode="aspectFit" /></view>
       <view class="go-round" bindtap="go">→</view>
     </view>
     <view class="small mt">{{updated}}</view>
@@ -39,16 +39,22 @@
     <view class="sheet" catchtap="noop">
       <view class="sheet-close" bindtap="closeSheet">×</view>
       <view class="sheet-title">批量检索</view>
-      <view class="small mb">换行、逗号或顿号分隔，自动去重，一次最多 200 个</view>
-      <textarea class="ta" placeholder="粘贴节目名" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
-      <view class="small mt">已识别 {{recognized}} 个节目 · 自动去重</view>
+      <view class="small mb">一次查多个节目，检索免费</view>
+      <textarea class="ta" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
+      <view class="bq-foot">
+        <text class="small">已识别 {{recognized}} 个节目</text>
+        <text class="small">自动去重</text>
+      </view>
       <view class="small" wx:if="{{invalidCount}}">有 {{invalidCount}} 行无法识别</view>
-      <view class="or">或</view>
-      <view class="btn lite" bindtap="pickFile">上传 Excel / CSV</view>
+      <view class="or-line"><text>或</text></view>
+      <view class="drop" bindtap="pickFile"><image src="/assets/ico-upload.png" mode="aspectFit" />上传表单（Excel / CSV）</view>
       <view class="small center mt" wx:if="{{fileName}}">{{fileName}}</view>
-      <view class="small center mt link" bindtap="template">第一列填节目名 · 下载模板</view>
-      <view class="btn mt" style="margin-top: 28rpx;" bindtap="startBatch">开始检索</view>
-      <view class="small center mt">节目很多？联系客服线下报价</view>
+      <view class="small center mt">第一列填节目名 · <text class="link" bindtap="template">下载模板</text></view>
+      <view class="btn ink" style="margin-top: 28rpx;" bindtap="startBatch">
+        <text>开始检索（免费）</text>
+        <view class="go-ice"><image src="/assets/ico-arrow.png" mode="aspectFit" /></view>
+      </view>
+      <view class="small center mt" bindtap="askService">节目很多？联系客服线下报价 ›</view>
     </view>
   </view>
   <privacy-popup />

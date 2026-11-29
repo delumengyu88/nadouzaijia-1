@@ -1,6 +1,7 @@
 Component({
   data: {
     selected: 0,
+    hidden: false,
     list: [
       { pagePath: '/pages/home/index', text: '找线索', icon: '/assets/tab-search.png', iconOn: '/assets/tab-search-on.png' },
       { pagePath: '/pages/shop/index', text: '豆铺', icon: '/assets/tab-bean.png', iconOn: '/assets/tab-bean-on.png' },

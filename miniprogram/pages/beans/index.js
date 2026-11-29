@@ -37,14 +37,15 @@ Page({
     self.loading = true
     return api.beans(30, beforeId).then(function (body) {
       var batch = (body.ledger || []).map(function (row) {
-        var sign = row.delta > 0 ? '+' : ''
         return {
           id: row.id,
           kind: row.kind,
           side: view.ledgerSide(row.kind),
           title: row.kind_text || view.kindText(row.kind),
-          note: row.note || view.monthDay(row.created_at),
-          delta: sign + row.delta + ' 豆'
+          note: row.note || '',
+          when: view.dateTime(row.created_at) || view.monthDay(row.created_at),
+          plus: row.delta > 0,
+          delta: (row.delta > 0 ? '+' : '−') + Math.abs(row.delta) + ' 豆'
         }
       })
       var items = beforeId ? self.data.items.concat(batch) : batch

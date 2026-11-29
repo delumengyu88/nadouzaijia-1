@@ -12,12 +12,24 @@ function clock(iso) {
 }
 
 function lineTitle(order) {
-  var names = (order.items || []).map(function (item) { return item.program_name }).filter(Boolean)
-  var unique = []
-  names.forEach(function (name) { if (unique.indexOf(name) < 0) unique.push(name) })
-  if (!unique.length) return order.order_no
-  if (unique.length === 1) return unique[0]
-  return unique[0] + ' 等 ' + unique.length + ' 个节目'
+  var items = order.items || []
+  var names = []
+  var platforms = []
+  items.forEach(function (item) {
+    if (item.program_name && names.indexOf(item.program_name) < 0) names.push(item.program_name)
+    var platform = item.platform_name || ''
+    if (platform && platforms.indexOf(platform) < 0) platforms.push(platform)
+  })
+  if (!names.length) return order.order_no
+  if (order.kind === 'unlock') {
+    if (names.length === 1) return '《' + names[0] + '》'
+    return '批量解锁 · ' + names.length + ' 个节目'
+  }
+  var title = '《' + names[0] + '》'
+  if (names.length > 1) title += ' 等 ' + names.length + ' 个节目'
+  if (platforms.length === 1) title += ' · ' + platforms[0]
+  else if (platforms.length > 1) title += ' · ' + platforms[0] + ' 等'
+  return title
 }
 
 Page({
@@ -45,10 +57,12 @@ Page({
           var sub = ''
           if (order.kind === 'unlock' || order.kind === 'source') sub = (order.beans || 0) + ' 豆'
           if (order.kind === 'evidence') sub = view.yuanLabel(order.amount_fen)
+          var statusText = order.status_text || ''
+          if (order.kind === 'evidence' && order.status === 'refunding') statusText = '未取回 · 退款中'
           return {
             order_no: order.order_no,
             title: lineTitle(order),
-            status_text: order.status_text || '',
+            status_text: statusText,
             tone: view.statusTone(order.status),
             sub: sub,
             when: clock(order.created_at)

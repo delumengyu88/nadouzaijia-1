@@ -1,15 +1,15 @@
-<view class="nav clear" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar"><view class="nav-title">已提交</view></view>
-</view>
 <view class="done">
-  <view style="height: {{navHeight}}px;"></view>
-  <image class="mascot bob" src="/assets/mascot.png" mode="aspectFit" />
-  <view class="h1" style="font-size: 48rpx;">已提交</view>
+  <view class="ghost">DONE</view>
+  <image class="deco-star" style="left: 36rpx; top: 280rpx;" src="/assets/star.png" mode="aspectFit" />
+  <image class="deco-spark" style="right: 48rpx; top: 220rpx;" src="/assets/spark.png" mode="aspectFit" />
+  <image class="deco-star" style="right: 24rpx; top: 420rpx; width: 44rpx; height: 44rpx;" src="/assets/star.png" mode="aspectFit" />
+  <image class="mascot bob" style="margin-top: 180rpx;" src="/assets/mascot.png" mode="aspectFit" />
+  <view class="h1" style="margin-top: 16rpx;"><text class="mark">已提交</text></view>
   <view class="sub mt">客服会通过企业微信联系你</view>
-  <view class="card" style="margin-top: 32rpx; width: 100%;">
-    <view class="kv"><text class="k">订单号</text><text>{{orderNo}}</text></view>
-    <view class="small">可在「我的」里查看进度。取证进度只显示状态。</view>
+  <view class="small mt">处理结果请在「我的」对应记录的详情里查看</view>
+  <view class="small mt" wx:if="{{orderNo}}">订单号 {{orderNo}}</view>
+  <view class="done-bar">
+    <view class="btn lite" bindtap="home">返回首页</view>
+    <view class="btn main" bindtap="records">{{kind === 'evidence' ? '取证记录' : '来源记录'}}</view>
   </view>
-  <button class="btn" style="margin-top: 28rpx;" bindtap="home">返回首页</button>
-  <button class="btn lite" style="margin-top: 20rpx;" bindtap="records">查看记录</button>
 </view>

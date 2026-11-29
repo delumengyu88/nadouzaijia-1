@@ -19,9 +19,15 @@
     <text class="link" data-name="{{item.program_name}}" bindtap="download">下载报告</text>
   </view>
   <view class="hit" wx:for="{{item.rows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="open">
+    <view class="shot">
+      <image wx:if="{{row.thumb}}" src="{{row.thumb}}" mode="aspectFill" />
+    </view>
     <view class="grow">
       <view class="pg-nm">{{row.platform_name}}</view>
-      <view class="small">{{row.platform_type}}<text wx:if="{{row.last_seen_on}}"> · 上架日期 {{row.last_seen_on}}</text></view>
+      <view class="small" wx:if="{{row.last_seen_on}}">上架日期 {{row.last_seen_on}}</view>
+      <view class="mt">
+        <text class="small">《{{item.program_name}}》</text>
+      </view>
     </view>
     <text class="chev">›</text>
   </view>

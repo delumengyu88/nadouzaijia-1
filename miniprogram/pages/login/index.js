@@ -4,7 +4,7 @@ var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 
 Page({
-  data: { statusBarHeight: 20, agreed: false, loading: false },
+  data: { statusBarHeight: 20, capsuleTop: 48, capsulePad: 96, agreed: false, loading: false },
   onLoad: function () {
     this.setData(nav.layout())
   },

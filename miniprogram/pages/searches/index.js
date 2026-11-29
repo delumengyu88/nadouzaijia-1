@@ -20,12 +20,16 @@ Page({
       self.setData({
         loaded: true,
         items: (body.items || []).map(function (item) {
+          var count = item.query_count || (item.names || []).length
+          var unlocked = Array.isArray(item.unlocked_programs) ? item.unlocked_programs.length : null
+          var unlockedText = ''
+          if (unlocked !== null) unlockedText = count > 1 ? ('已解锁 ' + unlocked + ' 个') : (unlocked ? '已解锁' : '')
           return {
             search_id: item.search_id,
-            label: (item.names || []).join('、') || '检索',
-            when: view.monthDay(item.searched_at),
-            query_count: item.query_count || (item.names || []).length,
-            hit_programs: item.hit_programs || 0
+            label: count > 1 ? ('批量检索 · ' + count + ' 个节目') : ('《' + ((item.names || [])[0] || '检索') + '》'),
+            when: view.dateTime(item.searched_at) || view.monthDay(item.searched_at),
+            hitText: '命中 ' + (item.hit_programs || 0) + ' 个节目',
+            unlockedText: unlockedText
           }
         })
       })

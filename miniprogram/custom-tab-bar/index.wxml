@@ -1,4 +1,4 @@
-<view class="bar">
+<view class="bar {{hidden ? 'off' : ''}}">
   <view class="item" wx:for="{{list}}" wx:key="pagePath" data-path="{{item.pagePath}}" data-index="{{index}}" bindtap="switchTab">
     <view class="pill {{selected === index ? 'on' : ''}}">
       <image class="icon" src="{{selected === index ? item.iconOn : item.icon}}" mode="aspectFit" />

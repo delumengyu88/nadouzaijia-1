@@ -17,6 +17,10 @@ function splitTitles(text) {
 Page({
   data: {
     statusBarHeight: 20,
+    headerTop: 96,
+    capsuleTop: 48,
+    capsulePad: 96,
+    capsuleStar: 168,
     keyword: '',
     updated: '数据定期更新',
     recent: [],
@@ -32,6 +36,7 @@ Page({
   },
   onShow: function () {
     nav.syncTab(this, 0)
+    nav.setTab(this, this.data.sheet)
     if (!guard.ensure()) return
     var draft = ''
     try { draft = wx.getStorageSync('nadou.homeDraft') || '' } catch (err) { draft = '' }
@@ -44,6 +49,12 @@ Page({
   onPullDownRefresh: function () {
     var self = this
     this.load().then(function () { wx.stopPullDownRefresh() }, function () { wx.stopPullDownRefresh() })
+  },
+  onHide: function () {
+    nav.setTab(this, false)
+  },
+  onUnload: function () {
+    nav.setTab(this, false)
   },
   load: function () {
     var self = this
@@ -90,9 +101,15 @@ Page({
   },
   openSheet: function () {
     this.setData({ sheet: true })
+    nav.setTab(this, true)
   },
   closeSheet: function () {
     this.setData({ sheet: false })
+    nav.setTab(this, false)
+  },
+  askService: function () {
+    this.closeSheet()
+    wx.navigateTo({ url: '/pages/service/index' })
   },
   noop: function () {},
   onPaste: function (e) {
@@ -111,13 +128,13 @@ Page({
       return
     }
     if (body.truncated) ui.tell('已按前 200 个节目检索')
-    this.setData({ sheet: false })
+    this.closeSheet()
     this.run(titles)
   },
   startBatch: function () {
     var self = this
     if (self.data.parsed && self.data.parsed.length) {
-      self.setData({ sheet: false })
+      self.closeSheet()
       self.run(self.data.parsed)
       return
     }
@@ -137,7 +154,7 @@ Page({
   },
   pickFile: function () {
     var self = this
-    this.setData({ sheet: true })
+    this.openSheet()
     wx.chooseMessageFile({
       count: 1,
       type: 'file',

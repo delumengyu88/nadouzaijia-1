@@ -1,5 +1,6 @@
 var api = require('../../api/v3')
 var guard = require('../../utils/guard')
+var media = require('../../utils/media')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 
@@ -27,10 +28,34 @@ Page({
         map[key].rows.push(item)
       })
       self.setData({ groups: groups, loaded: true })
+      self.fillThumbs(groups)
     }, function (error) {
       self.setData({ loaded: true })
       ui.fail(error)
     })
+  },
+  fillThumbs: function (groups) {
+    var jobs = []
+    groups.forEach(function (group) {
+      group.rows.forEach(function (row) {
+        if (row.thumb_url && !row.thumb) jobs.push(row)
+      })
+    })
+    var cursor = 0
+    var self = this
+    function next() {
+      if (cursor >= jobs.length) return
+      var row = jobs[cursor++]
+      media.download(row.thumb_url).then(function (path) {
+        if (path) {
+          row.thumb = path
+          self.setData({ groups: groups })
+        }
+        next()
+      })
+    }
+    next()
+    next()
   },
   open: function (e) {
     wx.navigateTo({ url: '/pages/listing/index?id=' + e.currentTarget.dataset.id })

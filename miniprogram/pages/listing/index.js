@@ -31,6 +31,8 @@ Page({
   onLoad: function (query) {
     this.setData(nav.layout())
     this.id = query.id || ''
+    if (query.match === 'fuzzy') this.setData({ matchText: '模糊匹配' })
+    if (query.match === 'exact') this.setData({ matchText: '精准匹配' })
     this.evidenceChannel = 'jsapi'
     this.refundDays = 30
     this.evidenceFen = 50000

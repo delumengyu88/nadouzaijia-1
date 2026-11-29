@@ -22,11 +22,11 @@
 </view>
 <view class="card row sp" wx:if="{{ready}}">
   <view class="menu-name">视频提供方来源</view>
-  <button class="btn lite sm" bindtap="onSource">{{sourceLabel}}</button>
+  <view class="btn lite sm" style="margin-left: auto;" bindtap="onSource">{{sourceLabel}}</view>
 </view>
 <view class="card row sp" wx:if="{{ready}}">
   <view class="menu-name">委托取证</view>
-  <button class="btn lite sm" bindtap="onEvidence">{{evidenceLabel}}</button>
+  <view class="btn lite sm" style="margin-left: auto;" bindtap="onEvidence">{{evidenceLabel}}</view>
 </view>
 <view class="empty" wx:if="{{error}}">
   <view class="menu-name">{{error}}</view>

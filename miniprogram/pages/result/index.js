@@ -30,6 +30,13 @@ Page({
     lockedCount: 0,
     queryLabel: '',
     searchedText: '',
+    updatedText: '',
+    emptyTitle: '',
+    programTotal: 0,
+    hitPrograms: 0,
+    unlockedSingle: false,
+    sheetTitle: '',
+    totalBeans: 0,
     bar: '',
     barSub: '',
     showDiscount: false,
@@ -59,6 +66,10 @@ Page({
       self.discountMin = body.source_discount_min_programs || 2
       self.sourceChannel = body.source_channel || 'jsapi'
     }, function () {})
+    api.home().then(function (body) {
+      var day = view.monthDay(body.data_updated_to)
+      if (day) self.setData({ updatedText: '数据更新至 ' + day })
+    }, function () {})
     if (this.searchId && this.historical) this.loadHistory()
     else this.loadPending()
   },
@@ -85,7 +96,12 @@ Page({
   run: function (names) {
     var self = this
     this.names = names
-    this.setData({ phase: 'loading', title: '搜索结果', queryLabel: names.slice(0, 2).join('、') })
+    this.setData({
+      phase: 'loading',
+      title: '搜索结果',
+      queryLabel: names.length === 1 ? names[0] : (names.length + ' 个节目'),
+      loadingTitle: names.length === 1 ? ('《' + names[0] + '》') : (names.length + ' 个节目')
+    })
     api.search(names).then(function (body) {
       self.searchId = body.search_id || ''
       self.historical = false
@@ -126,11 +142,16 @@ Page({
       title: historical ? '历史结果' : '搜索结果',
       misses: this.model.misses,
       missText: this.model.misses.join('、'),
+      programTotal: this.model.programs.length + this.model.misses.length,
+      hitPrograms: this.model.programs.length,
+      unlockedSingle: !!(this.model.single && this.model.programs[0] && this.model.programs[0].unlocked),
       listingTotal: this.model.listingTotal,
       exactListings: this.model.exactListings,
       fuzzyListings: this.model.fuzzyListings,
       lockedCount: this.model.lockedCount,
-      queryLabel: (this.names || []).slice(0, 2).join('、') || '检索结果'
+      queryLabel: (this.names || []).length === 1 ? this.names[0] : ((this.names || []).slice(0, 2).join('、') || '检索结果'),
+      emptyTitle: (this.names || []).length === 1 ? ('《' + this.names[0] + '》') : ((this.names || []).join('、') || ''),
+      loadingTitle: (this.names || []).length === 1 ? ('《' + this.names[0] + '》') : (((this.names || []).length || 0) + ' 个节目')
     })
     this.publish()
     this.fillThumbs()
@@ -147,7 +168,8 @@ Page({
       return
     }
     var filter = this.data.filter
-    var visiblePrograms = view.applyFilter({ programs: programs }, filter)
+    var batch = !this.model.single
+    var visiblePrograms = batch ? programs : view.applyFilter({ programs: programs }, filter)
     var visible = []
     visiblePrograms.forEach(function (program) {
       program.listings.forEach(function (row) { visible.push(row) })
@@ -254,7 +276,8 @@ Page({
       })
     })
     if (!unlocked) return
-    wx.navigateTo({ url: '/pages/listing/index?id=' + id + '&search_id=' + this.searchId })
+    var match = e.currentTarget.dataset.match || ''
+    wx.navigateTo({ url: '/pages/listing/index?id=' + id + '&search_id=' + this.searchId + (match ? '&match=' + match : '') })
   },
   targetNames: function () {
     if (this.model.single && this.model.programs[0] && !this.model.programs[0].unlocked && this.data.bar === 'unlock') {
@@ -319,29 +342,55 @@ Page({
   },
   renderQuote: function (kind, quote, keys) {
     var beans = (quote.unit || 'beans') === 'beans' || quote.balance !== undefined
+    var counts = {}
+    ;(this.model.programs || []).forEach(function (program) {
+      counts[program.program_name] = program.platform_count
+    })
+    var platforms = {}
+    ;(quote.items || []).forEach(function (item) {
+      if (item.platform_name) platforms[item.platform_name] = true
+    })
     var items = (quote.items || []).map(function (item, index) {
-      var price = beans ? (item.beans || item.price) + ' 豆' : view.yuanLabel(item.price)
-      if (item.discounted) price = price + '（五折）'
+      var amount = beans ? (item.beans || item.price) : item.price
+      var sub = item.platform_name || ''
+      if (!sub && counts[item.program_name]) sub = '命中 ' + counts[item.program_name] + ' 个平台'
       return {
         key: item.listing_id || item.program_name || String(index),
-        name: item.program_name + (item.platform_name ? ' · ' + item.platform_name : ''),
-        price: price
+        name: '《' + (item.program_name || '') + '》',
+        sub: sub,
+        tag: item.discounted ? '五折' : '',
+        listText: item.discounted && item.list_price ? (item.list_price + ' 豆') : '',
+        priceText: beans ? (amount + ' 豆') : view.yuanLabel(amount)
       }
     })
     var note = ''
+    var hint = ''
+    var title = kind === 'unlock' ? '确认解锁' : '获取视频提供方来源'
     if (kind === 'unlock') {
+      hint = keys.length === 1
+        ? '解锁整个节目，看它全部命中平台的详情'
+        : ('解锁 ' + keys.length + ' 个节目，按节目累加，没有折扣')
       note = '仅对本次检索有效。再次检索会重新报价，有新的平台数据时需要再次解锁。'
       if ((quote.already_unlocked || []).length) note += ' 本次已解锁、不再扣豆：' + quote.already_unlocked.join('、')
+    } else if (quote.discount_applied) {
+      hint = '同一平台 2 个节目起五折'
+      note = '未查到来源不退豆。'
+    } else if (Object.keys(platforms).length >= 2) {
+      hint = '本单含 2 个及以上平台，全部按原价计'
+      note = '未查到来源不退豆。'
     } else {
-      note = '同一订单里只有一个平台、且包含 2 个及以上节目时，每条按五折。未查到来源不退豆。'
-      if (this.skippedSource) note += ' 已有来源订单的 ' + this.skippedSource + ' 条已跳过。'
+      hint = '按“节目 × 平台”计费'
+      note = '未查到来源不退豆。'
     }
+    if (this.skippedSource) note += ' 已有来源订单的 ' + this.skippedSource + ' 条已跳过。'
     this.expected = quote.total
     this.setData({
       sheet: kind,
-      sheetHint: kind === 'unlock' ? '按节目计费，没有折扣' : (quote.discount_applied ? '本单享受同平台五折' : '本单按原价'),
+      sheetTitle: title,
+      sheetHint: hint,
       quoteItems: items,
       quoteNote: note,
+      totalBeans: quote.total,
       totalText: beans ? (quote.total + ' 豆') : view.yuanLabel(quote.total),
       balance: quote.balance || 0,
       after: quote.after || 0,

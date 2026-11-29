@@ -19,6 +19,19 @@ function monthDay(value) {
   return Number(m[2]) + '月' + Number(m[3]) + '日'
 }
 
+function dateTime(iso) {
+  var matched = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(iso || ''))
+  return matched ? matched[1] + ' ' + matched[2] : ''
+}
+
+function fileSize(bytes) {
+  var n = Number(bytes) || 0
+  if (!n) return ''
+  if (n < 1024) return n + ' B'
+  if (n < 1024 * 1024) return Math.round(n / 1024) + ' KB'
+  return (n / 1024 / 1024).toFixed(1) + ' MB'
+}
+
 function discountText(rate) {
   var n = Number(rate)
   if (!isFinite(n) || n >= 0.99) return '原价'
@@ -193,7 +206,17 @@ function messageOf(error) {
 
 function evidenceSteps(status) {
   if (status === 'refunding' || status === 'refunded') {
-    return { refund: true, status: status, label: status === 'refunded' ? '已退款' : '退款中' }
+    var done = status === 'refunded'
+    return {
+      refund: true,
+      status: status,
+      label: done ? '已退款' : '未取回 · 退款中',
+      steps: [
+        { label: '已接单', done: true, current: false },
+        { label: '未取回', done: true, current: false },
+        { label: done ? '已退款' : '退款中', done: done, current: !done }
+      ]
+    }
   }
   var order = ['pending', 'accepted', 'done']
   var labels = ['待处理', '已接单', '已完成']
@@ -210,10 +233,12 @@ function evidenceSteps(status) {
 }
 
 function statusTone(status) {
-  if (status === 'done' || status === 'paid') return 'dark'
+  if (status === 'done') return 'dark'
+  if (status === 'paid') return ''
   if (status === 'refunding' || status === 'refunded') return 'pink'
-  if (status === 'pending' || status === 'accepted') return 'ice'
-  return 'gray'
+  if (status === 'accepted') return 'ice'
+  if (status === 'pending') return 'line'
+  return ''
 }
 
 function kindText(kind) {
@@ -236,6 +261,8 @@ module.exports = {
   yuan: yuan,
   yuanLabel: yuanLabel,
   monthDay: monthDay,
+  dateTime: dateTime,
+  fileSize: fileSize,
   discountText: discountText,
   packageHint: packageHint,
   splitMask: splitMask,
