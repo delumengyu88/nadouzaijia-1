@@ -155,6 +155,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             "source_discount_rate": p["source_discount_rate"],
             "source_discount_min_programs": p["source_discount_min_programs"],
             "evidence_fen": p["evidence_fen"],
+            "evidence_price_beans": p["evidence_price_beans"],
             "evidence_refund_days": p["evidence_refund_days"],
             "evidence_auto_refund": p["evidence_auto_refund"],
             **Policy(p).channels_public(),

@@ -25,7 +25,7 @@ from nadou.v3.ingest import (
     replace_rights,
 )
 from nadou.v3.matching import masked_label, match_kind
-from nadou.v3.models import BeanLedger, Listing, V3Order
+from nadou.v3.models import BeanAccount, BeanLedger, Listing, V3Order
 from nadou.v3.policy import ConfigStore
 from nadou.v3.recognize_client import set_recognize_client
 from nadou.v3.recognize_storage import set_recognize_storage
@@ -120,6 +120,30 @@ def _beans(env, user, delta):
         json={"delta": delta, "note": "测试加豆", "request_id": uuid4().hex},
     )
     assert r.status_code == 200, r.text
+
+
+
+def _force_jsapi(env, *, recharge=False, evidence=False):
+    """Keep leftover WeChat-path tests on jsapi after beans/xpay became the defaults."""
+    changes = {}
+    if recharge:
+        changes.update(
+            {
+                "recharge_channel": "jsapi",
+                "recharge_channel_ios": "jsapi",
+                "recharge_channel_android": "jsapi",
+            }
+        )
+    if evidence:
+        changes.update(
+            {
+                "evidence_channel": "jsapi",
+                "evidence_channel_ios": "jsapi",
+                "evidence_channel_android": "jsapi",
+            }
+        )
+    ConfigStore.put(env.session, "pricing", changes, env.clock.now, "t")
+    env.session.commit()
 
 
 # ---------------------------------------------------------------- matching & import
@@ -318,6 +342,7 @@ def _notify(env, pay_keys, txn, path="/api/v3/pay/wechat/notify"):  # noqa: F811
 
 
 def test_recharge_credits_beans_once(env, gateway, pay_keys):  # noqa: F811
+    _force_jsapi(env, recharge=True)
     user, headers = env.user()
     r = env.client.post(
         "/api/v3/recharge/orders",
@@ -344,6 +369,7 @@ def test_recharge_credits_beans_once(env, gateway, pay_keys):  # noqa: F811
 def test_jsapi_recharge_502_includes_wechat_code(env, gateway):
     from nadou.payments.gateway import WeChatUpstreamError
 
+    _force_jsapi(env, recharge=True)
     gateway.fail = True
     gateway.fail_exc = WeChatUpstreamError(403, "NO_AUTH", "商户号未开通此产品权限")
     user, headers = env.user("openid-jsapi-502")
@@ -401,6 +427,7 @@ def test_source_discount_rules_and_deduct(env):
 
 
 def test_evidence_flow_deliver_and_refund(env, gateway, pay_keys):  # noqa: F811
+    _force_jsapi(env, evidence=True)
     _ingest(env.session, env.clock.now, env.store)
     user, headers = env.user()
     _beans(env, user, 1)
@@ -470,6 +497,114 @@ def test_evidence_flow_deliver_and_refund(env, gateway, pay_keys):  # noqa: F811
     gateway.refund_status = "SUCCESS"
     done = env.client.post(f"/api/v1/admin/v3/orders/{no2}/refund-sync", headers=env.support).json()
     assert done["status"] == "refunded"
+
+
+
+def test_evidence_beans_deducts_refunds_and_is_idempotent(env):
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    _beans(env, user, 40)
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    assert (
+        env.client.post(
+            "/api/v3/unlock",
+            json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-u-ev-beans"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
+    # 39 beans left after unlock; raise the price to assert shortfall, then restore 28.
+    ConfigStore.put(env.session, "pricing", {"evidence_price_beans": 50}, env.clock.now, "t")
+    env.session.commit()
+    short = env.client.post(
+        "/api/v3/evidence/orders",
+        json={"listing_id": lid, "client_os": "android", "request_id": "req-ev-short"},
+        headers=headers,
+    )
+    assert short.status_code == 402, short.text
+    body = short.json()
+    assert body["code"] == "insufficient_beans"
+    assert body["need"] == 50 and body["balance"] == 39 and body["shortfall"] == 11
+    ConfigStore.put(env.session, "pricing", {"evidence_price_beans": 28}, env.clock.now, "t")
+    env.session.commit()
+    created = env.client.post(
+        "/api/v3/evidence/orders",
+        json={"listing_id": lid, "client_os": "android", "request_id": "req-ev-beans-1"},
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    payload = created.json()
+    order = payload["order"]
+    assert order["channel"] == "beans" and order["status"] == "pending"
+    assert order["beans"] == 28 and order["amount_fen"] == 0
+    assert payload["balance"] == 11 and payload["replayed"] is False
+    replay = env.client.post(
+        "/api/v3/evidence/orders",
+        json={"listing_id": lid, "client_os": "ios", "request_id": "req-ev-beans-1"},
+        headers=headers,
+    )
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["replayed"] is True
+    assert replay.json()["order"]["order_no"] == order["order_no"]
+    assert replay.json()["balance"] == 11
+    assert env.client.get("/api/v3/beans", headers=headers).json()["balance"] == 11
+    ledger = env.client.get("/api/v3/beans", headers=headers).json()["ledger"]
+    kinds = [row["kind"] for row in ledger]
+    assert "evidence" in kinds
+    path = f"/api/v1/admin/v3/orders/{order['order_no']}/not-retrieved"
+    assert env.client.post(path, json={"reason": "未取回"}, headers=env.support).status_code == 422
+    done = env.client.post(path, json={"confirm": True, "reason": "未取回"}, headers=env.support)
+    assert done.status_code == 200, done.text
+    assert done.json()["status"] == "refunded"
+    beans = env.client.get("/api/v3/beans", headers=headers).json()
+    assert beans["balance"] == 39
+    assert beans["ledger"][0]["kind"] == "refund" and beans["ledger"][0]["delta"] == 28
+    # Idempotent refund: a second ledger apply would reuse evidence-refund:{order_no}.
+    again = env.client.post(path, json={"confirm": True, "reason": "未取回"}, headers=env.support)
+    assert again.status_code == 409
+    assert env.client.get("/api/v3/beans", headers=headers).json()["balance"] == 39
+
+
+def test_evidence_timeout_auto_refunds_beans_when_enabled(env):
+    from nadou.v3.evidence_timeout import process
+
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    _beans(env, user, 30)
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    assert (
+        env.client.post(
+            "/api/v3/unlock",
+            json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-u-ev-to-beans"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    lid = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
+    created = env.client.post(
+        "/api/v3/evidence/orders",
+        json={"listing_id": lid, "client_os": "ios", "request_id": "req-ev-to-beans"},
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    no = created.json()["order"]["order_no"]
+    assert created.json()["balance"] == 1
+    env.clock.advance(timedelta(days=31))
+    skipped = process(env.session, env.clock.now, apply=True)
+    env.session.commit()
+    assert skipped["applied"] == 0 and skipped.get("skipped_reason") == "evidence_auto_refund_off"
+    ConfigStore.put(env.session, "pricing", {"evidence_auto_refund": True}, env.clock.now, "t")
+    env.session.commit()
+    applied = process(env.session, env.clock.now, apply=True)
+    env.session.commit()
+    assert applied["applied"] == 1 and no in applied["refunded_order_nos"]
+    order = env.session.get(V3Order, no)
+    assert order.status == "refunded" and order.channel == "beans"
+    env.session.expire_all()
+    assert env.session.get(BeanAccount, user.id).balance == 29
+
+
 
 
 # ---------------------------------------------------------------- workbench & switches
@@ -995,6 +1130,7 @@ def test_unlocked_shot_without_frame_returns_frame_pending(env):
 
 
 def test_order_list_prefers_nickname_and_falls_back_to_id(env, gateway, pay_keys):  # noqa: F811
+    _force_jsapi(env, evidence=True)
     _ingest(env.session, env.clock.now, env.store)
     named, headers = env.user()
     named.display_name = "示例用户甲"
@@ -1266,6 +1402,7 @@ def test_source_already_purchased_is_free_on_quote_and_reorder(env):
 def test_evidence_timeout_lists_soon_and_auto_refunds_only_when_enabled(env, gateway, pay_keys):  # noqa: F811
     from nadou.v3.evidence_timeout import expiring, process
 
+    _force_jsapi(env, evidence=True)
     _ingest(env.session, env.clock.now, env.store)
     user, headers = env.user()
     _beans(env, user, 1)
@@ -1331,6 +1468,7 @@ def test_evidence_timeout_lists_soon_and_auto_refunds_only_when_enabled(env, gat
 
 
 def test_admin_bean_refund_uses_paid_price_and_requires_confirm(env, gateway, pay_keys):  # noqa: F811
+    _force_jsapi(env, recharge=True)
     user, headers = env.user()
     created = env.client.post(
         "/api/v3/recharge/orders",
@@ -1416,11 +1554,25 @@ def test_pay_channel_follows_client_os_defaults(env, gateway):
         json={"package_id": "p50", "request_id": "req-ch-and", "client_os": "android"},
         headers=headers,
     )
-    assert android.status_code == 200, android.text
-    assert android.json()["order"]["channel"] == "jsapi"
+    # Default Android channel is also xpay; no product id yet → same 503 as iOS.
+    assert android.status_code == 503, android.text
+    assert android.json()["code"] == "xpay_item_missing"
     pricing = env.client.get("/api/v3/pricing").json()
     assert pricing["recharge_channel_ios"] == "xpay"
-    assert pricing["recharge_channel_android"] == "jsapi"
-    assert pricing["evidence_channel_ios"] == "jsapi"
-    assert pricing["evidence_channel_android"] == "jsapi"
+    assert pricing["recharge_channel_android"] == "xpay"
+    assert pricing["evidence_channel_ios"] == "beans"
+    assert pricing["evidence_channel_android"] == "beans"
+    assert pricing["evidence_price_beans"] == 28
     assert pricing["evidence_auto_refund"] is False
+    packages = ConfigStore.get(env.session, "pricing")["packages"]
+    for pkg in packages:
+        pkg["xpay_product_id"] = f"nadou_beans_{pkg['beans']}"
+    ConfigStore.put(env.session, "pricing", {"packages": packages}, env.clock.now, "t")
+    env.session.commit()
+    need_code = env.client.post(
+        "/api/v3/recharge/orders",
+        json={"package_id": "p10", "request_id": "req-ch-and-code", "client_os": "android"},
+        headers=headers,
+    )
+    assert need_code.status_code == 422, need_code.text
+    assert need_code.json()["code"] == "code_required"

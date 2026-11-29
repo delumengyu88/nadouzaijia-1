@@ -158,7 +158,7 @@ class BeanLedger(Base):
     __tablename__ = "v3_bean_ledger"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('recharge', 'unlock', 'source', 'adjust', 'refund', 'legacy')",
+            "kind IN ('recharge', 'unlock', 'source', 'evidence', 'adjust', 'refund', 'legacy')",
             name="ck_v3_ledger_kind",
         ),
         UniqueConstraint("user_id", "request_id", name="uq_v3_ledger_request"),
