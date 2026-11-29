@@ -3,8 +3,8 @@ var session = require('../api/session')
 var v3 = require('../api/v3')
 
 // TODO(api): 已定规则是 iOS 走虚拟支付、安卓和电脑走 JSAPI。
-// 定价和套餐接口只返回全局 channel，没有按操作系统拆分。
-// 在接口按系统返回通道之前，只使用响应里的 wechat_pay 或 virtual_payment，不在本地改通道。
+// 充值和取证下单要带 client_os（只能是 ios 或 android）。电脑和开发者工具按 android 送。
+// 是否先取 wx.login 的 code，看定价里该系统的 channel。真正拉起哪种支付，只看响应里的 wechat_pay 或 virtual_payment。
 
 function device() {
   try {
@@ -31,6 +31,16 @@ function blocked() {
   if (config.trialMode) return '体验版暂不支持支付'
   if (config.calibrating) return '数据校准中，暂不能支付'
   return ''
+}
+
+function clientOs() {
+  return String(device().platform || '').toLowerCase() === 'ios' ? 'ios' : 'android'
+}
+
+function channelFor(channels, kind) {
+  var map = channels || {}
+  var os = clientOs()
+  return map[kind + '_channel_' + os] || map[kind + '_channel'] || 'jsapi'
 }
 
 function codeFor(channel) {
@@ -91,6 +101,8 @@ function checkout(created) {
 }
 
 module.exports = {
+  clientOs: clientOs,
+  channelFor: channelFor,
   codeFor: codeFor,
   checkout: checkout,
   xpayReady: xpayReady

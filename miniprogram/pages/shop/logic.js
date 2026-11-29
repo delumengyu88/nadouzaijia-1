@@ -15,7 +15,6 @@ function create(tab) {
       packages: [],
       selectedId: '',
       selectedTitle: '请选择',
-      channel: 'jsapi',
       paying: false
     },
     onLoad: function () {
@@ -49,7 +48,8 @@ function create(tab) {
         if (!list.some(function (item) { return item.id === selected })) selected = list.length ? list[list.length - 1].id : ''
         var title = '请选择'
         list.forEach(function (item) { if (item.id === selected) title = item.beans + ' 豆' })
-        self.setData({ packages: list, channel: body.channel || 'jsapi', selectedId: selected, selectedTitle: title })
+        self.channels = body.channels || { recharge_channel: body.channel || 'jsapi' }
+        self.setData({ packages: list, selectedId: selected, selectedTitle: title })
       }, ui.fail)
       var balance = api.beans(1).then(function (body) {
         self.setData({ balanceText: String(body.balance) })
@@ -77,8 +77,8 @@ function create(tab) {
         return
       }
       self.setData({ paying: true })
-      pay.codeFor(self.data.channel).then(function (code) {
-        return api.recharge(pkg.id, api.requestId(), code)
+      pay.codeFor(pay.channelFor(self.channels, 'recharge')).then(function (code) {
+        return api.recharge(pkg.id, api.requestId(), code, pay.clientOs())
       }).then(function (created) {
         if (created.replayed && (!created.wechat_pay && !created.virtual_payment) && created.order && created.order.status === 'unpaid') {
           throw new Error('请重新发起支付')

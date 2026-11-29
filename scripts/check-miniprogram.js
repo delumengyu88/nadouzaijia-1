@@ -477,7 +477,7 @@ if (!view.evidenceSteps('refunding').refund) fail('refund progress hides the dat
 if (view.messageOf({ code: 'network' }) !== '网络异常，请重试') fail('network copy')
 
 var v3 = fs.readFileSync(path.join(root, 'api/v3.js'), 'utf8')
-;['/api/v3/search', '/api/v3/unlock', '/api/v3/source/orders', '/api/v3/evidence/orders', '/api/v3/beans', '/api/v3/recharge/orders', 'search_id'].forEach(function (needle) {
+;['/api/v3/search', '/api/v3/unlock', '/api/v3/source/orders', '/api/v3/evidence/orders', '/api/v3/beans', '/api/v3/recharge/orders', 'search_id', 'client_os'].forEach(function (needle) {
   if (v3.indexOf(needle) === -1) fail('v3 client missing ' + needle)
 })
 if (v3.indexOf('TODO(api): 未使用的豆') === -1) fail('bean refund must stay a marked stub')

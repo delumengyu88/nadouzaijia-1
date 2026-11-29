@@ -72,7 +72,7 @@ function beans(limit, beforeId) {
 }
 
 function requestBeanRefund() {
-  // TODO(api): 未使用的豆按实付金额原路退还。接口文档和 /api/v3 都没有用户退豆接口。
+  // TODO(api): 未使用的豆按实付金额原路退还。后台可以退，用户端 /api/v3 仍没有申请接口。
   var error = new Error('退还接口尚未开通，请联系客服办理未使用豆的退还')
   error.code = 'bean_refund_unavailable'
   return Promise.reject(error)
@@ -82,8 +82,8 @@ function packages() {
   return request('/api/v3/recharge/packages', null, { public: true })
 }
 
-function recharge(packageId, requestIdValue, code) {
-  var body = { package_id: packageId }
+function recharge(packageId, requestIdValue, code, clientOs) {
+  var body = { package_id: packageId, client_os: clientOs || 'android' }
   if (requestIdValue) body.request_id = requestIdValue
   if (code) body.code = code
   return request('/api/v3/recharge/orders', body, { method: 'POST' })
@@ -100,8 +100,8 @@ function sourceOrder(ids, requestIdValue, expectedTotal, code) {
   return request('/api/v3/source/orders', body, { method: 'POST' })
 }
 
-function evidenceOrder(listingId, requestIdValue, code) {
-  var body = { listing_id: listingId }
+function evidenceOrder(listingId, requestIdValue, code, clientOs) {
+  var body = { listing_id: listingId, client_os: clientOs || 'android' }
   if (requestIdValue) body.request_id = requestIdValue
   if (code) body.code = code
   return request('/api/v3/evidence/orders', body, { method: 'POST' })

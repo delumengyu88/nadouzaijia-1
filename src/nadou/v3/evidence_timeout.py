@@ -91,9 +91,7 @@ def run(argv: list[str] | None = None) -> int:
         prog="v3-evidence-timeout",
         description="列出即将超时的取证订单；加 --apply 且开关打开时自动原路退款",
     )
-    parser.add_argument(
-        "--apply", action="store_true", help="开关打开时真正发起退款"
-    )
+    parser.add_argument("--apply", action="store_true", help="开关打开时真正发起退款")
     parser.add_argument("--within-days", type=int, default=7, help="即将超时的提前天数，默认 7")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)

@@ -37,7 +37,8 @@ Page({
     if (!guard.ensure()) return
     var self = this
     api.pricing().then(function (body) {
-      self.evidenceChannel = body.evidence_channel || 'jsapi'
+      self.channels = body
+      self.evidenceChannel = pay.channelFor(body, 'evidence')
       self.sourceChannel = body.source_channel || 'jsapi'
       self.refundDays = body.evidence_refund_days || 30
       self.evidenceFen = body.evidence_fen || 50000
@@ -130,8 +131,8 @@ Page({
     self.setData({ busy: true })
     var job
     if (kind === 'evidence') {
-      job = pay.codeFor(self.evidenceChannel).then(function (code) {
-        return api.evidenceOrder(self.id, rid, code)
+      job = pay.codeFor(pay.channelFor(self.channels, 'evidence')).then(function (code) {
+        return api.evidenceOrder(self.id, rid, code, pay.clientOs())
       }).then(function (created) { return pay.checkout(created) })
     } else {
       job = pay.codeFor(self.quoteUnit === 'beans' ? '' : (self.sourceChannel || 'jsapi')).then(function (code) {
