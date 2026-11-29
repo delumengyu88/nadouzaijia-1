@@ -2,6 +2,7 @@
 
 # ruff: noqa: F811  (imports env/v3_env fixtures from test_v3)
 
+import hashlib
 from datetime import timedelta
 from io import BytesIO
 
@@ -14,6 +15,9 @@ from nadou.v3.recognize_cleanup import cleanup
 from nadou.v3.recognize_client import (
     FakeRecognizeClient,
     HttpRecognizeClient,
+    RecognizeServiceError,
+    encode_multipart,
+    normalize_item,
     set_recognize_client,
     sign,
     signature_path,
@@ -86,7 +90,21 @@ def test_hmac_sign_and_http_client_roundtrip():
             seen,
         )
         if request.method == "POST":
-            return httpx.Response(200, json={"job_id": "prv-1", "status": "queued"})
+            body = request.content or b""
+            assert b'name="type"' in body
+            assert b'name="file"' in body
+            assert b'name="max_titles"' in body
+            assert b"image" in body
+            return httpx.Response(202, json={"job_id": "prv-1", "status": "queued"})
+        if request.method == "GET" and request.url.path.endswith("/matrix"):
+            return httpx.Response(
+                200,
+                json={
+                    "matrix_version": "2026-11-29T04:17:00+08:00",
+                    "title_count": 331000,
+                    "loaded_at": "2026-11-29T04:30:00+08:00",
+                },
+            )
         if request.method == "GET":
             return httpx.Response(
                 200,
@@ -94,13 +112,16 @@ def test_hmac_sign_and_http_client_roundtrip():
                     "job_id": "prv-1",
                     "status": "succeeded",
                     "matrix_version": "m1",
+                    "truncated": False,
                     "items": [
                         {
-                            "raw_text": "狂飙",
-                            "verdict": "一致",
-                            "matrix_title": "狂飙",
-                            "page": 1,
-                            "row": 1,
+                            "title": "狂飙",
+                            "title_primary": "狂飙",
+                            "title_review": "狂飙",
+                            "ocr_primary": "狂飙",
+                            "ocr_review": "狂飙",
+                            "status": "一致",
+                            "location": {"page": 1, "row": 1},
                         }
                     ],
                 },
@@ -118,6 +139,9 @@ def test_hmac_sign_and_http_client_roundtrip():
     got = client.get("prv-1")
     assert got["status"] == "succeeded" and got["matrix_version"] == "m1"
     assert client.cancel("prv-1")["status"] == "cancelled"
+    matrix = client.matrix()
+    assert matrix["title_count"] == 331000
+    assert matrix["matrix_version"].endswith("+08:00")
 
     # Replayed nonce or stale timestamp is rejected.
     ts, nonce = str(now), "abc"
@@ -269,14 +293,24 @@ def test_image_requires_config_and_works_with_mock(env):
     fake = FakeRecognizeClient()
     fake.auto_succeed = False
     fake.default_items = [
-        {"raw_text": "庆余年", "verdict": "未识别", "page": 1, "row": 1},
         {
-            "raw_text": "狂飙",
-            "verdict": "一致",
-            "matrix_title": "狂飙",
-            "candidates": [{"title": "狂飙", "match": "exact"}],
-            "page": 1,
-            "row": 2,
+            "title": None,
+            "title_primary": None,
+            "title_review": None,
+            "ocr_primary": "庆余年",
+            "ocr_review": "庆余年",
+            "status": "未识别",
+            "location": {"page": 1, "row": 1},
+        },
+        {
+            "title": "狂飙",
+            "title_primary": "狂飙",
+            "title_review": "狂飙",
+            "ocr_primary": "狂飙",
+            "ocr_review": "狂飙",
+            "status": "一致",
+            "location": {"page": 1, "row": 2},
+            "locations": [{"page": 1, "row": 2}, {"page": 2, "row": 1}],
         },
     ]
     set_recognize_client(fake)
@@ -297,6 +331,10 @@ def test_image_requires_config_and_works_with_mock(env):
     assert by_raw["庆余年"]["selected_title"] == "庆余年 第二季"
     assert by_raw["庆余年"]["catalog_title"] == "庆余年 第二季"
     assert by_raw["狂飙"]["verdict"] == "一致"
+    assert by_raw["狂飙"]["title_primary"] == "狂飙"
+    assert by_raw["狂飙"]["ocr_primary"] == "狂飙"
+    assert by_raw["狂飙"]["locations"] == [{"page": 1, "row": 2}, {"page": 2, "row": 1}]
+    assert done["truncated"] is False
     rec = env.session.get(RecognizeJob, job["id"])
     stored = env.session.query(RecognizeFile).filter_by(job_id=rec.id).one()
     assert stored.storage_key
@@ -455,3 +493,276 @@ def test_program_alias_is_used(env):
     item = r.json()["items"][0]
     assert item["index_match"] == "alias" and item["selected_title"] == "狂飙"
     assert item["catalog_title"] == "狂飙"
+
+
+def test_normalize_item_maps_provider_fields_and_legacy_aliases():
+    mapped = normalize_item(
+        {
+            "title": "狂飙",
+            "title_primary": "狂飙",
+            "title_review": "狂飙之风",
+            "ocr_primary": "狂 飙",
+            "ocr_review": "狂飙",
+            "status": "分歧",
+            "location": {"page": 1, "row": 2},
+            "locations": [{"page": 1, "row": 2}, {"page": 3, "row": 1}],
+        }
+    )
+    assert mapped["verdict"] == "分歧"
+    assert mapped["matrix_title"] == "狂飙"
+    assert mapped["raw_text"] == "狂 飙"
+    assert mapped["page"] == 1 and mapped["row"] == 2
+    assert mapped["locations"] == [{"page": 1, "row": 2}, {"page": 3, "row": 1}]
+    assert mapped["title_review"] == "狂飙之风"
+    legacy = normalize_item(
+        {"raw_text": "庆余年", "verdict": "未识别", "page": 1, "row": 1}
+    )
+    assert legacy["verdict"] == "未识别"
+    assert legacy["raw_text"] == "庆余年"
+    assert legacy["matrix_title"] is None
+    assert legacy["locations"] == [{"page": 1, "row": 1}]
+    missed = normalize_item({"title": "不该留下", "status": "未识别", "ocr_review": "甲"})
+    assert missed["matrix_title"] is None and missed["raw_text"] == "甲"
+
+
+def test_provider_truncated_locations_and_split_image_pdf(env):
+    _ingest(env.session, env.clock.now, env.store)
+    env.session.commit()
+    user, headers = env.user()
+    fake = FakeRecognizeClient()
+    fake.auto_succeed = False
+    fake.truncated = True
+    fake.default_items = [
+        {
+            "title": "狂飙",
+            "title_primary": "狂飙",
+            "title_review": "狂飙",
+            "ocr_primary": "狂飙",
+            "ocr_review": "狂飙",
+            "status": "一致",
+            "location": {"page": 1, "row": 1},
+            "locations": [{"page": 1, "row": 1}, {"page": 4, "row": 2}],
+        }
+    ]
+    set_recognize_client(fake)
+    files = [
+        ("files", ("shot.jpg", _jpeg(), "image/jpeg")),
+        ("files", ("list.pdf", _pdf(1), "application/pdf")),
+    ]
+    queued = env.client.post("/api/v3/recognize/jobs", headers=headers, files=files)
+    assert queued.status_code == 201, queued.text
+    assert queued.json()["status"] == "queued"
+    assert queued.json()["source_kind"] == "mixed"
+    assert len(fake.jobs) == 2
+    types = {form["type"] for form in fake.forms.values()}
+    assert types == {"image", "pdf"}
+    assert all(form["max_titles"] == 200 for form in fake.forms.values())
+    assert all(fake.uploads[jid] for jid in fake.jobs)
+    for jid in fake.jobs:
+        fake.finish(jid)
+    done = env.client.get(
+        f"/api/v3/recognize/jobs/{queued.json()['id']}", headers=headers
+    ).json()
+    assert done["status"] == "needs_confirm"
+    assert done["truncated"] is True
+    assert len(done["items"]) == 2  # one item from each provider job
+    assert done["items"][0]["locations"] == [{"page": 1, "row": 1}, {"page": 4, "row": 2}]
+    admin = env.client.get(
+        f"/api/v1/admin/v3/recognize/jobs/{queued.json()['id']}",
+        headers=env.support,
+    )
+    assert admin.status_code == 200, admin.text
+    assert admin.json()["truncated"] is True
+    assert admin.json()["items"][0]["locations"][1] == {"page": 4, "row": 2}
+    set_recognize_client(None)
+
+
+def test_refresh_does_not_double_ingest_and_times_out(env):
+    _ingest(env.session, env.clock.now, env.store)
+    env.session.commit()
+    user, headers = env.user()
+    fake = FakeRecognizeClient()
+    set_recognize_client(fake)
+    r = env.client.post(
+        "/api/v3/recognize/jobs",
+        headers=headers,
+        files={"files": ("shot.jpg", _jpeg(), "image/jpeg")},
+    )
+    job_id = r.json()["id"]
+    first = env.client.get(f"/api/v3/recognize/jobs/{job_id}", headers=headers).json()
+    assert first["status"] == "needs_confirm"
+    assert first["title_count"] == 1
+    again = env.client.get(f"/api/v3/recognize/jobs/{job_id}", headers=headers).json()
+    assert again["title_count"] == 1
+    assert len(again["items"]) == 1
+    assert env.client.delete(f"/api/v3/recognize/jobs/{job_id}", headers=headers).status_code == 200
+    set_recognize_client(None)
+
+    late = FakeRecognizeClient()
+    late.auto_succeed = False
+    set_recognize_client(late)
+    queued = env.client.post(
+        "/api/v3/recognize/jobs",
+        headers=headers,
+        files={"files": ("shot2.jpg", _jpeg(b"two"), "image/jpeg")},
+    )
+    assert queued.status_code == 201, queued.text
+    stuck_id = queued.json()["id"]
+    env.clock.advance(timedelta(seconds=121))
+    timed = env.client.get(f"/api/v3/recognize/jobs/{stuck_id}", headers=headers).json()
+    assert timed["status"] == "failed"
+    assert timed["error_code"] == "timeout"
+    provider_id = next(iter(late.jobs))
+    assert late.jobs[provider_id]["status"] == "cancelled"
+    set_recognize_client(None)
+
+
+def test_http_client_maps_provider_error_codes():
+    secret = "test-secret-not-real"
+    now = 1_700_000_000
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/missing"):
+            return httpx.Response(404, json={"code": "not_found", "message": "无此任务"})
+        if path.endswith("/busy"):
+            return httpx.Response(429, json={"code": "queue_full", "message": "满"})
+        if path.endswith("/matrix"):
+            return httpx.Response(503, json={"code": "matrix_unavailable"})
+        return httpx.Response(500, json={"code": "model_error", "message": "模型失败"})
+
+    client = HttpRecognizeClient(
+        "https://recognize.test",
+        secret,
+        transport=httpx.MockTransport(handler),
+        now=lambda: now,
+    )
+    try:
+        client.get("missing")
+        raise AssertionError("expected not_found")
+    except RecognizeServiceError as exc:
+        assert exc.status == 404 and exc.code == "not_found"
+    try:
+        client.get("busy")
+        raise AssertionError("expected queue_full")
+    except RecognizeServiceError as exc:
+        assert exc.status == 502 and exc.code == "queue_full"
+    try:
+        client.matrix()
+        raise AssertionError("expected matrix_unavailable")
+    except RecognizeServiceError as exc:
+        assert exc.status == 502 and exc.code == "matrix_unavailable"
+    try:
+        client.get("boom")
+        raise AssertionError("expected model_error")
+    except RecognizeServiceError as exc:
+        assert exc.status == 502 and exc.code == "model_error"
+
+
+def test_encode_multipart_is_stable_and_hmac_hashes_those_exact_bytes():
+    jpeg = _jpeg()
+    body, content_type = encode_multipart(
+        {"type": "image", "max_titles": "200"},
+        [("shot.jpg", jpeg, "image/jpeg")],
+        boundary="fixedboundary9",
+    )
+    again, again_type = encode_multipart(
+        {"type": "image", "max_titles": "200"},
+        [("shot.jpg", jpeg, "image/jpeg")],
+        boundary="fixedboundary9",
+    )
+    assert body == again and content_type == again_type
+    assert content_type == "multipart/form-data; boundary=fixedboundary9"
+    assert body.startswith(b"--fixedboundary9\r\n")
+    assert body.endswith(b"--fixedboundary9--\r\n")
+    assert jpeg in body
+    assert b'name="type"' in body and b"image" in body
+    assert b'name="max_titles"' in body and b'name="file"' in body
+    assert b'filename="shot.jpg"' in body
+
+    secret = "test-secret-not-real"
+    now = 1_700_000_000
+    seen: dict[str, bytes] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent = request.content
+        seen["body"] = sent
+        seen["ctype"] = request.headers["content-type"].encode()
+        verify(
+            secret,
+            request.method,
+            request.url.path,
+            sent,
+            request.headers["X-Recognize-Timestamp"],
+            request.headers["X-Recognize-Nonce"],
+            request.headers["X-Recognize-Signature"],
+            now,
+        )
+        digest = hashlib.sha256(sent).hexdigest()
+        ts = request.headers["X-Recognize-Timestamp"]
+        nonce = request.headers["X-Recognize-Nonce"]
+        canonical = f"{ts}\n{nonce}\nPOST\n/internal/recognize/jobs\n{digest}"
+        expected = __import__("hmac").new(
+            secret.encode(), canonical.encode(), hashlib.sha256
+        ).hexdigest()
+        assert request.headers["X-Recognize-Signature"] == expected
+        return httpx.Response(202, json={"job_id": "prv-1", "status": "queued"})
+
+    client = HttpRecognizeClient(
+        "https://recognize.test",
+        secret,
+        transport=httpx.MockTransport(handler),
+        now=lambda: now,
+    )
+    created = client.create([("shot.jpg", jpeg, "image/jpeg")])
+    assert created == {"job_id": "prv-1", "status": "queued"}
+    # The bytes on the wire are a complete pre-encoded multipart body
+    # (same encoder, same fields) and that is what was signed.
+    wire = seen["body"]
+    boundary = seen["ctype"].decode().split("boundary=", 1)[1]
+    rebuild, _ = encode_multipart(
+        {"type": "image", "max_titles": "200"},
+        [("shot.jpg", jpeg, "image/jpeg")],
+        boundary=boundary,
+    )
+    assert wire == rebuild
+
+
+def test_failed_provider_job_returns_partial_items(env):
+    _ingest(env.session, env.clock.now, env.store)
+    env.session.commit()
+    user, headers = env.user()
+    fake = FakeRecognizeClient()
+    fake.auto_succeed = False
+    set_recognize_client(fake)
+    queued = env.client.post(
+        "/api/v3/recognize/jobs",
+        headers=headers,
+        files={"files": ("shot.jpg", _jpeg(), "image/jpeg")},
+    )
+    assert queued.status_code == 201, queued.text
+    job_id = queued.json()["id"]
+    pid = next(iter(fake.jobs))
+    fake.fail(
+        pid,
+        code="timeout",
+        message="整单超时",
+        items=[
+            {
+                "title": "狂飙",
+                "title_primary": "狂飙",
+                "title_review": "狂飙",
+                "ocr_primary": "狂飙",
+                "ocr_review": "狂飙",
+                "status": "一致",
+                "location": {"page": 1, "row": 1},
+                "locations": [{"page": 1, "row": 1}],
+            }
+        ],
+    )
+    done = env.client.get(f"/api/v3/recognize/jobs/{job_id}", headers=headers).json()
+    assert done["status"] == "needs_confirm"
+    assert done["error_code"] == "timeout"
+    assert done["items"][0]["raw_text"] == "狂飙"
+    assert done["items"][0]["locations"] == [{"page": 1, "row": 1}]
+    set_recognize_client(None)

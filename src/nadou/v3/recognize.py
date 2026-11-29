@@ -20,7 +20,12 @@ from nadou.v3.models import (
     SearchRecord,
 )
 from nadou.v3.policy import Policy
-from nadou.v3.recognize_client import recognize_client
+from nadou.v3.recognize_client import (
+    PROVIDER_DEADLINE_SECONDS,
+    normalize_item,
+    provider_error,
+    recognize_client,
+)
 from nadou.v3.recognize_storage import delete_key, recognize_storage
 from nadou.v3.search import Access, Images, Searcher
 from nadou.v3.storage import storage as v3_storage
@@ -225,22 +230,36 @@ class RecognizeService:
 
         if image_pdf:
             client = recognize_client()
-            files = [(fn, body, ctype) for fn, body, ctype, kind, _ in image_pdf]
+            batches = {"image": [], "pdf": []}
+            for fn, body, ctype, kind, _ in image_pdf:
+                if kind in batches:
+                    batches[kind].append((fn, body, ctype))
             try:
-                payload = client.create(files)
+                ids = []
+                for typ in ("image", "pdf"):
+                    if not batches[typ]:
+                        continue
+                    payload = client.create(batches[typ], typ=typ, max_titles=MAX_TITLES)
+                    pid = str(payload.get("job_id") or "")
+                    if pid:
+                        ids.append(pid)
+                    if payload.get("truncated"):
+                        job.truncated = True
+                    status = payload.get("status")
+                    if status == "succeeded" or payload.get("items"):
+                        self._ingest_provider(job, payload)
+                    if status == "failed":
+                        code, message = provider_error(payload)
+                        job.error_code = code
+                        job.error_message = message
+                        if not payload.get("items"):
+                            job.status = "failed"
+                job.provider_job_id = ",".join(ids)
+                if job.status not in {"needs_confirm", "failed"}:
+                    job.status = "queued"
             except V3Error:
                 self._purge_files(job)
                 raise
-            job.provider_job_id = str(payload.get("job_id") or "")
-            status = payload.get("status") or "queued"
-            if status == "succeeded":
-                self._ingest_provider(job, payload)
-            elif status == "failed":
-                job.status = "failed"
-                job.error_code = str(payload.get("error_code") or "recognize_failed")
-                job.error_message = str(payload.get("error_message") or "识别失败")
-            else:
-                job.status = "running" if status == "running" else "queued"
 
         job.updated_at = self.now
         self.session.flush()
@@ -249,24 +268,7 @@ class RecognizeService:
     def refresh(self, job: RecognizeJob) -> RecognizeJob:
         self._expire_one(job)
         if job.status in ("queued", "running") and job.provider_job_id:
-            client = recognize_client()
-            if client is None:
-                return job
-            payload = client.get(job.provider_job_id)
-            status = payload.get("status") or job.status
-            if status == "succeeded":
-                self._ingest_provider(job, payload)
-            elif status == "failed":
-                job.status = "failed"
-                job.error_code = str(payload.get("error_code") or "recognize_failed")
-                job.error_message = str(payload.get("error_message") or "识别失败")
-            elif status == "cancelled":
-                job.status = "cancelled"
-                job.cancelled_at = job.cancelled_at or self.now
-            elif status == "running":
-                job.status = "running"
-            job.updated_at = self.now
-            self.session.flush()
+            self._poll_provider(job)
         return job
 
     def get(self, user_id: str, job_id: str) -> RecognizeJob:
@@ -385,12 +387,7 @@ class RecognizeService:
         if job.status in ("confirmed", "cancelled"):
             raise V3Error(409, "job_not_editable", "该任务不能取消")
         if job.provider_job_id and job.status in ("queued", "running"):
-            client = recognize_client()
-            if client is not None:
-                try:
-                    client.cancel(job.provider_job_id)
-                except V3Error:
-                    pass
+            self._cancel_provider(job)
         self._purge_files(job)
         job.status = "cancelled"
         job.cancelled_at = self.now
@@ -529,12 +526,7 @@ class RecognizeService:
     def _expire_one(self, job: RecognizeJob) -> None:
         if job.status in ACTIVE and job.expires_at <= self.now:
             if job.provider_job_id and job.status in ("queued", "running"):
-                client = recognize_client()
-                if client is not None:
-                    try:
-                        client.cancel(job.provider_job_id)
-                    except V3Error:
-                        pass
+                self._cancel_provider(job)
             job.status = "expired"
             job.updated_at = self.now
 
@@ -557,41 +549,109 @@ class RecognizeService:
         if job.status == "queued" and not job.provider_job_id:
             job.status = "needs_confirm"
 
+    def _provider_ids(self, job: RecognizeJob) -> list[str]:
+        return [part for part in (job.provider_job_id or "").split(",") if part]
+
+    def _cancel_provider(self, job: RecognizeJob) -> None:
+        client = recognize_client()
+        if client is None:
+            return
+        for pid in self._provider_ids(job):
+            try:
+                client.cancel(pid)
+            except V3Error:
+                pass
+
+    def _poll_provider(self, job: RecognizeJob) -> None:
+        client = recognize_client()
+        if client is None:
+            return
+        ids = self._provider_ids(job)
+        payloads = [client.get(pid) for pid in ids]
+        statuses = [p.get("status") or "queued" for p in payloads]
+        elapsed = (self.now - job.created_at).total_seconds()
+        timed_out = elapsed > PROVIDER_DEADLINE_SECONDS
+        if timed_out and any(s in {"queued", "running"} for s in statuses):
+            self._cancel_provider(job)
+            payloads, statuses = [], []
+            for pid in ids:
+                try:
+                    payloads.append(client.get(pid))
+                except V3Error:
+                    payloads.append({"status": "failed", "code": "timeout", "message": "识别超时"})
+                statuses.append(payloads[-1].get("status") or "failed")
+        if any(s in {"queued", "running"} for s in statuses) and not timed_out:
+            job.status = "running" if "running" in statuses else "queued"
+            job.updated_at = self.now
+            self.session.flush()
+            return
+        failed = [p for p in payloads if p.get("status") == "failed"]
+        cancelled = [p for p in payloads if p.get("status") == "cancelled"]
+        # timeout / model_error are job-level failed + error; any already
+        # recognized items still come back and should be stored.
+        to_ingest = [
+            p
+            for p in payloads
+            if p.get("status") == "succeeded" or p.get("items")
+        ]
+        if to_ingest:
+            for payload in to_ingest:
+                self._ingest_provider(job, payload)
+            if failed or timed_out:
+                code, message = provider_error(failed[0] if failed else {"code": "timeout"})
+                job.error_code = "timeout" if timed_out else code
+                job.error_message = (
+                    "识别超时，已返回已完成的条目" if timed_out else message or "部分识别未完成"
+                )
+        elif timed_out:
+            job.status = "failed"
+            job.error_code = "timeout"
+            job.error_message = "识别超时"
+        elif cancelled and not failed:
+            job.status = "cancelled"
+            job.cancelled_at = job.cancelled_at or self.now
+        else:
+            code, message = provider_error(failed[0] if failed else None)
+            job.status = "failed"
+            job.error_code = code
+            job.error_message = message
+        job.updated_at = self.now
+        self.session.flush()
+
     def _ingest_provider(self, job: RecognizeJob, payload: dict) -> None:
-        # Replacing previous auto items only if this is the first ingest (no provider items yet)
         existing = self._items(job)
-        # Keep locally parsed text items; append provider results after them.
         start = (existing[-1].line_no + 1) if existing else 1
         index = TitleIndex.load(self.session, self.policy)
         visible = TitleIndex.load_visible(self.session, self.now, self.policy)
         job.matrix_version = payload.get("matrix_version") or job.matrix_version
+        if payload.get("truncated"):
+            job.truncated = True
         for offset, raw in enumerate(payload.get("items") or []):
-            text = str(raw.get("raw_text") or raw.get("ocr_text") or "").strip()
-            verdict = str(raw.get("verdict") or "未识别")
-            if verdict not in {"一致", "分歧", "未识别"}:
-                verdict = "未识别"
-            matrix = (raw.get("matrix_title") or None) and str(raw["matrix_title"]).strip()
-            cands = raw.get("candidates") or []
-            if not isinstance(cands, list):
-                cands = []
+            item = normalize_item(raw)
             self._add_item(
                 job,
-                raw=text[:200],
+                raw=item["raw_text"],
                 line_no=start + offset,
-                page=raw.get("page"),
-                row=raw.get("row"),
-                verdict=verdict,
-                matrix_title=matrix,
-                candidates=cands,
+                page=item["page"],
+                row=item["row"],
+                verdict=item["verdict"],
+                matrix_title=item["matrix_title"],
+                candidates=item["candidates"],
                 index=index,
                 visible=visible,
-                engine_primary=raw.get("engine_primary"),
-                engine_review=raw.get("engine_review"),
+                engine_primary=item.get("engine_primary"),
+                engine_review=item.get("engine_review"),
+                title_primary=item.get("title_primary"),
+                title_review=item.get("title_review"),
+                ocr_primary=item.get("ocr_primary"),
+                ocr_review=item.get("ocr_review"),
+                locations=item.get("locations"),
             )
         self._recount(job)
         job.status = "needs_confirm"
-        job.error_code = None
-        job.error_message = None
+        if not job.error_code:
+            job.error_code = None
+            job.error_message = None
 
     def _add_item(
         self,
@@ -608,6 +668,11 @@ class RecognizeService:
         visible: TitleIndex,
         engine_primary=None,
         engine_review=None,
+        title_primary=None,
+        title_review=None,
+        ocr_primary=None,
+        ocr_review=None,
+        locations=None,
     ) -> RecognizeItem:
         lookup = index.lookup(raw)
         if verdict is None:
@@ -647,6 +712,11 @@ class RecognizeService:
             candidates=cand_dicts,
             engine_primary=(str(engine_primary)[:64] if engine_primary else None),
             engine_review=(str(engine_review)[:64] if engine_review else None),
+            title_primary=(str(title_primary)[:200] if title_primary else None),
+            title_review=(str(title_review)[:200] if title_review else None),
+            ocr_primary=(str(ocr_primary)[:200] if ocr_primary else None),
+            ocr_review=(str(ocr_review)[:200] if ocr_review else None),
+            locations=list(locations or []),
             created_at=self.now,
             updated_at=self.now,
         )
@@ -724,6 +794,7 @@ def job_view(session: Session, job: RecognizeJob, *, include_items: bool = True)
         "escalated_at": iso(job.escalated_at),
         "cancelled_at": iso(job.cancelled_at),
         "search_id": job.search_id,
+        "truncated": bool(job.truncated),
         "error_code": job.error_code,
         "error_message": job.error_message,
         "claimed_by": job.claimed_by,
@@ -770,6 +841,16 @@ def item_view(item: RecognizeItem) -> dict:
         "candidates": item.candidates or [],
         "engine_primary": item.engine_primary,
         "engine_review": item.engine_review,
+        "title_primary": item.title_primary,
+        "title_review": item.title_review,
+        "ocr_primary": item.ocr_primary,
+        "ocr_review": item.ocr_review,
+        "locations": item.locations
+        or (
+            [{"page": item.page, "row": item.row}]
+            if item.page is not None or item.row is not None
+            else []
+        ),
         "no_listing": item.catalog_match == "miss",
     }
 

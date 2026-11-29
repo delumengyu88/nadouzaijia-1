@@ -321,15 +321,23 @@ $('rs').onchange = () => { rpage = 0; loadRecognize(); };
 $('rtb').addEventListener('click', async (ev) => {
   const b = ev.target.closest('button[data-j]'); if (!b) return;
   const j = await call('/recognize/jobs/' + b.dataset.j).catch(fail); if (!j) return;
+  const loc = (i) => {
+    const pts = (i.locations && i.locations.length)
+      ? i.locations
+      : ((i.page != null || i.row != null) ? [{ page: i.page, row: i.row }] : []);
+    const text = pts.map((p) => [p.page, p.row].filter((x) => x != null).join(':')).filter(Boolean).join('、');
+    return text || '—';
+  };
   const rows = (j.items || []).map((i) => `<tr>
     <td>${i.line_no}</td><td class="w">${esc(i.raw_text)}</td><td>${esc(i.verdict)}</td>
     <td>${esc(i.matrix_title || '—')}</td>
+    <td class="mut">${esc(loc(i))}</td>
     <td><input class="fi2" data-item="${i.id}" value="${esc(i.selected_title || '')}" style="width:160px"></td>
     <td>${i.no_listing ? '暂无在架记录' : esc(i.catalog_title || '')}</td></tr>`).join('');
   const trail = (j.reviews || []).map((r) => `<div class="mut">${T(r.created_at)} · ${esc(r.staff_username || '用户')} · ${esc(r.action)}${r.note ? '：' + esc(r.note) : ''}</div>`).join('');
   dialog(`<h3>片单 ${esc(j.id.slice(0, 8))}</h3>
-    <p>用户 ${esc(j.user_id)} · ${RST[j.status] || j.status} · 矩阵 ${esc(j.matrix_version || '—')}</p>
-    <table><thead><tr><th>#</th><th>原文</th><th>判定</th><th>矩阵名</th><th>标准片名</th><th>在架</th></tr></thead><tbody>${rows}</tbody></table>
+    <p>用户 ${esc(j.user_id)} · ${RST[j.status] || j.status} · 矩阵 ${esc(j.matrix_version || '—')}${j.truncated ? ' · 已截断' : ''}</p>
+    <table><thead><tr><th>#</th><th>原文</th><th>判定</th><th>矩阵名</th><th>位置</th><th>标准片名</th><th>在架</th></tr></thead><tbody>${rows}</tbody></table>
     <div style="margin-top:10px">${trail || ''}</div>
     <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
       <input class="fi2" id="rn2" placeholder="备注（可选）" style="flex:1">

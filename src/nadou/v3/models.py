@@ -358,6 +358,7 @@ class RecognizeJob(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
     created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    truncated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
 class RecognizeFile(Base):
@@ -402,6 +403,11 @@ class RecognizeItem(Base):
     candidates: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     engine_primary: Mapped[str | None] = mapped_column(String(64))
     engine_review: Mapped[str | None] = mapped_column(String(64))
+    title_primary: Mapped[str | None] = mapped_column(String(200))
+    title_review: Mapped[str | None] = mapped_column(String(200))
+    ocr_primary: Mapped[str | None] = mapped_column(String(200))
+    ocr_review: Mapped[str | None] = mapped_column(String(200))
+    locations: Mapped[list | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
