@@ -414,7 +414,10 @@ class Orders:
     ) -> dict:
         prior = self._prior(request_id, "evidence")
         if prior is not None:
-            return {"order": order_view(prior), "replayed": True}
+            out = {"order": order_view(prior), "replayed": True}
+            if prior.channel == "beans":
+                out["balance"] = self.book.balance(self.user.id)
+            return out
         listing = self._unlocked_listing(listing_id)
         busy = self.session.scalar(
             select(V3Order.order_no)
@@ -429,6 +432,44 @@ class Orders:
         if busy:
             raise V3Error(409, "duplicate_open_order", "该平台已有处理中的取证订单", order_no=busy)
         channel = self.policy.channel_for("evidence", client_os)
+        if channel == "beans":
+            beans = int(self.policy.c["evidence_price_beans"])
+            balance = self.book.balance(self.user.id)
+            if balance < beans:
+                raise Insufficient(beans, balance)
+            order = self._new(
+                "evidence",
+                "beans",
+                "NE",
+                status="pending",
+                request_id=request_id,
+                beans=beans,
+                amount_fen=0,
+                listing_id=listing.id,
+                program_name=listing.program_name,
+                items=[_item(listing)],
+                price_snapshot={
+                    "evidence_price_beans": beans,
+                    "refund_days": self.policy.c["evidence_refund_days"],
+                },
+                paid_at=self.now,
+            )
+            self.session.add(order)
+            self.session.flush()
+            ledger_key = f"evidence:{request_id}" if request_id else f"order:{order.order_no}"
+            self.book.apply(
+                self.user.id,
+                -beans,
+                "evidence",
+                ledger_key,
+                order_no=order.order_no,
+                note=f"委托取证 {listing.program_name}",
+            )
+            return {
+                "order": order_view(order),
+                "balance": self.book.balance(self.user.id),
+                "replayed": False,
+            }
         amount = self.policy.evidence_fen(listing.network_type)
         order = self._new(
             "evidence",
@@ -579,8 +620,22 @@ def start_refund(session: Session, order: V3Order, reason: str, now: datetime) -
     order.refund_reason = (reason or "未取回")[:200]
     order.refund_requested_at = now
     order.refund_no = order.refund_no or f"RF{order.order_no}"[:32]
-    order.status = "refunding"
     order.updated_at = now
+    if order.channel == "beans":
+        if order.beans >= 1:
+            BeanBook(session, now).apply(
+                order.user_id,
+                order.beans,
+                "refund",
+                f"evidence-refund:{order.order_no}",
+                order_no=order.order_no,
+                note=order.refund_reason,
+            )
+        order.status = "refunded"
+        order.refunded_at = now
+        session.flush()
+        return
+    order.status = "refunding"
     if order.channel == "jsapi":
         config = pay.pay_config()
         try:

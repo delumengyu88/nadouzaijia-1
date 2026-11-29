@@ -29,7 +29,7 @@ const chip = (s) => `<span class="chip ${s === 'done' ? 'k' : s === 'refunding' 
 
 // ---------------------------------------------------------------- orders
 const NOTES = {
-  evidence: '客服依次点「接单 → 上传交付物 → 完成」。未取回时点「标记未取回」，二次确认后全额退款；<b>退款只适用于委托取证，30 天内有效</b>。自动原路退款开关默认关闭。',
+  evidence: '客服依次点「接单 → 上传交付物 → 完成」。未取回时点「标记未取回」，二次确认后按通道退回：<b>豆订单退豆，微信订单原路退回</b>；退款只适用于委托取证，30 天内有效。自动退款开关默认关闭。',
   source: '来源订单：接单后上传<b>百度网盘链接 + 提取码，以及一份 PDF</b>，传完才能点完成。来源不退款。',
   unlock: '解锁订单只有「已支付」，没有状态操作。', recharge: '充值订单：支付成功即到账。',
 };
@@ -43,7 +43,7 @@ async function loadOrders() {
   if ($('oq').value.trim()) q.set('q', $('oq').value.trim());
   const data = await call('/orders?' + q).catch(fail); if (!data) return;
   const money = kind === 'evidence' || kind === 'recharge';
-  const showCh = kind === 'unlock' || kind === 'recharge';
+  const showCh = kind === 'unlock' || kind === 'recharge' || kind === 'evidence';
   $('oth').innerHTML = `<tr><th>订单号</th><th>用户</th><th>${kind === 'evidence' || kind === 'source' ? '节目 · 平台' : '内容'}</th><th>${money ? '金额' : '消耗'}</th>${showCh ? '<th>通道</th>' : ''}<th>下单时间</th><th>状态</th>${kind === 'evidence' || kind === 'source' ? '<th>交付物</th><th>操作</th>' : ''}</tr>`;
   $('otb').innerHTML = data.items.map((o) => {
     const d = o.deliverable || {}; const has = d.link && d.code && d.pdf_name;
@@ -53,7 +53,7 @@ async function loadOrders() {
     if (o.status === 'done') act = `<button class="b" data-a="up" data-o="${o.order_no}">查看交付物</button>`;
     if (kind === 'evidence' && (o.status === 'pending' || o.status === 'accepted')) act += ` <button class="b" data-a="miss" data-o="${o.order_no}">标记未取回</button>`;
     if (o.status === 'refunding' && o.channel === 'jsapi') act += ` <button class="b" data-a="rsync" data-o="${o.order_no}">查询退款</button>`;
-    const amount = money ? '¥' + (o.amount_fen / 100).toFixed(0) : o.beans + ' 豆';
+    const amount = (kind === 'evidence' && o.channel === 'beans') || !money ? o.beans + ' 豆' : '¥' + (o.amount_fen / 100).toFixed(0);
     const extra = kind === 'evidence' || kind === 'source' ? `<td>${has ? '<span class="chip i">已上传</span>' : '<span class="mut">未上传</span>'}</td><td>${act || '<span class="mut">—</span>'}</td>` : '';
     const ch = showCh ? `<td>${o.channel}</td>` : '';
     return `<tr><td>${o.order_no}</td><td>${esc(o.display_name || o.user_id)}</td><td class="w">${content(o)}</td><td><b>${amount}</b></td>${ch}<td>${T(o.created_at)}</td><td>${chip(o.status)}</td>${extra}</tr>`;
@@ -64,7 +64,7 @@ async function loadOrders() {
 }
 async function loadExpiring() {
   const data = await call('/orders/evidence-expiring?within_days=7').catch(fail); if (!data) return;
-  const row = (o, tag) => `<tr><td>${o.order_no}</td><td>${esc(o.display_name || o.user_id)}</td><td>${content(o)}</td><td>¥${(o.amount_fen/100).toFixed(0)}</td><td>${T(o.deadline_at)}</td><td>${chip(o.status)} <span class="chip ${tag==='已超时'?'p':'o'}">${tag}</span></td></tr>`;
+  const row = (o, tag) => `<tr><td>${o.order_no}</td><td>${esc(o.display_name || o.user_id)}</td><td>${content(o)}</td><td>${o.channel === 'beans' ? (o.beans + ' 豆') : ('¥' + (o.amount_fen/100).toFixed(0))}</td><td>${T(o.deadline_at)}</td><td>${chip(o.status)} <span class="chip ${tag==='已超时'?'p':'o'}">${tag}</span></td></tr>`;
   const rows = (data.overdue || []).map((o) => row(o, '已超时')).concat((data.soon || []).map((o) => row(o, '即将超时')));
   if (!rows.length) { $('expiring').innerHTML = ''; return; }
   $('expiring').innerHTML = `<div class="card" style="margin-bottom:12px"><div style="font-weight:800;padding:8px 0">即将超时 / 已超时（${data.evidence_refund_days} 天未交付；自动退款开关${data.evidence_auto_refund ? '已开' : '关闭'}）</div>
@@ -83,8 +83,11 @@ $('otb').addEventListener('click', async (ev) => {
 });
 async function askMiss(no) {
   const o = await call('/orders/' + no);
-  dialog(`<h3>确认标记未取回？</h3><p>标记后订单变为「退款中」，<b>全额原路退回微信</b>，退款完成后变「已退款」。此操作不可撤销。</p>
-  <div class="kv"><span class="mut">订单</span><b>${no}</b></div><div class="kv"><span class="mut">节目 · 平台</span><b>${content(o)}</b></div><div class="kv"><span class="mut">退款</span><b>全额原路退回微信</b></div>
+  const beansOrder = o.channel === 'beans';
+  const refundText = beansOrder ? '全额退回豆余额（记入流水）' : '全额原路退回微信';
+  const afterText = beansOrder ? '标记后订单变为「已退款」，<b>' + refundText + '</b>。此操作不可撤销。' : '标记后订单变为「退款中」，<b>' + refundText + '</b>，退款完成后变「已退款」。此操作不可撤销。';
+  dialog(`<h3>确认标记未取回？</h3><p>${afterText}</p>
+  <div class="kv"><span class="mut">订单</span><b>${no}</b></div><div class="kv"><span class="mut">节目 · 平台</span><b>${content(o)}</b></div><div class="kv"><span class="mut">退款</span><b>${refundText}</b></div>
   <div style="text-align:right;margin-top:14px"><button class="b" id="c0">取消</button> <button class="b k" id="c1">确认并退款</button></div>`);
   $('c0').onclick = close;
   $('c1').onclick = async () => { try { const r = await call(`/orders/${no}/not-retrieved`, { method: 'POST', json: { confirm: true, reason: '未取回' } }); close(); toast(ST[r.status]); loadOrders(); } catch (e) { fail(e); } };
@@ -141,18 +144,19 @@ const PRICE_FIELDS = [
   ['unlock_beans', '解锁', '按节目计费；多个或全部解锁按节目数累加，无折扣', '豆/节目'],
   ['source_beans', '获取来源（原价）', '按「节目 × 平台」计费', '豆/条'],
   ['source_discount_rate', '同平台多节目折扣', '一笔订单只含 1 个平台、2 个及以上节目时每条打折；含 2 个及以上平台时全部原价', '折'],
-  ['evidence_fen', '委托取证', '按「节目 × 平台」单条计费，无折扣；微信支付，不扣豆', '元/条'],
-  ['evidence_refund_days', '取证退款有效期', '未取回后 1 个月内全额原路退回微信（固定，不可改）', '天'],
+  ['evidence_price_beans', '委托取证（扣豆）', '按「节目 × 平台」单条从豆余额扣除，可改；默认 28 豆', '豆/条'],
+  ['evidence_fen', '委托取证（微信支付，兼容旧单）', '仅 jsapi / xpay 通道使用；存量微信取证单仍按此金额原路退', '元/条'],
+  ['evidence_refund_days', '取证退款有效期', '未取回后 1 个月内有效（豆订单退豆，微信订单原路退）；固定，不可改', '天'],
 ];
 const PRICE_CHAN = [
   ['source_discount_min_programs', '折扣起点', '同一平台节目数达到此值才打折'],
   ['recharge_channel', '充值通道（兜底）', '未传 client_os 时使用；前端应传 ios / android'],
   ['recharge_channel_ios', '充值 · iOS', '默认 xpay'],
-  ['recharge_channel_android', '充值 · 安卓', '默认 jsapi'],
-  ['evidence_channel', '取证通道（兜底）', '未传 client_os 时使用'],
-  ['evidence_channel_ios', '取证 · iOS', '默认 jsapi'],
-  ['evidence_channel_android', '取证 · 安卓', '默认 jsapi'],
-  ['evidence_auto_refund', '取证超时自动退款', '超过有效期仍未交付时原路退款；默认关闭（false）'],
+  ['recharge_channel_android', '充值 · 安卓', '默认 xpay'],
+  ['evidence_channel', '取证通道（兜底）', '默认 beans（扣豆）；jsapi / xpay 仅兼容旧单'],
+  ['evidence_channel_ios', '取证 · iOS', '默认 beans'],
+  ['evidence_channel_android', '取证 · 安卓', '默认 beans'],
+  ['evidence_auto_refund', '取证超时自动退款', '超过有效期仍未交付时自动退回（豆订单退豆，微信订单原路退）；默认关闭'],
   ['evidence_xpay_product_id', '取证虚拟支付道具 id', 'xpay 时必填'],
   ['unlock_scope', '解锁口径', 'search / permanent / pass / free'],
   ['source_mode', '来源计价', 'beans / rmb；来源扣豆，不走支付通道'],

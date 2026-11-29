@@ -9,12 +9,16 @@ Switching to a pass (权益) plan or RMB-per-item is a config change, not a code
   opens every program), ``free``. ``program`` is accepted as an alias of ``permanent``.
 * ``source_mode``: ``beans`` (deduct beans) or ``rmb`` (WeChat Pay per order).
 * ``packages``: each ``kind`` is ``beans`` (credit beans) or ``pass`` (extend a pass).
-* ``recharge_channel`` / ``evidence_channel`` / ``source_channel``: ``jsapi`` or ``xpay``.
+* ``recharge_channel`` / ``source_channel``: ``jsapi`` or ``xpay``. Evidence channels
+  also accept ``beans`` (deduct from the bean balance; the default on both OS).
 * Per-OS overrides ``recharge_channel_ios`` / ``_android`` and ``evidence_channel_ios`` /
   ``_android``; the client sends ``client_os`` (ios|android) and the server picks the
-  channel. Defaults: evidence jsapi on both; recharge xpay on iOS and jsapi on Android.
-* ``evidence_auto_refund``: auto original-path refund when an evidence order is still
-  undelivered after ``evidence_refund_days`` (default 30). Switch defaults off.
+  channel. Defaults: evidence ``beans`` on both; recharge ``xpay`` on iOS and Android.
+* ``evidence_price_beans``: bean price per evidence item (default 28), used when the
+  evidence channel is ``beans``. ``evidence_fen`` remains for leftover jsapi/xpay orders.
+* ``evidence_auto_refund``: auto refund when an evidence order is still undelivered after
+  ``evidence_refund_days`` (default 30). Beans orders credit beans; jsapi uses the original
+  WeChat path. Switch defaults off.
 """
 
 import copy
@@ -38,16 +42,17 @@ PRICING_DEFAULTS: dict = {
     "source_discount_min_programs": 2,
     "evidence_fen": 50000,
     "evidence_fen_by_network": {},
+    "evidence_price_beans": 28,
     "evidence_refund_days": 30,
     # 虚拟支付道具 id (WeChat MP backend), used only when a channel is xpay. Packages carry
     # their own "xpay_product_id".
     "evidence_xpay_product_id": "",
     "recharge_channel": "jsapi",
     "recharge_channel_ios": "xpay",
-    "recharge_channel_android": "jsapi",
-    "evidence_channel": "jsapi",
-    "evidence_channel_ios": "jsapi",
-    "evidence_channel_android": "jsapi",
+    "recharge_channel_android": "xpay",
+    "evidence_channel": "beans",
+    "evidence_channel_ios": "beans",
+    "evidence_channel_android": "beans",
     "source_channel": "jsapi",
     "evidence_auto_refund": False,
     "membership_enabled": False,
@@ -137,6 +142,7 @@ DATA_DEFAULTS: dict = {
 
 SCOPES = {"search", "permanent", "pass", "free", "program"}
 CHANNELS = {"jsapi", "xpay"}
+EVIDENCE_CHANNELS = {"jsapi", "xpay", "beans"}
 
 
 class ConfigError(ValueError):
@@ -192,6 +198,7 @@ class ConfigStore:
                 "source_beans",
                 "source_fen",
                 "evidence_fen",
+                "evidence_price_beans",
                 "evidence_refund_days",
                 "source_discount_min_programs",
             ):
@@ -209,13 +216,17 @@ class ConfigStore:
                 "recharge_channel",
                 "recharge_channel_ios",
                 "recharge_channel_android",
-                "evidence_channel",
-                "evidence_channel_ios",
-                "evidence_channel_android",
                 "source_channel",
             ):
                 if value[ch] not in CHANNELS:
                     raise ConfigError(f"{ch} 只能是 jsapi / xpay")
+            for ch in (
+                "evidence_channel",
+                "evidence_channel_ios",
+                "evidence_channel_android",
+            ):
+                if value[ch] not in EVIDENCE_CHANNELS:
+                    raise ConfigError(f"{ch} 只能是 jsapi / xpay / beans")
             if value.get("evidence_auto_refund") not in (True, False):
                 raise ConfigError("evidence_auto_refund 只能是 true / false")
             days = value.get("unlock_days")
@@ -320,7 +331,7 @@ class Policy:
         return SourceQuote(lines, sum(x.price for x in lines), unit, discount, rule)
 
     def channel_for(self, kind: str, client_os: str | None) -> str:
-        """Pick jsapi/xpay for recharge or evidence from the client OS."""
+        """Pick jsapi/xpay (or beans, for evidence) from the client OS."""
         if kind not in {"recharge", "evidence"}:
             raise ConfigError(f"未知通道类型：{kind}")
         os_key = (client_os or "").strip().lower()

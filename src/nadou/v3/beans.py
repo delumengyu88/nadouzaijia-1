@@ -14,6 +14,7 @@ KIND_TEXT = {
     "recharge": "充值",
     "unlock": "解锁",
     "source": "获取来源",
+    "evidence": "委托取证",
     "adjust": "调整",
     "refund": "退款",
     "legacy": "老会员折算",
