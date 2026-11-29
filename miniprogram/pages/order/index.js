@@ -55,7 +55,7 @@ Page({
         var platform = item.platform_name || ''
         if (platform && platforms.indexOf(platform) < 0) platforms.push(platform)
       })
-      var books = names.map(function (name) { return '《' + name + '》' }).join('')
+      var books = names.map(function (name) { return view.book(name) }).join('')
       var note = ''
       if (order.kind === 'source' && order.status === 'pending') note = '已提交，等客服接单，会通过企业微信联系你。完成后交付物会放在这里。'
       if (order.kind === 'source' && order.status === 'accepted') note = '客服已接单，会通过企业微信联系你。完成后交付物会放在这里。'
@@ -100,7 +100,7 @@ Page({
         headline: headline,
         kindLabel: order.kind === 'evidence' ? '委托取证' : order.kind === 'source' ? '获取来源' : '解锁',
         kindTone: progress.refund ? 'pink' : order.kind === 'source' ? 'ice' : order.kind === 'evidence' ? 'dark' : '',
-        stepTone: progress.refund ? 'pk' : '',
+        stepTone: progress.refund ? 'refund' : '',
         statusText: headline,
         tone: view.statusTone(order.status),
         orderNo: order.order_no,

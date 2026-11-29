@@ -555,8 +555,19 @@ button.btn {
 }
 
 .empty {
-  padding: 80rpx 48rpx;
+  padding: 80rpx 56rpx;
   text-align: center;
+  box-sizing: border-box;
+}
+
+.empty-note {
+  margin: 16rpx 8rpx 0;
+  padding: 0 16rpx;
+  line-height: 1.7;
+}
+
+.empty-actions {
+  margin: 48rpx 8rpx 0;
 }
 
 .mascot {
@@ -575,9 +586,9 @@ button.btn {
   background: rgba(255, 255, 255, 0.72);
   border-radius: 44rpx;
   padding: 20rpx 16rpx 18rpx;
-  margin: 12rpx 28rpx 8rpx;
+  margin: 0;
   position: relative;
-  z-index: 3;
+  z-index: 1;
 }
 
 .flow-step {
@@ -725,6 +736,8 @@ button.btn {
 }
 
 .step-dot {
+  position: relative;
+  z-index: 1;
   width: 28rpx;
   height: 28rpx;
   border-radius: 14rpx;
@@ -754,7 +767,8 @@ button.btn {
 .step::before {
   content: "";
   position: absolute;
-  top: 12rpx;
+  z-index: 0;
+  top: 11rpx;
   left: -50%;
   width: 100%;
   height: 6rpx;
@@ -770,13 +784,13 @@ button.btn {
   background: #7AF5FE;
 }
 
-.steps.pk .step.done .step-dot,
-.steps.pk .step.current::before,
-.steps.pk .step.done::before {
+.steps.refund .step.done .step-dot,
+.steps.refund .step.current::before,
+.steps.refund .step.done::before {
   background: #FF9FEC;
 }
 
-.steps.pk .step.current .step-dot {
+.steps.refund .step.current .step-dot {
   background: #2F2F2F;
   box-shadow: 0 0 0 8rpx #FF9FEC;
 }
@@ -1115,10 +1129,22 @@ button.btn {
   background: #0B0E13;
   color: #fff;
   font-weight: 800;
-  font-size: 28rpx;
-  padding: 8rpx 22rpx;
-  border-radius: 24rpx;
+  font-size: 34rpx;
+  padding: 14rpx 30rpx;
+  border-radius: 36rpx;
+  transform: rotate(8deg);
   z-index: 3;
+}
+
+.hi::after {
+  content: "";
+  position: absolute;
+  left: 20rpx;
+  bottom: -14rpx;
+  border: 16rpx solid transparent;
+  border-top-color: #0B0E13;
+  border-bottom: 0;
+  transform: rotate(-10deg);
 }
 
 .deco-star,
@@ -1140,28 +1166,40 @@ button.btn {
 .home-hero {
   position: relative;
   overflow: hidden;
-  padding-bottom: 28rpx;
+  padding: 0 32rpx 28rpx;
 }
 
 .home-copy {
   position: relative;
   z-index: 2;
-  min-height: 220rpx;
+  box-sizing: border-box;
+  min-height: 560rpx;
+  padding-right: 220rpx;
 }
 
 .home-mascot {
   position: absolute;
-  right: 0;
+  right: 8rpx;
   width: 240rpx;
-  height: 280rpx;
+  height: 300rpx;
   z-index: 2;
+}
+
+.home-hi {
+  right: 8rpx;
+  z-index: 4;
+}
+
+.home-search {
+  padding: 0 32rpx;
 }
 
 .me-hero {
   position: relative;
-  overflow: hidden;
-  min-height: 280rpx;
-  padding: 0 32rpx 56rpx;
+  overflow: visible;
+  min-height: 560rpx;
+  padding: 0 32rpx 24rpx;
+  box-sizing: border-box;
 }
 
 .me-id {
@@ -1177,20 +1215,30 @@ button.btn {
   position: absolute;
   right: 8rpx;
   width: 200rpx;
-  height: 240rpx;
-  z-index: 2;
+  height: 250rpx;
+  z-index: 4;
 }
 
 .me-menu {
-  margin-top: -36rpx;
+  margin-top: 8rpx;
   position: relative;
   z-index: 3;
 }
 
 .stage {
   position: relative;
-  height: 520rpx;
-  margin-top: 40rpx;
+  width: 100%;
+}
+
+.mascot-slot {
+  position: relative;
+  width: 420rpx;
+  margin: 0 auto;
+}
+
+.mascot-slot .hi {
+  right: -8rpx;
+  top: 0;
 }
 
 .login .ghost {
@@ -1204,7 +1252,7 @@ button.btn {
 }
 
 .load-page,
-.done {
+.done-page {
   position: relative;
   min-height: 100vh;
   overflow: hidden;
@@ -1215,7 +1263,7 @@ button.btn {
 }
 
 .load-page .ghost,
-.done .ghost {
+.done-page .ghost {
   top: 160rpx;
 }
 

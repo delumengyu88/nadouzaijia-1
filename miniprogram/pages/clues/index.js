@@ -27,11 +27,45 @@ Page({
         }
         map[key].rows.push(item)
       })
-      self.setData({ groups: groups, loaded: true })
-      self.fillThumbs(groups)
+      return self.markMatches(groups).then(function () {
+        self.setData({ groups: groups, loaded: true })
+        self.fillThumbs(groups)
+      })
     }, function (error) {
       self.setData({ loaded: true })
       ui.fail(error)
+    })
+  },
+  markMatches: function (groups) {
+    var ids = []
+    groups.forEach(function (group) {
+      var id = group.rows[0] && group.rows[0].search_id
+      if (id && ids.indexOf(id) < 0) ids.push(id)
+    })
+    var pending = ids.map(function (id) {
+      return api.searchDetail(id).then(function (body) {
+        var map = {}
+        ;((body && body.results) || []).forEach(function (result) {
+          ;(result.programs || []).forEach(function (program) {
+            map[program.program_name] = program.match === 'fuzzy' ? 'fuzzy' : 'exact'
+          })
+        })
+        return map
+      }, function () { return {} })
+    })
+    return Promise.all(pending).then(function (maps) {
+      var merged = {}
+      maps.forEach(function (map) {
+        Object.keys(map).forEach(function (key) { merged[key] = map[key] })
+      })
+      groups.forEach(function (group) {
+        group.rows.forEach(function (row) {
+          var match = row.match === 'fuzzy' || row.match === 'exact' ? row.match : merged[group.program_name]
+          if (!match) return
+          row.match = match
+          row.matchText = match === 'fuzzy' ? '模糊匹配' : '精准匹配'
+        })
+      })
     })
   },
   fillThumbs: function (groups) {

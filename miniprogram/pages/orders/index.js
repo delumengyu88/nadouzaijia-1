@@ -22,10 +22,10 @@ function lineTitle(order) {
   })
   if (!names.length) return order.order_no
   if (order.kind === 'unlock') {
-    if (names.length === 1) return '《' + names[0] + '》'
+    if (names.length === 1) return view.book(names[0])
     return '批量解锁 · ' + names.length + ' 个节目'
   }
-  var title = '《' + names[0] + '》'
+  var title = view.book(names[0])
   if (names.length > 1) title += ' 等 ' + names.length + ' 个节目'
   if (platforms.length === 1) title += ' · ' + platforms[0]
   else if (platforms.length > 1) title += ' · ' + platforms[0] + ' 等'

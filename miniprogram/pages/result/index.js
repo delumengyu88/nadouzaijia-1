@@ -35,6 +35,7 @@ Page({
     programTotal: 0,
     hitPrograms: 0,
     unlockedSingle: false,
+    showFilters: false,
     sheetTitle: '',
     totalBeans: 0,
     bar: '',
@@ -100,7 +101,7 @@ Page({
       phase: 'loading',
       title: '搜索结果',
       queryLabel: names.length === 1 ? names[0] : (names.length + ' 个节目'),
-      loadingTitle: names.length === 1 ? ('《' + names[0] + '》') : (names.length + ' 个节目')
+      loadingTitle: names.length === 1 ? view.book(names[0]) : (names.length + ' 个节目')
     })
     api.search(names).then(function (body) {
       self.searchId = body.search_id || ''
@@ -145,13 +146,15 @@ Page({
       programTotal: this.model.programs.length + this.model.misses.length,
       hitPrograms: this.model.programs.length,
       unlockedSingle: !!(this.model.single && this.model.programs[0] && this.model.programs[0].unlocked),
+      showFilters: !!(this.model.single && !historical && this.model.programs[0] && !this.model.programs[0].unlocked),
+      updatedText: view.monthDay(body.data_updated_to) ? ('数据更新至 ' + view.monthDay(body.data_updated_to)) : this.data.updatedText,
       listingTotal: this.model.listingTotal,
       exactListings: this.model.exactListings,
       fuzzyListings: this.model.fuzzyListings,
       lockedCount: this.model.lockedCount,
       queryLabel: (this.names || []).length === 1 ? this.names[0] : ((this.names || []).slice(0, 2).join('、') || '检索结果'),
-      emptyTitle: (this.names || []).length === 1 ? ('《' + this.names[0] + '》') : ((this.names || []).join('、') || ''),
-      loadingTitle: (this.names || []).length === 1 ? ('《' + this.names[0] + '》') : (((this.names || []).length || 0) + ' 个节目')
+      emptyTitle: (this.names || []).length === 1 ? view.book(this.names[0]) : ((this.names || []).join('、') || ''),
+      loadingTitle: (this.names || []).length === 1 ? view.book(this.names[0]) : (((this.names || []).length || 0) + ' 个节目')
     })
     this.publish()
     this.fillThumbs()
@@ -356,7 +359,7 @@ Page({
       if (!sub && counts[item.program_name]) sub = '命中 ' + counts[item.program_name] + ' 个平台'
       return {
         key: item.listing_id || item.program_name || String(index),
-        name: '《' + (item.program_name || '') + '》',
+        name: view.book(item.program_name),
         sub: sub,
         tag: item.discounted ? '五折' : '',
         listText: item.discounted && item.list_price ? (item.list_price + ' 豆') : '',

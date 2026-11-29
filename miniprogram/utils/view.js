@@ -19,6 +19,13 @@ function monthDay(value) {
   return Number(m[2]) + '月' + Number(m[3]) + '日'
 }
 
+function book(name) {
+  var text = String(name || '').trim()
+  if (!text) return ''
+  if (text.charAt(0) === '《' && text.charAt(text.length - 1) === '》') return text
+  return '《' + text + '》'
+}
+
 function dateTime(iso) {
   var matched = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(iso || ''))
   return matched ? matched[1] + ' ' + matched[2] : ''
@@ -261,6 +268,7 @@ module.exports = {
   yuan: yuan,
   yuanLabel: yuanLabel,
   monthDay: monthDay,
+  book: book,
   dateTime: dateTime,
   fileSize: fileSize,
   discountText: discountText,

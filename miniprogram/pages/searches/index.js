@@ -26,7 +26,7 @@ Page({
           if (unlocked !== null) unlockedText = count > 1 ? ('已解锁 ' + unlocked + ' 个') : (unlocked ? '已解锁' : '')
           return {
             search_id: item.search_id,
-            label: count > 1 ? ('批量检索 · ' + count + ' 个节目') : ('《' + ((item.names || [])[0] || '检索') + '》'),
+            label: count > 1 ? ('批量检索 · ' + count + ' 个节目') : view.book((item.names || [])[0] || '检索'),
             when: view.dateTime(item.searched_at) || view.monthDay(item.searched_at),
             hitText: '命中 ' + (item.hit_programs || 0) + ' 个节目',
             unlockedText: unlockedText

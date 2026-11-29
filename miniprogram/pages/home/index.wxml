@@ -6,8 +6,8 @@
       <view class="sub mt">免费查线索，一键委托取证</view>
     </view>
     <image class="home-mascot" style="top: {{headerTop}}px;" src="/assets/mascot.png" mode="aspectFit" />
-    <view class="hi" style="top: {{capsuleTop}}px; right: {{capsulePad}}px;">Hi</view>
-    <image class="deco-star" style="top: {{capsuleTop}}px; right: {{capsuleStar}}px;" src="/assets/star.png" mode="aspectFit" />
+    <view class="hi home-hi" style="top: {{headerTop}}px;">Hi</view>
+    <image class="deco-star" style="top: {{headerTop}}px; right: 200rpx;" src="/assets/star.png" mode="aspectFit" />
     <view class="flow">
       <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-search.png" mode="aspectFit" /></view>免费搜索</view>
       <view class="flow-line"></view>
@@ -18,7 +18,7 @@
       <view class="flow-step last"><view class="flow-ico"><image src="/assets/ico-flow-shield.png" mode="aspectFit" /></view>委托取证</view>
     </view>
   </view>
-  <view class="pad">
+  <view class="home-search">
     <view class="search">
       <input placeholder="输入节目名，模糊也能搜" value="{{keyword}}" bindinput="onInput" confirm-type="search" bindconfirm="go" />
       <view class="tool-gap"></view>

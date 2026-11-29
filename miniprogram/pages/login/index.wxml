@@ -1,10 +1,12 @@
 <view class="login">
   <view class="ghost">HELLO</view>
-  <view class="hi" style="top: {{capsuleTop}}px; right: {{capsulePad}}px;">Hi</view>
-  <view class="stage">
-    <image class="deco-star" style="left: 24rpx; top: 280rpx;" src="/assets/star.png" mode="aspectFit" />
-    <image class="deco-spark" style="right: 48rpx; top: 360rpx;" src="/assets/spark.png" mode="aspectFit" />
-    <image class="mascot lg bob" src="/assets/mascot.png" mode="aspectFit" />
+  <view class="stage" style="margin-top: {{headerTop}}px;">
+    <view class="mascot-slot">
+      <image class="deco-star" style="left: -20rpx; top: 280rpx;" src="/assets/star.png" mode="aspectFit" />
+      <image class="deco-spark" style="right: -8rpx; top: 360rpx;" src="/assets/spark.png" mode="aspectFit" />
+      <image class="mascot lg bob" src="/assets/mascot.png" mode="aspectFit" />
+      <view class="hi">Hi</view>
+    </view>
   </view>
   <view class="login-hero">
     <view class="brand">那豆在架</view>
