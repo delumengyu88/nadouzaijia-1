@@ -51,12 +51,13 @@ class FakeGateway:
         self.queries = []
         self.prepay_id = "wx_prepay_test"
         self.fail = False
+        self.fail_exc: WeChatUpstreamError | None = None
         self.query_result = {"trade_state": "NOTPAY"}
 
     def prepay(self, **kwargs):
         self.prepay_calls.append(kwargs)
         if self.fail:
-            raise WeChatUpstreamError(500, "SYSTEM_ERROR")
+            raise self.fail_exc or WeChatUpstreamError(500, "SYSTEM_ERROR")
         return self.prepay_id
 
     def query(self, out_trade_no):
@@ -622,3 +623,39 @@ def test_pay_settings_reject_a_non_https_notify_url(pay_keys, monkeypatch):
     )
     get_settings.cache_clear()
     assert load_pay_settings(get_settings()) is None
+
+
+def test_gateway_surfaces_wechat_code_and_message(pay_keys):
+    del pay_keys
+    from nadou.payments.gateway import _error_detail
+
+    assert _error_detail(
+        json.dumps({"code": "NO_AUTH", "message": "商户号未开通此产品权限"}).encode()
+    ) == (
+        "NO_AUTH",
+        "商户号未开通此产品权限",
+    )
+    assert _error_detail(b"not-json") == (None, None)
+
+    config = load_pay_settings(get_settings())
+    assert config is not None
+
+    def transport(_method, _url, _headers, _content):
+        return 403, json.dumps(
+            {"code": "APPID_MCHID_NOT_MATCH", "message": "appid和mch_id不匹配"}
+        ).encode()
+
+    try:
+        HttpxWeChatPayGateway(config, transport=transport).prepay(
+            description="probe",
+            out_trade_no="ND260101120000abcdef12",
+            amount_fen=1,
+            openid="openid-pay",
+            notify_url=NOTIFY_URL,
+        )
+    except WeChatUpstreamError as exc:
+        assert exc.status == 403
+        assert exc.code == "APPID_MCHID_NOT_MATCH"
+        assert exc.message == "appid和mch_id不匹配"
+    else:
+        raise AssertionError("expected WeChatUpstreamError")

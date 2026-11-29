@@ -4,6 +4,7 @@ Tests replace ``build_gateway``.
 """
 
 import json
+import logging
 import secrets
 from datetime import datetime
 from urllib.parse import quote, urlsplit
@@ -11,9 +12,11 @@ from urllib.parse import quote, urlsplit
 from nadou.config import get_settings
 from nadou.payments.config import WeChatPaySettings, load_pay_settings
 from nadou.payments.crypto import mini_program_pay_sign
-from nadou.payments.gateway import HttpxWeChatPayGateway, WeChatUpstreamError, _error_code
+from nadou.payments.gateway import HttpxWeChatPayGateway, WeChatUpstreamError, _raise_upstream
 from nadou.payments.service import PayError, _decrypt_notify
 from nadou.v3.errors import V3Error
+
+logger = logging.getLogger("nadou.payments")
 
 
 class V3Gateway(HttpxWeChatPayGateway):
@@ -37,7 +40,7 @@ class V3Gateway(HttpxWeChatPayGateway):
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
         status, raw = self._call("POST", "/v3/refund/domestic/refunds", body)
         if status != 200:
-            raise WeChatUpstreamError(status, _error_code(raw))
+            _raise_upstream(status, raw)
         return json.loads(raw)
 
     def refund_query(self, out_refund_no: str) -> dict | None:
@@ -47,7 +50,7 @@ class V3Gateway(HttpxWeChatPayGateway):
         if status == 404:
             return None
         if status != 200:
-            raise WeChatUpstreamError(status, _error_code(raw))
+            _raise_upstream(status, raw)
         return json.loads(raw)
 
 
@@ -105,4 +108,17 @@ def decrypt_notify(config: WeChatPaySettings, body: bytes, headers, now: datetim
 
 
 def upstream(exc: WeChatUpstreamError, what: str) -> V3Error:
-    return V3Error(502, "wechat_error", f"微信支付{what}失败", wechat_code=exc.code)
+    logger.warning(
+        "wechat %s failed status=%s code=%s message=%s",
+        what,
+        exc.status,
+        exc.code,
+        exc.message,
+    )
+    return V3Error(
+        502,
+        "wechat_error",
+        f"微信支付{what}失败",
+        wechat_code=exc.code,
+        wechat_message=exc.message,
+    )

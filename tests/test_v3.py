@@ -335,6 +335,25 @@ def test_recharge_credits_beans_once(env, gateway, pay_keys):  # noqa: F811
     assert _notify(env, pay_keys, bad).status_code == 400
 
 
+def test_jsapi_recharge_502_includes_wechat_code(env, gateway):
+    from nadou.payments.gateway import WeChatUpstreamError
+
+    gateway.fail = True
+    gateway.fail_exc = WeChatUpstreamError(403, "NO_AUTH", "商户号未开通此产品权限")
+    user, headers = env.user("openid-jsapi-502")
+    r = env.client.post(
+        "/api/v3/recharge/orders",
+        json={"package_id": "p50", "request_id": "req-jsapi-502", "client_os": "android"},
+        headers=headers,
+    )
+    assert r.status_code == 502, r.text
+    body = r.json()
+    assert body["code"] == "wechat_error"
+    assert body["wechat_code"] == "NO_AUTH"
+    assert body["wechat_message"] == "商户号未开通此产品权限"
+    assert env.session.scalar(select(func.count()).select_from(V3Order)) == 0
+
+
 def test_source_discount_rules_and_deduct(env):
     _ingest(env.session, env.clock.now, env.store)
     user, headers = env.user()
