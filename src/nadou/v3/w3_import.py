@@ -1,9 +1,9 @@
 """W3 import chain (independent of the W2 sync-puller / w2-import chain).
 
-Source: 大刀账号下 COS 桶 (NADOU_W3_COS_*): 片名平台矩阵.csv, frames_manifest.json,
+Source: 大刀账号下 COS 桶 (NADOU_W3_COS_*): w2-index-export/片名平台矩阵.csv, frames_manifest.json,
 ``w2-index-export/任务列表.csv`` and ``w2-index-export/frames/``. Until
 cross-account read access exists, ``--source DIR`` reads the same objects from a
-local directory (``DIR/片名平台矩阵.csv``, ``DIR/frames_manifest.json``,
+local directory (``DIR/w2-index-export/片名平台矩阵.csv``, ``DIR/frames_manifest.json``,
 ``DIR/w2-index-export/任务列表.csv``, ``DIR/<frames prefix>/frames/...``).
 
 One run = one ``v3_ingest_batches`` row: matrix is 节目名称/平台/出现帧数/task_id列表/

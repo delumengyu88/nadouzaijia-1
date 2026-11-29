@@ -774,6 +774,36 @@ def test_filename_date_accepts_yyyymm_and_test_names(session, clock):
     assert "西西安安" not in spellings
 
 
+def test_w3_unlabeled_platform_and_completed_at_date_fallback(session, clock):
+    from datetime import datetime
+
+    from nadou.text import RecordAge
+    from nadou.v3.ingest import MatrixImporter
+    from nadou.v3.models import Listing
+
+    matrix = (
+        "\ufeff节目名称,平台,出现帧数,task_id列表,覆盖平台数\n"
+        "理想之城,未标注,17,t1,1\n"
+        "三体,小米,17,t2,1\n"
+        "狂飙,哈趣,17,t3,1\n"
+    ).encode()
+    tasks = (
+        "\ufefftask_id,filename,completed_at,网络类型,status\n"
+        "t1,专网-山东有线-电视剧-20261103.mp4,2026-11-03 08:00:00,专网,done\n"
+        "t2,公网 小米电视 少儿.mp4,2026-08-25 16:40:28,公网,done\n"
+        "t3,公网-哈趣-电影-20260721.mp4,2026-07-21 12:00:00,公网,done\n"
+    ).encode()
+    MatrixImporter(session, clock).run(matrix, None, tasks=tasks)
+    cable = session.scalar(select(Listing).where(Listing.program_name == "理想之城"))
+    assert cable.platform_raw == "山东有线" and cable.platform_type == "有线"
+    ott = session.scalar(select(Listing).where(Listing.program_name == "三体"))
+    assert ott.platform_raw == "小米" and ott.platform_type == "OTT"
+    # No YYYYMMDD in "公网 小米电视 少儿.mp4" → fall back to completed_at.
+    assert ott.last_seen_on == datetime(2026, 8, 25, 16, 40, 28, tzinfo=RecordAge.TZ)
+    app = session.scalar(select(Listing).where(Listing.program_name == "狂飙"))
+    assert app.platform_type == "APP"
+
+
 def test_legacy_membership_converts_remaining_days_to_beans(session, clock):
     from nadou.models import Entitlement, Order, OrderIssuance
     from nadou.v3.legacy_convert import apply, beans_for, plan

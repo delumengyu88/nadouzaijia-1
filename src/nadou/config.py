@@ -150,7 +150,9 @@ class Settings(BaseSettings):
     )
     w3_cos_bucket: str = Field(default="", validation_alias="NADOU_W3_COS_BUCKET")
     w3_cos_region: str = Field(default="ap-beijing", validation_alias="NADOU_W3_COS_REGION")
-    w3_matrix_key: str = Field(default="片名平台矩阵.csv", validation_alias="NADOU_W3_MATRIX_KEY")
+    w3_matrix_key: str = Field(
+        default="w2-index-export/片名平台矩阵.csv", validation_alias="NADOU_W3_MATRIX_KEY"
+    )
     w3_manifest_key: str = Field(
         default="frames_manifest.json", validation_alias="NADOU_W3_MANIFEST_KEY"
     )

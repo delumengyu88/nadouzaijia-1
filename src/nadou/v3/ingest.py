@@ -111,6 +111,8 @@ DEFAULT_PLATFORM_TITLES = (
     "歌华有线",
     "歌华",
     "天威",
+    "创维",
+    "海信",
     "央视频",
     "微信视频号",
     "移动IPTV",
@@ -136,7 +138,7 @@ DEFAULT_PLATFORM_TITLES = (
 _DATE_IN_NAME = re.compile(r"(20\d{2})[-._]?([01]\d)[-._]?([0-3]\d)")
 _YEAR_MONTH = re.compile(r"(?<!\d)(20\d{2})([01]\d)(?!\d)")
 _TS = re.compile(r"(\d{1,2}):(\d{2}):(\d{2})")
-_CHUNK = 500
+_CHUNK = 2000
 
 
 class IngestError(ValueError):
@@ -243,6 +245,17 @@ def title_is_platform(title: str, blacklist: set[str]) -> bool:
     return TextNormalizer.fold(ProgramNormalizer.canonical(title)) in blacklist
 
 
+_UNLABELED = frozenset({"", TextNormalizer.fold("未标注")})
+
+
+def resolve_platform(platform: str, filename: str | None) -> str:
+    """When the matrix says 未标注, take the platform token from the filename."""
+    if TextNormalizer.fold(platform) not in _UNLABELED:
+        return platform
+    parsed = FilenameParser.parse(filename or "").platform
+    return parsed or platform
+
+
 def task_catalog_report(catalog: dict[str, "TaskMeta"]) -> dict[str, int]:
     used = test = not_done = 0
     for meta in catalog.values():
@@ -278,8 +291,8 @@ class TaskMeta:
 
     @property
     def date(self) -> datetime | None:
-        """Display date: from the filename only (not completed_at)."""
-        return self.collected
+        """Display date: filename YYYYMMDD/YYYYMM, else completed_at."""
+        return self.collected or self.completed_at
 
 
 def _meta_from_row(task_id: str, filename, completed_at, collected, network, status) -> TaskMeta:
@@ -420,13 +433,40 @@ class IngestStats:
         return out
 
 
-def read_matrix(
+def _matrix_cell(cols: dict[str, int], row: list[str], name: str) -> str | None:
+    i = cols.get(name)
+    if i is None or i >= len(row):
+        return None
+    value = (row[i] or "").strip()
+    return value or None
+
+
+def _merge_matrix_row(merged: dict[tuple[str, str], MatrixRow], item: MatrixRow) -> None:
+    key = (item.program_name, item.platform_raw)
+    old = merged.get(key)
+    if old is None:
+        merged[key] = item
+        return
+    all_dates = [d for d in (old.first_seen, old.collected, item.first_seen, item.collected) if d]
+    floor = datetime.min.replace(tzinfo=RecordAge.TZ)
+    keep = item if (item.collected or floor) >= (old.collected or floor) else old
+    keep.first_seen = min(all_dates) if all_dates else None
+    seen_ids = list(old.task_ids)
+    for tid in item.task_ids:
+        if tid not in seen_ids:
+            seen_ids.append(tid)
+    keep.task_ids = seen_ids
+    merged[key] = keep
+
+
+def iter_matrix(
     content: bytes,
     stats: IngestStats,
     since: datetime | None = None,
     tasks: dict[str, TaskMeta] | None = None,
     title_extra: Iterable[str] | None = None,
-) -> dict[tuple[str, str], MatrixRow]:
+):
+    """Yield cleaned matrix rows without holding the 114-万-row file in a list."""
     text = content.decode("utf-8-sig")
     reader = csv.reader(io.StringIO(text))
     try:
@@ -434,35 +474,34 @@ def read_matrix(
     except StopIteration:
         raise IngestError("矩阵是空文件") from None
     cols = _header_map(header)
-
-    def cell(row, name):
-        i = cols.get(name)
-        if i is None or i >= len(row):
-            return None
-        value = (row[i] or "").strip()
-        return value or None
-
-    raw_rows = [row for row in reader if any(row)]
-    platforms = {cell(row, "platform") for row in raw_rows if cell(row, "platform")}
+    platforms = set()
+    for row in reader:
+        if not any(row):
+            continue
+        platform = _matrix_cell(cols, row, "platform")
+        if platform:
+            platforms.add(platform)
     blacklist = folded_title_blacklist(platforms, title_extra)
-
-    merged: dict[tuple[str, str], MatrixRow] = {}
-    for row in raw_rows:
+    reader = csv.reader(io.StringIO(text))
+    next(reader, None)
+    for row in reader:
+        if not any(row):
+            continue
         stats.total += 1
-        title = cell(row, "program")
-        platform = cell(row, "platform")
+        title = _matrix_cell(cols, row, "program")
+        platform = _matrix_cell(cols, row, "platform")
         if not title or not platform:
             stats.exclude("missing_field")
             continue
-        filename = cell(row, "filename")
+        filename = _matrix_cell(cols, row, "filename")
         if any(is_test_file(v) for v in (title, platform, filename)):
             stats.exclude("test", title)
             continue
-        hit_type = cell(row, "hit_type")
+        hit_type = _matrix_cell(cols, row, "hit_type")
         if hit_type and hit_type.lower() not in {"consensus", "共识"}:
             stats.exclude("not_consensus", title)
             continue
-        status = cell(row, "status")
+        status = _matrix_cell(cols, row, "status")
         if "status" in cols and not _status_done(status):
             stats.exclude("not_completed", title)
             continue
@@ -473,36 +512,39 @@ def read_matrix(
         if not ProgramTitleGuard.is_billable(canonical):
             stats.exclude("stop_word", title)
             continue
-        task_ids = _parse_task_ids(cell(row, "task_ids"))
+        task_ids = _parse_task_ids(_matrix_cell(cols, row, "task_ids"))
         known = [tasks[t] for t in task_ids if tasks and t in tasks]
         metas = [m for m in known if is_usable_task(m)]
         if known and not metas:
             reason = "test" if all(is_test_file(m.filename) for m in known) else "not_completed"
             stats.exclude(reason, title)
             continue
-        # Display date: filename (or an explicit collected column). Cursor: completed_at.
-        collected = None
-        completed_at = _parse_time(cell(row, "completed_at"))
-        dates = [m.date for m in metas if m.date]
-        if dates:
-            collected = max(dates)
-        if collected is None:
-            collected = _date_from_filename(filename) or _parse_time(cell(row, "collected"))
+        filename = filename or next((m.filename for m in metas if m.filename), None)
+        platform = resolve_platform(platform, filename)
+        completed_at = _parse_time(_matrix_cell(cols, row, "completed_at"))
         if completed_at is None:
             done = [m.completed_at for m in metas if m.completed_at]
             completed_at = max(done) if done else None
+        file_dates = [m.collected for m in metas if m.collected]
+        row_date = _date_from_filename(filename) or _parse_time(
+            _matrix_cell(cols, row, "collected")
+        )
+        if row_date:
+            file_dates.append(row_date)
+        collected = max(file_dates) if file_dates else completed_at
         if since is not None and completed_at is not None and completed_at <= since:
             stats.exclude("before_cursor")
             continue
-        ts_match = _TS.search(cell(row, "timestamp") or "")
+        ts_match = _TS.search(_matrix_cell(cols, row, "timestamp") or "")
         frame_ts = f"{int(ts_match[1]):02d}:{ts_match[2]}:{ts_match[3]}" if ts_match else None
-        filename = filename or next((m.filename for m in metas if m.filename), None)
-        network = cell(row, "network") or next((m.network for m in metas if m.network), None)
+        network = _matrix_cell(cols, row, "network") or next(
+            (m.network for m in metas if m.network), None
+        )
         if network not in ("公网", "专网"):
             network = FilenameParser.parse(filename or "").network_type
             network = network if network in ("公网", "专网") else None
-        first_seen = min(dates) if dates else collected
-        item = MatrixRow(
+        first_seen = min(file_dates) if file_dates else collected
+        yield MatrixRow(
             program_name=canonical,
             program_title=title,
             platform_raw=platform,
@@ -514,24 +556,18 @@ def read_matrix(
             network=network,
             first_seen=first_seen,
         )
-        key = (canonical, platform)
-        old = merged.get(key)
-        if old is None:
-            merged[key] = item
-            continue
-        # Keep the latest capture as the display row and remember the earliest date.
-        all_dates = [
-            d for d in (old.first_seen, old.collected, item.first_seen, item.collected) if d
-        ]
-        floor = datetime.min.replace(tzinfo=RecordAge.TZ)
-        keep = item if (item.collected or floor) >= (old.collected or floor) else old
-        keep.first_seen = min(all_dates) if all_dates else None
-        seen_ids = list(old.task_ids)
-        for tid in item.task_ids:
-            if tid not in seen_ids:
-                seen_ids.append(tid)
-        keep.task_ids = seen_ids
-        merged[key] = keep
+
+
+def read_matrix(
+    content: bytes,
+    stats: IngestStats,
+    since: datetime | None = None,
+    tasks: dict[str, TaskMeta] | None = None,
+    title_extra: Iterable[str] | None = None,
+) -> dict[tuple[str, str], MatrixRow]:
+    merged: dict[tuple[str, str], MatrixRow] = {}
+    for item in iter_matrix(content, stats, since, tasks, title_extra):
+        _merge_matrix_row(merged, item)
     return merged
 
 
@@ -692,8 +728,9 @@ class MatrixImporter:
         """W3 片名平台矩阵.csv.
 
         Incremental by completed_at from the task catalog unless ``full``. Display
-        dates come from the filename. When no completed_at values exist the whole
-        snapshot is upserted every run.
+        dates come from the filename, falling back to completed_at. When no
+        completed_at values exist the whole snapshot is upserted every run.
+        Rows are applied in chunks so a 114-万-row matrix is not held as one dict.
         """
         stats = IngestStats()
         catalog = tasks if isinstance(tasks, dict) else load_tasks(tasks)
@@ -702,15 +739,26 @@ class MatrixImporter:
         data = ConfigStore.get(self.session, "data")
         dated = any(m.completed_at or m.collected for m in catalog.values())
         since = None if full or not dated else self.last_cursor()
-        rows = read_matrix(
+        frames = load_manifest(manifest)
+        batch, ctx = self._start_batch(source, hashlib.sha256(matrix).hexdigest(), data)
+        chunk: dict[tuple[str, str], MatrixRow] = {}
+        cursor_to = since
+        for item in iter_matrix(
             matrix, stats, since, catalog, title_extra=data.get("title_blacklist") or []
-        )
-        batch = self.apply(
-            rows, stats, load_manifest(manifest), source, hashlib.sha256(matrix).hexdigest()
-        )
-        seen = [r.completed_at for r in rows.values() if r.completed_at]
+        ):
+            _merge_matrix_row(chunk, item)
+            if item.completed_at and (cursor_to is None or item.completed_at > cursor_to):
+                cursor_to = item.completed_at
+            if len(chunk) >= _CHUNK:
+                self._apply_chunk(batch, chunk, stats, frames, ctx)
+                chunk.clear()
+                self._expunge_listings()
+        if chunk:
+            self._apply_chunk(batch, chunk, stats, frames, ctx)
+            self._expunge_listings()
+        self._finish_batch(batch, stats)
         batch.cursor_from = since
-        batch.cursor_to = max(seen + ([since] if since else []), default=None)
+        batch.cursor_to = cursor_to
         self.session.flush()
         return batch
 
@@ -723,8 +771,16 @@ class MatrixImporter:
         sha256: str | None,
     ) -> IngestBatch:
         data = ConfigStore.get(self.session, "data")
-        delay = timedelta(days=data["delay_days"])
-        exclude_rights = data["rights_action"] == "exclude"
+        batch, ctx = self._start_batch(source, sha256, data)
+        keys = list(rows)
+        for start in range(0, len(keys), _CHUNK):
+            part = {k: rows[k] for k in keys[start : start + _CHUNK]}
+            self._apply_chunk(batch, part, stats, frames, ctx)
+        self._finish_batch(batch, stats)
+        self.session.flush()
+        return batch
+
+    def _start_batch(self, source: str, sha256: str | None, data: dict):
         batch = IngestBatch(
             id=self.now.astimezone(RecordAge.TZ).strftime("%Y%m%d-%H%M%S"),
             source=source[:300],
@@ -737,117 +793,21 @@ class MatrixImporter:
             batch.id = batch.id + "-" + uuid4().hex[:4]
         self.session.add(batch)
         self.session.flush()
-        rights = rights_index(self.session)
-        classify = classifier(self.session)
-        rights_cache: dict[str, str | None] = {}
+        ctx = {
+            "delay": timedelta(days=data["delay_days"]),
+            "exclude_rights": data["rights_action"] == "exclude",
+            "rights": rights_index(self.session),
+            "classify": classifier(self.session),
+            "rights_cache": {},
+        }
+        return batch, ctx
 
-        def rights_of(name: str, title: str) -> str | None:
-            if name not in rights_cache:
-                rights_cache[name] = rights.match(title) or rights.match(name)
-            return rights_cache[name]
+    def _expunge_listings(self) -> None:
+        for obj in list(self.session.identity_map.values()):
+            if isinstance(obj, Listing):
+                self.session.expunge(obj)
 
-        keys = list(rows)
-        for start in range(0, len(keys), _CHUNK):
-            chunk = keys[start : start + _CHUNK]
-            names = {k[0] for k in chunk}
-            existing = {
-                (row.program_name, row.platform_raw): row
-                for row in self.session.scalars(
-                    select(Listing).where(Listing.program_name.in_(names))
-                )
-            }
-            for key in chunk:
-                item = rows[key]
-                listing = existing.get(key)
-                ptype, manual = classify.classify(item.platform_raw, item.filename, item.network)
-                matched = rights_of(item.program_name, item.program_title)
-                frame_key = None
-                for tid in item.task_ids:
-                    frame_key = frames.get((tid, item.program_title)) or frames.get(
-                        (tid, item.program_name)
-                    )
-                    if frame_key:
-                        item.task_ids = [tid] + [x for x in item.task_ids if x != tid]
-                        break
-                if frame_key is None and item.task_id and item.frame_ts:
-                    frame_key = f"frames/{item.task_id}/{item.frame_ts.replace(':', '-')}.jpg"
-                first = item.first_seen or item.collected
-                if listing is None:
-                    listing = Listing(
-                        id=str(uuid4()),
-                        program_name=item.program_name,
-                        program_title=item.program_title[:200],
-                        platform_raw=item.platform_raw[:200],
-                        platform_name=display_platform(item.platform_raw)[:200],
-                        platform_type=ptype,
-                        platform_type_manual=manual,
-                        network_type=item.network,
-                        task_id=item.task_id,
-                        filename=(item.filename or "")[:500] or None,
-                        frame_ts=item.frame_ts,
-                        first_seen_on=first,
-                        last_seen_on=item.collected,
-                        completed_at=item.completed_at,
-                        rights_hit=matched is not None,
-                        rights_match=matched,
-                        status="excluded" if matched and exclude_rights else "published",
-                        exclude_reason="rights" if matched and exclude_rights else None,
-                        ingested_at=self.now,
-                        publish_at=self.now + delay if matched else self.now,
-                        batch_id=batch.id,
-                        source_frame_key=frame_key,
-                        updated_at=self.now,
-                    )
-                    self.session.add(listing)
-                    stats.new += 1
-                else:
-                    changed = False
-                    if item.collected and (
-                        listing.last_seen_on is None or item.collected > listing.last_seen_on
-                    ):
-                        listing.last_seen_on = item.collected
-                        listing.task_id = item.task_id or listing.task_id
-                        listing.filename = (item.filename or "")[:500] or listing.filename
-                        listing.frame_ts = item.frame_ts or listing.frame_ts
-                        if frame_key and frame_key != listing.source_frame_key:
-                            listing.source_frame_key = frame_key
-                            listing.shot_key = listing.blur_key = listing.shot_sha256 = None
-                        changed = True
-                    if first and (listing.first_seen_on is None or first < listing.first_seen_on):
-                        listing.first_seen_on = first
-                        changed = True
-                    if item.completed_at and item.completed_at != listing.completed_at:
-                        listing.completed_at = item.completed_at
-                        changed = True
-                    if not listing.platform_type_manual and ptype != listing.platform_type:
-                        listing.platform_type = ptype
-                        changed = True
-                    if listing.publish_at > self.now:
-                        # Not visible yet: follow the current rights list.
-                        if matched and not listing.rights_hit:
-                            listing.publish_at = listing.ingested_at + delay
-                        elif not matched and listing.rights_hit:
-                            listing.publish_at = self.now
-                        if (matched is not None) != listing.rights_hit:
-                            listing.rights_hit = matched is not None
-                            listing.rights_match = matched
-                            changed = True
-                    if (
-                        exclude_rights
-                        and matched
-                        and listing.status == "published"
-                        and listing.publish_at > self.now
-                    ):
-                        listing.status, listing.exclude_reason = "excluded", "rights"
-                        changed = True
-                    if changed:
-                        listing.updated_at = self.now
-                        stats.updated += 1
-                if matched:
-                    stats.rights += 1
-                if listing.platform_type == PlatformClassifier.UNKNOWN:
-                    stats.unclassified += 1
-            self.session.flush()
+    def _finish_batch(self, batch: IngestBatch, stats: IngestStats) -> None:
         batch.status = "success"
         batch.finished_at = self.now
         batch.rows_total = stats.total
@@ -857,8 +817,121 @@ class MatrixImporter:
         batch.rows_excluded = sum(v for v in stats.excluded.values() if isinstance(v, int))
         batch.rows_unclassified = stats.unclassified
         batch.excluded_by_reason = stats.report()
+
+    def _apply_chunk(
+        self,
+        batch: IngestBatch,
+        rows: dict[tuple[str, str], MatrixRow],
+        stats: IngestStats,
+        frames: dict[tuple[str, str], str],
+        ctx: dict,
+    ) -> None:
+        delay = ctx["delay"]
+        exclude_rights = ctx["exclude_rights"]
+        classify = ctx["classify"]
+        rights_cache = ctx["rights_cache"]
+        rights = ctx["rights"]
+
+        def rights_of(name: str, title: str) -> str | None:
+            if name not in rights_cache:
+                rights_cache[name] = rights.match(title) or rights.match(name)
+            return rights_cache[name]
+
+        names = {k[0] for k in rows}
+        existing = {
+            (row.program_name, row.platform_raw): row
+            for row in self.session.scalars(select(Listing).where(Listing.program_name.in_(names)))
+        }
+        for key, item in rows.items():
+            listing = existing.get(key)
+            ptype, manual = classify.classify(item.platform_raw, item.filename, item.network)
+            matched = rights_of(item.program_name, item.program_title)
+            frame_key = None
+            for tid in item.task_ids:
+                frame_key = frames.get((tid, item.program_title)) or frames.get(
+                    (tid, item.program_name)
+                )
+                if frame_key:
+                    item.task_ids = [tid] + [x for x in item.task_ids if x != tid]
+                    break
+            if frame_key is None and item.task_id and item.frame_ts:
+                frame_key = f"frames/{item.task_id}/{item.frame_ts.replace(':', '-')}.jpg"
+            first = item.first_seen or item.collected
+            if listing is None:
+                listing = Listing(
+                    id=str(uuid4()),
+                    program_name=item.program_name,
+                    program_title=item.program_title[:200],
+                    platform_raw=item.platform_raw[:200],
+                    platform_name=display_platform(item.platform_raw)[:200],
+                    platform_type=ptype,
+                    platform_type_manual=manual,
+                    network_type=item.network,
+                    task_id=item.task_id,
+                    filename=(item.filename or "")[:500] or None,
+                    frame_ts=item.frame_ts,
+                    first_seen_on=first,
+                    last_seen_on=item.collected,
+                    completed_at=item.completed_at,
+                    rights_hit=matched is not None,
+                    rights_match=matched,
+                    status="excluded" if matched and exclude_rights else "published",
+                    exclude_reason="rights" if matched and exclude_rights else None,
+                    ingested_at=self.now,
+                    publish_at=self.now + delay if matched else self.now,
+                    batch_id=batch.id,
+                    source_frame_key=frame_key,
+                    updated_at=self.now,
+                )
+                self.session.add(listing)
+                stats.new += 1
+            else:
+                changed = False
+                if item.collected and (
+                    listing.last_seen_on is None or item.collected > listing.last_seen_on
+                ):
+                    listing.last_seen_on = item.collected
+                    listing.task_id = item.task_id or listing.task_id
+                    listing.filename = (item.filename or "")[:500] or listing.filename
+                    listing.frame_ts = item.frame_ts or listing.frame_ts
+                    if frame_key and frame_key != listing.source_frame_key:
+                        listing.source_frame_key = frame_key
+                        listing.shot_key = listing.blur_key = listing.shot_sha256 = None
+                    changed = True
+                if first and (listing.first_seen_on is None or first < listing.first_seen_on):
+                    listing.first_seen_on = first
+                    changed = True
+                if item.completed_at and item.completed_at != listing.completed_at:
+                    listing.completed_at = item.completed_at
+                    changed = True
+                if not listing.platform_type_manual and ptype != listing.platform_type:
+                    listing.platform_type = ptype
+                    changed = True
+                if listing.publish_at > self.now:
+                    if matched and not listing.rights_hit:
+                        listing.publish_at = listing.ingested_at + delay
+                    elif not matched and listing.rights_hit:
+                        listing.publish_at = self.now
+                    if (matched is not None) != listing.rights_hit:
+                        listing.rights_hit = matched is not None
+                        listing.rights_match = matched
+                        changed = True
+                if (
+                    exclude_rights
+                    and matched
+                    and listing.status == "published"
+                    and listing.publish_at > self.now
+                ):
+                    listing.status, listing.exclude_reason = "excluded", "rights"
+                    changed = True
+                if changed:
+                    listing.updated_at = self.now
+                    stats.updated += 1
+            if matched:
+                stats.rights += 1
+            if listing.platform_type == PlatformClassifier.UNKNOWN:
+                stats.unclassified += 1
         self.session.flush()
-        return batch
 
 
 def reapply_platform_type(

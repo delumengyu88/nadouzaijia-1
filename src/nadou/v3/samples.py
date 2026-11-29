@@ -1,7 +1,7 @@
 """Synthetic W3 source in the real field format from 大刀, for tests and local runs
 before cross-account read access exists. Values are made up; the shape is not.
 
-片名平台矩阵.csv (UTF-8 BOM): 节目名称,平台,出现帧数,task_id列表,覆盖平台数
+w2-index-export/片名平台矩阵.csv (UTF-8 BOM): 节目名称,平台,出现帧数,task_id列表,覆盖平台数
 task_id列表 is a comma-separated list (csv-quoted when it contains commas).
 
 frames_manifest.json: {"entries":[{"task_id","program_name","ts","frame","path"}, ...]}
@@ -216,11 +216,11 @@ def build(
 def write_dir(target: Path, now: datetime) -> Path:
     matrix, manifest, frames, tasks = build(now)
     target.mkdir(parents=True, exist_ok=True)
-    (target / "片名平台矩阵.csv").write_bytes(matrix)
+    export = target / "w2-index-export"
+    export.mkdir(parents=True, exist_ok=True)
+    (export / "片名平台矩阵.csv").write_bytes(matrix)
     (target / "frames_manifest.json").write_bytes(manifest)
-    tasks_path = target / "w2-index-export" / "任务列表.csv"
-    tasks_path.parent.mkdir(parents=True, exist_ok=True)
-    tasks_path.write_bytes(tasks)
+    (export / "任务列表.csv").write_bytes(tasks)
     for key, data in frames.items():
         path = target / key
         path.parent.mkdir(parents=True, exist_ok=True)
