@@ -41,7 +41,7 @@
 }
 
 .privacy-link {
-  color: #1D4E9E;
+  color: #0A7F96;
   font-size: 28rpx;
   font-weight: 600;
 }
@@ -77,12 +77,12 @@
 .privacy-reject {
   margin-right: 20rpx;
   background: #fff;
-  color: #1D4E9E;
-  border-color: #1D4E9E;
+  color: #0A7F96;
+  border-color: #0A7F96;
 }
 
 .privacy-agree {
-  background: #1D4E9E;
+  background: #0A8FA8;
   color: #fff;
-  border-color: #1D4E9E;
+  border-color: #0A8FA8;
 }

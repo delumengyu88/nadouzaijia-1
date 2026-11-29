@@ -1,0 +1,49 @@
+<view class="nav" style="padding-top: {{statusBarHeight}}px;">
+  <view class="nav-bar">
+    <view class="nav-back" bindtap="back">‹</view>
+    <view class="nav-title">线索详情</view>
+  </view>
+</view>
+<view style="height: {{navHeight}}px;"></view>
+<view class="card" wx:if="{{ready}}">
+  <view class="row sp">
+    <view class="small">{{program}}</view>
+    <view class="chip ice" wx:if="{{matchText}}">{{matchText}}</view>
+  </view>
+  <view class="h1" style="font-size: 40rpx; margin: 12rpx 0;">{{platform}}</view>
+  <view class="row sp">
+    <text class="small">上架日期</text>
+    <text class="chip ice">{{seen}}</text>
+  </view>
+  <view class="shot" style="width: 100%; height: 360rpx; margin-top: 20rpx;" bindtap="preview">
+    <image wx:if="{{shot}}" src="{{shot}}" mode="aspectFill" />
+  </view>
+  <view class="small mt">{{shotHint}}</view>
+</view>
+<view class="card row sp" wx:if="{{ready}}">
+  <view class="menu-name">视频提供方来源</view>
+  <button class="btn lite sm" bindtap="onSource">{{sourceLabel}}</button>
+</view>
+<view class="card row sp" wx:if="{{ready}}">
+  <view class="menu-name">委托取证</view>
+  <button class="btn lite sm" bindtap="onEvidence">{{evidenceLabel}}</button>
+</view>
+<view class="empty" wx:if="{{error}}">
+  <view class="menu-name">{{error}}</view>
+</view>
+
+<view class="sheet-mask" wx:if="{{sheet}}" bindtap="closeSheet">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-close" bindtap="closeSheet">×</view>
+    <view class="sheet-title">{{sheet === 'evidence' ? '委托取证' : '获取来源'}}</view>
+    <view class="kv"><text class="k">节目</text><text>{{program}}</text></view>
+    <view class="kv"><text class="k">平台</text><text>{{platform}}</text></view>
+    <view class="kv" wx:if="{{sheet === 'evidence'}}"><text class="k">费用</text><text>{{evidencePrice}}</text></view>
+    <view class="note mt">{{sheetNote}}</view>
+    <view class="kv" wx:if="{{sheet === 'source'}}"><text class="k">合计</text><text>{{total}} 豆</text></view>
+    <view class="kv" wx:if="{{sheet === 'source'}}"><text class="k">当前余额</text><text>{{balance}} 豆</text></view>
+    <view class="kv" wx:if="{{sheet === 'source' && shortfall}}"><text class="k">还差</text><text>{{shortfall}} 豆</text></view>
+    <button class="btn" style="margin-top: 16rpx;" wx:if="{{sheet === 'source' && shortfall}}" bindtap="recharge">去充值</button>
+    <button class="btn" style="margin-top: 16rpx;" wx:if="{{sheet === 'evidence' || !shortfall}}" bindtap="confirm" loading="{{busy}}" disabled="{{busy}}">{{sheet === 'evidence' ? '微信支付' : '确认支付'}}</button>
+  </view>
+</view>

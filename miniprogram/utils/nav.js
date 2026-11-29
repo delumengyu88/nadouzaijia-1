@@ -1,31 +1,24 @@
-function layout(page, query) {
-  var status = 20
-  var nav = 44
+function layout() {
+  var info = { statusBarHeight: 20 }
   try {
-    var sys = wx.getSystemInfoSync()
-    status = sys.statusBarHeight || 20
-    if (wx.getMenuButtonBoundingClientRect) {
-      var menu = wx.getMenuButtonBoundingClientRect()
-      if (menu && menu.top && menu.height) {
-        nav = Math.max(44, (menu.top - status) * 2 + menu.height)
-      }
-    }
-  } catch (err) {}
-  return { statusBarHeight: status, navHeight: status + nav }
+    if (typeof wx.getWindowInfo === 'function') info = wx.getWindowInfo() || info
+    else if (typeof wx.getSystemInfoSync === 'function') info = wx.getSystemInfoSync() || info
+  } catch (err) {
+    info = { statusBarHeight: 20 }
+  }
+  var status = info.statusBarHeight || 20
+  return { statusBarHeight: status, navHeight: status + 44 }
 }
 
-function selectTab(page, index) {
-  if (typeof page.getTabBar === 'function' && page.getTabBar()) {
+function syncTab(page, index) {
+  if (page && typeof page.getTabBar === 'function' && page.getTabBar()) {
     page.getTabBar().setData({ selected: index })
   }
 }
 
-function later(ms, fn) {
-  if (typeof wx !== 'undefined' && wx.__instant) {
-    fn()
-    return
-  }
-  setTimeout(fn, ms)
+function back(fallback) {
+  if (getCurrentPages().length > 1) wx.navigateBack()
+  else wx.switchTab({ url: fallback || '/pages/home/index' })
 }
 
-module.exports = { layout: layout, later: later, selectTab: selectTab }
+module.exports = { layout: layout, syncTab: syncTab, back: back }

@@ -1,0 +1,19 @@
+<view class="nav" style="padding-top: {{statusBarHeight}}px;">
+  <view class="nav-bar">
+    <view class="nav-back" bindtap="back">‹</view>
+    <view class="nav-title">联系客服</view>
+  </view>
+</view>
+<view style="height: {{navHeight}}px;"></view>
+<view class="card center">
+  <view class="menu-name">联系客服</view>
+  <view class="small mt">大客户批量检索请说明节目数量，客服会线下报价。</view>
+  <button class="btn" style="margin-top: 28rpx;" open-type="contact">联系客服</button>
+</view>
+<view class="card">
+  <view class="menu-name mb">常见问题</view>
+  <view class="note" style="margin-bottom: 16rpx;" wx:for="{{faqs}}" wx:key="q">
+    <view class="strong">{{item.q}}</view>
+    <view>{{item.a}}</view>
+  </view>
+</view>

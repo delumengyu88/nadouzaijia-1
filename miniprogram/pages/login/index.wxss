@@ -1,0 +1,34 @@
+.login {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #7AF5FE 0%, #A6F4EB 42%, #F7FFFE 100%);
+  display: flex;
+  flex-direction: column;
+}
+
+.login-hero {
+  flex: 1;
+  text-align: center;
+  padding-top: 40rpx;
+  position: relative;
+}
+
+.hi {
+  position: absolute;
+  right: 64rpx;
+  top: 24rpx;
+  background: #2F2F2F;
+  color: #fff;
+  border-radius: 24rpx;
+  padding: 8rpx 18rpx;
+  font-weight: 700;
+}
+
+.brand {
+  font-size: 32rpx;
+  font-weight: 700;
+  margin-top: 12rpx;
+}
+
+.login-foot {
+  padding: 0 48rpx calc(48rpx + env(safe-area-inset-bottom));
+}

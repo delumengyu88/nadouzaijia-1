@@ -25,7 +25,7 @@ Component({
       }
       var self = this
       try {
-        require('../../api/splash').callNative(wx.openPrivacyContract, {
+        wx.openPrivacyContract({
           fail: function () { self.contractFailed() }
         })
       } catch (err) {

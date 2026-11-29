@@ -1,0 +1,17 @@
+<view class="login">
+  <view style="height: {{statusBarHeight}}px;"></view>
+  <view class="login-hero">
+    <view class="hi">Hi</view>
+    <image class="mascot lg" src="/assets/mascot.png" mode="aspectFit" />
+    <view class="brand">那豆在架</view>
+    <view class="h1 center">侵权线索， <text class="mark">免费先查</text></view>
+    <view class="sub center mt">免费查线索，一键委托取证</view>
+  </view>
+  <view class="login-foot">
+    <button class="btn" bindtap="submit" loading="{{loading}}" disabled="{{loading}}">微信一键登录</button>
+    <view class="agree" bindtap="toggle">
+      <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
+      <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="privacy">《隐私政策》</text></view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,6 @@
+.done {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #7AF5FE 0%, #A6F4EB 36%, #F1F0EF 70%);
+  padding: 0 40rpx 48rpx;
+  text-align: center;
+}

@@ -1,21 +1,14 @@
-var api = require('../../api/index')
 var nav = require('../../utils/nav')
+var docs = require('../../utils/docs')
 
-Page(require('../../api/splash').page({
-  data: { title: '协议', showBack: true, paragraphs: [] },
+Page({
+  data: { statusBarHeight: 20, navHeight: 64, title: '协议', paragraphs: [] },
   onLoad: function (query) {
-    var doc = api.agreement(query.id)
-    var layout = nav.layout('legal-doc', this.query)
-    this.setData({
-      statusBarHeight: layout.statusBarHeight,
-      navHeight: layout.navHeight,
-      showBack: true,
-      title: doc ? doc.title : '协议',
-      paragraphs: doc ? doc.paragraphs : []
-    })
+    var doc = docs.get(query.id)
+    var box = nav.layout()
+    box.title = doc ? doc.title : '协议'
+    box.paragraphs = doc ? doc.paragraphs : ['正文暂未提供']
+    this.setData(box)
   },
-  back: function () {
-    if (getCurrentPages().length > 1) wx.navigateBack()
-    else wx.switchTab({ url: '/pages/profile/index' })
-  }
-}))
+  back: function () { nav.back('/pages/me/index') }
+})

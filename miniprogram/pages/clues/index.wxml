@@ -1,0 +1,21 @@
+<view class="nav" style="padding-top: {{statusBarHeight}}px;">
+  <view class="nav-bar">
+    <view class="nav-back" bindtap="back">‹</view>
+    <view class="nav-title">线索记录</view>
+  </view>
+</view>
+<view style="height: {{navHeight}}px;"></view>
+<view class="pad" wx:if="{{groups.length}}">
+  <text class="link" bindtap="download">整单下载</text>
+</view>
+<view class="card" wx:if="{{loaded && !groups.length}}">还没有线索记录。解锁节目后，这里会列出平台。</view>
+<view class="card" style="padding: 8rpx 28rpx;" wx:for="{{groups}}" wx:key="key">
+  <view class="menu-name" style="padding-top: 16rpx;">{{item.program_name}}</view>
+  <view class="menu-row" wx:for="{{item.rows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="open">
+    <view class="grow">
+      <view>{{row.platform_name}}</view>
+      <view class="small">{{row.platform_type}}</view>
+    </view>
+    <view class="menu-extra">›</view>
+  </view>
+</view>

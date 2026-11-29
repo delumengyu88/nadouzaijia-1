@@ -43,13 +43,13 @@ docker compose up --build -d
 2. 选择「导入项目」，不要选「新建」。
 3. 目录选本仓库里的 `miniprogram` 文件夹，不要选仓库根目录。
 4. AppID 填 `touristappid`，用测试号或游客模式。不要把正式 AppID 写回仓库。
-5. 点「导入」，然后编译。入口是首页。每次冷启动都会看到开屏，右上角「跳过」后进入首页。从后台或分享卡片回到已经在运行的小程序不会再放一次。底部只有三项：首页、会员中心、个人中心。
+5. 点「导入」，然后编译。未登录时先微信一键登录。底部三项是找线索、豆铺、我的。本阶段没有会员、邀请和转赠入口。
 
 默认 `miniprogram/config.js` 的 `mode` 是 `live`。体验版和正式版请求 `https://nadou.youroem.cn`。这个生产根地址只写在该文件的 `PRODUCTION_API_BASE`。`inadol.com` 在备案下来之前不可用于小程序。
 
 要改连本机后端：复制 `miniprogram/config.local.example.js` 为 `config.local.js`，把 `apiBase` 写成 `http://localhost:8000`。然后在开发者工具的「详情 → 本地设置」里勾选「不校验合法域名」。不勾的话，工具会拦截发到本机的请求。这个覆盖只对开发版生效，不要提交。
 
-更细的查询样例和邀请码见 [miniprogram/README.md](miniprogram/README.md)。
+页面和接口说明见 [miniprogram/README.md](miniprogram/README.md)。
 
 ### 停止和重置
 

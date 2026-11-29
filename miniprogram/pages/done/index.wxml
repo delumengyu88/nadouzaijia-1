@@ -1,0 +1,15 @@
+<view class="nav clear" style="padding-top: {{statusBarHeight}}px;">
+  <view class="nav-bar"><view class="nav-title">已提交</view></view>
+</view>
+<view class="done">
+  <view style="height: {{navHeight}}px;"></view>
+  <image class="mascot bob" src="/assets/mascot.png" mode="aspectFit" />
+  <view class="h1" style="font-size: 48rpx;">已提交</view>
+  <view class="sub mt">客服会通过企业微信联系你</view>
+  <view class="card" style="margin-top: 32rpx; width: 100%;">
+    <view class="kv"><text class="k">订单号</text><text>{{orderNo}}</text></view>
+    <view class="small">可在「我的」里查看进度。取证进度只显示状态。</view>
+  </view>
+  <button class="btn" style="margin-top: 28rpx;" bindtap="home">返回首页</button>
+  <button class="btn lite" style="margin-top: 20rpx;" bindtap="records">查看记录</button>
+</view>
