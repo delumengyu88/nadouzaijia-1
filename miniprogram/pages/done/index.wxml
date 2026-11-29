@@ -8,6 +8,15 @@
   <view class="sub mt">客服会通过企业微信联系你</view>
   <view class="small mt">处理结果请在「我的」对应记录的详情里查看</view>
   <view class="small mt" wx:if="{{orderNo}}">订单号 {{orderNo}}</view>
+  <view class="support-card" wx:if="{{support.ready}}">
+    <image wx:if="{{support.qr}}" class="support-qr" src="{{support.qr}}" mode="aspectFit" show-menu-by-longpress="{{true}}" />
+    <button wx:if="{{support.showContact}}" class="btn main support-contact" open-type="contact">{{support.contactLabel}}</button>
+    <view wx:elif="{{support.chat}}" class="btn main support-contact" bindtap="openKf">{{support.contactLabel}}</view>
+    <view class="support-faq" wx:for="{{support.faq}}" wx:key="q">
+      <view class="support-q">{{item.q}}</view>
+      <view class="small" wx:if="{{item.a}}">{{item.a}}</view>
+    </view>
+  </view>
   <view class="done-bar">
     <view class="btn lite" bindtap="home">返回首页</view>
     <view class="btn main" bindtap="records">{{kind === 'evidence' ? '取证记录' : '来源记录'}}</view>

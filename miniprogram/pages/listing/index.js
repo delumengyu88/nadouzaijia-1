@@ -5,6 +5,7 @@ var nav = require('../../utils/nav')
 var pay = require('../../utils/pay')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
+var contact = require('../../utils/contact')
 
 Page({
   data: {
@@ -26,7 +27,14 @@ Page({
     total: 0,
     balance: 0,
     shortfall: 0,
-    busy: false
+    busy: false,
+    needContact: false,
+    phone: '',
+    wechat: '',
+    note: '',
+    phoneErr: '',
+    wechatErr: '',
+    noteErr: ''
   },
   onLoad: function (query) {
     this.setData(nav.layout())
@@ -94,6 +102,10 @@ Page({
     ui.loading(true)
     api.sourceQuote([this.id]).then(function (quote) {
       ui.loading(false)
+      if (contact.quoteBoughtAll(quote)) {
+        ui.tell('这些平台已有来源订单')
+        return
+      }
       self.expected = quote.total
       self.quoteUnit = quote.unit || 'beans'
       self.quoteRequest = api.requestId()
@@ -102,7 +114,11 @@ Page({
         total: quote.total,
         balance: quote.balance || 0,
         shortfall: quote.shortfall || 0,
-        sheetNote: '本条 ' + (quote.items && quote.items[0] ? quote.items[0].price : quote.total) + ' 豆。未查到来源不退豆。'
+        sheetNote: '本条 ' + (quote.items && quote.items[0] ? quote.items[0].price : quote.total) + ' 豆。未查到来源不退豆。',
+        needContact: !quote.shortfall,
+        phoneErr: '',
+        wechatErr: '',
+        noteErr: ''
       })
     }, function (error) {
       ui.loading(false)
@@ -119,34 +135,71 @@ Page({
     this.setData({
       sheet: 'evidence',
       evidencePrice: view.yuanLabel(this.evidenceFen),
-      sheetNote: '使用微信支付，不扣豆。未在约 ' + this.refundDays + ' 天内交付，费用原路退回。'
+      sheetNote: '使用微信支付，不扣豆。未在约 ' + this.refundDays + ' 天内交付，费用原路退回。',
+      needContact: true,
+      phoneErr: '',
+      wechatErr: '',
+      noteErr: ''
     })
   },
   closeSheet: function () { this.setData({ sheet: '' }) },
   noop: function () {},
   recharge: function () { wx.navigateTo({ url: '/pages/recharge/index' }) },
+  onContact: function (e) {
+    var key = e.currentTarget.dataset.key
+    var patch = {}
+    patch[key] = e.detail.value
+    patch[key + 'Err'] = ''
+    this.setData(patch)
+  },
   confirm: function () {
     var self = this
     if (self.data.busy) return
     var kind = self.data.sheet
+    var fields = null
+    if (self.data.needContact) {
+      var checked = contact.validate(self.data)
+      if (!checked.ok) {
+        self.setData({ phoneErr: checked.phoneErr, wechatErr: checked.wechatErr, noteErr: checked.noteErr })
+        return
+      }
+      fields = contact.payload(checked)
+    }
     var rid = self.quoteRequest || api.requestId()
     self.setData({ busy: true })
     var job
     if (kind === 'evidence') {
       job = pay.codeFor(pay.channelFor(self.channels, 'evidence')).then(function (code) {
-        return api.evidenceOrder(self.id, rid, code, pay.clientOs())
-      }).then(function (created) { return pay.checkout(created) })
+        return api.evidenceOrder(self.id, rid, code, pay.clientOs(), fields)
+      }).then(function (created) {
+        if (contact.orderBoughtAll(created)) return created
+        contact.keepSupport(created && created.support)
+        return pay.checkout(created)
+      })
     } else {
       job = pay.codeFor(self.quoteUnit === 'beans' ? '' : (self.sourceChannel || 'jsapi')).then(function (code) {
-        return api.sourceOrder([self.id], rid, self.expected, code)
-      }).then(function (created) { return pay.checkout(created) })
+        return api.sourceOrder([self.id], rid, self.expected, code, fields)
+      }).then(function (created) {
+        if (contact.orderBoughtAll(created)) return created
+        contact.keepSupport(created && created.support)
+        return pay.checkout(created)
+      })
     }
     job.then(function (result) {
       self.setData({ busy: false, sheet: '' })
+      if (contact.orderBoughtAll(result)) {
+        ui.tell('这些平台已有来源订单')
+        return
+      }
       var order = (result && result.order) || {}
       wx.navigateTo({ url: '/pages/done/index?no=' + (order.order_no || '') + '&kind=' + (kind === 'evidence' ? 'evidence' : 'source') })
     }, function (error) {
       self.setData({ busy: false })
+      var inline = contact.fieldErrors(error && error.code)
+      if (inline) {
+        self.setData(inline)
+        return
+      }
       ui.fail(error)
     })
   },

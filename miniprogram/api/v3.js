@@ -93,17 +93,19 @@ function sourceQuote(ids) {
   return request('/api/v3/source/quote', { listing_ids: ids }, { method: 'POST' })
 }
 
-function sourceOrder(ids, requestIdValue, expectedTotal, code) {
+function sourceOrder(ids, requestIdValue, expectedTotal, code, contact) {
   var body = { listing_ids: ids, request_id: requestIdValue }
   if (expectedTotal !== undefined && expectedTotal !== null) body.expected_total = expectedTotal
   if (code) body.code = code
+  if (contact) Object.assign(body, contact)
   return request('/api/v3/source/orders', body, { method: 'POST' })
 }
 
-function evidenceOrder(listingId, requestIdValue, code, clientOs) {
+function evidenceOrder(listingId, requestIdValue, code, clientOs, contact) {
   var body = { listing_id: listingId, client_os: clientOs || 'android' }
   if (requestIdValue) body.request_id = requestIdValue
   if (code) body.code = code
+  if (contact) Object.assign(body, contact)
   return request('/api/v3/evidence/orders', body, { method: 'POST' })
 }
 

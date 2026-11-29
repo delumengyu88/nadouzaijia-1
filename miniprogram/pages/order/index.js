@@ -78,6 +78,16 @@ Page({
         infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
       }
       if (order.created_at) infos.push({ k: '下单时间', v: view.dateTime(order.created_at) })
+      if (order.kind === 'source' || order.kind === 'evidence') {
+        var phone = String(order.contact_phone || '').trim()
+        var wechat = String(order.contact_wechat || '').trim()
+        var noteText = String(order.contact_note || '').trim()
+        if (phone || wechat || noteText || order.contact_phone != null || order.contact_wechat != null || order.contact_note != null) {
+          infos.push({ k: '联系手机', v: phone || '未填' })
+          infos.push({ k: '微信号', v: wechat || '未填' })
+          infos.push({ k: '备注', v: noteText || '未填' })
+        }
+      }
       var file = order.deliverable && (order.deliverable.link || order.deliverable.pdf_url) ? order.deliverable : null
       if (file) {
         var meta = []

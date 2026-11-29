@@ -5,6 +5,7 @@ var pay = require('../../utils/pay')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
+var contact = require('../../utils/contact')
 
 function stamp(iso) {
   var matched = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(iso || ''))
@@ -52,7 +53,14 @@ Page({
     shortfall: 0,
     unit: 'beans',
     busy: false,
-    error: ''
+    error: '',
+    needContact: false,
+    phone: '',
+    wechat: '',
+    note: '',
+    phoneErr: '',
+    wechatErr: '',
+    noteErr: ''
   },
   onLoad: function (query) {
     this.setData(nav.layout())
@@ -336,6 +344,11 @@ Page({
       return api.sourceQuote(kept)
     }).then(function (quote) {
       if (!quote) return
+      if (contact.quoteBoughtAll(quote)) {
+        ui.loading(false)
+        ui.tell('这些平台已有来源订单')
+        return
+      }
       ui.loading(false)
       self.renderQuote('source', quote, self.pendingIds)
     }, function (error) {
@@ -398,7 +411,11 @@ Page({
       balance: quote.balance || 0,
       after: quote.after || 0,
       shortfall: quote.shortfall || 0,
-      unit: beans ? 'beans' : 'rmb'
+      unit: beans ? 'beans' : 'rmb',
+      needContact: kind === 'source' && !quote.shortfall,
+      phoneErr: '',
+      wechatErr: '',
+      noteErr: ''
     })
   },
   closeSheet: function () {
@@ -409,21 +426,45 @@ Page({
   recharge: function () {
     wx.navigateTo({ url: '/pages/recharge/index' })
   },
+  onContact: function (e) {
+    var key = e.currentTarget.dataset.key
+    var patch = {}
+    patch[key] = e.detail.value
+    patch[key + 'Err'] = ''
+    this.setData(patch)
+  },
   confirm: function () {
     var self = this
     if (self.data.busy) return
+    var fields = null
+    if (self.data.needContact) {
+      var checked = contact.validate(self.data)
+      if (!checked.ok) {
+        self.setData({ phoneErr: checked.phoneErr, wechatErr: checked.wechatErr, noteErr: checked.noteErr })
+        return
+      }
+      fields = contact.payload(checked)
+    }
     if (!self.quoteRequest) self.quoteRequest = api.requestId()
     var kind = self.data.sheet
     var rid = self.quoteRequest
     self.setData({ busy: true })
     var job = kind === 'source'
       ? pay.codeFor(self.data.unit === 'beans' ? '' : (self.sourceChannel || 'jsapi')).then(function (code) {
-        return api.sourceOrder(self.pendingIds, rid, self.expected, code)
-      }).then(function (created) { return pay.checkout(created) })
+        return api.sourceOrder(self.pendingIds, rid, self.expected, code, fields)
+      }).then(function (created) {
+        if (contact.orderBoughtAll(created)) return created
+        contact.keepSupport(created && created.support)
+        return pay.checkout(created)
+      })
       : api.unlock(self.pendingNames, self.searchId, rid, self.expected)
     job.then(function (result) {
       self.setData({ busy: false, sheet: '' })
       if (kind === 'source') {
+        if (contact.orderBoughtAll(result)) {
+          ui.tell('这些平台已有来源订单')
+          return
+        }
         var order = (result && result.order) || {}
         wx.navigateTo({ url: '/pages/done/index?no=' + (order.order_no || '') + '&kind=source' })
         return
@@ -433,6 +474,11 @@ Page({
       self.reload()
     }, function (error) {
       self.setData({ busy: false })
+      var inline = contact.fieldErrors(error && error.code)
+      if (inline) {
+        self.setData(inline)
+        return
+      }
       if (error.code === 'quote_changed') self.quoteRequest = ''
       ui.fail(error)
     })

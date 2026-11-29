@@ -197,6 +197,9 @@ function samePlatformDiscount(rows, minPrograms) {
 function messageOf(error) {
   if (!error) return '请稍后再试'
   var code = error.code || ''
+  var contact = require('./contact')
+  var contactText = contact.message(code)
+  if (contactText) return contactText
   if (code === 'unauthorized' || error.status === 401) return '请先登录'
   if (code === 'insufficient_beans') return '豆不足，请先充值'
   if (code === 'quote_changed') return '价格已变化，请重新确认'

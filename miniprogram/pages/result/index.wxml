@@ -232,6 +232,7 @@
       <view class="kv" wx:if="{{shortfall}}"><text class="k">还差</text><text class="chip pink">{{shortfall}} 豆</text></view>
     </view>
     <view class="note" wx:if="{{quoteNote}}">{{quoteNote}}</view>
+    <include src="../contact-fields.wxml" />
     <view class="btn" style="margin-top: 12rpx;" wx:if="{{shortfall}}" bindtap="recharge">去充值</view>
     <view class="btn {{busy ? 'dis' : ''}}" style="margin-top: 12rpx;" wx:if="{{!shortfall}}" bindtap="confirm">{{busy ? '支付中' : '确认支付'}}</view>
   </view>

@@ -40,6 +40,7 @@
     <view class="kv"><text class="k">平台</text><text>{{platform}}</text></view>
     <view class="kv" wx:if="{{sheet === 'evidence'}}"><text class="k">费用</text><text>{{evidencePrice}}</text></view>
     <view class="note mt">{{sheetNote}}</view>
+    <include src="../contact-fields.wxml" />
     <view class="kv" wx:if="{{sheet === 'source'}}"><text class="k">合计</text><text>{{total}} 豆</text></view>
     <view class="kv" wx:if="{{sheet === 'source'}}"><text class="k">当前余额</text><text>{{balance}} 豆</text></view>
     <view class="kv" wx:if="{{sheet === 'source' && shortfall}}"><text class="k">还差</text><text>{{shortfall}} 豆</text></view>

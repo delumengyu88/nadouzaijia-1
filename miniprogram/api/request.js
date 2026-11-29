@@ -46,6 +46,10 @@ module.exports = function (path, data, options) {
   var method = options.method || 'GET'
   var payload = data
   if (!options.raw && (payload === undefined || payload === null)) payload = {}
+  if (config.mode === 'mock') {
+    var mocked = require('../mock/v3-orders').match(path, payload, options)
+    if (mocked) return mocked
+  }
   return new Promise(function (resolve, reject) {
     try {
       wx.request({
