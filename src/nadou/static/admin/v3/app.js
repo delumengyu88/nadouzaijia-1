@@ -21,7 +21,7 @@ function fail(e) { toast(e.message || String(e)); }
 function show(v) {
   document.querySelectorAll('.v').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v));
   document.querySelectorAll('.sd a').forEach((a) => a.classList.toggle('on', a.dataset.v === v));
-  ({ orders: loadOrders, price: loadPrice, data: loadData, users: loadUsers, logs: loadLogs })[v]?.();
+  ({ orders: loadOrders, recognize: loadRecognize, price: loadPrice, data: loadData, users: loadUsers, logs: loadLogs })[v]?.();
 }
 function dialog(html, wide) { $('mkb').innerHTML = html; $('mkb').classList.toggle('wide', !!wide); $('mk').classList.add('on'); }
 function close() { $('mk').classList.remove('on'); $('mkb').classList.remove('wide'); }
@@ -290,6 +290,56 @@ $('dmx').onclick = () => pick('/ingest/matrix', '.csv');
 $('drt').onclick = () => pick('/rights?kind=titles', '.csv,.xlsx');
 $('dal').onclick = () => pick('/rights?kind=alias_map', '.json,.csv');
 $('dfile').onchange = async () => { const f = $('dfile').files[0]; if (!f) return; toast('上传中…'); try { const r = await call(uploadTarget, { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream' } }); toast('完成：' + JSON.stringify(r).slice(0, 80)); loadData(); } catch (e) { fail(e); } };
+
+// ---------------------------------------------------------------- recognize review
+const RST = { queued: '排队中', running: '识别中', needs_confirm: '待用户确认', escalated: '待复核', confirmed: '已确认', failed: '失败', cancelled: '已取消', expired: '已过期' };
+let rpage = 0;
+async function loadRecognize() {
+  const q = new URLSearchParams({ limit: 50, offset: rpage * 50, status: $('rs').value });
+  if ($('rq').value.trim()) q.set('q', $('rq').value.trim());
+  const data = await call('/recognize/jobs?' + q).catch(fail); if (!data) return;
+  $('rtb').innerHTML = data.items.map((j) => `<tr>
+    <td>${esc(j.id.slice(0, 8))}</td>
+    <td class="w">${esc(j.user_id)}</td>
+    <td>${esc(j.source_kind)}</td>
+    <td>${j.title_count}</td>
+    <td>${j.conflicts} / ${j.unrecognized}</td>
+    <td>${T(j.escalated_at || j.created_at)}</td>
+    <td>${esc(j.claimed_by || '—')}</td>
+    <td><span class="chip ${j.status === 'escalated' ? 'o' : j.status === 'confirmed' ? 'k' : 'i'}">${RST[j.status] || j.status}</span></td>
+    <td><button class="b k" data-j="${j.id}">打开</button></td></tr>`).join('') || '<tr><td colspan="9" class="mut">没有任务</td></tr>';
+  $('rpg').innerHTML = `共 ${data.total} 条 <button class="b" ${rpage ? '' : 'disabled'} id="rpp">上一页</button><button class="b" ${(rpage + 1) * 50 < data.total ? '' : 'disabled'} id="rpn">下一页</button>`;
+  $('rpp').onclick = () => { rpage--; loadRecognize(); };
+  $('rpn').onclick = () => { rpage++; loadRecognize(); };
+}
+$('rb').onclick = () => { rpage = 0; loadRecognize(); };
+$('rs').onchange = () => { rpage = 0; loadRecognize(); };
+$('rtb').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button[data-j]'); if (!b) return;
+  const j = await call('/recognize/jobs/' + b.dataset.j).catch(fail); if (!j) return;
+  const rows = (j.items || []).map((i) => `<tr>
+    <td>${i.line_no}</td><td class="w">${esc(i.raw_text)}</td><td>${esc(i.verdict)}</td>
+    <td>${esc(i.matrix_title || '—')}</td>
+    <td><input class="fi2" data-item="${i.id}" value="${esc(i.selected_title || '')}" style="width:160px"></td>
+    <td>${i.no_listing ? '暂无在架记录' : esc(i.catalog_title || '')}</td></tr>`).join('');
+  const trail = (j.reviews || []).map((r) => `<div class="mut">${T(r.created_at)} · ${esc(r.staff_username || '用户')} · ${esc(r.action)}${r.note ? '：' + esc(r.note) : ''}</div>`).join('');
+  dialog(`<h3>片单 ${esc(j.id.slice(0, 8))}</h3>
+    <p>用户 ${esc(j.user_id)} · ${RST[j.status] || j.status} · 矩阵 ${esc(j.matrix_version || '—')}</p>
+    <table><thead><tr><th>#</th><th>原文</th><th>判定</th><th>矩阵名</th><th>标准片名</th><th>在架</th></tr></thead><tbody>${rows}</tbody></table>
+    <div style="margin-top:10px">${trail || ''}</div>
+    <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
+      <input class="fi2" id="rn2" placeholder="备注（可选）" style="flex:1">
+      <button class="b i" id="rc">领取</button>
+      <button class="b k" id="rr">审结</button>
+      <button class="b" id="rnote">只记备注</button>
+    </div>`, true);
+  $('rc').onclick = async () => { try { await call(`/recognize/jobs/${j.id}/claim`, { method: 'POST' }); toast('已领取'); close(); loadRecognize(); } catch (e) { fail(e); } };
+  $('rnote').onclick = async () => { try { await call(`/recognize/jobs/${j.id}/note`, { method: 'POST', json: { note: $('rn2').value } }); toast('已记录'); close(); loadRecognize(); } catch (e) { fail(e); } };
+  $('rr').onclick = async () => {
+    const items = [...document.querySelectorAll('input[data-item]')].map((el) => ({ id: Number(el.dataset.item), selected_title: el.value.trim() })).filter((x) => x.selected_title);
+    try { await call(`/recognize/jobs/${j.id}/resolve`, { method: 'POST', json: { items, note: $('rn2').value } }); toast('已审结，用户可确认'); close(); loadRecognize(); } catch (e) { fail(e); }
+  };
+});
 
 // ---------------------------------------------------------------- users & logs
 async function loadUsers() {

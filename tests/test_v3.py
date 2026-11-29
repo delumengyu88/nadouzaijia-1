@@ -27,6 +27,8 @@ from nadou.v3.ingest import (
 from nadou.v3.matching import masked_label, match_kind
 from nadou.v3.models import BeanLedger, Listing, V3Order
 from nadou.v3.policy import ConfigStore
+from nadou.v3.recognize_client import set_recognize_client
+from nadou.v3.recognize_storage import set_recognize_storage
 from nadou.v3.search import LOCKED_KEYS
 from nadou.v3.storage import MemoryStorage, set_storage
 from tests.conftest import MutableClock
@@ -45,8 +47,12 @@ def v3_env(monkeypatch):
     get_settings.cache_clear()
     store = MemoryStorage()
     set_storage(store)
+    set_recognize_storage(MemoryStorage())
+    set_recognize_client(None)
     yield store
     set_storage(None)
+    set_recognize_storage(None)
+    set_recognize_client(None)
     get_settings.cache_clear()
 
 

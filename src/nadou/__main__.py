@@ -92,6 +92,10 @@ class NadouCommand:
             from nadou.v3.evidence_timeout import run as evidence_timeout
 
             raise SystemExit(evidence_timeout(args[1:]))
+        if args[:1] == ["v3-recognize-cleanup"]:
+            from nadou.v3.recognize_cleanup import run as recognize_cleanup
+
+            raise SystemExit(recognize_cleanup(args[1:]))
         if args[:1] == ["w2-import"]:
             from nadou.w2_import import run
 
@@ -117,6 +121,7 @@ class NadouCommand:
             "| python -m nadou v3-copy-frames | python -m nadou v3-import-rights --titles FILE "
             "| python -m nadou v3-convert-legacy [--apply] "
             "| python -m nadou v3-evidence-timeout [--apply] "
+            "| python -m nadou v3-recognize-cleanup [--apply] "
             "| python -m nadou create-admin USERNAME"
         )
 

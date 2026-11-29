@@ -46,6 +46,7 @@ from nadou.v3.models import (
 )
 from nadou.v3.orders import STATUS_TEXT, order_view, start_refund, sync_refund
 from nadou.v3.policy import ConfigError, ConfigStore
+from nadou.v3.recognize import RecognizeService, admin_job_view, job_view
 from nadou.v3.storage import storage
 
 PREFIX = "/api/v1/admin/v3"
@@ -80,6 +81,11 @@ class AdjustIn(BaseModel):
     delta: int = Field(ge=-10000, le=10000)
     note: str = Field(min_length=2, max_length=200)
     request_id: str = Field(min_length=8, max_length=64)
+
+
+class RecognizeResolveIn(BaseModel):
+    items: list[dict] = Field(default_factory=list, max_length=200)
+    note: str | None = Field(default=None, max_length=500)
 
 
 class BeanRefundIn(BaseModel):
@@ -903,6 +909,85 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             },
         )
         return result
+
+    # ------------------------------------------------------------ recognize review
+
+    @app.get(f"{PREFIX}/recognize/jobs")
+    def recognize_jobs(
+        status: str | None = Query("escalated"),
+        q: str = Query(""),
+        limit: int = Query(50, ge=1, le=200),
+        offset: int = Query(0, ge=0),
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        if status == "all":
+            status = None
+        rows, total = RecognizeService(session, clock()).list_admin(
+            status=status, q=q.strip(), limit=limit, offset=offset
+        )
+        return {
+            "total": total,
+            "items": [
+                job_view(session, j, include_items=False) | {"user_id": j.user_id} for j in rows
+            ],
+        }
+
+    @app.get(f"{PREFIX}/recognize/jobs/{{job_id}}")
+    def recognize_job_detail(
+        job_id: str,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        job = RecognizeService(session, clock())._job(job_id)
+        return admin_job_view(session, job)
+
+    @app.post(f"{PREFIX}/recognize/jobs/{{job_id}}/claim")
+    def recognize_claim(
+        job_id: str,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        job = RecognizeService(session, clock()).claim(job_id, account.username)
+        audit(session, account, request).write(
+            "v3_recognize_job", job.id, "claim", None, {"status": job.status}
+        )
+        return admin_job_view(session, job)
+
+    @app.post(f"{PREFIX}/recognize/jobs/{{job_id}}/resolve")
+    def recognize_resolve(
+        job_id: str,
+        payload: RecognizeResolveIn,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        job = RecognizeService(session, clock()).resolve(
+            job_id, account.username, payload.items, payload.note
+        )
+        audit(session, account, request).write(
+            "v3_recognize_job",
+            job.id,
+            "resolve",
+            None,
+            {"status": job.status, "items": payload.items, "note": payload.note},
+        )
+        return admin_job_view(session, job)
+
+    @app.post(f"{PREFIX}/recognize/jobs/{{job_id}}/note")
+    def recognize_note(
+        job_id: str,
+        payload: NoteIn,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        job = RecognizeService(session, clock()).note(job_id, account.username, payload.note)
+        audit(session, account, request).write(
+            "v3_recognize_job", job.id, "note", None, {"note": payload.note}
+        )
+        return admin_job_view(session, job)
 
     @app.exception_handler(ConfigError)
     def config_error(request, exc: ConfigError):
