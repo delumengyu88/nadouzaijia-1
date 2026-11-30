@@ -45,15 +45,15 @@
       >
         <template #order_no="{ row }"><order-no :no="row.order_no" /></template>
         <template #user="{ row }">
-          <span class="cell-link" @click="openUser(row.user_id)">{{ userLabel({ display_name: row.display_name, id: row.user_id }) }}</span>
+          <cell-text :text="userLabel({ display_name: row.display_name, id: row.user_id })" cls="cell-link" @click="openUser(row.user_id)" />
           <template v-if="row.kind === 'evidence' || row.kind === 'source'">
             <span v-if="!row.contact_phone && !row.contact_wechat" class="sub-line muted">未留联系方式</span>
             <span v-if="row.contact_phone" class="sub-line">手机 {{ maskPhone(row.contact_phone) }}</span>
-            <span v-if="row.contact_wechat" class="sub-line">微信 {{ row.contact_wechat }}</span>
+            <cell-text v-if="row.contact_wechat" :text="'微信 ' + row.contact_wechat" cls="sub-line" />
           </template>
         </template>
         <template #content="{ row }">
-          <t-tooltip :content="contentText(row)"><span class="ellipsis">{{ contentText(row) }}</span></t-tooltip>
+          <cell-text :text="contentText(row)" />
         </template>
         <template #paid="{ row }">
           <b>{{ paid(row).main }}</b><span v-if="paid(row).sub" class="sub-line">{{ paid(row).sub }}</span>
@@ -62,7 +62,7 @@
         <template #created_at="{ row }">{{ time(row.created_at).slice(0, 10) }}<span class="sub-line">{{ time(row.created_at).slice(11) }}</span></template>
         <template #status="{ row }">
           <status-tag :status="row.status" />
-          <span v-if="late[row.order_no]" class="sub-line danger">{{ late[row.order_no] }}</span>
+          <cell-text v-if="late[row.order_no]" :text="late[row.order_no]" cls="sub-line danger" />
           <span v-else-if="hasDeliver(row)" class="sub-line">交付物 {{ deliverCount(row) }}/2</span>
         </template>
         <template #op="{ row }">
@@ -93,6 +93,7 @@ import { CHANNEL, KIND, KIND_CHANNELS, KIND_STATUSES, STATUS } from '../dict.js'
 import { maskPhone, time, userLabel, yuan } from '../format.js';
 import { loadPricing, packageTitle } from '../components/pricing.js';
 import { paid } from '../components/money.js';
+import { C, MORE, W } from '../components/table.js';
 import OrderNo from '../components/OrderNo.vue';
 import StatusTag from '../components/StatusTag.vue';
 import OrderDrawer from '../components/OrderDrawer.vue';
@@ -129,18 +130,19 @@ const statusOptions = computed(() => KIND_STATUSES[kind.value].map((s) => ({ val
 const channelOptions = computed(() => KIND_CHANNELS[kind.value].map((c) => ({ value: c, label: CHANNEL[c] })));
 const shownRows = computed(() => (onlyLate.value ? rows.value.filter((r) => late.value[r.order_no]) : rows.value));
 
-const col = (colKey, title, width, extra = {}) => ({ colKey, title, width, ...extra });
 const columns = computed(() => {
   const k = kind.value;
   const service = k === 'evidence' || k === 'source';
+  // 操作列宽按这一页可能出现的按钮组合算：取证/来源最宽是「上传交付物 + 更多」，充值管理员有「查询退款 + 更多」。
+  const ops = service ? [['上传交付物', MORE], ['完成交付', MORE]] : k === 'recharge' ? [['查询退款', MORE], ['详情', MORE]] : [['详情']];
   return [
-    col('order_no', '订单号', 140),
-    col('user', service ? '用户 · 联系方式' : '用户', 150),
-    col('content', service ? '节目 · 平台' : k === 'recharge' ? '套餐' : '节目', undefined, { ellipsis: true }),
-    col('paid', k === 'unlock' ? '消耗' : '实付', 110),
-    col('created_at', '下单时间', 104),
-    col('status', '状态', 116),
-    col('op', '操作', service ? 150 : 84, { fixed: 'right' }),
+    C.orderNo(),
+    C.text('user', service ? '用户 · 联系方式' : '用户', W.user),
+    C.text('content', service ? '节目 · 平台' : k === 'recharge' ? '套餐' : '节目', 184),
+    C.money('paid', k === 'unlock' ? '消耗' : '实付'),
+    C.time2('created_at', '下单时间'),
+    C.status('status', '状态', k === 'evidence' ? 104 : W.status),
+    C.ops('操作', ops),
   ];
 });
 
@@ -285,8 +287,6 @@ onMounted(async () => {
 
 <style scoped>
 .badge { margin-left: 6px; display: inline-block; min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; border-radius: 9px; background: var(--td-error-color); color: #fff; font-size: 12px; text-align: center; box-sizing: border-box; }
-.ellipsis { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ops { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .pager { margin-top: 16px; }
 .danger { color: var(--td-error-color); }
 .clickable { cursor: pointer; }

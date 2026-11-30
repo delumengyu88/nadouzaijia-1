@@ -14,8 +14,8 @@
                expand-on-row-click :expanded-row-keys="expanded" @expand-change="(k) => (expanded = k)">
         <template #created_at="{ row }">{{ time(row.created_at) }}</template>
         <template #summary="{ row }">
-          <span>{{ row.summary }}</span>
-          <span v-if="row.target && row.target.type === 'user'" class="sub-line">用户：{{ userLabel({ display_name: row.target.display_name, id: row.target.id }) }}</span>
+          <cell-text :text="row.summary" />
+          <cell-text v-if="row.target && row.target.type === 'user'" :text="'用户：' + userLabel({ display_name: row.target.display_name, id: row.target.id })" cls="sub-line" />
         </template>
         <template #group="{ row }"><t-tag size="small" variant="light">{{ groupText(row.group) }}</t-tag></template>
         <template #expandedRow="{ row }">
@@ -32,6 +32,7 @@ import { onMounted, reactive, ref } from 'vue';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { call, qs } from '../api.js';
 import { time, userLabel } from '../format.js';
+import { C } from '../components/table.js';
 
 const f = reactive({ group: '', actor: '', days: [], q: '' });
 const rows = ref([]);
@@ -43,13 +44,14 @@ const groups = ref([]);
 const actors = ref([]);
 const expanded = ref([]);
 const columns = [
-  { colKey: 'created_at', title: '时间', width: 150 },
-  { colKey: 'actor', title: '操作人', width: 120 },
-  { colKey: 'group', title: '对象', width: 110 },
-  { colKey: 'summary', title: '内容' },
-  { colKey: 'ip', title: '来源 IP', width: 130 },
+  C.time('created_at', '时间'),
+  C.plain('actor', '操作人', 140),
+  C.tag('group', '对象', 112),
+  C.fixed('ip', '来源 IP', 136),
+  // 内容是唯一的长文本列，放最后：内容短时留白落在行尾，不会把后面的列推到最右
+  C.text('summary', '内容', 360),
 ];
-const diffCols = [{ colKey: 'label', title: '项目', width: 200 }, { colKey: 'before', title: '原值' }, { colKey: 'after', title: '新值' }];
+const diffCols = [C.wrap('label', '项目', 200), C.wrap('before', '原值', 260), C.wrap('after', '新值', 260)];
 const groupText = (g) => (groups.value.find((x) => x.value === g) || {}).label || '其他';
 async function load() {
   loading.value = true;

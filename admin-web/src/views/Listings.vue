@@ -14,13 +14,13 @@
       <t-alert v-if="!asked" theme="info" message="输入节目名或平台名，或选一个状态后查询。在架记录有上百万条，不加条件不列出。" />
       <template v-else>
         <t-table row-key="id" :data="rows" :columns="columns" :loading="loading" table-layout="fixed" hover :empty="emptyText">
-          <template #program="{ row }"><b>{{ row.program_name }}</b><span v-if="row.program_title && row.program_title !== row.program_name" class="sub-line">{{ row.program_title }}</span></template>
-          <template #platform="{ row }">{{ row.platform_name || row.platform_raw }}<span v-if="row.platform_raw !== row.platform_name" class="sub-line">原始名 {{ row.platform_raw }}</span></template>
+          <template #program="{ row }"><cell-text :text="row.program_name" cls="strong" /><cell-text v-if="row.program_title && row.program_title !== row.program_name" :text="row.program_title" cls="sub-line" /></template>
+          <template #platform="{ row }"><cell-text :text="row.platform_name || row.platform_raw" /><cell-text v-if="row.platform_raw !== row.platform_name" :text="'原始名 ' + row.platform_raw" cls="sub-line" /></template>
           <template #type="{ row }"><t-tag :theme="row.platform_type === '待分类' ? 'warning' : 'default'" variant="light" size="small">{{ row.platform_type }}</t-tag></template>
           <template #seen="{ row }">{{ day(row.last_seen_on) }}<span class="sub-line">首次 {{ day(row.first_seen_on) }}</span></template>
           <template #state="{ row }">
             <t-tag :theme="stateOf(row).theme" variant="light" size="small">{{ stateOf(row).text }}</t-tag>
-            <span v-if="stateOf(row).sub" class="sub-line">{{ stateOf(row).sub }}</span>
+            <cell-text v-if="stateOf(row).sub" :text="stateOf(row).sub" cls="sub-line" />
           </template>
           <template #frame="{ row }"><span :class="row.has_frame ? '' : 'muted'">{{ row.has_frame ? '有' : '无' }}</span></template>
           <template #rights="{ row }"><span v-if="row.rights_hit" class="warn">命中</span><span v-else class="muted">—</span></template>
@@ -51,6 +51,7 @@ import { SearchIcon } from 'tdesign-icons-vue-next';
 import { call, isAdmin, qs } from '../api.js';
 import { PLATFORM_TYPES } from '../dict.js';
 import { time } from '../format.js';
+import { C } from '../components/table.js';
 
 const route = useRoute();
 const admin = computed(() => isAdmin());
@@ -73,14 +74,14 @@ const loading = ref(false);
 const asked = ref(false);
 const day = (iso) => (iso ? time(iso).slice(0, 10) : '—');
 const columns = computed(() => [
-  { colKey: 'program', title: '节目', width: 200 },
-  { colKey: 'platform', title: '平台', width: 200 },
-  { colKey: 'type', title: '类型', width: 90 },
-  { colKey: 'seen', title: '最近检测', width: 120 },
-  { colKey: 'state', title: '状态', width: 150 },
-  { colKey: 'frame', title: '截图', width: 64 },
-  { colKey: 'rights', title: '维权', width: 64 },
-  ...(admin.value ? [{ colKey: 'op', title: '操作', width: 100, fixed: 'right' }] : []),
+  C.text('program', '节目', 200),
+  C.text('platform', '平台', 180),
+  C.tag('type', '类型', 80),
+  C.time2('seen', '最近检测', { width: 124 }),
+  C.status('state', '状态', 140),
+  C.tag('frame', '截图', 60),
+  C.tag('rights', '维权', 60),
+  ...(admin.value ? [C.ops('操作', [['下架'], ['恢复上架']])] : []),
 ]);
 const emptyText = computed(() => (f.q ? `没有找到「${f.q}」。可能原因：节目名写法不同（试试简称或去掉季数）、还没有检测到、或被下架` : '没有符合条件的记录'));
 function stateOf(r) {

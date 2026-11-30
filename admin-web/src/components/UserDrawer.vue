@@ -23,15 +23,15 @@
 
         <t-tabs v-model="tab" class="tabs">
           <t-tab-panel value="ledger" :label="`豆流水（${u.ledger.length}）`">
-            <t-table row-key="id" size="small" :data="u.ledger" :columns="ledgerCols" :pagination="{ pageSize: 10, total: u.ledger.length }" :empty="'还没有豆流水'">
+            <t-table row-key="id" size="small" :data="u.ledger" :columns="ledgerCols" table-layout="fixed" :pagination="{ pageSize: 10, total: u.ledger.length }" :empty="'还没有豆流水'">
               <template #created_at="{ row }">{{ time(row.created_at) }}</template>
               <template #kind="{ row }">{{ LEDGER[row.kind] || row.kind_text || '其他' }}</template>
               <template #delta="{ row }"><b :class="row.delta > 0 ? 'plus' : 'minus'">{{ row.delta > 0 ? '+' : '' }}{{ row.delta }}</b></template>
-              <template #note="{ row }"><span class="muted">{{ row.note || '—' }}</span></template>
+              <template #note="{ row }"><cell-text :text="row.note || '—'" cls="muted" /></template>
             </t-table>
           </t-tab-panel>
           <t-tab-panel value="orders" :label="`订单（${u.orders.length}）`">
-            <t-table row-key="order_no" size="small" :data="u.orders" :columns="orderCols" :pagination="{ pageSize: 10, total: u.orders.length }" :empty="'还没有订单'">
+            <t-table row-key="order_no" size="small" :data="u.orders" :columns="orderCols" table-layout="fixed" :pagination="{ pageSize: 10, total: u.orders.length }" :empty="'还没有订单'">
               <template #order_no="{ row }"><order-no :no="row.order_no" /></template>
               <template #kind="{ row }">{{ KIND[row.kind] }}</template>
               <template #status="{ row }"><status-tag :status="row.status" /></template>
@@ -91,6 +91,7 @@
 </template>
 
 <script setup>
+import { C } from '../components/table.js';
 import { computed, reactive, ref, watch } from 'vue';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { call, isAdmin } from '../api.js';
@@ -113,17 +114,17 @@ const REASONS = [
   { value: '其他', label: '其他（请写补充说明）' },
 ];
 const ledgerCols = [
-  { colKey: 'created_at', title: '时间', width: 140 },
-  { colKey: 'kind', title: '类型', width: 90 },
-  { colKey: 'delta', title: '变动', width: 70, align: 'right' },
-  { colKey: 'balance_after', title: '余额', width: 70, align: 'right' },
-  { colKey: 'note', title: '说明', ellipsis: true },
+  C.time('created_at', '时间', { width: 140 }),
+  C.tag('kind', '类型', 80),
+  C.num('delta', '变动', { width: 72 }),
+  C.num('balance_after', '余额', { width: 80 }),
+  C.text('note', '说明', 196),
 ];
 const orderCols = [
-  { colKey: 'order_no', title: '订单号', width: 160 },
-  { colKey: 'kind', title: '类型', width: 90 },
-  { colKey: 'status', title: '状态', width: 90 },
-  { colKey: 'created_at', title: '下单时间' },
+  C.orderNo(),
+  C.tag('kind', '类型', 88),
+  C.status('status', '状态', 100),
+  C.time('created_at', '下单时间', { width: 140 }),
 ];
 
 async function load() {
