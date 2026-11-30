@@ -60,6 +60,11 @@ function isBlurShot(url) {
   return /(?:^|[?&])variant=blur(?:&|$)/.test(text) || text.indexOf('/blur/') !== -1 || text.indexOf('placeholder-blur') !== -1
 }
 
+function isPlaceholderShot(url) {
+  var text = String(url || '')
+  return !text || text.indexOf('placeholder-blur') !== -1
+}
+
 function dateTime(iso) {
   var matched = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(iso || ''))
   return matched ? matched[1] + ' ' + matched[2] : ''
@@ -124,7 +129,7 @@ function decorateListing(listing, program) {
   }
   if (!unlocked) {
     var blurUrl = String(listing.thumb_url || '')
-    if (!blurUrl || isClearShot(blurUrl)) blurUrl = ''
+    if (isPlaceholderShot(blurUrl) || isClearShot(blurUrl)) blurUrl = ''
     base.fakeName = fakeName(listing.listing_id)
     base.rest = listing.platform_type || ''
     base.masked = false

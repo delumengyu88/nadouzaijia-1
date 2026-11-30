@@ -580,8 +580,21 @@ button.btn {
 .lock-shot image {
   width: 100%;
   height: 100%;
-  filter: blur(2.2px);
-  transform: scale(1.12);
+}
+
+.shot-hold {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8rpx;
+  box-sizing: border-box;
+  background: #E7E4DC;
+  color: #9A9A9A;
+  font-size: 20rpx;
+  line-height: 1.3;
+  text-align: center;
 }
 
 .lock-name {

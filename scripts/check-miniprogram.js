@@ -487,6 +487,23 @@ if (!openRow.unlocked || openRow.rest !== '湖南联通' || openRow.image_url.in
 var bare = view.decorateListing({ listing_id: 'c', platform_name: '陕西移动', thumb_url: '/api/v3/listings/c/image?variant=blur' }, { unlocked: true, program_name: '甲' })
 if (!bare.missingShot || bare.image_url || view.shotSource(bare)) fail('unlocked row without a clear shot stays empty')
 if (view.shotSource(lockedRow).indexOf('variant=blur') === -1) fail('locked shot source is the blur thumb')
+var held = view.decorateListing({
+  listing_id: 'h', platform_type: '有线', platform_label: 'XXXX有线',
+  thumb_url: '/api/v3/media/placeholder-blur',
+  image_url: '/api/v3/listings/h/image?variant=shot'
+}, { unlocked: false, program_name: '甲' })
+var heldText = JSON.stringify(held)
+if (held.thumb_url || view.shotSource(held) || !held.missingShot || held.image_url ||
+    heldText.indexOf('placeholder-blur') !== -1 || heldText.indexOf('variant=shot') !== -1) {
+  fail('placeholder blur must not render as a locked image')
+}
+var heldEmpty = view.decorateListing({ listing_id: 'i', platform_type: '有线', thumb_url: '' }, { unlocked: false, program_name: '甲' })
+if (heldEmpty.thumb_url || !heldEmpty.missingShot) fail('empty locked thumb stays a placeholder')
+var lockCss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
+if (lockCss.indexOf('blur(2.2px)') !== -1) fail('locked thumb must not add a CSS blur')
+var lockWxml = fs.readFileSync(path.join(root, 'pages/lock-row.wxml'), 'utf8')
+if (lockWxml.indexOf('截图补充中') === -1) fail('locked placeholder copy missing')
+if (lockWxml.indexOf('暂无截图') === -1) fail('unlocked empty shot copy missing')
 var mixed = view.presentSearch({
   results: [
     { query: '人民的名义', hit: true, programs: [
