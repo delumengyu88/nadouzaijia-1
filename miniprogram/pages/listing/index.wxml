@@ -32,6 +32,7 @@
 <view class="empty" wx:if="{{error}}">
   <view class="menu-name">{{error}}</view>
 </view>
+<view class="page-safe"></view>
 
 <view class="sheet-mask" wx:if="{{sheet}}" bindtap="closeSheet">
   <view class="sheet" catchtap="noop">

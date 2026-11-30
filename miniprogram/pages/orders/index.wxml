@@ -19,3 +19,4 @@
     <text class="order-price">{{item.sub}}</text>
   </view>
 </view>
+<view class="page-safe"></view>

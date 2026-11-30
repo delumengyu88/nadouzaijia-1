@@ -30,3 +30,4 @@
   <view class="note">豆不过期。未使用的豆可按实付金额申请退还。取证费用不在这里。</view>
   <button class="btn lite" style="margin-top: 20rpx;" bindtap="refund">申请退还未使用的豆</button>
 </view>
+<view class="page-safe"></view>

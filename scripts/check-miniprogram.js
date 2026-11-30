@@ -587,5 +587,28 @@ if (shop.indexOf('微信支付') === -1 || shop.indexOf('豆不过期') === -1) 
 var listing = fs.readFileSync(path.join(root, 'pages/listing/index.wxml'), 'utf8')
 if (listing.indexOf('视频提供方来源') === -1 || listing.indexOf('委托取证') === -1) fail('listing copy')
 
+var screenCss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
+var dockRule = screenCss.match(/\.dock-space\s*\{[^}]*\}/)
+if (!dockRule) fail('dock-space missing')
+else {
+  var dockHeight = dockRule[0].match(/height:\s*(\d+)rpx/)
+  if (!dockHeight || Number(dockHeight[1]) < 420) fail('dock-space must clear the fixed bar plus a margin')
+  if (dockRule[0].indexOf('env(safe-area-inset-bottom)') === -1) fail('dock-space must include the safe area')
+}
+if (!/\.tab-page\s*\{[^}]*env\(safe-area-inset-bottom\)/.test(screenCss)) {
+  fail('tab pages need a safe-area spacer')
+}
+walk(root, []).forEach(function (file) {
+  if (path.extname(file) !== '.wxml') return
+  var body = fs.readFileSync(file, 'utf8')
+  var rel = path.relative(root, file)
+  if (/\bpaybar\b/.test(body) && body.indexOf('dock-space') === -1) {
+    fail('fixed paybar needs dock-space in ' + rel)
+  }
+  if (/\bdone-bar\b/.test(body) && body.indexOf('safe-area-inset-bottom') === -1) {
+    fail('done bar needs a safe-area spacer in ' + rel)
+  }
+})
+
 if (failed) process.exit(1)
 console.log('miniprogram check ok')
