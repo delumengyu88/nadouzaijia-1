@@ -118,14 +118,13 @@
     <view class="hit-title">命中 <text class="mark">{{listingTotal}}</text> 个平台</view>
     <view class="small" wx:if="{{unlockedSingle}}">已解锁本节目 · 点平台看线索详情。</view>
     <block wx:else>
-      <view class="small">精准匹配 {{exactListings}} 个 · 模糊匹配 {{fuzzyListings}} 个</view>
+      <view class="small">精准匹配 {{exactListings}} 个</view>
       <view class="small" wx:if="{{updatedText}}">{{updatedText}}</view>
     </block>
   </view>
   <view class="filters" wx:if="{{showFilters}}">
     <view class="filter {{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部 {{listingTotal}}</view>
     <view class="filter {{filter === 'exact' ? 'on' : ''}}" data-filter="exact" bindtap="setFilter">精准 {{exactListings}}</view>
-    <view class="filter {{filter === 'fuzzy' ? 'on' : ''}}" data-filter="fuzzy" bindtap="setFilter">模糊 {{fuzzyListings}}</view>
   </view>
 
   <view class="stack" wx:if="{{mode === 'batch'}}">

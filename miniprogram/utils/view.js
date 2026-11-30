@@ -181,22 +181,23 @@ function presentSearch(body, opts) {
   var programs = []
   var misses = []
   ;((body && body.results) || []).forEach(function (result) {
-    if (!result.hit) {
+    var kept = (result.programs || []).filter(function (program) {
+      return !program || program.match !== 'fuzzy'
+    })
+    if (!kept.length) {
       if (result.query) misses.push(result.query)
       return
     }
-    ;(result.programs || []).forEach(function (program) {
+    kept.forEach(function (program) {
       programs.push(decorateProgram(program, result.query))
     })
   })
   if (programs.length === 1) programs[0].open = true
   var exactListings = 0
-  var fuzzyListings = 0
   programs.forEach(function (program) {
-    var n = program.listings.length
-    if (program.match === 'fuzzy') fuzzyListings += n
-    else exactListings += n
+    exactListings += program.listings.length
   })
+  var fuzzyListings = 0
   return {
     searchId: (body && body.search_id) || opts.searchId || '',
     historical: !!opts.historical,

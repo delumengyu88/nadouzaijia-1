@@ -154,7 +154,7 @@ Page({
       programTotal: this.model.programs.length + this.model.misses.length,
       hitPrograms: this.model.programs.length,
       unlockedSingle: !!(this.model.single && this.model.programs[0] && this.model.programs[0].unlocked),
-      showFilters: !!(this.model.single && !historical && this.model.programs[0] && !this.model.programs[0].unlocked),
+      showFilters: false,
       updatedText: view.monthDay(body.data_updated_to) ? ('数据更新至 ' + view.monthDay(body.data_updated_to)) : this.data.updatedText,
       listingTotal: this.model.listingTotal,
       exactListings: this.model.exactListings,

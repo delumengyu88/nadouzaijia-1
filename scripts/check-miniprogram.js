@@ -487,6 +487,33 @@ if (!openRow.unlocked || openRow.rest !== '湖南联通' || openRow.image_url.in
 var bare = view.decorateListing({ listing_id: 'c', platform_name: '陕西移动', thumb_url: '/api/v3/listings/c/image?variant=blur' }, { unlocked: true, program_name: '甲' })
 if (!bare.missingShot || bare.image_url || view.shotSource(bare)) fail('unlocked row without a clear shot stays empty')
 if (view.shotSource(lockedRow).indexOf('variant=blur') === -1) fail('locked shot source is the blur thumb')
+var mixed = view.presentSearch({
+  results: [
+    { query: '人民的名义', hit: true, programs: [
+      { program_name: '人民的名义', match: 'exact', unlocked: false, listings: [
+        { listing_id: 'e1', platform_type: '有线', platform_label: 'XXXX有线', period: '近3个月内', thumb_url: '/api/v3/listings/e1/image?variant=blur' }
+      ]},
+      { program_name: '人民的名义TV版', program_title: '人民的名义TV版', match: 'fuzzy', unlocked: false, listings: [
+        { listing_id: 'f1', platform_name: '湖南联通', image_url: '/api/v3/listings/f1/image?variant=shot', thumb_url: '/api/v3/listings/f1/image?variant=blur' }
+      ]},
+      { program_name: '人民的名义 DVD', match: 'fuzzy', unlocked: true, listings: [
+        { listing_id: 'f2', platform_name: '陕西移动', image_url: '/api/v3/listings/f2/image?variant=shot' }
+      ]}
+    ]},
+    { query: '只有模糊', hit: true, programs: [
+      { program_name: '只有模糊版', match: 'fuzzy', unlocked: false, listings: [
+        { listing_id: 'g1', platform_type: '有线', thumb_url: '/api/v3/listings/g1/image?variant=blur' }
+      ]}
+    ]}
+  ]
+}, {})
+var mixedText = JSON.stringify(mixed)
+if (mixed.programs.length !== 1 || mixed.programs[0].program_name !== '人民的名义' ||
+    mixed.listingTotal !== 1 || mixed.fuzzyListings !== 0 || mixed.empty ||
+    mixed.misses.indexOf('只有模糊') < 0 || mixedText.indexOf('TV版') !== -1 ||
+    mixedText.indexOf('湖南联通') !== -1 || mixedText.indexOf('variant=shot') !== -1) {
+  fail('fuzzy programs must be hidden and fuzzy-only queries count as misses')
+}
 if (!view.samePlatformDiscount([
   { platform_key: 'p', program_name: '甲' },
   { platform_key: 'p', program_name: '乙' }
