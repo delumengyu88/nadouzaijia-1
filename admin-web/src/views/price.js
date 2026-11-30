@@ -25,9 +25,10 @@ export const FIELDS = {
 export const TIER = 'ABCDEFGH';
 export const zheOf = (p, beanFen) => {
   const list = (Number(p.beans) || 0) * (Number(beanFen) || 0);
+  // One decimal is enough to read; the stored amount_fen is never derived from this.
   return list ? Math.round((Number(p.amount_fen) / list) * 100) / 10 : 10;
 };
-export const zheText = (z) => (z >= 10 ? '原价' : z + ' 折');
+export const zheText = (z) => (z === 10 ? '原价' : z > 10 ? '高于原价' : z + ' 折');
 const pkgText = (p, beanFen) => `${p.title && p.title !== p.beans + ' 豆' ? '「' + p.title + '」' : ''}${p.beans} 豆，${money(p.amount_fen)}（${zheText(zheOf(p, beanFen))}）${p.xpay_product_id ? '' : '，未填道具编号'}`;
 
 // Diff two full pricing values into [{label, before, after}].

@@ -810,10 +810,13 @@ def test_source_order_requires_contact_and_returns_support(env):
     no = order["order_no"]
     listed = env.client.get("/api/v1/admin/v3/orders?kind=source", headers=env.support).json()
     row = next(x for x in listed["items"] if x["order_no"] == no)
-    assert row["contact_phone"] == "13900139000"
+    # Admin lists mask the phone; the full number comes from the audited contact route.
+    assert row["contact_phone"] == "139****9000"
     assert row["contact_wechat"] == "source_wx"
     detail = env.client.get(f"/api/v1/admin/v3/orders/{no}", headers=env.support).json()
-    assert detail["contact_phone"] == "13900139000"
+    assert detail["contact_phone"] == "139****9000"
+    shown = env.client.get(f"/api/v1/admin/v3/orders/{no}/contact", headers=env.support)
+    assert shown.status_code == 200 and shown.json()["contact_phone"] == "13900139000"
     denied = env.client.get("/api/v1/admin/v3/orders/export?kind=source", headers=env.support)
     assert denied.status_code == 403
     exported = env.client.get("/api/v1/admin/v3/orders/export?kind=source", headers=env.admin)
@@ -1713,11 +1716,14 @@ def test_evidence_order_requires_contact_and_returns_support(env, gateway, pay_k
     assert _notify(env, pay_keys, txn).status_code == 204
     listed = env.client.get("/api/v1/admin/v3/orders?kind=evidence", headers=env.support).json()
     row = next(x for x in listed["items"] if x["order_no"] == no)
-    assert row["contact_phone"] == "13800138000"
+    # Admin lists mask the phone; the full number comes from the audited contact route.
+    assert row["contact_phone"] == "138****8000"
     assert row["contact_wechat"] == "kiki_wx"
     assert row["contact_note"] == "晚上方便接听"
     detail = env.client.get(f"/api/v1/admin/v3/orders/{no}", headers=env.support).json()
-    assert detail["contact_phone"] == "13800138000"
+    assert detail["contact_phone"] == "138****8000"
+    shown = env.client.get(f"/api/v1/admin/v3/orders/{no}/contact", headers=env.support)
+    assert shown.status_code == 200 and shown.json()["contact_phone"] == "13800138000"
     by_phone = env.client.get(
         "/api/v1/admin/v3/orders?kind=evidence&q=13800138000", headers=env.support
     ).json()

@@ -27,7 +27,7 @@ async function login() {
   try {
     const r = await call('/api/v1/admin/auth/login', { method: 'POST', json: f, allow401: true });
     session.me = { username: r.username, role: r.role };
-    router.replace(route.query.next || '/orders');
+    router.replace(route.query.next || '/home');
   } catch (e) { err.value = e.message; } finally { loading.value = false; }
 }
 </script>

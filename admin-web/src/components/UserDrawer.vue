@@ -7,12 +7,18 @@
             <div class="name">{{ userLabel(u) }} <t-tag v-if="u.banned" theme="danger" variant="light" size="small">已封禁</t-tag></div>
             <div class="muted small">用户号 {{ userNo(u.id) }} · 注册于 {{ time(u.created_at) }}
               <t-link theme="primary" hover="color" class="gap" @click="cpId">复制完整用户 ID</t-link></div>
+            <div class="muted small">手机 {{ phone || u.phone || '未绑定' }}
+              <t-link v-if="u.phone && !phone" theme="primary" hover="color" class="gap" @click="reveal">查看完整号码</t-link>
+              <t-link v-if="phone" theme="primary" hover="color" class="gap" @click="cpPhone">复制</t-link></div>
+            <div v-if="u.banned" class="danger small">已封禁：{{ u.ban_type === 'permanent' ? '永久' : '至 ' + time(u.ban_until) }}；原因 {{ u.ban_reason || '—' }}</div>
           </div>
           <div class="bal"><span class="muted small">豆余额</span><b>{{ u.balance }}</b></div>
         </div>
         <div v-if="admin" class="acts">
           <t-button size="small" theme="primary" variant="outline" @click="openAdjust">调整豆余额</t-button>
           <t-button size="small" variant="outline" @click="openRefund">退豆退款</t-button>
+          <t-button v-if="!u.banned" size="small" theme="danger" variant="outline" @click="openBan">封禁</t-button>
+          <t-button v-else size="small" variant="outline" @click="unban">解除封禁</t-button>
         </div>
 
         <t-tabs v-model="tab" class="tabs">
@@ -73,6 +79,14 @@
         <p class="danger small">此操作不可撤销。</p>
       </template>
     </t-dialog>
+    <t-dialog v-model:visible="ban.open" header="封禁用户" :confirm-btn="{ content: '确认封禁', theme: 'danger', loading: ban.saving }" @confirm="doBan" @cancel="ban.open = false">
+      <t-form label-align="top">
+        <t-form-item label="期限"><t-radio-group v-model="ban.type"><t-radio value="temporary">临时</t-radio><t-radio value="permanent">永久</t-radio></t-radio-group></t-form-item>
+        <t-form-item v-if="ban.type === 'temporary'" label="封禁天数"><t-input-number v-model="ban.days" :min="1" :max="3650" theme="normal" suffix="天" /></t-form-item>
+        <t-form-item label="原因"><t-textarea v-model="ban.reason" :maxlength="200" placeholder="必填，例如：恶意刷单" /></t-form-item>
+      </t-form>
+      <p class="muted small">封禁后该用户无法登录小程序，已有豆余额和订单不变。操作记入日志。</p>
+    </t-dialog>
   </t-drawer>
 </template>
 
@@ -115,9 +129,37 @@ const orderCols = [
 async function load() {
   if (!props.visible || !props.userId) return;
   loading.value = true;
+  phone.value = '';
   try { u.value = await call('/users/' + props.userId); } catch (e) { MessagePlugin.error(e.message); } finally { loading.value = false; }
 }
 watch(() => [props.visible, props.userId], load, { immediate: true });
+const phone = ref('');
+async function reveal() {
+  try { phone.value = (await call(`/users/${u.value.id}/phone`)).phone || ''; } catch (e) { MessagePlugin.error(e.message); }
+}
+const cpPhone = () => copy(phone.value, () => MessagePlugin.success('手机号已复制'));
+const ban = reactive({ open: false, type: 'temporary', days: 7, reason: '', saving: false });
+const openBan = () => Object.assign(ban, { open: true, type: 'temporary', days: 7, reason: '' });
+async function doBan() {
+  if (ban.reason.trim().length < 2) return MessagePlugin.warning('请填写封禁原因');
+  ban.saving = true;
+  try {
+    const until = ban.type === 'temporary' ? new Date(Date.now() + ban.days * 86400000).toISOString() : null;
+    await call(`/api/v1/admin/users/${u.value.id}/ban`, { method: 'POST', json: { type: ban.type, reason: ban.reason.trim(), until } });
+    MessagePlugin.success('已封禁');
+    ban.open = false;
+    await load();
+    emit('changed');
+  } catch (e) { MessagePlugin.error(e.message); } finally { ban.saving = false; }
+}
+async function unban() {
+  try {
+    await call(`/api/v1/admin/users/${u.value.id}/unban`, { method: 'POST' });
+    MessagePlugin.success('已解除封禁');
+    await load();
+    emit('changed');
+  } catch (e) { MessagePlugin.error(e.message); }
+}
 const cpId = () => copy(u.value.id, () => MessagePlugin.success('用户 ID 已复制'));
 
 const adj = reactive({ open: false, step: 1, dir: '1', n: 1, reason: '补偿：服务问题', extra: '', saving: false });

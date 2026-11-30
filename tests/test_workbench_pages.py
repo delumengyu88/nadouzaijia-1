@@ -80,11 +80,12 @@ def test_demo_pages_and_api_hide_banned_labels(workbench):
         assert word not in joined
     assert "已命中" in search.text
     assert "平台未识别" in joined
-    page = workbench.client.get("/admin/")
+    page = workbench.client.get("/admin/", follow_redirects=False)
     assert page.status_code == 200
-    assert "那豆在架" in page.text
-    script = workbench.client.get("/admin/app.js")
-    assert script.status_code == 200
+    assert 'id="app"' in page.text
+    assert "/admin/next/assets/" in page.text
+    script = workbench.client.get("/admin/app.js", follow_redirects=False)
+    assert script.status_code == 404
 
 
 def test_evidence_membership_reissue_and_ban_are_audited(workbench):

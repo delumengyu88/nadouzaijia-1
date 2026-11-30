@@ -77,7 +77,7 @@
       <t-pagination v-model:current="page" v-model:page-size="size" :total="total" :page-size-options="[20, 50, 100]" class="pager" show-jumper @change="load" />
     </div>
 
-    <order-drawer v-model:visible="drawer" :order-no="current" @changed="load" @upload="openUpload" @miss="askMiss" @user="openUser" />
+    <order-drawer v-model:visible="drawer" :order-no="current" @changed="load" @upload="openUpload" @miss="askMiss" @close-order="askClose" @user="openUser" />
     <upload-dialog v-model:visible="uploading" :order-no="current" @saved="afterChange" />
     <user-drawer v-model:visible="userOpen" :user-id="userId" />
   </div>
@@ -85,6 +85,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
 import { ChevronDownIcon, DownloadIcon, SearchIcon } from 'tdesign-icons-vue-next';
 import { V3, call, isAdmin, qs } from '../api.js';
@@ -106,7 +107,8 @@ const NOTE = {
   recharge: '用户买豆的记录，支付成功即到账。',
 };
 const admin = computed(() => isAdmin());
-const kind = ref('evidence');
+const route = useRoute();
+const kind = ref(KINDS.includes(route.query.kind) ? route.query.kind : 'evidence');
 const f = reactive({ q: '', status: '', channel: '', days: [] });
 const page = ref(1);
 const size = ref(20);
@@ -167,6 +169,7 @@ function more(o) {
   if (p !== 'detail') list.push({ content: '查看详情', value: 'detail' });
   if (o.status === 'accepted' && ready(o)) list.push({ content: '重新上传交付物', value: 'upload' });
   if (o.kind === 'evidence' && (o.status === 'pending' || o.status === 'accepted')) list.push({ content: '标记未取回并退款', value: 'miss', theme: 'error' });
+  if (admin.value && o.status === 'unpaid' && o.channel === 'jsapi') list.push({ content: '关闭订单', value: 'close', theme: 'error' });
   return list;
 }
 
@@ -175,6 +178,7 @@ async function act(key, o) {
   if (key === 'detail') { drawer.value = true; return; }
   if (key === 'upload') { uploading.value = true; return; }
   if (key === 'miss') { askMiss(o.order_no); return; }
+  if (key === 'close') { askClose(o.order_no); return; }
   try {
     if (key === 'accept') { await call(`/orders/${o.order_no}/accept`, { method: 'POST' }); MessagePlugin.success('已接单'); }
     if (key === 'complete') {
@@ -209,6 +213,24 @@ async function askMiss(no) {
     if (!ok) return;
     await call(`/orders/${no}/not-retrieved`, { method: 'POST', json: { confirm: true, reason: '未取回' } });
     MessagePlugin.success(beans ? '已退豆' : '已发起退款');
+    afterChange();
+  } catch (e) { MessagePlugin.error(e.message); }
+}
+
+async function askClose(no) {
+  const ok = await new Promise((resolve) => {
+    const d = DialogPlugin.confirm({
+      header: '确认关闭这笔待支付订单？',
+      body: `订单 ${no}。会先向微信查询：确认未支付才在微信侧关单，再把这里改为「已关闭」；如果微信显示已支付，会按支付成功入账，不会关单。操作记入日志。`,
+      theme: 'warning', confirmBtn: { content: '查询并关单', theme: 'danger' }, cancelBtn: '取消',
+      onConfirm: () => { d.destroy(); resolve(true); }, onClose: () => { d.destroy(); resolve(false); },
+    });
+  });
+  if (!ok) return;
+  try {
+    const r = await call(`/orders/${no}/close`, { method: 'POST', json: { confirm: true, reason: '后台关单' } });
+    if (r.outcome === 'closed') MessagePlugin.success('已关闭（微信侧已同步关单）');
+    else MessagePlugin.warning('微信显示这笔订单已支付，已按支付成功入账，没有关单');
     afterChange();
   } catch (e) { MessagePlugin.error(e.message); }
 }

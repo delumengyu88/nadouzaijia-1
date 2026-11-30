@@ -45,7 +45,10 @@ class StaffSessions:
         row = StaffSessions._row(session, token)
         if row is None or row.revoked_at is not None or row.expires_at <= now:
             return None
-        return session.get(StaffAccount, row.account_id)
+        account = session.get(StaffAccount, row.account_id)
+        if account is None or StaffDirectory.is_disabled(account):
+            return None
+        return account
 
     @staticmethod
     def revoke(session: Session, token: str | None, now: datetime) -> None:
@@ -83,6 +86,13 @@ class StaffDirectory:
     ROLES = frozenset({"support", "admin"})
     MIN_PASSWORD = 8
     MAX_PASSWORD = 128
+    # 停用 keeps the account row and its audit trail. The stored hash gets this prefix, so no
+    # password can verify against it; 启用 strips the prefix and the old password works again.
+    DISABLED_PREFIX = "!disabled!"
+
+    @staticmethod
+    def is_disabled(account: StaffAccount) -> bool:
+        return (account.password_hash or "").startswith(StaffDirectory.DISABLED_PREFIX)
 
     @staticmethod
     def normalize_username(username: str) -> str:
@@ -190,6 +200,11 @@ class StaffAuthenticator:
         if account is not None:
             self._expire_lock(account.id, ip)
             self._reject_if_locked(account.id, ip)
+            if StaffDirectory.is_disabled(account):
+                # Only someone who knows the password learns the account is disabled.
+                stored = account.password_hash[len(StaffDirectory.DISABLED_PREFIX) :]
+                if PasswordHasher.verify(stored, password):
+                    raise WorkbenchError(403, "account disabled")
         if account is None or not PasswordHasher.verify(account.password_hash, password):
             if account is not None:
                 self._record_failure(account, ip)

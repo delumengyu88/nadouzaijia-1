@@ -9,6 +9,13 @@ const KNOWN = {
   'authentication required': '登录已过期，请重新登录',
   'invalid credentials': '账号或密码不正确',
   'account locked': '尝试次数过多，请 30 分钟后再试或联系管理员',
+  'account disabled': '账号已停用，请联系管理员',
+  'ban reason is required': '请填写封禁原因',
+  'ban reason is too long': '封禁原因太长',
+  'temporary ban requires an end time': '临时封禁需要选择结束时间',
+  'ban end time must be in the future': '结束时间必须晚于现在',
+  'user is not banned': '这个用户没有被封禁',
+  'username already exists': '这个账号已经存在',
 };
 
 export function explain(status, data) {

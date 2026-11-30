@@ -8,23 +8,31 @@ const routes = [
     path: '/',
     component: Shell,
     children: [
-      { path: '', redirect: '/orders' },
+      { path: '', redirect: '/home' },
+      { path: 'home', component: () => import('./views/Home.vue'), meta: { title: '工作台' } },
       { path: 'orders', component: () => import('./views/Orders.vue'), meta: { title: '订单' } },
-      { path: 'price', component: () => import('./views/Price.vue'), meta: { title: '价格配置' } },
       { path: 'users', component: () => import('./views/Users.vue'), meta: { title: '用户' } },
-      { path: 'legacy/:page', component: () => import('./views/Legacy.vue'), meta: { title: '' } },
+      { path: 'listings', component: () => import('./views/Listings.vue'), meta: { title: '在架查询' } },
+      { path: 'data', component: () => import('./views/Data.vue'), meta: { title: '数据入库' } },
+      { path: 'price', component: () => import('./views/Price.vue'), meta: { title: '价格配置' } },
+      { path: 'support', component: () => import('./views/Support.vue'), meta: { title: '客服设置' } },
+      { path: 'info', component: () => import('./views/Info.vue'), meta: { title: '数据说明' } },
+      { path: 'staff', component: () => import('./views/Staff.vue'), meta: { title: '员工账号', admin: true } },
+      { path: 'logs', component: () => import('./views/Logs.vue'), meta: { title: '操作日志', admin: true } },
+      // Old bookmarks from batch 1 land on the new pages.
+      { path: 'legacy/:page', redirect: (to) => '/' + ({ data: 'data', info: 'info', support: 'support', logs: 'logs' }[to.params.page] || 'home') },
     ],
   },
-  { path: '/:rest(.*)', redirect: '/orders' },
+  { path: '/:rest(.*)', redirect: '/home' },
 ];
 
 const router = createRouter({ history: createWebHashHistory(), routes });
 
 router.beforeEach(async (to) => {
   if (!session.checked) await loadMe();
-  if (to.meta.public) return session.me ? '/orders' : true;
+  if (to.meta.public) return session.me ? '/home' : true;
   if (!session.me) return { path: '/login', query: { next: to.fullPath } };
-  if (to.path === '/legacy/logs' && session.me.role !== 'admin') return '/orders';
+  if (to.meta.admin && session.me.role !== 'admin') return '/home';
   return true;
 });
 

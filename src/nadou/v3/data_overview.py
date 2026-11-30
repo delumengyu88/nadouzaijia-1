@@ -61,6 +61,13 @@ def compute(session: Session, now: datetime) -> dict:
         )
         or 0
     )
+    frames_by_type = dict(
+        session.execute(
+            select(Listing.platform_type, func.count())
+            .where(*shown, Listing.source_frame_key.is_not(None))
+            .group_by(Listing.platform_type)
+        ).all()
+    )
     rights = (
         session.scalar(
             select(func.count(func.distinct(RightsTitle.canonical))).where(
@@ -91,6 +98,7 @@ def compute(session: Session, now: datetime) -> dict:
         "platforms": platforms,
         "tasks": tasks,
         "by_type": {t: int(by_type.get(t, 0)) for t in PLATFORM_TYPES},
+        "frames_by_type": {t: int(frames_by_type.get(t, 0)) for t in PLATFORM_TYPES},
         "rights_titles": rights,
         "last_import": (
             {

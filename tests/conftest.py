@@ -23,6 +23,35 @@ from tests.user_helpers import UserClient
 BEIJING = ZoneInfo("Asia/Shanghai")
 
 
+@pytest.fixture(scope="session", autouse=True)
+def stub_new_admin_ui_if_missing():
+    """CI checkout does not include the gitignored Vite build; tests still need the SPA shell."""
+    from nadou.main import AdminUi
+
+    index = AdminUi.root() / "next" / "index.html"
+    if index.is_file():
+        yield
+        return
+    assets = index.parent / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    index.write_text(
+        "<!doctype html><html><head>"
+        '<script type="module" src="/admin/next/assets/stub.js"></script>'
+        '</head><body><div id="app"></div></body></html>\n',
+        encoding="utf-8",
+    )
+    stub = assets / "stub.js"
+    stub.write_text("/* test stub */\n", encoding="utf-8")
+    yield
+    stub.unlink(missing_ok=True)
+    index.unlink(missing_ok=True)
+    try:
+        assets.rmdir()
+        index.parent.rmdir()
+    except OSError:
+        pass
+
+
 @pytest.fixture(autouse=True)
 def synthetic_catalog(monkeypatch):
     # Tests below build synthetic records; the normal application defaults to verified sources.

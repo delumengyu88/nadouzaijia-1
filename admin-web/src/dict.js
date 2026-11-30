@@ -37,7 +37,10 @@ export const LEDGER = {
 export const ACTION = {
   accept: '接单', deliverable: '保存网盘链接', upload_pdf: '上传 PDF', complete: '完成交付',
   not_retrieved: '标记未取回并退款', refund_sync: '查询退款结果', note: '修改内部备注',
+  reveal_contact: '查看完整手机号', close: '关闭订单（已先在微信侧关单）', close_found_paid: '关单前发现已支付，按支付成功入账',
+  auto_refund: '超时自动退款',
 };
+export const PLATFORM_TYPES = ['有线', 'IPTV', 'OTT', 'APP', '小程序'];
 export const UNLOCK_SCOPE = [
   { value: 'search', label: '仅当次搜索有效' },
   { value: 'permanent', label: '永久有效' },
