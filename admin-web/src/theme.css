@@ -1,0 +1,32 @@
+/* One look for the whole back office: TDesign defaults, 14px body, 8px radius. */
+:root { --td-font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --td-font-family-medium: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; --td-brand-color: #0a8fa8; --td-brand-color-hover: #14a3bb; --td-brand-color-active: #087a90;
+  --td-brand-color-light: #e3f6f9; --td-brand-color-focus: #c6eef4; }
+html, body, #app { height: 100%; margin: 0; }
+body { font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 14px;
+  color: var(--td-text-color-primary); background: var(--td-bg-color-page); }
+.page { padding: 20px 24px 88px; min-width: 0; }
+.page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.page-head h1 { font-size: 20px; font-weight: 600; margin: 0; }
+.page-head .sub { color: var(--td-text-color-secondary); font-size: 13px; }
+.card { background: var(--td-bg-color-container); border-radius: 8px; padding: 16px 20px; margin-bottom: 16px; }
+.card h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.muted { color: var(--td-text-color-placeholder); }
+.sub-line { display: block; color: var(--td-text-color-secondary); font-size: 12px; line-height: 18px; }
+.cell-link { color: var(--td-brand-color); cursor: pointer; }
+.cell-link:hover { text-decoration: underline; }
+.savebar { position: fixed; left: 232px; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center;
+  justify-content: flex-end; gap: 12px; padding: 12px 24px; background: var(--td-bg-color-container);
+  box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
+.savebar .count { margin-right: auto; color: var(--td-text-color-secondary); }
+.kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+.field { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0;
+  border-bottom: 1px solid var(--td-component-stroke); }
+.field:last-child { border-bottom: 0; }
+.field .label { font-weight: 500; }
+.field .hint { display: block; color: var(--td-text-color-secondary); font-size: 12px; margin-top: 2px; font-weight: 400; }
+.field .ctl { display: flex; align-items: center; gap: 8px; flex: none; }
+.field .unit { color: var(--td-text-color-secondary); min-width: 44px; }
+.ro-value { font-weight: 600; min-width: 80px; text-align: right; }

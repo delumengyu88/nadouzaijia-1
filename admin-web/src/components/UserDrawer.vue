@@ -1,0 +1,173 @@
+<template>
+  <t-drawer :visible="visible" size="640px" header="用户详情" :footer="false" @close="$emit('update:visible', false)">
+    <t-loading :loading="loading" style="min-height: 200px">
+      <template v-if="u">
+        <div class="top">
+          <div>
+            <div class="name">{{ userLabel(u) }} <t-tag v-if="u.banned" theme="danger" variant="light" size="small">已封禁</t-tag></div>
+            <div class="muted small">用户号 {{ userNo(u.id) }} · 注册于 {{ time(u.created_at) }}
+              <t-link theme="primary" hover="color" class="gap" @click="cpId">复制完整用户 ID</t-link></div>
+          </div>
+          <div class="bal"><span class="muted small">豆余额</span><b>{{ u.balance }}</b></div>
+        </div>
+        <div v-if="admin" class="acts">
+          <t-button size="small" theme="primary" variant="outline" @click="openAdjust">调整豆余额</t-button>
+          <t-button size="small" variant="outline" @click="openRefund">退豆退款</t-button>
+        </div>
+
+        <t-tabs v-model="tab" class="tabs">
+          <t-tab-panel value="ledger" :label="`豆流水（${u.ledger.length}）`">
+            <t-table row-key="id" size="small" :data="u.ledger" :columns="ledgerCols" :pagination="{ pageSize: 10, total: u.ledger.length }" :empty="'还没有豆流水'">
+              <template #created_at="{ row }">{{ time(row.created_at) }}</template>
+              <template #kind="{ row }">{{ LEDGER[row.kind] || row.kind_text || '其他' }}</template>
+              <template #delta="{ row }"><b :class="row.delta > 0 ? 'plus' : 'minus'">{{ row.delta > 0 ? '+' : '' }}{{ row.delta }}</b></template>
+              <template #note="{ row }"><span class="muted">{{ row.note || '—' }}</span></template>
+            </t-table>
+          </t-tab-panel>
+          <t-tab-panel value="orders" :label="`订单（${u.orders.length}）`">
+            <t-table row-key="order_no" size="small" :data="u.orders" :columns="orderCols" :pagination="{ pageSize: 10, total: u.orders.length }" :empty="'还没有订单'">
+              <template #order_no="{ row }"><order-no :no="row.order_no" /></template>
+              <template #kind="{ row }">{{ KIND[row.kind] }}</template>
+              <template #status="{ row }"><status-tag :status="row.status" /></template>
+              <template #created_at="{ row }">{{ time(row.created_at) }}</template>
+            </t-table>
+          </t-tab-panel>
+        </t-tabs>
+      </template>
+    </t-loading>
+
+    <t-dialog v-model:visible="adj.open" :header="adj.step === 1 ? '调整豆余额' : '确认调整'" :confirm-btn="{ content: adj.step === 1 ? '下一步' : '确认调整', loading: adj.saving }" @confirm="adjustNext" @cancel="adj.open = false">
+      <template v-if="adj.step === 1">
+        <t-form label-align="top">
+          <t-form-item label="方向"><t-radio-group v-model="adj.dir"><t-radio value="1">增加</t-radio><t-radio value="-1">扣减</t-radio></t-radio-group></t-form-item>
+          <t-form-item label="豆数" help="单次最多 10000 豆"><t-input-number v-model="adj.n" :min="1" :max="10000" theme="normal" /></t-form-item>
+          <t-form-item label="原因"><t-select v-model="adj.reason" :options="REASONS" /></t-form-item>
+          <t-form-item label="补充说明"><t-input v-model="adj.extra" placeholder="例如对应的客服对话或订单号" /></t-form-item>
+        </t-form>
+      </template>
+      <template v-else>
+        <t-descriptions :column="1" bordered size="small">
+          <t-descriptions-item label="用户">{{ userLabel(u) }}</t-descriptions-item>
+          <t-descriptions-item label="调整">{{ adj.dir === '1' ? '+' : '-' }}{{ adj.n }} 豆</t-descriptions-item>
+          <t-descriptions-item label="余额">{{ u.balance }} → <b>{{ u.balance + Number(adj.dir) * adj.n }}</b></t-descriptions-item>
+          <t-descriptions-item label="原因">{{ reasonText }}</t-descriptions-item>
+        </t-descriptions>
+        <p class="muted small">确认后立即生效，并记入豆流水和操作日志。</p>
+      </template>
+    </t-dialog>
+
+    <t-dialog v-model:visible="ref_.open" :header="ref_.preview ? '确认退豆退款' : '退豆退款'" :confirm-btn="{ content: ref_.preview ? '确认退款' : '计算退款金额', theme: ref_.preview ? 'danger' : 'primary', loading: ref_.saving }" @confirm="refundNext" @cancel="ref_.open = false">
+      <template v-if="!ref_.preview">
+        <t-form label-align="top">
+          <t-form-item label="退豆数" help="按用户实际购买价计算退款金额"><t-input-number v-model="ref_.n" :min="1" theme="normal" /></t-form-item>
+          <t-form-item label="退款原因"><t-input v-model="ref_.note" placeholder="必填，至少 2 个字" /></t-form-item>
+        </t-form>
+      </template>
+      <template v-else>
+        <t-descriptions :column="1" bordered size="small">
+          <t-descriptions-item label="退豆">{{ ref_.preview.beans }} 豆</t-descriptions-item>
+          <t-descriptions-item label="退款金额"><b>{{ yuan(ref_.preview.amount_fen) }}</b></t-descriptions-item>
+          <t-descriptions-item label="余额">{{ ref_.preview.balance }} → <b>{{ ref_.preview.balance - ref_.preview.beans }}</b></t-descriptions-item>
+          <t-descriptions-item label="原因">{{ ref_.note }}</t-descriptions-item>
+        </t-descriptions>
+        <p class="danger small">此操作不可撤销。</p>
+      </template>
+    </t-dialog>
+  </t-drawer>
+</template>
+
+<script setup>
+import { computed, reactive, ref, watch } from 'vue';
+import { MessagePlugin } from 'tdesign-vue-next';
+import { call, isAdmin } from '../api.js';
+import { KIND, LEDGER } from '../dict.js';
+import { copy, time, userLabel, userNo, yuan } from '../format.js';
+import OrderNo from './OrderNo.vue';
+import StatusTag from './StatusTag.vue';
+
+const props = defineProps({ visible: Boolean, userId: String });
+const emit = defineEmits(['update:visible', 'changed']);
+const admin = computed(() => isAdmin());
+const u = ref(null);
+const loading = ref(false);
+const tab = ref('ledger');
+const REASONS = [
+  { value: '补偿：服务问题', label: '补偿：服务问题' },
+  { value: '补偿：数据有误', label: '补偿：数据有误' },
+  { value: '活动赠送', label: '活动赠送' },
+  { value: '误操作更正', label: '误操作更正' },
+  { value: '其他', label: '其他（请写补充说明）' },
+];
+const ledgerCols = [
+  { colKey: 'created_at', title: '时间', width: 140 },
+  { colKey: 'kind', title: '类型', width: 90 },
+  { colKey: 'delta', title: '变动', width: 70, align: 'right' },
+  { colKey: 'balance_after', title: '余额', width: 70, align: 'right' },
+  { colKey: 'note', title: '说明', ellipsis: true },
+];
+const orderCols = [
+  { colKey: 'order_no', title: '订单号', width: 160 },
+  { colKey: 'kind', title: '类型', width: 90 },
+  { colKey: 'status', title: '状态', width: 90 },
+  { colKey: 'created_at', title: '下单时间' },
+];
+
+async function load() {
+  if (!props.visible || !props.userId) return;
+  loading.value = true;
+  try { u.value = await call('/users/' + props.userId); } catch (e) { MessagePlugin.error(e.message); } finally { loading.value = false; }
+}
+watch(() => [props.visible, props.userId], load, { immediate: true });
+const cpId = () => copy(u.value.id, () => MessagePlugin.success('用户 ID 已复制'));
+
+const adj = reactive({ open: false, step: 1, dir: '1', n: 1, reason: '补偿：服务问题', extra: '', saving: false });
+const reasonText = computed(() => adj.reason + (adj.extra.trim() ? '：' + adj.extra.trim() : ''));
+const openAdjust = () => Object.assign(adj, { open: true, step: 1, dir: '1', n: 1, reason: '补偿：服务问题', extra: '' });
+async function adjustNext() {
+  if (adj.step === 1) {
+    if (!adj.n || adj.n < 1) return MessagePlugin.warning('请填写豆数');
+    if (adj.reason === '其他' && adj.extra.trim().length < 2) return MessagePlugin.warning('选「其他」时请写补充说明');
+    if (adj.dir === '-1' && adj.n > u.value.balance) return MessagePlugin.warning('扣减不能超过当前余额');
+    adj.step = 2;
+    return;
+  }
+  adj.saving = true;
+  try {
+    await call(`/users/${u.value.id}/adjust`, { method: 'POST', json: { delta: Number(adj.dir) * adj.n, note: reasonText.value, request_id: crypto.randomUUID() } });
+    MessagePlugin.success('豆余额已调整');
+    adj.open = false;
+    await load();
+    emit('changed');
+  } catch (e) { MessagePlugin.error(e.message); } finally { adj.saving = false; }
+}
+
+const ref_ = reactive({ open: false, n: 1, note: '', preview: null, saving: false });
+const openRefund = () => Object.assign(ref_, { open: true, n: 1, note: '', preview: null });
+async function refundNext() {
+  ref_.saving = true;
+  try {
+    if (!ref_.preview) {
+      if (ref_.note.trim().length < 2) return MessagePlugin.warning('请填写退款原因');
+      ref_.preview = await call(`/users/${u.value.id}/bean-refund?beans=${ref_.n}`);
+      return;
+    }
+    await call(`/users/${u.value.id}/bean-refund`, { method: 'POST', json: { beans: ref_.preview.beans, expected_fen: ref_.preview.amount_fen, confirm: true, request_id: crypto.randomUUID(), note: ref_.note.trim() } });
+    MessagePlugin.success('已退豆并记录退款');
+    ref_.open = false;
+    await load();
+    emit('changed');
+  } catch (e) { MessagePlugin.error(e.message); } finally { ref_.saving = false; }
+}
+</script>
+
+<style scoped>
+.top { display: flex; justify-content: space-between; align-items: flex-start; }
+.name { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+.bal { text-align: right; } .bal b { display: block; font-size: 24px; }
+.small { font-size: 12px; }
+.gap { margin-left: 8px; }
+.acts { display: flex; gap: 8px; margin: 12px 0 4px; }
+.tabs { margin-top: 12px; }
+.plus { color: var(--td-success-color); } .minus { color: var(--td-error-color); }
+.danger { color: var(--td-error-color); }
+</style>

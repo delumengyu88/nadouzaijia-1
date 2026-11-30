@@ -814,9 +814,9 @@ def test_source_order_requires_contact_and_returns_support(env):
     assert row["contact_wechat"] == "source_wx"
     detail = env.client.get(f"/api/v1/admin/v3/orders/{no}", headers=env.support).json()
     assert detail["contact_phone"] == "13900139000"
-    exported = env.client.get(
-        "/api/v1/admin/v3/orders/export?kind=source", headers=env.support
-    )
+    denied = env.client.get("/api/v1/admin/v3/orders/export?kind=source", headers=env.support)
+    assert denied.status_code == 403
+    exported = env.client.get("/api/v1/admin/v3/orders/export?kind=source", headers=env.admin)
     assert exported.status_code == 200, exported.text
     text = exported.content.decode("utf-8-sig")
     assert "联系手机" in text and "13900139000" in text
@@ -1723,7 +1723,7 @@ def test_evidence_order_requires_contact_and_returns_support(env, gateway, pay_k
     ).json()
     assert any(x["order_no"] == no for x in by_phone["items"])
     exported = env.client.get(
-        "/api/v1/admin/v3/orders/export?kind=evidence", headers=env.support
+        "/api/v1/admin/v3/orders/export?kind=evidence", headers=env.admin
     )
     assert exported.status_code == 200, exported.text
     text = exported.content.decode("utf-8-sig")

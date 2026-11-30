@@ -15,8 +15,11 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from nadou.admin.audit import AuditWriter
-from nadou.admin.auth import ClientAddress, RequestToken, StaffSessions
-from nadou.models import StaffAccount, User
+from nadou.admin.auth import ClientAddress, RequestToken, StaffDirectory, StaffSessions
+from nadou.admin.errors import WorkbenchError
+from nadou.admin.passwords import PasswordHasher
+from nadou.admin.shanghai import ShanghaiDay
+from nadou.models import AuditLog, StaffAccount, User
 from nadou.v3 import data_overview
 from nadou.v3.bean_refund import apply as apply_bean_refund
 from nadou.v3.bean_refund import preview as preview_bean_refund
@@ -51,6 +54,8 @@ from nadou.v3.storage import storage
 from nadou.v3.support import MAX_QR, qr_key, sniff_image
 
 PREFIX = "/api/v1/admin/v3"
+KIND_TEXT = {"evidence": "委托取证", "source": "获取来源", "unlock": "解锁", "recharge": "充值"}
+CHANNEL_TEXT = {"beans": "扣豆", "jsapi": "微信支付", "xpay": "虚拟支付"}
 MAX_PDF = 20 * 1024 * 1024
 MAX_UPLOAD = 200 * 1024 * 1024
 
@@ -106,6 +111,19 @@ class BeanRefundIn(BaseModel):
 
 class ConfigIn(BaseModel):
     changes: dict
+
+
+class PasswordIn(BaseModel):
+    old_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=1, max_length=128)
+
+
+def shanghai_days(day_from: str | None, day_to: str | None):
+    """YYYY-MM-DD bounds in Asia/Shanghai; day_to is inclusive."""
+    try:
+        return ShanghaiDay.bounds(day_from, day_to)
+    except ValueError:
+        raise V3Error(422, "bad_date", "日期格式应为 YYYY-MM-DD") from None
 
 
 def _listing_view(r: Listing, now) -> dict:
@@ -179,6 +197,31 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         if order is None:
             raise not_found("订单")
         return order
+
+    # ------------------------------------------------------------ own account
+
+    @app.post(f"{PREFIX}/me/password")
+    def change_password(
+        payload: PasswordIn,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """Any signed-in staff changes their own password; other sessions stay valid."""
+        if not PasswordHasher.verify(account.password_hash, payload.old_password):
+            raise V3Error(422, "bad_password", "原密码不正确")
+        if payload.new_password == payload.old_password:
+            raise V3Error(422, "same_password", "新密码不能和原密码相同")
+        try:
+            StaffDirectory.check_password(payload.new_password, 12)
+        except WorkbenchError:
+            raise V3Error(422, "weak_password", "新密码需要 12 到 128 个字符") from None
+        account.password_hash = PasswordHasher.hash(payload.new_password)
+        session.flush()
+        audit(session, account, request).write(
+            "staff_account", account.id, "change_password", None, {"username": account.username}
+        )
+        return {"status": "ok"}
 
     # ------------------------------------------------------------ overview
 
@@ -500,12 +543,18 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
 
     # ------------------------------------------------------------ orders
 
-    def order_query(kind, status, q):
+    def order_query(kind, status, q, channel=None, created_from=None, created_to=None):
         query = select(V3Order).where(V3Order.kind == kind)
         if kind in ("source", "evidence"):
             query = query.where(V3Order.status.not_in(("unpaid", "closed")))
         if status:
             query = query.where(V3Order.status == status)
+        if channel:
+            query = query.where(V3Order.channel == channel)
+        if created_from is not None:
+            query = query.where(V3Order.created_at >= created_from)
+        if created_to is not None:
+            query = query.where(V3Order.created_at < created_to)
         if q:
             like = f"%{q.strip()}%"
             query = query.outerjoin(User, User.id == V3Order.user_id).where(
@@ -540,12 +589,16 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         kind: str = Query(..., pattern="^(evidence|source|unlock|recharge)$"),
         status: str | None = None,
         q: str | None = None,
+        channel: str | None = Query(None, pattern="^(beans|jsapi|xpay)$"),
+        day_from: str | None = None,
+        day_to: str | None = None,
         limit: int = Query(50, ge=1, le=200),
         offset: int = Query(0, ge=0),
         account=Depends(staff),
         session: Session = Depends(get_session, scope="function"),
     ):
-        query = order_query(kind, status, q)
+        opened, closed = shanghai_days(day_from, day_to)
+        query = order_query(kind, status, q, channel, opened, closed)
         total = session.scalar(select(func.count()).select_from(query.subquery()))
         rows = list(
             session.scalars(query.order_by(V3Order.created_at.desc()).limit(limit).offset(offset))
@@ -566,32 +619,40 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
 
     @app.get(f"{PREFIX}/orders/export")
     def export_orders(
+        request: Request,
         kind: str = Query(..., pattern="^(evidence|source|unlock|recharge)$"),
         status: str | None = None,
-        account=Depends(staff),
+        q: str | None = None,
+        channel: str | None = Query(None, pattern="^(beans|jsapi|xpay)$"),
+        day_from: str | None = None,
+        day_to: str | None = None,
+        account=Depends(admin),
         session: Session = Depends(get_session, scope="function"),
     ):
+        """Admin only. Exports exactly the current list filter and writes one audit row."""
+        opened, closed = shanghai_days(day_from, day_to)
         buf = io.StringIO()
         w = csv.writer(buf)
         headers = [
-                "订单号",
-                "类型",
-                "状态",
-                "通道",
-                "用户",
-                "节目/内容",
-                "豆",
-                "金额(元)",
-                "下单时间",
-                "支付时间",
-                "完成时间",
-                "退款时间",
-                "微信交易号",
+            "订单号",
+            "类型",
+            "状态",
+            "通道",
+            "用户",
+            "节目/内容",
+            "豆",
+            "金额(元)",
+            "下单时间",
+            "支付时间",
+            "完成时间",
+            "退款时间",
+            "微信交易号",
         ]
         if kind in ("evidence", "source"):
             headers.extend(["联系手机", "微信", "备注"])
         w.writerow(headers)
-        rows = list(session.scalars(order_query(kind, status, None).order_by(V3Order.created_at)))
+        query = order_query(kind, status, q, channel, opened, closed)
+        rows = list(session.scalars(query.order_by(V3Order.created_at)))
         users = order_users(session, rows)
         for o in rows:
             content = "；".join(
@@ -600,24 +661,39 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                 for i in o.items or []
             )
             row = [
-                    o.order_no,
-                    o.kind,
-                    STATUS_TEXT[o.status],
-                    o.channel,
-                    user_label(o, users.get(o.user_id)),
-                    content,
-                    o.beans,
-                    f"{o.amount_fen / 100:.2f}",
-                    iso(o.created_at),
-                    (iso(o.paid_at) or ""),
-                    (iso(o.completed_at) or ""),
-                    (iso(o.refunded_at) or ""),
-                    o.wx_transaction_id or "",
+                o.order_no,
+                KIND_TEXT.get(o.kind, o.kind),
+                STATUS_TEXT[o.status],
+                CHANNEL_TEXT.get(o.channel, o.channel),
+                user_label(o, users.get(o.user_id)),
+                content,
+                o.beans,
+                f"{o.amount_fen / 100:.2f}",
+                iso(o.created_at),
+                (iso(o.paid_at) or ""),
+                (iso(o.completed_at) or ""),
+                (iso(o.refunded_at) or ""),
+                o.wx_transaction_id or "",
             ]
             if kind in ("evidence", "source"):
                 row.extend([o.contact_phone or "", o.contact_wechat or "", o.contact_note or ""])
             w.writerow(row)
         name = f"orders-{kind}-{clock().strftime('%Y%m%d%H%M')}.csv"
+        audit(session, account, request).write(
+            "v3_order_export",
+            kind,
+            "export",
+            None,
+            {
+                "kind": kind,
+                "status": status,
+                "q": q,
+                "channel": channel,
+                "day_from": day_from,
+                "day_to": day_to,
+                "rows": len(rows),
+            },
+        )
         return Response(
             "\ufeff" + buf.getvalue(),
             media_type="text/csv; charset=utf-8",
@@ -637,11 +713,25 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         pdf = None
         if order.deliver_pdf_key:
             pdf = storage().url(order.deliver_pdf_key, 300, order.deliver_pdf_name)
+        logs = session.scalars(
+            select(AuditLog)
+            .where(AuditLog.object_type == "v3_order", AuditLog.object_id == order.order_no)
+            .order_by(AuditLog.created_at, AuditLog.id)
+            .limit(100)
+        )
         return {
             **order_view(order, staff=True, pdf_url=pdf),
             "user": {"id": user.id, "display_name": user.display_name, "phone": user.phone}
             if user
             else None,
+            "timeline": [
+                {
+                    "action": row.action,
+                    "actor": row.actor_username,
+                    "created_at": iso(row.created_at),
+                }
+                for row in logs
+            ],
         }
 
     def transition(session, account, request, order_no, action, fn):
@@ -789,9 +879,25 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         account=Depends(staff),
         session: Session = Depends(get_session, scope="function"),
     ):
-        query = select(User, BeanAccount.balance).outerjoin(
-            BeanAccount, BeanAccount.user_id == User.id
+        order_count = (
+            select(func.count())
+            .where(V3Order.user_id == User.id, V3Order.status.not_in(("unpaid", "closed")))
+            .correlate(User)
+            .scalar_subquery()
         )
+        recharge_fen = (
+            select(func.coalesce(func.sum(V3Order.amount_fen), 0))
+            .where(
+                V3Order.user_id == User.id,
+                V3Order.kind == "recharge",
+                V3Order.status == "paid",
+            )
+            .correlate(User)
+            .scalar_subquery()
+        )
+        query = select(
+            User, BeanAccount.balance, order_count.label("orders"), recharge_fen.label("fen")
+        ).outerjoin(BeanAccount, BeanAccount.user_id == User.id)
         if q:
             like = f"%{q.strip()}%"
             query = query.where(
@@ -811,8 +917,10 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                     "created_at": iso(u.created_at),
                     "banned": u.ban_type is not None,
                     "balance": bal or 0,
+                    "orders_count": orders or 0,
+                    "recharge_fen": int(fen or 0),
                 }
-                for u, bal in rows
+                for u, bal, orders, fen in rows
             ],
         }
 

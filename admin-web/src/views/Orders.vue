@@ -1,0 +1,274 @@
+<template>
+  <div class="page">
+    <div class="page-head">
+      <h1>订单</h1>
+      <span class="sub">{{ NOTE[kind] }}</span>
+    </div>
+
+    <t-tabs :value="kind" @change="switchKind">
+      <t-tab-panel v-for="k in KINDS" :key="k" :value="k">
+        <template #label>
+          {{ KIND[k] }}
+          <span v-if="open[k]" class="badge">{{ open[k] }}</span>
+        </template>
+      </t-tab-panel>
+    </t-tabs>
+
+    <div class="card">
+      <div class="filters">
+        <t-input v-model="f.q" clearable :placeholder="kind === 'recharge' || kind === 'unlock' ? '订单号 / 昵称' : '订单号 / 昵称 / 手机 / 微信 / 节目名'" style="width: 300px" @enter="search">
+          <template #prefix-icon><search-icon /></template>
+        </t-input>
+        <t-select v-model="f.status" clearable placeholder="全部状态" style="width: 140px" :options="statusOptions" />
+        <t-select v-if="channelOptions.length > 1" v-model="f.channel" clearable placeholder="全部支付方式" style="width: 150px" :options="channelOptions" />
+        <t-date-range-picker v-model="f.days" clearable :placeholder="['下单开始日', '下单结束日']" style="width: 280px" />
+        <t-button theme="primary" @click="search">查询</t-button>
+        <t-button variant="outline" @click="reset">重置</t-button>
+        <t-tag v-if="kind === 'evidence' && overdue" theme="danger" variant="light" class="clickable" @click="onlyLate = !onlyLate">
+          {{ overdue }} 单已超时 / 快超时{{ onlyLate ? '（只看这些）' : '' }}
+        </t-tag>
+        <span style="flex: 1" />
+        <t-button v-if="admin" variant="outline" @click="exportCsv">
+          <template #icon><download-icon /></template>导出当前筛选结果
+        </t-button>
+      </div>
+
+      <t-table
+        row-key="order_no"
+        :data="shownRows"
+        :columns="columns"
+        :loading="loading"
+        table-layout="fixed"
+        hover
+        size="medium"
+        :empty="'没有符合条件的订单'"
+      >
+        <template #order_no="{ row }"><order-no :no="row.order_no" /></template>
+        <template #user="{ row }">
+          <span class="cell-link" @click="openUser(row.user_id)">{{ userLabel({ display_name: row.display_name, id: row.user_id }) }}</span>
+          <template v-if="row.kind === 'evidence' || row.kind === 'source'">
+            <span v-if="!row.contact_phone && !row.contact_wechat" class="sub-line muted">未留联系方式</span>
+            <span v-if="row.contact_phone" class="sub-line">手机 {{ maskPhone(row.contact_phone) }}</span>
+            <span v-if="row.contact_wechat" class="sub-line">微信 {{ row.contact_wechat }}</span>
+          </template>
+        </template>
+        <template #content="{ row }">
+          <t-tooltip :content="contentText(row)"><span class="ellipsis">{{ contentText(row) }}</span></t-tooltip>
+        </template>
+        <template #paid="{ row }">
+          <b>{{ paid(row).main }}</b><span v-if="paid(row).sub" class="sub-line">{{ paid(row).sub }}</span>
+          <span v-if="row.kind !== 'unlock'" class="sub-line">{{ CHANNEL[row.channel] || '其他' }}</span>
+        </template>
+        <template #created_at="{ row }">{{ time(row.created_at).slice(0, 10) }}<span class="sub-line">{{ time(row.created_at).slice(11) }}</span></template>
+        <template #status="{ row }">
+          <status-tag :status="row.status" />
+          <span v-if="late[row.order_no]" class="sub-line danger">{{ late[row.order_no] }}</span>
+          <span v-else-if="hasDeliver(row)" class="sub-line">交付物 {{ deliverCount(row) }}/2</span>
+        </template>
+        <template #op="{ row }">
+          <div class="ops">
+            <t-button size="small" :theme="primary(row).theme" :variant="primary(row).variant" @click="act(primary(row).key, row)">{{ primary(row).label }}</t-button>
+            <t-dropdown v-if="more(row).length" :options="more(row)" trigger="click" @click="(it) => act(it.value, row)">
+              <t-button size="small" variant="text">更多<template #suffix><chevron-down-icon /></template></t-button>
+            </t-dropdown>
+          </div>
+        </template>
+      </t-table>
+      <t-pagination v-model:current="page" v-model:page-size="size" :total="total" :page-size-options="[20, 50, 100]" class="pager" show-jumper @change="load" />
+    </div>
+
+    <order-drawer v-model:visible="drawer" :order-no="current" @changed="load" @upload="openUpload" @miss="askMiss" @user="openUser" />
+    <upload-dialog v-model:visible="uploading" :order-no="current" @saved="afterChange" />
+    <user-drawer v-model:visible="userOpen" :user-id="userId" />
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue';
+import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
+import { ChevronDownIcon, DownloadIcon, SearchIcon } from 'tdesign-icons-vue-next';
+import { V3, call, isAdmin, qs } from '../api.js';
+import { CHANNEL, KIND, KIND_CHANNELS, KIND_STATUSES, STATUS } from '../dict.js';
+import { maskPhone, time, userLabel, yuan } from '../format.js';
+import { loadPricing, packageTitle } from '../components/pricing.js';
+import { paid } from '../components/money.js';
+import OrderNo from '../components/OrderNo.vue';
+import StatusTag from '../components/StatusTag.vue';
+import OrderDrawer from '../components/OrderDrawer.vue';
+import UploadDialog from '../components/UploadDialog.vue';
+import UserDrawer from '../components/UserDrawer.vue';
+
+const KINDS = ['evidence', 'source', 'unlock', 'recharge'];
+const NOTE = {
+  evidence: '接单后上传网盘链接和 PDF 才能完成；取不回时标记未取回，按原支付方式全额退回。',
+  source: '接单后上传网盘链接和 PDF 才能完成；获取来源不退款。',
+  unlock: '用户用豆解锁节目的记录，扣豆即生效，无需处理。',
+  recharge: '用户买豆的记录，支付成功即到账。',
+};
+const admin = computed(() => isAdmin());
+const kind = ref('evidence');
+const f = reactive({ q: '', status: '', channel: '', days: [] });
+const page = ref(1);
+const size = ref(20);
+const total = ref(0);
+const rows = ref([]);
+const loading = ref(false);
+const open = ref({});
+const late = ref({});
+const overdue = ref(0);
+const onlyLate = ref(false);
+const drawer = ref(false);
+const uploading = ref(false);
+const current = ref('');
+const userOpen = ref(false);
+const userId = ref('');
+
+const statusOptions = computed(() => KIND_STATUSES[kind.value].map((s) => ({ value: s, label: STATUS[s] })));
+const channelOptions = computed(() => KIND_CHANNELS[kind.value].map((c) => ({ value: c, label: CHANNEL[c] })));
+const shownRows = computed(() => (onlyLate.value ? rows.value.filter((r) => late.value[r.order_no]) : rows.value));
+
+const col = (colKey, title, width, extra = {}) => ({ colKey, title, width, ...extra });
+const columns = computed(() => {
+  const k = kind.value;
+  const service = k === 'evidence' || k === 'source';
+  return [
+    col('order_no', '订单号', 140),
+    col('user', service ? '用户 · 联系方式' : '用户', 150),
+    col('content', service ? '节目 · 平台' : k === 'recharge' ? '套餐' : '节目', undefined, { ellipsis: true }),
+    col('paid', k === 'unlock' ? '消耗' : '实付', 110),
+    col('created_at', '下单时间', 104),
+    col('status', '状态', 116),
+    col('op', '操作', service ? 150 : 84, { fixed: 'right' }),
+  ];
+});
+
+function contentText(o) {
+  if (o.kind === 'recharge') return packageTitle(o.package_id || (o.items && o.items[0] && o.items[0].package_id));
+  return (o.items || [])
+    .map((i) => (i.program_name ? `《${i.program_name}》${i.platform_name ? ' · ' + i.platform_name : ''}${i.discounted ? '（折扣）' : ''}` : ''))
+    .filter(Boolean).join('；') || '—';
+}
+const hasDeliver = (o) => (o.kind === 'evidence' || o.kind === 'source') && (o.status === 'accepted' || o.status === 'done');
+const deliverCount = (o) => { const d = o.deliverable || {}; return (d.link && d.code ? 1 : 0) + (d.pdf_name ? 1 : 0); };
+const ready = (o) => deliverCount(o) === 2;
+
+function primary(o) {
+  const service = o.kind === 'evidence' || o.kind === 'source';
+  if (service && o.status === 'pending') return { key: 'accept', label: '接单', theme: 'primary', variant: 'base' };
+  if (service && o.status === 'accepted') return ready(o)
+    ? { key: 'complete', label: '完成交付', theme: 'primary', variant: 'base' }
+    : { key: 'upload', label: '上传交付物', theme: 'primary', variant: 'outline' };
+  if (o.status === 'refunding' && o.channel === 'jsapi') return { key: 'rsync', label: '查询退款', theme: 'default', variant: 'outline' };
+  return { key: 'detail', label: '详情', theme: 'default', variant: 'outline' };
+}
+function more(o) {
+  const p = primary(o).key;
+  const list = [];
+  if (p !== 'detail') list.push({ content: '查看详情', value: 'detail' });
+  if (o.status === 'accepted' && ready(o)) list.push({ content: '重新上传交付物', value: 'upload' });
+  if (o.kind === 'evidence' && (o.status === 'pending' || o.status === 'accepted')) list.push({ content: '标记未取回并退款', value: 'miss', theme: 'error' });
+  return list;
+}
+
+async function act(key, o) {
+  current.value = o.order_no;
+  if (key === 'detail') { drawer.value = true; return; }
+  if (key === 'upload') { uploading.value = true; return; }
+  if (key === 'miss') { askMiss(o.order_no); return; }
+  try {
+    if (key === 'accept') { await call(`/orders/${o.order_no}/accept`, { method: 'POST' }); MessagePlugin.success('已接单'); }
+    if (key === 'complete') {
+      const ok = await confirm('确认完成交付？', '完成后用户可在小程序里查看网盘链接和 PDF。');
+      if (!ok) return;
+      await call(`/orders/${o.order_no}/complete`, { method: 'POST' }); MessagePlugin.success('已完成交付');
+    }
+    if (key === 'rsync') { const r = await call(`/orders/${o.order_no}/refund-sync`, { method: 'POST' }); MessagePlugin.info('当前状态：' + (STATUS[r.status] || '处理中')); }
+    load();
+  } catch (e) { MessagePlugin.error(e.message); }
+}
+
+function confirm(header, body, danger) {
+  return new Promise((resolve) => {
+    const d = DialogPlugin.confirm({
+      header, body, theme: danger ? 'danger' : 'info',
+      confirmBtn: { content: danger ? '确认并退款' : '确认', theme: danger ? 'danger' : 'primary' },
+      cancelBtn: '取消',
+      onConfirm: () => { d.destroy(); resolve(true); },
+      onClose: () => { d.destroy(); resolve(false); },
+    });
+  });
+}
+
+async function askMiss(no) {
+  try {
+    const o = await call('/orders/' + no);
+    const beans = o.channel === 'beans';
+    const money = beans ? `${o.beans} 豆退回用户豆余额` : `${yuan(o.amount_fen)} 原路退回微信`;
+    const ok = await confirm('确认标记未取回并退款？',
+      `订单 ${no}：${contentText(o)}。将${money}，订单变为「${beans ? '已退款' : '退款中'}」。此操作不可撤销。`, true);
+    if (!ok) return;
+    await call(`/orders/${no}/not-retrieved`, { method: 'POST', json: { confirm: true, reason: '未取回' } });
+    MessagePlugin.success(beans ? '已退豆' : '已发起退款');
+    afterChange();
+  } catch (e) { MessagePlugin.error(e.message); }
+}
+
+const openUpload = (no) => { current.value = no; uploading.value = true; };
+const openUser = (id) => { userId.value = id; userOpen.value = true; };
+function afterChange() { load(); if (drawer.value) { const n = current.value; current.value = ''; setTimeout(() => (current.value = n)); } }
+
+function filters() {
+  const [from, to] = f.days || [];
+  return { kind: kind.value, status: f.status, channel: f.channel, q: f.q.trim(), day_from: from, day_to: to };
+}
+async function load() {
+  loading.value = true;
+  try {
+    const data = await call('/orders?' + qs({ ...filters(), limit: size.value, offset: (page.value - 1) * size.value }));
+    rows.value = data.items;
+    total.value = data.total;
+  } catch (e) { MessagePlugin.error(e.message); } finally { loading.value = false; }
+  if (kind.value === 'evidence') loadLate();
+}
+async function loadLate() {
+  try {
+    const d = await call('/orders/evidence-expiring?within_days=7');
+    const m = {};
+    (d.overdue || []).forEach((o) => (m[o.order_no] = '已超时，' + time(o.deadline_at) + ' 截止'));
+    (d.soon || []).forEach((o) => (m[o.order_no] = '快超时，' + time(o.deadline_at) + ' 截止'));
+    late.value = m;
+    overdue.value = Object.keys(m).length;
+  } catch { /* the list still works */ }
+}
+async function loadOpen() {
+  try {
+    const o = await call('/overview');
+    open.value = o.open_orders || {};
+  } catch { /* badges are optional */ }
+}
+const search = () => { page.value = 1; load(); };
+function reset() { Object.assign(f, { q: '', status: '', channel: '', days: [] }); onlyLate.value = false; search(); }
+function switchKind(k) { kind.value = k; f.status = ''; f.channel = ''; onlyLate.value = false; search(); }
+function exportCsv() {
+  location.href = V3 + '/orders/export?' + qs(filters());
+  MessagePlugin.info('正在导出当前筛选结果，本次导出会记入日志');
+}
+
+onMounted(async () => {
+  await loadPricing().catch(() => null);
+  load();
+  loadOpen();
+});
+</script>
+
+<style scoped>
+.badge { margin-left: 6px; display: inline-block; min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; border-radius: 9px; background: var(--td-error-color); color: #fff; font-size: 12px; text-align: center; box-sizing: border-box; }
+.ellipsis { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ops { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.pager { margin-top: 16px; }
+.danger { color: var(--td-error-color); }
+.clickable { cursor: pointer; }
+:deep(.t-tabs__nav-item) { font-size: 14px; }
+:deep(.t-tabs) { margin-bottom: 12px; background: transparent; }
+:deep(.t-tabs__header) { background: transparent; }
+</style>
