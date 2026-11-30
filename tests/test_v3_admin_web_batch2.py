@@ -335,3 +335,39 @@ def test_paid_after_close_is_flagged_for_manual_refund(env, gw, pay_keys):  # no
     texts = [i["summary"] for i in logs["items"]]
     assert any("收到微信支付成功通知，需人工退款" in t for t in texts)
     assert any(t.startswith("标记支付异常已处理") for t in texts)
+
+
+def test_old_and_next_admin_urls_serve_the_new_ui(env):  # noqa: F811
+    entries = (
+        "/admin/",
+        "/admin/index.html",
+        "/admin/v3",
+        "/admin/v3/",
+        "/admin/v3/index.html",
+        "/admin/next/",
+        "/admin/next/index.html",
+    )
+    for path in entries:
+        r = env.client.get(path, follow_redirects=False)
+        assert r.status_code == 200, path
+        assert 'id="app"' in r.text
+        assert "/admin/next/assets/" in r.text
+    slash = env.client.get("/admin", follow_redirects=False)
+    assert slash.status_code == 307
+    assert slash.headers["location"].endswith("/admin/")
+    followed = env.client.get("/admin")
+    assert followed.status_code == 200 and 'id="app"' in followed.text
+    page = env.client.get("/admin/next/").text
+    assets = [p for p in page.replace("'", '"').split('"') if p.startswith("/admin/next/assets/")]
+    asset = assets[0]
+    assert env.client.get(asset, follow_redirects=False).status_code == 200
+    assert env.client.get("/admin/app.js", follow_redirects=False).status_code == 404
+    # Login cookie is scoped to the API path, so either UI URL can use the same session.
+    login = env.client.post(
+        "/api/v1/admin/auth/login",
+        json={"username": "v3-admin", "password": "admin-pass-1"},
+    )
+    assert login.status_code == 200
+    cookie = login.headers.get("set-cookie", "")
+    assert "nadou_admin_session=" in cookie
+    assert "Path=/api/v1/admin" in cookie

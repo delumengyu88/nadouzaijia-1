@@ -262,6 +262,25 @@ def create_app(
     return app
 
 
+class _AdminUiFiles(StaticFiles):
+    """Serve the new workbench at /admin/, /admin/v3/ and /admin/next/.
+
+    Bookmarks to the old entry keep working (same path, new UI). Assets stay under
+    /admin/next/assets/ so both URLs share one build. Leftover old-UI files are not served.
+    """
+
+    _NEW_INDEX = "next/index.html"
+    _OLD_ENTRY = frozenset({"", ".", "index.html", "v3", "v3/", "v3/index.html"})
+
+    async def get_response(self, path: str, scope):
+        relative = path.strip("/")
+        if relative == "next" or relative.startswith("next/"):
+            return await super().get_response(path, scope)
+        if path in self._OLD_ENTRY or relative in self._OLD_ENTRY:
+            return await super().get_response(self._NEW_INDEX, scope)
+        return Response(status_code=404)
+
+
 class AdminUi:
     """Static workbench. No build step; the files ship with the package."""
 
@@ -274,7 +293,7 @@ class AdminUi:
         directory = AdminUi.root()
         if not directory.is_dir():
             return
-        app.mount("/admin", StaticFiles(directory=directory, html=True), name="admin-ui")
+        app.mount("/admin", _AdminUiFiles(directory=directory, html=True), name="admin-ui")
 
 
 app = create_app()
