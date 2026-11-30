@@ -6,6 +6,61 @@ const ST = { unpaid: '待支付', paid: '已支付', pending: '待处理', accep
 const T = (iso) => (iso ? new Date(iso).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }).slice(0, 16) : '—');
 let me = null, kind = 'evidence', page = 0;
 
+const FIELD_ZH = {
+  link: '网盘链接', code: '提取码', note: '备注', reason: '原因', confirm: '确认',
+  platform_type: '平台类型', status: '状态', delta: '调整豆数', request_id: '请求编号',
+  beans: '豆数', expected_fen: '金额', changes: '修改内容', username: '账号', password: '密码',
+};
+function fieldLabel(loc) {
+  const parts = Array.isArray(loc) ? loc : [];
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    if (typeof p === 'string' && p !== 'body' && p !== 'query' && p !== 'path' && p !== 'header')
+      return FIELD_ZH[p] || p;
+  }
+  return '该字段';
+}
+function formatIssue(item) {
+  if (typeof item === 'string') return item;
+  if (!item || typeof item !== 'object') return item == null ? '' : String(item);
+  const label = fieldLabel(item.loc);
+  const type = item.type || '';
+  if (type === 'missing') return '请填写' + label;
+  if (type === 'string_too_short') {
+    const min = item.ctx && item.ctx.min_length;
+    const input = typeof item.input === 'string' ? item.input.trim() : item.input;
+    if (min === 1 || input == null || input === '') return '请填写' + label;
+    return label + '过短';
+  }
+  if (type === 'string_too_long') return label + '过长';
+  if (type === 'string_pattern_mismatch')
+    return label === '网盘链接' ? '网盘链接需以 http:// 或 https:// 开头' : label + '格式不正确';
+  if (typeof item.msg === 'string' && item.msg) return label + '：' + item.msg;
+  if (typeof item.message === 'string' && item.message) return item.message;
+  try { return JSON.stringify(item); } catch (err) { return label + '无效'; }
+}
+function formatDetail(detail) {
+  if (detail == null || detail === '') return '';
+  if (typeof detail === 'string') return detail;
+  if (typeof detail === 'number' || typeof detail === 'boolean') return String(detail);
+  if (Array.isArray(detail)) return detail.map(formatIssue).filter(Boolean).join('；');
+  if (typeof detail === 'object') {
+    if (detail.type || Array.isArray(detail.loc)) return formatIssue(detail);
+    if (typeof detail.message === 'string' && detail.message) return detail.message;
+    if (typeof detail.msg === 'string' && detail.msg) return detail.msg;
+    try { return JSON.stringify(detail); } catch (err) { return '请求无效'; }
+  }
+  return '';
+}
+function apiError(data, status) {
+  let text = '';
+  if (data && typeof data === 'object' && !Array.isArray(data) && typeof data.message === 'string' && data.message)
+    text = data.message;
+  else if (data && typeof data === 'object') text = formatDetail(data.detail);
+  if (typeof text !== 'string' || !text || text.indexOf('[object Object]') !== -1)
+    text = '请求失败（HTTP ' + status + '）';
+  return text;
+}
 async function call(path, opt = {}) {
   const res = await fetch(path.startsWith('/api/') ? path : API + path, { credentials: 'same-origin', ...opt,
     headers: { ...(opt.json ? { 'Content-Type': 'application/json' } : {}), ...(opt.headers || {}) },
@@ -13,11 +68,14 @@ async function call(path, opt = {}) {
   if (res.status === 401) { show('login'); throw new Error('未登录'); }
   const type = res.headers.get('content-type') || '';
   const data = type.includes('json') ? await res.json() : await res.text();
-  if (!res.ok) throw new Error((data && (data.message || data.detail)) || ('HTTP ' + res.status));
+  if (!res.ok) throw new Error(apiError(data, res.status));
   return data;
 }
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2200); }
-function fail(e) { toast(e.message || String(e)); }
+function fail(e) {
+  const msg = e && typeof e.message === 'string' ? e.message : '';
+  toast(msg && msg.indexOf('[object Object]') === -1 ? msg : '请求失败');
+}
 function show(v) {
   document.querySelectorAll('.v').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v));
   document.querySelectorAll('.sd a').forEach((a) => a.classList.toggle('on', a.dataset.v === v));
@@ -161,8 +219,18 @@ async function openUpload(no) {
   $('uprm').onclick = () => { $('upf').value = ''; d.pdf_name = ''; d.pdf_size = 0; d.pdf_url = ''; showFile(null); };
   $('c0').onclick = close;
   $('c1').onclick = async () => {
+    const link = $('ulk').value.trim();
+    const code = $('ucd').value.trim();
+    if (!link || !code || !(file || d.pdf_name)) {
+      toast('请填写百度网盘链接和提取码，并上传 PDF');
+      return;
+    }
+    if (!/^https?:\/\//.test(link)) {
+      toast('网盘链接需以 http:// 或 https:// 开头');
+      return;
+    }
     try {
-      await call(`/orders/${no}/deliverable`, { method: 'PUT', json: { link: $('ulk').value.trim(), code: $('ucd').value.trim() } });
+      await call(`/orders/${no}/deliverable`, { method: 'PUT', json: { link, code } });
       if (file) await call(`/orders/${no}/pdf`, { method: 'PUT', body: file, headers: { 'Content-Type': 'application/pdf', 'X-Filename': encodeURIComponent(file.name) } });
       close(); toast('交付物已保存'); loadOrders();
     } catch (e) { fail(e); }
