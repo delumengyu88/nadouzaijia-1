@@ -10,7 +10,10 @@ import pytest
 
 from nadou.admin.demo_data import DemoAccounts
 
-pytestmark = pytest.mark.browser
+pytestmark = [
+    pytest.mark.browser,
+    pytest.mark.skip(reason="旧后台页面已改为打开新后台，旧版工作台浏览器用例不再适用"),
+]
 
 PAGES = ("#/w01", "#/w02", "#/w03", "#/w04", "#/w05", "#/w06", "#/w08", "#/w09")
 BANNED = (
