@@ -4,13 +4,13 @@
       <span style="flex: 1" /><t-button theme="primary" @click="openCreate">新建账号</t-button></div>
     <div class="card">
       <t-table row-key="id" :data="rows" :columns="columns" :loading="loading" table-layout="fixed" hover :empty="'没有员工账号'">
-        <template #username="{ row }"><b>{{ row.username }}</b><t-tag v-if="row.id === me" size="small" variant="light" class="gap">我</t-tag></template>
+        <template #username="{ row }"><div class="name-line"><cell-text :text="row.username" cls="strong" /><t-tag v-if="row.id === me" size="small" variant="light">我</t-tag></div></template>
         <template #role="{ row }"><t-tag :theme="row.role === 'admin' ? 'primary' : 'default'" variant="light" size="small">{{ row.role_text }}</t-tag></template>
         <template #state="{ row }">
           <t-tag v-if="row.disabled" theme="danger" variant="light" size="small">已停用</t-tag>
           <t-tag v-else-if="row.locked_until" theme="warning" variant="light" size="small">已锁定</t-tag>
           <t-tag v-else theme="success" variant="light" size="small">正常</t-tag>
-          <span v-if="row.locked_until && !row.disabled" class="sub-line">输错密码过多，{{ time(row.locked_until) }} 自动解锁</span>
+          <cell-text v-if="row.locked_until && !row.disabled" :text="`输错密码过多，${time(row.locked_until)} 自动解锁`" cls="sub-line" />
         </template>
         <template #last_login_at="{ row }">{{ row.last_login_at ? time(row.last_login_at) : '从未登录' }}</template>
         <template #created_at="{ row }">{{ time(row.created_at) }}</template>
@@ -47,17 +47,18 @@ import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
 import { ChevronDownIcon } from 'tdesign-icons-vue-next';
 import { call } from '../api.js';
 import { copy, time } from '../format.js';
+import { C, MORE } from '../components/table.js';
 
 const rows = ref([]);
 const me = ref('');
 const loading = ref(false);
 const columns = [
-  { colKey: 'username', title: '账号', width: 180 },
-  { colKey: 'role', title: '角色', width: 100 },
-  { colKey: 'state', title: '状态', width: 220 },
-  { colKey: 'last_login_at', title: '最近登录', width: 160 },
-  { colKey: 'created_at', title: '创建时间', width: 160 },
-  { colKey: 'op', title: '操作', width: 170, fixed: 'right' },
+  C.text('username', '账号', 180),
+  C.tag('role', '角色', 100),
+  C.status('state', '状态', 160),
+  C.time('last_login_at', '最近登录'),
+  C.time('created_at', '创建时间'),
+  C.ops('操作', [['重置密码', MORE]]),
 ];
 async function load() {
   loading.value = true;

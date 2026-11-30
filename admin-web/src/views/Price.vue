@@ -67,7 +67,7 @@
               <b v-else>{{ yuan(amountOf(row), 2) }}</b>
             </template>
             <template #zhe="{ row }">{{ zheText(zheOf({ beans: row.beans, amount_fen: amountOf(row) }, d.bean_price_fen)) }}<span class="sub-line">折合 {{ perBean(row) }} 元 / 豆</span></template>
-            <template #xpay="{ row }"><t-input v-if="admin" v-model="row.xpay_product_id" placeholder="未填写" /><span v-else>{{ row.xpay_product_id || '未填写' }}</span></template>
+            <template #xpay="{ row }"><t-input v-if="admin" v-model="row.xpay_product_id" placeholder="未填写" /><cell-text v-else :text="row.xpay_product_id || '未填写'" /></template>
             <template #state="{ row }">
               <t-tag v-if="sellable(row).ok" theme="success" variant="light" size="small">可售</t-tag>
               <t-tooltip v-else :content="sellable(row).why"><t-tag theme="warning" variant="light" size="small">缺道具编号</t-tag></t-tooltip>
@@ -151,6 +151,7 @@ import { EVIDENCE_CHANNELS, RECHARGE_CHANNELS, SOURCE_MODE, UNLOCK_SCOPE, option
 import { time, yuan } from '../format.js';
 import { loadPricing, pricing } from '../components/pricing.js';
 import { FIELDS, TIER, diff, zheOf, zheText } from './price.js';
+import { C } from '../components/table.js';
 
 // Small read-or-edit controls so support sees plain text, never an input.
 const Num = defineComponent({
@@ -197,21 +198,18 @@ function sellable(p) {
   return { ok: false, why: `充值走虚拟支付，没填道具编号时${who}用户买不了这一档` };
 }
 
+// 管理员这几列里是输入框：列宽 = 输入框宽 + 单元格内边距，输入框不被截。
 const pkCols = computed(() => [
-  { colKey: 'tier', title: '档位', width: 56 },
-  { colKey: 'title', title: '展示名', width: 120 },
-  { colKey: 'beans', title: '豆数', width: 110 },
-  { colKey: 'pay', title: '用户实付', width: 160 },
-  { colKey: 'zhe', title: '折扣（自动算出）', width: 140 },
-  { colKey: 'xpay', title: '虚拟支付道具编号', width: 160 },
-  { colKey: 'state', title: '状态', width: 100 },
-  ...(admin.value ? [{ colKey: 'op', title: '操作', width: 130 }] : []),
+  C.fixed('tier', '档位', 56),
+  C.fixed('title', '展示名', 132),
+  C.fixed('beans', '豆数', 120),
+  C.money('pay', '用户实付', { width: 160, align: admin.value ? 'left' : 'right' }),
+  C.fixed('zhe', '折扣（自动算出）', 140),
+  C.text('xpay', '虚拟支付道具编号', 150),
+  C.status('state', '状态', 100),
+  ...(admin.value ? [C.ops('操作', [[{ square: true }, { square: true }, '删除']])] : []),
 ]);
-const diffCols = [
-  { colKey: 'label', title: '项目', width: 180 },
-  { colKey: 'before', title: '原值' },
-  { colKey: 'after', title: '新值' },
-];
+const diffCols = [C.wrap('label', '项目', 180), C.wrap('before', '原值', 220), C.wrap('after', '新值', 220)];
 
 function init(v) {
   d.value = JSON.parse(JSON.stringify(v));

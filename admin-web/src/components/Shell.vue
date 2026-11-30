@@ -80,7 +80,7 @@ async function onUser(item) {
 .logo { color: #fff; font-size: 16px; font-weight: 600; padding: 20px 20px 16px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .mark { width: 26px; height: 26px; border-radius: 6px; background: #7af5fe; color: #0b0e13; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
 .main { min-width: 0; height: 100vh; overflow: auto; }
-.header { display: flex; align-items: center; justify-content: space-between; background: var(--td-bg-color-container); padding: 0 16px 0 24px; height: 56px; border-bottom: 1px solid var(--td-component-stroke); position: sticky; top: 0; z-index: 10; }
+.header { display: flex; align-items: center; justify-content: space-between; background: var(--td-bg-color-container); padding: 0 16px 0 24px; height: 56px; border-bottom: 1px solid var(--td-component-stroke); position: sticky; top: 0; z-index: 130; }
 .crumb { font-weight: 600; }
 .content { min-width: 0; }
 </style>

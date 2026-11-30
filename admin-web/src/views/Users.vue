@@ -10,8 +10,10 @@
       </div>
       <t-table row-key="id" :data="rows" :columns="columns" :loading="loading" hover table-layout="fixed" :empty="'没有符合条件的用户'">
         <template #user="{ row }">
-          <span class="cell-link" @click="openUser(row.id)">{{ userLabel(row) }}</span>
-          <t-tag v-if="row.banned" theme="danger" variant="light" size="small" class="gap">已封禁</t-tag>
+          <div class="name-line">
+            <cell-text :text="userLabel(row)" cls="cell-link" @click="openUser(row.id)" />
+            <t-tag v-if="row.banned" theme="danger" variant="light" size="small">已封禁</t-tag>
+          </div>
           <span class="sub-line">用户号 {{ userNo(row.id) }}</span>
         </template>
         <template #phone="{ row }">{{ row.phone ? maskPhone(row.phone) : '—' }}</template>
@@ -32,6 +34,7 @@ import { SearchIcon } from 'tdesign-icons-vue-next';
 import { call, qs } from '../api.js';
 import { maskPhone, time, userLabel, userNo, yuan } from '../format.js';
 import UserDrawer from '../components/UserDrawer.vue';
+import { C } from '../components/table.js';
 
 const q = ref('');
 const rows = ref([]);
@@ -42,13 +45,13 @@ const loading = ref(false);
 const open = ref(false);
 const current = ref('');
 const columns = [
-  { colKey: 'user', title: '用户', width: 220 },
-  { colKey: 'phone', title: '手机', width: 140 },
-  { colKey: 'created_at', title: '注册时间', width: 160 },
-  { colKey: 'balance', title: '豆余额', width: 100, align: 'right' },
-  { colKey: 'orders_count', title: '订单数', width: 90, align: 'right' },
-  { colKey: 'recharge_fen', title: '累计充值', width: 120, align: 'right' },
-  { colKey: 'op', title: '操作', width: 90, fixed: 'right' },
+  C.text('user', '用户', 220),
+  C.fixed('phone', '手机', 124),
+  C.time('created_at', '注册时间'),
+  C.num('balance', '豆余额', { width: 104 }),
+  C.num('orders_count', '订单数'),
+  C.money('recharge_fen', '累计充值'),
+  C.ops('操作', [['详情']]),
 ];
 async function load() {
   loading.value = true;

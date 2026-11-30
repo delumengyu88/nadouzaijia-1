@@ -23,10 +23,10 @@
             </div></template>
             <template #status="{ row }">
               <t-tag :theme="row.status === 'success' ? 'success' : row.status === 'failed' ? 'danger' : 'primary'" variant="light" size="small">{{ BATCH[row.status] || '进行中' }}</t-tag>
-              <span v-if="row.error" class="sub-line err">{{ errText(row.error) }}</span>
+              <cell-text v-if="row.error" :text="errText(row.error)" cls="sub-line err" />
             </template>
-            <template #source="{ row }">{{ sourceText(row.source) }}</template>
-            <template #nums="{ row }">读入 {{ num(row.rows_total) }} · 新增 {{ num(row.rows_new) }} · 更新 {{ num(row.rows_updated) }}<span class="sub-line">维权命中 {{ num(row.rows_rights) }} · 排除 {{ num(row.rows_excluded) }} · 待分类 {{ num(row.rows_unclassified) }}</span></template>
+            <template #source="{ row }"><cell-text :text="sourceText(row.source)" /></template>
+            <template #nums="{ row }"><cell-text :text="`读入 ${num(row.rows_total)} · 新增 ${num(row.rows_new)} · 更新 ${num(row.rows_updated)}`" /><cell-text :text="`维权命中 ${num(row.rows_rights)} · 排除 ${num(row.rows_excluded)} · 待分类 ${num(row.rows_unclassified)}`" cls="sub-line" /></template>
             <template #started_at="{ row }">{{ time(row.started_at) }}<span class="sub-line">数据截至 {{ time(row.cursor_to) }}</span></template>
           </t-table>
           <p class="muted small">点每行左侧箭头展开，看失败原因和排除原因分布。</p>
@@ -38,8 +38,10 @@
           <h2>待分类平台 <span class="muted small">平台只归五类；归类后这些记录才对外显示。</span></h2>
           <t-table row-key="platform_raw" :data="pending" :columns="platCols" table-layout="fixed" :empty="'没有待分类平台'">
             <template #op="{ row }">
-              <t-select v-model="pick[row.platform_raw]" placeholder="选择类型" style="width: 120px; display: inline-flex" :options="TYPE_OPTS" size="small" />
-              <t-button size="small" theme="primary" variant="outline" class="gap" :disabled="!pick[row.platform_raw]" @click="classify(row)">归类</t-button>
+              <div class="ops">
+                <t-select v-model="pick[row.platform_raw]" placeholder="选择类型" style="width: 120px" :options="TYPE_OPTS" size="small" />
+                <t-button size="small" theme="primary" variant="outline" :disabled="!pick[row.platform_raw]" @click="classify(row)">归类</t-button>
+              </div>
             </template>
           </t-table>
         </div>
@@ -49,8 +51,10 @@
           <t-table row-key="platform_raw" :data="shownPlatforms" :columns="platCols2" table-layout="fixed" :pagination="{ pageSize: 10, total: shownPlatforms.length }" :empty="'没有平台'">
             <template #type="{ row }">{{ row.platform_type }}<span v-if="row.manual" class="sub-line">人工归类</span></template>
             <template #op="{ row }">
-              <t-select v-model="pick[row.platform_raw]" placeholder="改为" style="width: 120px; display: inline-flex" :options="[...TYPE_OPTS, { value: '__rule', label: '按规则' }]" size="small" />
-              <t-button size="small" variant="outline" class="gap" :disabled="!pick[row.platform_raw]" @click="classify(row)">保存</t-button>
+              <div class="ops">
+                <t-select v-model="pick[row.platform_raw]" placeholder="改为" style="width: 120px" :options="[...TYPE_OPTS, { value: '__rule', label: '按规则' }]" size="small" />
+                <t-button size="small" variant="outline" :disabled="!pick[row.platform_raw]" @click="classify(row)">保存</t-button>
+              </div>
             </template>
           </t-table>
         </div>
@@ -114,6 +118,7 @@ import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
 import { call, isAdmin } from '../api.js';
 import { PLATFORM_TYPES } from '../dict.js';
 import { time } from '../format.js';
+import { C } from '../components/table.js';
 
 const route = useRoute();
 const admin = computed(() => isAdmin());
@@ -158,31 +163,33 @@ function taskText(row) {
   return t && t.total ? `任务列表 ${num(t.total)} 条：采用 ${num(t.used)}，未完成 ${num(t.not_done || 0)}，测试 ${num(t.test || 0)}` : '';
 }
 const orphans = computed(() => ((batches.value[0] && batches.value[0].excluded_by_reason) || {}).orphan_frame_tasks || []);
+// 选择框 120 + 按钮，操作列不随表格拉宽而留大块空白
+const pickOps = (label) => ({ width: 120 + 4 + 12 * label.length + 16 + 24 + 8 });
 const batchCols = [
-  { colKey: 'id', title: '批次', width: 130 },
-  { colKey: 'source', title: '来源', width: 120 },
-  { colKey: 'status', title: '状态', width: 150 },
-  { colKey: 'nums', title: '行数' },
-  { colKey: 'started_at', title: '开始时间', width: 180 },
+  C.fixed('id', '批次', 136),
+  C.text('source', '来源', 160),
+  C.status('status', '状态', 140),
+  C.text('nums', '行数', 280),
+  C.time('started_at', '开始时间', { width: 196 }),
 ];
 const platCols = [
-  { colKey: 'platform_raw', title: '平台原始名', ellipsis: true },
-  { colKey: 'listings', title: '记录数', width: 100, align: 'right' },
-  { colKey: 'op', title: '归类', width: 240 },
+  C.plain('platform_raw', '平台原始名', 360),
+  C.num('listings', '记录数'),
+  C.fixed('op', '归类', pickOps('归类').width),
 ];
 const platCols2 = [
-  { colKey: 'platform_raw', title: '平台原始名', ellipsis: true },
-  { colKey: 'type', title: '当前类型', width: 120 },
-  { colKey: 'listings', title: '记录数', width: 100, align: 'right' },
-  { colKey: 'op', title: '修改', width: 240 },
+  C.plain('platform_raw', '平台原始名', 360),
+  C.tag('type', '当前类型', 112),
+  C.num('listings', '记录数'),
+  C.fixed('op', '修改', pickOps('保存').width),
 ];
 const orphanCols = [
-  { colKey: 'task_id', title: '任务', ellipsis: true },
-  { colKey: 'platform', title: '平台（截图识别）', width: 200 },
-  { colKey: 'frames', title: '帧数', width: 80, align: 'right' },
-  { colKey: 'status', title: '状态', width: 100 },
+  C.plain('task_id', '任务', 300),
+  C.plain('platform', '平台（截图识别）', 220),
+  C.num('frames', '帧数', { width: 88 }),
+  C.status('status', '状态', 112),
 ];
-const diffCols = [{ colKey: 'label', title: '项目', width: 160 }, { colKey: 'before', title: '原值' }, { colKey: 'after', title: '新值' }];
+const diffCols = [C.wrap('label', '项目', 160), C.wrap('before', '原值', 220), C.wrap('after', '新值', 220)];
 
 async function load() {
   loading.value = true;

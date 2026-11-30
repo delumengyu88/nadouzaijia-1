@@ -14,7 +14,7 @@
       <div class="card">
         <h2>五类平台分布与截图覆盖</h2>
         <t-table row-key="type" :data="typeRows" :columns="typeCols" size="small" table-layout="fixed">
-          <template #cover="{ row }"><t-progress :percentage="row.pct" size="small" style="width: 220px" /></template>
+          <template #cover="{ row }"><t-progress :percentage="row.pct" size="small" class="cover-bar" /></template>
         </t-table>
         <p class="muted small">一条记录 = 一个节目在一个平台上被检测到在架。平台只归五类：有线 / IPTV / OTT / APP / 小程序；归不了的进「待分类」，人工归类后才对外。</p>
       </div>
@@ -45,7 +45,7 @@
             <p>维权片单共 <b>{{ num(d.rights_titles) }}</b> 部。命中的记录照常入库，但<b>{{ d.rights_action === 'exclude' ? '不公开' : `延迟 ${d.delay_days} 天后才公开` }}</b>；未到时间的不出现在搜索结果里，到期自动可见。当前等待公开 <b>{{ num(d.listings_delayed) }}</b> 条。</p>
           </t-collapse-panel>
           <t-collapse-panel value="6" header="6 · 计费口径（以「价格配置」为准）">
-            <t-table row-key="a" :data="priceRows" :columns="priceCols" size="small" />
+            <t-table row-key="a" :data="priceRows" :columns="priceCols" size="small" table-layout="fixed" />
           </t-collapse-panel>
           <t-collapse-panel value="7" header="7 · 片单识别">
             <ol><li>截图和 PDF 交给识别服务（独立部署，只读片名库）；Excel、CSV 和手输的片单由后端直接解析。</li>
@@ -64,6 +64,7 @@
   </div>
 </template>
 <script setup>
+import { C } from '../components/table.js';
 import { computed, onMounted, ref } from 'vue';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { call } from '../api.js';
@@ -75,18 +76,19 @@ const loading = ref(false);
 const num = (n) => (n == null ? '—' : Number(n).toLocaleString('zh-CN'));
 const wan = (n) => (n == null ? '—' : n >= 10000 ? '约 ' + (n / 10000).toFixed(n >= 1000000 ? 0 : 1).replace(/\.0$/, '') + ' 万' : num(n));
 const yuanFen = (fen) => '¥' + (fen / 100).toFixed(fen % 100 ? 2 : 0);
+// 覆盖率进度条随列宽伸缩，表格拉宽时不留大块空白
 const typeCols = [
-  { colKey: 'type', title: '类型', width: 100 },
-  { colKey: 'n', title: '在架记录', width: 140, align: 'right' },
-  { colKey: 'f', title: '有截图', width: 140, align: 'right' },
-  { colKey: 'cover', title: '截图覆盖' },
+  C.tag('type', '类型', 120),
+  C.num('n', '在架记录', { width: 160 }),
+  C.num('f', '有截图', { width: 160 }),
+  C.fixed('cover', '截图覆盖', 400, { className: 'cover-col' }),
 ];
 const typeRows = computed(() => [...PLATFORM_TYPES, '待分类'].filter((t) => t !== '待分类' || (d.value.by_type || {})[t]).map((t) => {
   const n = (d.value.by_type || {})[t] || 0, f = (d.value.frames_by_type || {})[t] || 0;
   return { type: t, n: n ? num(n) : '暂无记录', f: num(f), pct: n ? Math.round((f / n) * 1000) / 10 : 0 };
 }));
 const lastText = computed(() => (d.value.last_import ? `最近一次成功入库：${time(d.value.last_import.finished_at)}，新增 ${num(d.value.last_import.rows_new)}、更新 ${num(d.value.last_import.rows_updated)}。` : '还没有成功的入库批次。'));
-const priceCols = [{ colKey: 'a', title: '动作', width: 100 }, { colKey: 'b', title: '计费', width: 200 }, { colKey: 'c', title: '说明' }];
+const priceCols = [C.tag('a', '动作', 120), C.wrap('b', '计费', 220), C.wrap('c', '说明', 420)];
 const priceRows = computed(() => {
   const p = d.value.pricing || {};
   const evBeans = p.evidence_channel_ios === 'beans' && p.evidence_channel_android === 'beans';
@@ -111,4 +113,5 @@ onMounted(() => load(false));
 .small { font-size: 12px; }
 ol { padding-left: 20px; line-height: 1.9; margin: 0; }
 p { line-height: 1.8; }
+.cover-bar { width: 100%; max-width: 520px; }
 </style>

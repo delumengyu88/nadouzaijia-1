@@ -17,7 +17,7 @@ body { font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-s
 .sub-line { display: block; color: var(--td-text-color-secondary); font-size: 12px; line-height: 18px; }
 .cell-link { color: var(--td-brand-color); cursor: pointer; }
 .cell-link:hover { text-decoration: underline; }
-.savebar { position: fixed; left: 232px; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center;
+.savebar { position: fixed; left: 232px; right: 0; bottom: 0; z-index: 120; display: flex; align-items: center;
   justify-content: flex-end; gap: 12px; padding: 12px 24px; background: var(--td-bg-color-container);
   box-shadow: 0 -2px 8px rgba(0,0,0,.06); }
 .savebar .count { margin-right: auto; color: var(--td-text-color-secondary); }
@@ -30,3 +30,21 @@ body { font-family: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-s
 .field .ctl { display: flex; align-items: center; gap: 8px; flex: none; }
 .field .unit { color: var(--td-text-color-secondary); min-width: 44px; }
 .ro-value { font-weight: 600; min-width: 80px; text-align: right; }
+
+/* ---- 表格公共规范（配合 components/table.js） ---- */
+.t-table th { white-space: nowrap; }
+.t-table td { vertical-align: middle; }
+.t-table .col-nowrap, .t-table .col-ops, .t-table .col-status .t-tag { white-space: nowrap; }
+.t-table .col-text { overflow: hidden; }
+.t-table .t-tag { white-space: nowrap; flex: none; }
+.t-table td .t-button { white-space: nowrap; flex: none; }
+.cell-ellipsis { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell-ellipsis.sub-line { display: block; }
+.ops { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex-wrap: nowrap; }
+.num-cell { font-variant-numeric: tabular-nums; }
+.name-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.name-line > .cell-ellipsis { min-width: 0; flex: 0 1 auto; }
+.cell-ellipsis.strong { font-weight: 600; }
+.t-table .col-wrap { white-space: normal; word-break: break-all; }
+/* 单元格左右内边距统一 12px（TDesign 默认 16px），7 列订单表在 1280 宽下不再横向滚动 */
+.t-table th, .t-table td { padding-left: 12px; padding-right: 12px; }
