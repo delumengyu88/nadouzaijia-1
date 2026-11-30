@@ -33,3 +33,6 @@ build/
 
 # Local mini program overrides (apiBase etc.), never committed.
 /miniprogram/config.local.js
+
+# Admin web build output (built inside the Docker image)
+/src/nadou/static/admin/next/
