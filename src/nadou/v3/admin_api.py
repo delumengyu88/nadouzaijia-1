@@ -56,8 +56,20 @@ MAX_UPLOAD = 200 * 1024 * 1024
 
 
 class DeliverIn(BaseModel):
-    link: str = Field(min_length=8, max_length=500, pattern=r"^https?://")
-    code: str = Field(min_length=1, max_length=32)
+    link: str = Field(default="", max_length=500)
+    code: str = Field(default="", max_length=32)
+
+
+DELIVERABLE_REQUIRED = "请先填写网盘链接、提取码并上传 PDF"
+
+
+def _deliverable_fields(payload: DeliverIn) -> tuple[str, str]:
+    """Link and code are both required. PDF is uploaded on the separate raw-body route;
+    completing the order still requires all three."""
+    link, code = payload.link.strip(), payload.code.strip()
+    if len(link) < 8 or not link.startswith(("http://", "https://")) or not code:
+        raise V3Error(422, "bad_deliverable", DELIVERABLE_REQUIRED)
+    return link, code
 
 
 class NoteIn(BaseModel):
@@ -665,10 +677,12 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         account=Depends(staff),
         session: Session = Depends(get_session, scope="function"),
     ):
+        link, code = _deliverable_fields(payload)
+
         def fn(order, now):
             if order.kind not in ("source", "evidence") or order.status not in ("accepted", "done"):
                 raise V3Error(409, "bad_status", "接单后才能上传交付物")
-            order.deliver_link, order.deliver_code = payload.link.strip(), payload.code.strip()
+            order.deliver_link, order.deliver_code = link, code
 
         return transition(session, account, request, order_no, "deliverable", fn)
 
@@ -712,7 +726,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             if order.status != "accepted":
                 raise V3Error(409, "bad_status", "只有已接单的订单可以完成")
             if not (order.deliver_link and order.deliver_code and order.deliver_pdf_key):
-                raise V3Error(409, "deliverable_missing", "请先填写网盘链接、提取码并上传 PDF")
+                raise V3Error(409, "deliverable_missing", DELIVERABLE_REQUIRED)
             order.status, order.completed_at = "done", now
 
         return transition(session, account, request, order_no, "complete", fn)

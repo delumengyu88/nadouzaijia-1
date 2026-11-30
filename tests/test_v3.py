@@ -896,6 +896,65 @@ def test_evidence_flow_deliver_and_refund(env, gateway, pay_keys):  # noqa: F811
     assert done["status"] == "refunded"
 
 
+def test_deliverable_empty_or_invalid_link_code_is_chinese(env):
+    """Empty or invalid link/code is a Chinese V3Error, not a raw 422 detail array."""
+    user, _headers = env.user()
+    now = env.clock.now
+    order = V3Order(
+        order_no="DL" + "b" * 26,
+        user_id=user.id,
+        kind="source",
+        status="accepted",
+        channel="beans",
+        beans=10,
+        amount_fen=0,
+        items=[],
+        created_at=now,
+        updated_at=now,
+        accepted_at=now,
+    )
+    env.session.add(order)
+    env.session.commit()
+    path = f"/api/v1/admin/v3/orders/{order.order_no}/deliverable"
+    message = "请先填写网盘链接、提取码并上传 PDF"
+
+    def put(body):
+        res = env.client.put(path, json=body, headers=env.support)
+        assert res.status_code == 422, res.text
+        payload = res.json()
+        assert payload["code"] == "bad_deliverable"
+        assert payload["message"] == message
+        assert "detail" not in payload
+        assert isinstance(payload["message"], str)
+        return payload
+
+    put({"link": "", "code": ""})
+    put({"link": "   ", "code": "  "})
+    put({})
+    put({"link": "https://pan.baidu.com/s/test", "code": ""})
+    put({"link": "", "code": "ab12"})
+    put({"link": "pan.baidu.com/s/test", "code": "ab12"})
+    put({"link": "http://", "code": "ab12"})
+    env.session.expire_all()
+    assert env.session.get(V3Order, order.order_no).deliver_link is None
+    assert env.session.get(V3Order, order.order_no).deliver_code is None
+
+    saved = env.client.put(
+        path,
+        json={"link": "  https://pan.baidu.com/s/test  ", "code": " ab12 "},
+        headers=env.support,
+    )
+    assert saved.status_code == 200, saved.text
+    body = saved.json()
+    assert body["deliverable"]["link"] == "https://pan.baidu.com/s/test"
+    assert body["deliverable"]["code"] == "ab12"
+    blocked = env.client.post(
+        f"/api/v1/admin/v3/orders/{order.order_no}/complete", headers=env.support
+    )
+    assert blocked.status_code == 409
+    assert blocked.json()["code"] == "deliverable_missing"
+    assert blocked.json()["message"] == message
+
 
 def test_evidence_beans_deducts_refunds_and_is_idempotent(env):
     _ingest(env.session, env.clock.now, env.store)
