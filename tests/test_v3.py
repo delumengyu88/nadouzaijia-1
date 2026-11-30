@@ -28,7 +28,7 @@ from nadou.v3.ingest import (
     replace_rights,
 )
 from nadou.v3.matching import RightsIndex, compact, masked_label, match_kind
-from nadou.v3.models import BeanAccount, BeanLedger, Listing, SearchRecord, V3Order
+from nadou.v3.models import BeanAccount, BeanLedger, Listing, ProgramUnlock, SearchRecord, V3Order
 from nadou.v3.policy import ConfigStore
 from nadou.v3.recognize_client import set_recognize_client
 from nadou.v3.recognize_storage import set_recognize_storage
@@ -448,13 +448,13 @@ def test_hit_programs_counts_exact_only_and_history_recomputes_old_rows(env):
     _, headers = env.user()
     found = _search(env, headers, ["狂飙", "庆余年", "没有这个节目"])
     by_query = {row["query"]: row for row in found["results"]}
-    kinds = {p["match"] for p in by_query["狂飙"]["programs"]}
-    assert kinds == {"exact", "fuzzy"}
-    assert by_query["庆余年"]["programs"][0]["match"] == "fuzzy"
-    assert by_query["庆余年"]["programs"][0]["platform_count"] > 0
+    assert by_query["狂飙"]["hit"] is True
+    assert {p["match"] for p in by_query["狂飙"]["programs"]} == {"exact"}
+    assert by_query["庆余年"]["hit"] is False and by_query["庆余年"]["programs"] == []
     assert by_query["没有这个节目"]["hit"] is False
+    assert found["hit_queries"] == 1
     assert found["hit_programs"] == 1
-    assert set(found["locked_programs"]) == {"狂飙", "狂飙 第二季", "庆余年 第二季"}
+    assert found["locked_programs"] == ["狂飙"]
     sid = found["search_id"]
 
     env.session.expire_all()
@@ -468,7 +468,9 @@ def test_hit_programs_counts_exact_only_and_history_recomputes_old_rows(env):
     assert item["hit_programs"] == 1
     detail = env.client.get(f"/api/v3/searches/{sid}", headers=headers).json()
     assert detail["hit_programs"] == 1
+    assert detail["hit_queries"] == 1
     assert detail["results"][0]["programs"]
+    assert detail["results"][1]["hit"] is False and detail["results"][1]["programs"] == []
     env.session.expire_all()
     assert env.session.get(SearchRecord, sid).hit_programs == 9
 
@@ -483,6 +485,106 @@ def test_hit_programs_counts_exact_only_and_history_recomputes_old_rows(env):
     flat = " ".join(str(cell) for row in rows for cell in row if cell)
     assert "第二季" not in flat
     assert "模糊" not in flat
+
+
+def test_fuzzy_programs_cannot_be_unlocked_or_ordered_but_old_clues_stay(env):
+    _ingest(env.session, env.clock.now, env.store)
+    _named_listing(env, program_name="狂飙 第二季", program_title="狂飙 第二季")
+    user, headers = env.user()
+    _beans(env, user, 20)
+    found = _search(env, headers, ["狂飙", "庆余年"])
+    sid = found["search_id"]
+    assert found["hit_queries"] == 1 and found["locked_programs"] == ["狂飙"]
+    detail = env.client.get(f"/api/v3/searches/{sid}", headers=headers).json()
+    assert "第二季" not in json.dumps(detail, ensure_ascii=False)
+
+    refused = env.client.post(
+        "/api/v3/unlock/quote",
+        json={"programs": ["庆余年 第二季"], "search_id": sid},
+        headers=headers,
+    )
+    assert refused.status_code == 422 and refused.json()["code"] == "not_exact"
+    mixed = env.client.post(
+        "/api/v3/unlock",
+        json={
+            "programs": ["狂飙", "狂飙 第二季"],
+            "search_id": sid,
+            "request_id": "req-fuzzy-mix",
+        },
+        headers=headers,
+    )
+    assert mixed.status_code == 422 and mixed.json()["code"] == "not_exact"
+    assert env.client.get("/api/v3/beans", headers=headers).json()["balance"] == 20
+    exact = env.client.post(
+        "/api/v3/unlock",
+        json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-exact-only"},
+        headers=headers,
+    )
+    assert exact.status_code == 200, exact.text
+
+    env.session.expire_all()
+    record = env.session.get(SearchRecord, sid)
+    record.unlocked_programs = list(record.unlocked_programs or []) + ["庆余年 第二季"]
+    fuzzy_id = env.session.scalar(
+        select(Listing.id).where(Listing.program_name == "庆余年 第二季").limit(1)
+    )
+    exact_id = env.session.scalar(select(Listing.id).where(Listing.program_name == "狂飙").limit(1))
+    env.session.add(
+        ProgramUnlock(
+            user_id=user.id,
+            program_name="庆余年 第二季",
+            search_id=sid,
+            order_no="NU-old-fuzzy",
+            created_at=env.clock.now,
+        )
+    )
+    env.session.add(
+        V3Order(
+            order_no="NS-old-fuzzy",
+            user_id=user.id,
+            kind="source",
+            status="pending",
+            channel="beans",
+            request_id="req-old-fuzzy-source",
+            beans=10,
+            amount_fen=0,
+            listing_id=fuzzy_id,
+            program_name="庆余年 第二季",
+            items=[{"listing_id": fuzzy_id, "program_name": "庆余年 第二季", "price": 10}],
+            created_at=env.clock.now,
+            updated_at=env.clock.now,
+        )
+    )
+    env.session.commit()
+
+    clues = env.client.get("/api/v3/clues", headers=headers).json()
+    fuzzy_rows = [row for row in clues["items"] if row["program_name"] == "庆余年 第二季"]
+    exact_rows = [row for row in clues["items"] if row["program_name"] == "狂飙"]
+    assert fuzzy_rows and all(row["match"] == "fuzzy" for row in fuzzy_rows)
+    assert exact_rows and all(row["match"] == "exact" for row in exact_rows)
+    kept = env.client.get("/api/v3/orders/NS-old-fuzzy", headers=headers)
+    assert kept.status_code == 200 and kept.json()["beans"] == 10
+
+    quote = env.client.post(
+        "/api/v3/source/quote",
+        json={"listing_ids": [exact_id, fuzzy_id]},
+        headers=headers,
+    )
+    assert quote.status_code == 422 and quote.json()["code"] == "not_exact"
+    evidence = env.client.post(
+        "/api/v3/evidence/orders",
+        json={
+            "listing_id": fuzzy_id,
+            "request_id": "req-fuzzy-evidence",
+            "client_os": "android",
+            "contact_phone": "13800138000",
+        },
+        headers=headers,
+    )
+    assert evidence.status_code == 422 and evidence.json()["code"] == "not_exact"
+    assert env.client.get("/api/v3/beans", headers=headers).json()["balance"] == 19
+    env.session.expire_all()
+    assert env.session.get(V3Order, "NS-old-fuzzy").items[0]["price"] == 10
 
 
 def test_unlock_quote_confirm_deduct_once_and_reveal(env):

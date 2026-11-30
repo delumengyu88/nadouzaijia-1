@@ -407,13 +407,17 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             items = []
             for record in records:
                 allowed = set(record.unlocked_programs or [])
-                ids = [
-                    i
-                    for q in record.snapshot
-                    for p in q.get("programs") or []
-                    if p.get("program_name") in allowed
-                    for i in p.get("listing_ids") or []
-                ]
+                ids: list[str] = []
+                kinds: dict[str, str] = {}
+                for q in record.snapshot:
+                    for p in q.get("programs") or []:
+                        if p.get("program_name") not in allowed:
+                            continue
+                        kind = "exact" if p.get("match") == "exact" else "fuzzy"
+                        for i in p.get("listing_ids") or []:
+                            ids.append(i)
+                            if kinds.get(i) != "exact":
+                                kinds[i] = kind
                 listed = (
                     {r.id: r for r in session.scalars(select(Listing).where(Listing.id.in_(ids)))}
                     if ids
@@ -427,6 +431,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                         {
                             "program_name": row.program_name,
                             "search_id": record.id,
+                            "match": kinds.get(lid, "exact"),
                             **unlocked_listing(row, img),
                         }
                     )

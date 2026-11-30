@@ -233,9 +233,11 @@ def test_text_job_matches_catalog_hides_delayed_and_confirms(env):
     # 繁花 is in the matrix/index (rights-delay still ingested) but not yet visible.
     assert by_raw["繁花"]["verdict"] == "一致"
     assert by_raw["繁花"]["no_listing"] is True
-    assert by_raw["庆余年"]["verdict"] == "一致"
-    assert by_raw["庆余年"]["index_match"] == "fuzzy"
-    assert by_raw["庆余年"]["selected_title"] == "庆余年 第二季"
+    assert by_raw["庆余年"]["verdict"] == "未识别"
+    assert by_raw["庆余年"]["included"] is False
+    assert by_raw["庆余年"]["selected_title"] is None
+    assert by_raw["庆余年"]["candidates"] == []
+    assert job["recognized"] == 2 and job["unrecognized"] == 2
     assert by_raw["一部没有的片子"]["verdict"] == "未识别"
     assert by_raw["一部没有的片子"]["no_listing"] is True
     assert by_raw["一部没有的片子"]["included"] is False
@@ -269,10 +271,60 @@ def test_text_job_matches_catalog_hides_delayed_and_confirms(env):
     names = [q["query"] for q in body["search"]["results"]]
     assert "狂飙" in names
     assert "一部没有的片子" not in names
+    assert "庆余年" not in names
+    assert "庆余年 第二季" not in names
     assert "繁花" in names
     # Delayed title is in the search but has no visible listings.
     fanhua = next(q for q in body["search"]["results"] if q["query"] == "繁花")
     assert fanhua["programs"] == []
+
+
+def test_provider_agreement_on_boundary_fuzzy_is_unrecognized(env):
+    _ingest(env.session, env.clock.now, env.store)
+    env.session.commit()
+    user, headers = env.user()
+    fake = FakeRecognizeClient()
+    fake.auto_succeed = False
+    fake.default_items = [
+        {
+            "title": "庆余年",
+            "title_primary": "庆余年",
+            "title_review": "庆余年",
+            "ocr_primary": "庆余年",
+            "ocr_review": "庆余年",
+            "status": "一致",
+            "location": {"page": 1, "row": 1},
+        },
+        {
+            "title": "狂飙",
+            "title_primary": "狂飙",
+            "title_review": "狂飙",
+            "ocr_primary": "狂飙",
+            "ocr_review": "狂飙",
+            "status": "一致",
+            "location": {"page": 1, "row": 2},
+        },
+    ]
+    set_recognize_client(fake)
+    queued = env.client.post(
+        "/api/v3/recognize/jobs",
+        headers=headers,
+        files={"files": ("shot.jpg", _jpeg(), "image/jpeg")},
+    )
+    assert queued.status_code == 201, queued.text
+    fake.finish(next(iter(fake.jobs)))
+    done = env.client.get(f"/api/v3/recognize/jobs/{queued.json()['id']}", headers=headers).json()
+    by_raw = {item["raw_text"]: item for item in done["items"]}
+    assert by_raw["庆余年"]["verdict"] == "未识别" and by_raw["庆余年"]["included"] is False
+    assert by_raw["狂飙"]["verdict"] == "一致"
+    assert done["recognized"] == 1 and done["unrecognized"] == 1
+    confirmed = env.client.post(
+        f"/api/v3/recognize/jobs/{done['id']}/confirm", headers=headers, json={}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    names = [row["query"] for row in confirmed.json()["search"]["results"]]
+    assert names == ["狂飙"]
+    set_recognize_client(None)
 
 
 def test_xlsx_and_paste_parse(env):

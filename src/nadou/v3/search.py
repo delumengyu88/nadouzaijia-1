@@ -229,6 +229,31 @@ class Access:
         return ok
 
 
+def listing_orderable(
+    session: Session, user_id: str, listing: Listing, now: datetime, policy: Policy
+) -> bool:
+    """Whether a new source or evidence order may use this listing.
+
+    A listing that appears in this user's snapshots only as a fuzzy match is
+    refused, including for a pass holder. An exact row for the same listing
+    allows the order. Listings that were never a fuzzy hit are unchanged.
+    """
+    del now, policy
+    records = session.scalars(select(SearchRecord).where(SearchRecord.user_id == user_id))
+    saw_fuzzy = False
+    for record in records:
+        for block in record.snapshot or []:
+            for program in block.get("programs") or []:
+                if listing.id not in (program.get("listing_ids") or []):
+                    continue
+                if program.get("program_name") != listing.program_name:
+                    continue
+                if program.get("match") == "exact":
+                    return True
+                saw_fuzzy = True
+    return not saw_fuzzy
+
+
 class Searcher:
     def __init__(self, session: Session, now: datetime, images: Images) -> None:
         self.session = session
@@ -357,7 +382,6 @@ class Searcher:
         programs = sorted({p for pairs in matched.values() for p, _ in pairs})
         grouped = self.listings(programs)
         results, snapshot = [], []
-        seen_programs: set[str] = set()
         for q in cleaned:
             views = []
             snap = []
@@ -365,20 +389,21 @@ class Searcher:
                 rows = grouped.get(name, [])
                 if not rows:
                     continue
-                seen_programs.add(name)
-                views.append(self.program_view(name, kind, rows, access, query=q))
                 snap.append(
                     {"program_name": name, "match": kind, "listing_ids": [r.id for r in rows]}
                 )
+                if kind != "exact":
+                    continue
+                views.append(self.program_view(name, kind, rows, access, query=q))
             results.append({"query": q, "hit": bool(views), "programs": views})
             snapshot.append({"query": q, "programs": snap})
-        exact_hits = len(exact_program_names(snapshot))
+        exact_names = exact_program_names(snapshot)
         body = {
             "searched_at": iso(self.now),
             "query_count": len(cleaned),
             "hit_queries": sum(1 for r in results if r["hit"]),
-            "hit_programs": exact_hits,
-            "locked_programs": sorted(p for p in seen_programs if not access.unlocked(p)),
+            "hit_programs": len(exact_names),
+            "locked_programs": sorted(p for p in exact_names if not access.unlocked(p)),
             "results": results,
         }
         if save:
@@ -388,7 +413,7 @@ class Searcher:
                 created_at=self.now,
                 names=cleaned,
                 snapshot=snapshot,
-                hit_programs=exact_hits,
+                hit_programs=len(exact_names),
                 unlocked_programs=[],
             )
             self.session.add(record)
@@ -398,7 +423,13 @@ class Searcher:
 
     def replay(self, record: SearchRecord, access: Access) -> dict:
         """History view: the same listing ids as the original search, current unlock state."""
-        ids = [i for q in record.snapshot for p in q["programs"] for i in p["listing_ids"]]
+        ids = [
+            i
+            for q in record.snapshot
+            for p in q["programs"]
+            if p.get("match") == "exact"
+            for i in p["listing_ids"]
+        ]
         rows = (
             {r.id: r for r in self.session.scalars(select(Listing).where(Listing.id.in_(ids)))}
             if ids
@@ -408,6 +439,8 @@ class Searcher:
         for q in record.snapshot:
             views = []
             for p in q["programs"]:
+                if p.get("match") != "exact":
+                    continue
                 listed = [rows[i] for i in p["listing_ids"] if i in rows]
                 if listed:
                     views.append(
@@ -429,8 +462,9 @@ class Searcher:
 def exact_program_names(snapshot: list | None) -> set[str]:
     """Stored program names whose snapshot row is an exact match.
 
-    Fuzzy rows stay in the snapshot for older clients, but they are not hits.
-    The same program reached by two queries counts once.
+    Fuzzy rows stay in the snapshot so an old paid clue can still be read and a
+    new unlock of that program can be refused. They are not hits, and the same
+    program reached by two queries counts once.
     """
     names: set[str] = set()
     for block in snapshot or []:
@@ -496,6 +530,22 @@ class Unlocker:
         )
         self.book = BeanBook(session, now)
 
+    def _snapshot_kind(self, name: str) -> str | None:
+        """exact if any snapshot row is exact, else fuzzy, else None."""
+        if self.record is None:
+            return None
+        wanted = {name, compact(name)} - {""}
+        kind = None
+        for block in self.record.snapshot or []:
+            for program in block.get("programs") or []:
+                stored = program.get("program_name") or ""
+                if stored not in wanted and compact(stored) not in wanted:
+                    continue
+                if program.get("match") == "exact":
+                    return "exact"
+                kind = "fuzzy"
+        return kind
+
     def _in_search(self) -> set[str] | None:
         if self.record is None:
             return None
@@ -543,6 +593,10 @@ class Unlocker:
                     src = squeezed.get(compact(stored))
                     if src and src in names:
                         names[names.index(src)] = stored
+        if self.record is not None:
+            fuzzy = [n for n in names if self._snapshot_kind(n) == "fuzzy"]
+            if fuzzy:
+                raise V3Error(422, "not_exact", "只能解锁精准匹配的节目", programs=fuzzy)
         allowed = self._in_search()
         # Snapshot stores canonical program_name; also accept compact-equal keys.
         allowed_compact = {compact(x) for x in allowed} if allowed is not None else None
