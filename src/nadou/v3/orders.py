@@ -27,7 +27,7 @@ from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
 from nadou.v3.models import AccessPass, Listing, V3Order
 from nadou.v3.policy import Policy
-from nadou.v3.search import Access, listing_for_user, new_order_no
+from nadou.v3.search import Access, listing_for_user, listing_orderable, new_order_no
 
 logger = logging.getLogger("nadou.v3.orders")
 
@@ -162,6 +162,14 @@ class Orders:
         listing = listing_for_user(self.session, listing_id, self.now)
         if not Access(self.session, self.user.id, self.now, self.policy).listing_unlocked(listing):
             raise V3Error(403, "not_unlocked", "请先解锁该节目")
+        if not listing_orderable(self.session, self.user.id, listing, self.now, self.policy):
+            raise V3Error(
+                422,
+                "not_exact",
+                "只能为精准匹配的节目下单",
+                listing_id=listing.id,
+                program_name=listing.program_name,
+            )
         return listing
 
     def _start_payment(

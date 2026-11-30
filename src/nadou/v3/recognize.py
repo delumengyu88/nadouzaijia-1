@@ -542,7 +542,12 @@ class RecognizeService:
         locations=None,
     ) -> RecognizeItem:
         lookup = index.lookup(raw)
-        if verdict is None:
+        # Boundary fuzzy is not an agreement. Same client shape as 分歧: 未识别,
+        # not included, and not sent into search on confirm.
+        if lookup.match == "fuzzy":
+            verdict = "未识别"
+            matrix_title = None
+        elif verdict is None:
             if lookup.match == "miss":
                 verdict = "未识别"
             else:
