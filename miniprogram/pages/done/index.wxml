@@ -1,0 +1,28 @@
+<view class="done-page">
+  <view class="ghost">DONE</view>
+  <image class="deco-star" style="left: 36rpx; top: 280rpx;" src="/assets/star.png" mode="aspectFit" />
+  <image class="deco-spark" style="right: 48rpx; top: 220rpx;" src="/assets/spark.png" mode="aspectFit" />
+  <image class="deco-star" style="right: 24rpx; top: 420rpx; width: 44rpx; height: 44rpx;" src="/assets/star.png" mode="aspectFit" />
+  <image class="mascot bob" style="margin-top: 180rpx;" src="/assets/mascot.png" mode="aspectFit" />
+  <view class="h1" style="margin-top: 16rpx;"><text class="mark">已提交</text></view>
+  <view class="sub mt">客服会通过企业微信联系你</view>
+  <view class="small mt">处理结果请在「我的」对应记录的详情里查看</view>
+  <view class="small mt" wx:if="{{orderNo}}">订单号 {{orderNo}}</view>
+  <view class="support-card" wx:if="{{support.ready}}">
+    <image wx:if="{{support.qr}}" class="support-qr" src="{{support.qr}}" mode="aspectFit" show-menu-by-longpress="{{true}}" />
+    <view class="small" wx:if="{{support.qrNote}}">{{support.qrNote}}</view>
+    <button wx:if="{{support.showContact}}" class="btn main support-contact" open-type="contact">联系客服</button>
+    <view wx:elif="{{support.chat}}" class="btn main support-contact" bindtap="openKf">联系客服</view>
+    <view class="small" wx:if="{{support.workHours}}">{{support.workHours}}</view>
+    <view class="small" wx:if="{{support.replyNote}}">{{support.replyNote}}</view>
+    <view class="support-faq" wx:for="{{support.faq}}" wx:key="q">
+      <view class="support-q">{{item.q}}</view>
+      <view class="small" wx:if="{{item.a}}">{{item.a}}</view>
+    </view>
+  </view>
+  <view wx:if="{{support.ready}}" style="width: 100%; height: 160rpx; padding-bottom: calc(34px + env(safe-area-inset-bottom)); box-sizing: content-box;"></view>
+  <view class="done-bar">
+    <view class="btn lite" bindtap="home">返回首页</view>
+    <view class="btn main" bindtap="records">{{kind === 'evidence' ? '取证记录' : '来源记录'}}</view>
+  </view>
+</view>

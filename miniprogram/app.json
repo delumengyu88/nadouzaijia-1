@@ -1,54 +1,53 @@
 {
   "pages": [
     "pages/home/index",
-    "pages/splash/index",
-    "pages/member/index",
-    "pages/profile/index",
-    "pages/input/index",
-    "pages/query/index",
-    "pages/report/index",
-    "pages/viewer/index",
-    "pages/pay/index",
-    "pages/evidence/index",
-    "pages/evidence-detail/index",
-    "pages/evidence-list/index",
-    "pages/records/index",
+    "pages/shop/index",
+    "pages/me/index",
+    "pages/login/index",
+    "pages/result/index",
+    "pages/listing/index",
+    "pages/done/index",
+    "pages/searches/index",
+    "pages/clues/index",
     "pages/orders/index",
-    "pages/invite/index",
+    "pages/order/index",
+    "pages/beans/index",
+    "pages/recharge/index",
+    "pages/service/index",
     "pages/legal/index",
     "pages/legal-doc/index"
   ],
   "window": {
     "navigationStyle": "custom",
     "navigationBarTextStyle": "black",
-    "navigationBarBackgroundColor": "#F4F6F8",
-    "backgroundColor": "#F4F6F8",
+    "navigationBarBackgroundColor": "#F1F0EF",
+    "backgroundColor": "#F1F0EF",
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
     "custom": true,
-    "color": "#8A93A3",
-    "selectedColor": "#1D4E9E",
+    "color": "#9A9A9A",
+    "selectedColor": "#2F2F2F",
     "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/home/index",
-        "text": "首页",
-        "iconPath": "assets/tab-home.png",
-        "selectedIconPath": "assets/tab-home-on.png"
+        "text": "找线索",
+        "iconPath": "assets/tab-search.png",
+        "selectedIconPath": "assets/tab-search-on.png"
       },
       {
-        "pagePath": "pages/member/index",
-        "text": "会员中心",
-        "iconPath": "assets/tab-member.png",
-        "selectedIconPath": "assets/tab-member-on.png"
+        "pagePath": "pages/shop/index",
+        "text": "豆铺",
+        "iconPath": "assets/tab-bean.png",
+        "selectedIconPath": "assets/tab-bean-on.png"
       },
       {
-        "pagePath": "pages/profile/index",
-        "text": "个人中心",
-        "iconPath": "assets/tab-profile.png",
-        "selectedIconPath": "assets/tab-profile-on.png"
+        "pagePath": "pages/me/index",
+        "text": "我的",
+        "iconPath": "assets/tab-me.png",
+        "selectedIconPath": "assets/tab-me-on.png"
       }
     ]
   },

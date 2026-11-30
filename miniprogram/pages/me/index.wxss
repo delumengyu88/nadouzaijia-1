@@ -1,0 +1,18 @@
+.me-id {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding-bottom: 24rpx;
+}
+
+.avatar {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 48rpx;
+  background: #2F2F2F;
+  color: #7AF5FE;
+  text-align: center;
+  line-height: 96rpx;
+  font-size: 36rpx;
+  font-weight: 700;
+}

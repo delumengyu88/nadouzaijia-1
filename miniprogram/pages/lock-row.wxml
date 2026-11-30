@@ -1,0 +1,19 @@
+<template name="lockRow">
+  <view class="lock-row">
+    <view class="lock-shot">
+      <image wx:if="{{shot}}" src="{{shot}}" mode="aspectFill" />
+      <view class="shot-hold" wx:elif="{{missing}}">截图补充中</view>
+    </view>
+    <view class="pr-in">
+      <view class="lock-name">{{fakeName}}</view>
+      <view class="lock-meta"><text class="lock-type">{{platformType}}</text>{{period}}</view>
+    </view>
+  </view>
+</template>
+
+<template name="clearShot">
+  <view class="shot">
+    <image wx:if="{{shot}}" src="{{shot}}" mode="aspectFill" catchtap="previewShot" data-shot="{{shot}}" />
+    <view class="shot-empty" wx:elif="{{missing}}">暂无截图</view>
+  </view>
+</template>

@@ -1,3 +1,0 @@
-.name-ellipsis { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sk { margin: 24rpx 32rpx 0; height: 120rpx; border-radius: 16rpx; background: #e6e9ee; }
-.center-sub { text-align: center; }

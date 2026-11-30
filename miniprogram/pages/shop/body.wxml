@@ -1,0 +1,27 @@
+<view class="bal" wx:if="{{tab}}">
+  <image class="bal-star" src="/assets/star.png" mode="aspectFit" />
+  <image class="bal-spark" src="/assets/spark.png" mode="aspectFit" />
+  <view class="small">当前余额</view>
+  <view><text class="bal-num">{{balanceText}}</text> 豆</view>
+  <button class="btn ice sm" style="width: 280rpx; margin-top: 24rpx;" bindtap="openLedger">充值与消费明细</button>
+  <image class="bal-mascot" src="/assets/mascot.png" mode="aspectFit" />
+</view>
+<view class="pk {{selectedId === item.id ? 'on' : ''}}" wx:for="{{packages}}" wx:key="id" data-id="{{item.id}}" bindtap="choose">
+  <view>
+    <view><text class="pk-num">{{item.beans}}</text> 豆</view>
+    <view class="small">{{item.hint}}</view>
+  </view>
+  <view class="row">
+    <view class="chip {{item.rateOn ? 'ice' : ''}}">{{item.discountText}}</view>
+    <view class="chip line" style="margin-left: 12rpx;">{{item.price}}</view>
+  </view>
+</view>
+<view class="small" wx:if="{{tab}}" style="padding: 8rpx 40rpx 0;">豆不过期。未使用的豆可按实付金额申请退还。</view>
+<view class="dock-space {{tab ? 'tab' : ''}}"></view>
+<view class="paybar {{tab ? 'above-tab' : ''}}">
+  <view class="pay-l">
+    <text class="pay-sub">已选套餐</text>
+    <text class="pay-main">{{selectedTitle}}</text>
+  </view>
+  <view class="pay-go {{paying ? 'dis' : ''}}" bindtap="pay">{{paying ? '支付中' : '微信支付'}}</view>
+</view>

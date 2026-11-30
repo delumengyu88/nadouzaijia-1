@@ -1,1 +1,6 @@
-{ "usingComponents": { "privacy-popup": "../../components/privacy-popup/index" } }
+{
+  "usingComponents": {
+    "privacy-popup": "/components/privacy-popup/index"
+  },
+  "enablePullDownRefresh": true
+}
