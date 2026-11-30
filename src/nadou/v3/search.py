@@ -357,7 +357,7 @@ class Searcher:
         programs = sorted({p for pairs in matched.values() for p, _ in pairs})
         grouped = self.listings(programs)
         results, snapshot = [], []
-        hit_programs: set[str] = set()
+        seen_programs: set[str] = set()
         for q in cleaned:
             views = []
             snap = []
@@ -365,19 +365,20 @@ class Searcher:
                 rows = grouped.get(name, [])
                 if not rows:
                     continue
-                hit_programs.add(name)
+                seen_programs.add(name)
                 views.append(self.program_view(name, kind, rows, access, query=q))
                 snap.append(
                     {"program_name": name, "match": kind, "listing_ids": [r.id for r in rows]}
                 )
             results.append({"query": q, "hit": bool(views), "programs": views})
             snapshot.append({"query": q, "programs": snap})
+        exact_hits = len(exact_program_names(snapshot))
         body = {
             "searched_at": iso(self.now),
             "query_count": len(cleaned),
             "hit_queries": sum(1 for r in results if r["hit"]),
-            "hit_programs": len(hit_programs),
-            "locked_programs": sorted(p for p in hit_programs if not access.unlocked(p)),
+            "hit_programs": exact_hits,
+            "locked_programs": sorted(p for p in seen_programs if not access.unlocked(p)),
             "results": results,
         }
         if save:
@@ -387,7 +388,7 @@ class Searcher:
                 created_at=self.now,
                 names=cleaned,
                 snapshot=snapshot,
-                hit_programs=len(hit_programs),
+                hit_programs=exact_hits,
                 unlocked_programs=[],
             )
             self.session.add(record)
@@ -420,9 +421,24 @@ class Searcher:
             "searched_at": iso(record.created_at),
             "query_count": len(record.names),
             "hit_queries": sum(1 for r in results if r["hit"]),
-            "hit_programs": record.hit_programs,
+            "hit_programs": len(exact_program_names(record.snapshot)),
             "results": results,
         }
+
+
+def exact_program_names(snapshot: list | None) -> set[str]:
+    """Stored program names whose snapshot row is an exact match.
+
+    Fuzzy rows stay in the snapshot for older clients, but they are not hits.
+    The same program reached by two queries counts once.
+    """
+    names: set[str] = set()
+    for block in snapshot or []:
+        for program in block.get("programs") or []:
+            name = program.get("program_name")
+            if program.get("match") == "exact" and name:
+                names.add(name)
+    return names
 
 
 def history(session: Session, user_id: str, limit: int, offset: int) -> dict:
@@ -439,7 +455,10 @@ def history(session: Session, user_id: str, limit: int, offset: int) -> dict:
                 "searched_at": iso(r.created_at),
                 "names": r.names[:5],
                 "query_count": len(r.names),
-                "hit_programs": r.hit_programs,
+                # Recomputed from the snapshot so rows saved under the old
+                # (exact + fuzzy) total still show exact-only hits. The column
+                # is not rewritten.
+                "hit_programs": len(exact_program_names(r.snapshot)),
             }
             for r in rows
         ],
