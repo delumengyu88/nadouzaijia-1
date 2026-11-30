@@ -72,9 +72,7 @@
       <view class="pg-bd" wx:if="{{item.open}}">
         <block wx:if="{{item.unlocked}}">
           <view class="pr" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" data-open="{{row.unlocked}}" data-match="{{row.match}}" bindtap="openRow">
-            <view class="shot">
-              <image wx:if="{{row.thumb}}" src="{{row.thumb}}" mode="aspectFill" />
-            </view>
+            <template is="clearShot" data="{{shot: row.shot, missing: row.missingShot}}" />
             <view class="pr-in">
               <view class="pg-nm">{{row.rest}}</view>
               <view class="small">上架日期 {{row.period}}</view>
@@ -83,7 +81,7 @@
           </view>
         </block>
         <block wx:else>
-          <template is="lockRow" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data="{{fakeShot: row.fakeShot, fakeName: row.fakeName, platformType: row.platform_type, period: row.period}}" />
+          <template is="lockRow" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data="{{shot: row.shot, missing: row.missingShot, fakeName: row.fakeName, platformType: row.platform_type, period: row.period}}" />
         </block>
       </view>
       <view class="lock-foot" wx:if="{{!item.unlocked}}">
@@ -153,9 +151,7 @@
         <block wx:if="{{item.unlocked}}">
           <view class="pr" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id">
             <view class="ck {{row.selected ? 'on' : ''}}" data-id="{{row.listing_id}}" catchtap="toggleSource">{{row.selected ? '✓' : ''}}</view>
-            <view class="shot">
-              <image wx:if="{{row.thumb}}" src="{{row.thumb}}" mode="aspectFill" />
-            </view>
+            <template is="clearShot" data="{{shot: row.shot, missing: row.missingShot}}" />
             <view class="pr-in" data-id="{{row.listing_id}}" data-open="{{true}}" data-match="{{row.match}}" bindtap="openRow">
               <view class="pg-nm">{{row.rest}}</view>
               <view class="small">上架日期 {{row.period}}</view>
@@ -164,7 +160,7 @@
           </view>
         </block>
         <block wx:else>
-          <template is="lockRow" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data="{{fakeShot: row.fakeShot, fakeName: row.fakeName, platformType: row.platform_type, period: row.period}}" />
+          <template is="lockRow" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data="{{shot: row.shot, missing: row.missingShot, fakeName: row.fakeName, platformType: row.platform_type, period: row.period}}" />
         </block>
       </view>
       <view class="lock-foot" wx:if="{{!item.unlocked}}">
@@ -184,7 +180,7 @@
   </view>
 
   <view class="lock-card" wx:if="{{mode === 'single' && !unlockedSingle}}">
-    <template is="lockRow" wx:for="{{visible}}" wx:key="listing_id" data="{{fakeShot: item.fakeShot, fakeName: item.fakeName, platformType: item.platform_type, period: item.period}}" />
+    <template is="lockRow" wx:for="{{visible}}" wx:key="listing_id" data="{{shot: item.shot, missing: item.missingShot, fakeName: item.fakeName, platformType: item.platform_type, period: item.period}}" />
     <view class="lock-foot" wx:if="{{!historical}}">
       <view class="lock-note">平台名称和截图已隐藏 / 解锁后可查看全部 {{visiblePrograms[0].platform_count}} 个平台详情</view>
       <view class="lock-go" data-name="{{visiblePrograms[0].program_name}}" bindtap="unlockProgram">解锁本节目</view>
@@ -192,9 +188,7 @@
   </view>
   <block wx:if="{{mode === 'single' && unlockedSingle}}">
     <view class="hit" wx:for="{{visible}}" wx:key="listing_id" data-id="{{item.listing_id}}" data-open="{{true}}" data-match="{{item.match}}" bindtap="openRow">
-      <view class="shot">
-        <image wx:if="{{item.thumb}}" src="{{item.thumb}}" mode="aspectFill" />
-      </view>
+      <template is="clearShot" data="{{shot: item.shot, missing: item.missingShot}}" />
       <view class="grow">
         <view class="menu-name">{{item.rest}}</view>
         <view class="small">上架日期 {{item.period}}</view>

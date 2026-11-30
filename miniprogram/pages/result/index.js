@@ -213,16 +213,16 @@ Page({
     var jobs = []
     this.model.programs.forEach(function (program) {
       program.listings.forEach(function (row) {
-        if (row.thumb_url && !row.thumb) jobs.push(row)
+        if (view.shotSource(row) && !row.shot) jobs.push(row)
       })
     })
     var cursor = 0
     function next() {
       if (cursor >= jobs.length) return
       var row = jobs[cursor++]
-      media.download(row.thumb_url).then(function (path) {
+      media.download(view.shotSource(row)).then(function (path) {
         if (path) {
-          row.thumb = path
+          row.shot = path
           self.publish()
         }
         next()
@@ -278,6 +278,11 @@ Page({
     })
     this.publish()
     this.openUnlock()
+  },
+  previewShot: function (e) {
+    var shot = e.currentTarget.dataset.shot
+    if (!shot) return
+    wx.previewImage({ urls: [shot], current: shot })
   },
   openRow: function (e) {
     if (!e.currentTarget.dataset.open && e.currentTarget.dataset.open !== true && this.data.mode === 'single') {

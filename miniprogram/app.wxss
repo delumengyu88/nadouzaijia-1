@@ -539,6 +539,20 @@ button.btn {
   height: 100%;
 }
 
+.shot-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8rpx;
+  box-sizing: border-box;
+  color: #9A9A9A;
+  font-size: 20rpx;
+  line-height: 1.3;
+  text-align: center;
+}
+
 .lock-card {
   margin: 0 28rpx 16rpx;
   background: #fff;

@@ -463,6 +463,30 @@ var sample = view.presentSearch({
 if (!sample.historical || !sample.single || sample.misses[0] !== '没有' || sample.programs[0].listings[0].rest !== '有线') {
   fail('search presentation')
 }
+var lockedRow = sample.programs[0].listings[0]
+var lockedText = JSON.stringify(lockedRow)
+if (lockedRow.unlocked || lockedRow.thumb_url.indexOf('variant=blur') === -1 || lockedRow.image_url ||
+    lockedText.indexOf('variant=shot') !== -1 || lockedText.indexOf('land-') !== -1) {
+  fail('locked listing must keep only the server blur thumb')
+}
+var opened = view.presentSearch({
+  results: [{ query: '人民的名义', hit: true, programs: [{
+    program_name: '人民的名义', program_title: '人民的名义', match: 'exact', unlocked: true,
+    listings: [{
+      listing_id: 'b', platform_name: '湖南联通', platform_type: '有线',
+      thumb_url: '/api/v3/listings/b/image?variant=blur',
+      image_url: '/api/v3/listings/b/image?variant=shot'
+    }]
+  }]}]
+}, {})
+var openRow = opened.programs[0].listings[0]
+if (!openRow.unlocked || openRow.rest !== '湖南联通' || openRow.image_url.indexOf('variant=shot') === -1 ||
+    openRow.thumb_url || view.shotSource(openRow).indexOf('variant=shot') === -1) {
+  fail('unlocked listing must show the clear shot, not the blur thumb')
+}
+var bare = view.decorateListing({ listing_id: 'c', platform_name: '陕西移动', thumb_url: '/api/v3/listings/c/image?variant=blur' }, { unlocked: true, program_name: '甲' })
+if (!bare.missingShot || bare.image_url || view.shotSource(bare)) fail('unlocked row without a clear shot stays empty')
+if (view.shotSource(lockedRow).indexOf('variant=blur') === -1) fail('locked shot source is the blur thumb')
 if (!view.samePlatformDiscount([
   { platform_key: 'p', program_name: '甲' },
   { platform_key: 'p', program_name: '乙' }

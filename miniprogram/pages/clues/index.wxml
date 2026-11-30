@@ -1,4 +1,5 @@
 <wxs src="../../utils/fmt.wxs" module="fmt" />
+<import src="../lock-row.wxml" />
 <view class="nav" style="padding-top: {{statusBarHeight}}px;">
   <view class="nav-bar">
     <view class="nav-back" bindtap="back">‹</view>
@@ -20,9 +21,7 @@
     <text class="dl" data-name="{{item.program_name}}" bindtap="download">下载报告</text>
   </view>
   <view class="hit" wx:for="{{item.rows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" data-match="{{row.match}}" bindtap="open">
-    <view class="shot">
-      <image wx:if="{{row.thumb}}" src="{{row.thumb}}" mode="aspectFill" />
-    </view>
+    <template is="clearShot" data="{{shot: row.shot, missing: !row.image_url}}" />
     <view class="grow">
       <view class="pg-nm">{{row.platform_name}}</view>
       <view class="small" wx:if="{{row.last_seen_on}}">上架日期 {{row.last_seen_on}}</view>

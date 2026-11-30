@@ -72,7 +72,7 @@ Page({
     var jobs = []
     groups.forEach(function (group) {
       group.rows.forEach(function (row) {
-        if (row.thumb_url && !row.thumb) jobs.push(row)
+        if (row.image_url && !row.shot) jobs.push(row)
       })
     })
     var cursor = 0
@@ -80,9 +80,9 @@ Page({
     function next() {
       if (cursor >= jobs.length) return
       var row = jobs[cursor++]
-      media.download(row.thumb_url).then(function (path) {
+      media.download(row.image_url).then(function (path) {
         if (path) {
-          row.thumb = path
+          row.shot = path
           self.setData({ groups: groups })
         }
         next()
@@ -90,6 +90,11 @@ Page({
     }
     next()
     next()
+  },
+  previewShot: function (e) {
+    var shot = e.currentTarget.dataset.shot
+    if (!shot) return
+    wx.previewImage({ urls: [shot], current: shot })
   },
   open: function (e) {
     var id = e.currentTarget.dataset.id

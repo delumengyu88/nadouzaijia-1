@@ -41,24 +41,23 @@ function programTitle(program) {
 }
 
 var FAKE_NAMES = ['蓝海放映', '星河视界', '云岚剧场', '晴川影院', '南风频道', '拾光屏幕', '晚风放映', '青禾视界']
-var FAKE_SHOTS = [
-  '/assets/fake/land-1.png',
-  '/assets/fake/land-2.png',
-  '/assets/fake/land-3.png',
-  '/assets/fake/land-4.png',
-  '/assets/fake/land-5.png',
-  '/assets/fake/land-6.png'
-]
 
-function fakeSlot(id) {
+function fakeName(id) {
   var text = String(id || '')
   var hash = 0
   var i
   for (i = 0; i < text.length; i++) hash = (hash * 33 + text.charCodeAt(i)) >>> 0
-  return {
-    name: FAKE_NAMES[hash % FAKE_NAMES.length],
-    shot: FAKE_SHOTS[(hash >>> 3) % FAKE_SHOTS.length]
-  }
+  return FAKE_NAMES[hash % FAKE_NAMES.length]
+}
+
+function isClearShot(url) {
+  var text = String(url || '')
+  return /(?:^|[?&])variant=shot(?:&|$)/.test(text) || text.indexOf('/shot/') !== -1
+}
+
+function isBlurShot(url) {
+  var text = String(url || '')
+  return /(?:^|[?&])variant=blur(?:&|$)/.test(text) || text.indexOf('/blur/') !== -1 || text.indexOf('placeholder-blur') !== -1
 }
 
 function dateTime(iso) {
@@ -124,30 +123,38 @@ function decorateListing(listing, program) {
     selected: false
   }
   if (!unlocked) {
-    var fake = fakeSlot(listing.listing_id)
-    base.fakeName = fake.name
-    base.fakeShot = fake.shot
+    var blurUrl = String(listing.thumb_url || '')
+    if (!blurUrl || isClearShot(blurUrl)) blurUrl = ''
+    base.fakeName = fakeName(listing.listing_id)
     base.rest = listing.platform_type || ''
     base.masked = false
     base.mask = ''
     base.title = ''
-    base.thumb = ''
-    base.thumb_url = ''
-    base.image_url = ''
+    base.shot = ''
+    base.thumb_url = blurUrl
+    base.missingShot = !blurUrl
     base.platform_key = listing.listing_id
     return base
   }
+  var clear = String(listing.image_url || '')
+  if (!clear || isBlurShot(clear)) clear = ''
   var name = listing.platform_name || ''
   base.title = name
   base.masked = false
   base.mask = ''
   base.rest = name
   base.platform_key = listing.platform_raw || listing.platform_name || listing.listing_id
-  base.thumb_url = listing.thumb_url || ''
-  base.image_url = listing.image_url || ''
-  base.frame_pending = listing.frame_status === 'frame_pending'
-  base.thumb = ''
+  base.image_url = clear
+  base.shot = ''
+  base.missingShot = !clear
+  base.frame_pending = listing.frame_status === 'frame_pending' || !clear
   return base
+}
+
+function shotSource(row) {
+  if (!row) return ''
+  if (row.unlocked) return row.image_url || ''
+  return row.thumb_url || ''
 }
 
 function decorateProgram(program, query) {
@@ -327,6 +334,8 @@ module.exports = {
   book: book,
   showTitle: showTitle,
   programTitle: programTitle,
+  shotSource: shotSource,
+  decorateListing: decorateListing,
   dateTime: dateTime,
   fileSize: fileSize,
   discountText: discountText,

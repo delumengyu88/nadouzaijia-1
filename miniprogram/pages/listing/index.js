@@ -75,7 +75,7 @@ Page({
         program: row.program_name || '',
         platform: row.platform_name || '',
         seen: (row.last_seen_on || row.first_seen_on || '').slice(0, 10),
-        shotHint: pending ? '截图尚未就绪' : '截图原图 · 点开可放大',
+        shotHint: pending ? '暂无截图' : '截图原图 · 点开可放大',
         sourceLabel: row.source_order ? '查看订单' : '获取',
         evidenceLabel: row.evidence_order ? '查看进度' : '取证'
       })

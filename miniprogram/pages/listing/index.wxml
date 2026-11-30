@@ -17,6 +17,7 @@
   </view>
   <view class="shot" style="width: 100%; height: 360rpx; margin-top: 20rpx;" bindtap="preview">
     <image wx:if="{{shot}}" src="{{shot}}" mode="aspectFill" />
+    <view class="shot-empty" wx:else>暂无截图</view>
   </view>
   <view class="small mt">{{shotHint}}</view>
 </view>
