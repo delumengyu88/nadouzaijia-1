@@ -37,6 +37,8 @@ class FrameRef:
 class FrameIndex:
     by_triple: dict[tuple[str, str, str], FrameRef] = field(default_factory=dict)
     by_combo: dict[tuple[str, str], FrameRef] = field(default_factory=dict)
+    by_triple_ci: dict[tuple[str, str, str], FrameRef] = field(default_factory=dict)
+    by_combo_ci: dict[tuple[str, str], FrameRef] = field(default_factory=dict)
     task_platforms: dict[str, dict[str, int]] = field(default_factory=dict)
     rows: int = 0
     programs: set[str] = field(default_factory=set)
@@ -60,6 +62,17 @@ class FrameIndex:
             hit = self.by_combo.get((name, platform))
             if hit:
                 return hit
+        folded = _platform_key(platform)
+        if folded != platform:
+            for name in names:
+                for tid in task_ids or []:
+                    hit = self.by_triple_ci.get((name, folded, tid))
+                    if hit:
+                        return hit
+            for name in names:
+                hit = self.by_combo_ci.get((name, folded))
+                if hit:
+                    return hit
         return None
 
     def orphans(self, catalog_ids: set[str]) -> list[dict]:
@@ -101,6 +114,11 @@ def _ts_key(ts: str | None) -> str:
     return ts or "99:99:99"
 
 
+def _platform_key(platform: str) -> str:
+    """Case-insensitive (and full-width) platform comparison key."""
+    return TextNormalizer.fold(platform or "")
+
+
 def load_frames_index(content: bytes | None) -> FrameIndex:
     index = FrameIndex()
     if not content:
@@ -139,6 +157,7 @@ def load_frames_index(content: bytes | None) -> FrameIndex:
         canon = ProgramNormalizer.canonical(program)
         if canon and canon not in names:
             names.append(canon)
+        folded = _platform_key(platform)
         for name in names:
             key = (name, platform, task_id)
             prev = index.by_triple.get(key)
@@ -148,5 +167,13 @@ def load_frames_index(content: bytes | None) -> FrameIndex:
             prev_c = index.by_combo.get(combo)
             if prev_c is None or _ts_key(ts) < _ts_key(prev_c.ts):
                 index.by_combo[combo] = ref
+            ci_key = (name, folded, task_id)
+            prev_ci = index.by_triple_ci.get(ci_key)
+            if prev_ci is None or _ts_key(ts) < _ts_key(prev_ci.ts):
+                index.by_triple_ci[ci_key] = ref
+            ci_combo = (name, folded)
+            prev_cic = index.by_combo_ci.get(ci_combo)
+            if prev_cic is None or _ts_key(ts) < _ts_key(prev_cic.ts):
+                index.by_combo_ci[ci_combo] = ref
     index.combos = len(combo_frames)
     return index

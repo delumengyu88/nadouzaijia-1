@@ -76,6 +76,10 @@ class NadouCommand:
             from nadou.v3.w3_import import run_import
 
             raise SystemExit(run_import(args[1:]))
+        if args[:1] == ["v3-fill-empty-frames"]:
+            from nadou.v3.fill_frames import run_fill
+
+            raise SystemExit(run_fill(args[1:]))
         if args[:1] == ["v3-copy-frames"]:
             from nadou.v3.w3_import import run_copy
 
@@ -118,6 +122,8 @@ class NadouCommand:
             "python -m nadou import-approved-hitlist --manifest CSV --workbook XLSX --task-id ID "
             "| python -m nadou w2-import [--source DIR] [--force] [--status] "
             "| python -m nadou v3-w3-import [--source DIR] [--full] "
+            "| python -m nadou v3-w3-import --fill-empty-frames [--dry-run] "
+            "| python -m nadou v3-fill-empty-frames [--source DIR] [--dry-run] "
             "| python -m nadou v3-copy-frames | python -m nadou v3-import-rights --titles FILE "
             "| python -m nadou v3-convert-legacy [--apply] "
             "| python -m nadou v3-evidence-timeout [--apply] "

@@ -180,7 +180,36 @@ def run_import(argv: list[str]) -> int:
     parser.add_argument("--no-frames", action="store_true", help="只入库，不拷截图（默认）")
     parser.add_argument("--copy-frames", action="store_true", help="把截图拷到新桶（默认关闭）")
     parser.add_argument("--frames-limit", type=int, default=2000)
+    parser.add_argument(
+        "--fill-empty-frames",
+        action="store_true",
+        help="只给 source_frame_key 为空的记录补对照表路径，不入库、不覆盖已有、不拷帧",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="与 --fill-empty-frames 连用：只统计不写库"
+    )
+    parser.add_argument(
+        "--batch-size", type=int, default=5000, help="--fill-empty-frames 每批提交行数"
+    )
+    parser.add_argument("--log", help="--fill-empty-frames 被改 id 记录文件（JSON，供回滚）")
     args = parser.parse_args(argv)
+    if args.fill_empty_frames:
+        if args.full or args.copy_frames:
+            parser.error("--fill-empty-frames 不能与 --full 或 --copy-frames 同时使用")
+        from nadou.v3.fill_frames import run_fill
+
+        fill_argv = []
+        if args.source:
+            fill_argv += ["--source", args.source]
+        if args.dry_run:
+            fill_argv += ["--dry-run"]
+        if args.batch_size:
+            fill_argv += ["--batch-size", str(args.batch_size)]
+        if args.log:
+            fill_argv += ["--log", args.log]
+        return run_fill(fill_argv)
+    if args.dry_run or args.log:
+        parser.error("--dry-run / --log 只能与 --fill-empty-frames 同时使用")
     if args.copy_frames and args.no_frames:
         parser.error("不能同时使用 --copy-frames 和 --no-frames")
     copy_flag = True if args.copy_frames else False if args.no_frames else None
