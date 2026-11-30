@@ -266,11 +266,17 @@ button.btn {
   width: 100%;
   background: #fff;
   border-radius: 56rpx 56rpx 0 0;
-  padding: 40rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));
+  padding: 40rpx 32rpx 32rpx;
   max-height: 92vh;
   overflow: auto;
   position: relative;
   box-sizing: border-box;
+}
+
+.sheet::after {
+  content: "";
+  display: block;
+  height: env(safe-area-inset-bottom);
 }
 
 .sheet-title {
@@ -360,11 +366,13 @@ button.btn {
 }
 
 .dock-space {
-  height: calc(120rpx + 22px + env(safe-area-inset-bottom) + 36rpx);
+  height: 156rpx;
+  box-sizing: content-box;
+  padding-bottom: calc(22px + env(safe-area-inset-bottom));
 }
 
 .dock-space.tab {
-  height: calc(120rpx + 52px + 16px + env(safe-area-inset-bottom) + 36rpx);
+  padding-bottom: calc(52px + 16px + env(safe-area-inset-bottom));
 }
 
 .stack {
@@ -1450,7 +1458,7 @@ button.btn {
 
 .support-card {
   align-self: stretch;
-  margin: 28rpx 48rpx 200rpx;
+  margin: 28rpx 48rpx 0;
   padding: 24rpx;
   border-radius: 28rpx;
   background: rgba(255, 255, 255, 0.88);

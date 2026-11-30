@@ -20,6 +20,7 @@
       <view class="small" wx:if="{{item.a}}">{{item.a}}</view>
     </view>
   </view>
+  <view wx:if="{{support.ready}}" style="width: 100%; height: 160rpx; padding-bottom: calc(34px + env(safe-area-inset-bottom)); box-sizing: content-box;"></view>
   <view class="done-bar">
     <view class="btn lite" bindtap="home">返回首页</view>
     <view class="btn main" bindtap="records">{{kind === 'evidence' ? '取证记录' : '来源记录'}}</view>

@@ -50,7 +50,8 @@
       <text class="strong">{{item.v}}</text>
     </view>
   </view>
-  <view class="pad" wx:if="{{showService}}" style="margin-bottom: 40rpx;">
+  <view class="pad" wx:if="{{showService}}">
     <view class="btn ice" bindtap="service">联系客服</view>
   </view>
+  <view style="height: 48rpx; padding-bottom: env(safe-area-inset-bottom); box-sizing: content-box;"></view>
 </block>
