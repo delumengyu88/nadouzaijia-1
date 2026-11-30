@@ -53,6 +53,14 @@ class V3Gateway(HttpxWeChatPayGateway):
             _raise_upstream(status, raw)
         return json.loads(raw)
 
+    def close(self, out_trade_no: str) -> None:
+        """APIv3 关单. WeChat answers 204 with no body; anything else is an upstream error."""
+        number = quote(out_trade_no, safe="")
+        body = json.dumps({"mchid": self.config.mchid}, separators=(",", ":")).encode()
+        status, raw = self._call("POST", f"/v3/pay/transactions/out-trade-no/{number}/close", body)
+        if status not in (200, 204):
+            _raise_upstream(status, raw)
+
 
 def build_gateway(config: WeChatPaySettings) -> V3Gateway:
     return V3Gateway(config)

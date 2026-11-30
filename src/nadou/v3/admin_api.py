@@ -18,6 +18,7 @@ from nadou.admin.audit import AuditWriter
 from nadou.admin.auth import ClientAddress, RequestToken, StaffDirectory, StaffSessions
 from nadou.admin.errors import WorkbenchError
 from nadou.admin.passwords import PasswordHasher
+from nadou.admin.phone import PhoneMask
 from nadou.admin.shanghai import ShanghaiDay
 from nadou.models import AuditLog, StaffAccount, User
 from nadou.v3 import data_overview
@@ -48,7 +49,14 @@ from nadou.v3.models import (
     RightsTitle,
     V3Order,
 )
-from nadou.v3.orders import STATUS_TEXT, order_view, start_refund, sync_refund
+from nadou.v3.orders import (
+    PAY_ANOMALY,
+    STATUS_TEXT,
+    close_unpaid,
+    order_view,
+    start_refund,
+    sync_refund,
+)
 from nadou.v3.policy import ConfigError, ConfigStore
 from nadou.v3.storage import storage
 from nadou.v3.support import MAX_QR, qr_key, sniff_image
@@ -92,7 +100,7 @@ class PlatformTypeIn(BaseModel):
 
 class ListingStatusIn(BaseModel):
     status: str = Field(pattern="^(published|excluded)$")
-    reason: str | None = Field(default=None, max_length=100)
+    reason: str | None = Field(default=None, max_length=64)
 
 
 class AdjustIn(BaseModel):
@@ -107,6 +115,40 @@ class BeanRefundIn(BaseModel):
     confirm: bool = False
     request_id: str = Field(min_length=8, max_length=64)
     note: str = Field(min_length=2, max_length=200)
+
+
+class CloseIn(BaseModel):
+    confirm: bool = False
+    reason: str = Field(default="", max_length=200)
+
+
+class ResolveIn(BaseModel):
+    note: str = Field(min_length=2, max_length=200)
+
+
+def open_anomalies(session: Session) -> list[dict]:
+    rows = session.scalars(
+        select(AuditLog)
+        .where(AuditLog.object_type == PAY_ANOMALY)
+        .order_by(AuditLog.created_at, AuditLog.id)
+    ).all()
+    resolved = {r.object_id for r in rows if r.action == "resolve"}
+    out = []
+    for r in rows:
+        if r.action != "paid_after_close" or r.object_id in resolved:
+            continue
+        after = r.after_json or {}
+        out.append(
+            {
+                "order_no": r.object_id,
+                "kind": after.get("kind"),
+                "user_id": after.get("user_id"),
+                "transaction_id": after.get("transaction_id"),
+                "amount_fen": after.get("amount_fen"),
+                "created_at": iso(r.created_at),
+            }
+        )
+    return out
 
 
 class ConfigIn(BaseModel):
@@ -124,6 +166,27 @@ def shanghai_days(day_from: str | None, day_to: str | None):
         return ShanghaiDay.bounds(day_from, day_to)
     except ValueError:
         raise V3Error(422, "bad_date", "日期格式应为 YYYY-MM-DD") from None
+
+
+def mask_phone(phone: str | None) -> str | None:
+    """138****1234. Admin lists and details never carry the full number; staff reveal it on a
+    separate, audited route."""
+    if not phone:
+        return phone
+    if len(phone) >= 7:
+        return phone[:3] + "****" + phone[-4:]
+    return PhoneMask.apply(phone)
+
+
+def masked_order(body: dict) -> dict:
+    if body.get("contact_phone"):
+        body["contact_phone"] = mask_phone(body["contact_phone"])
+        body["contact_phone_masked"] = True
+    return body
+
+
+def _has_frame(r: Listing) -> bool:
+    return bool(r.source_frame_key or r.blur_key)
 
 
 def _listing_view(r: Listing, now) -> dict:
@@ -146,7 +209,7 @@ def _listing_view(r: Listing, now) -> dict:
         "exclude_reason": r.exclude_reason,
         "publish_at": iso(r.publish_at),
         "visible": r.status == "published" and r.publish_at <= now,
-        "has_frame": bool(r.blur_key),
+        "has_frame": _has_frame(r),
         "frame_error": r.frame_error,
         "batch_id": r.batch_id,
     }
@@ -316,7 +379,9 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     def listings(
         q: str | None = None,
         platform_type: str | None = None,
-        state: str | None = Query(None, pattern="^(visible|delayed|excluded|no_frame|rights)$"),
+        state: str | None = Query(
+            None, pattern="^(visible|delayed|excluded|no_frame|with_frame|rights)$"
+        ),
         limit: int = Query(50, ge=1, le=200),
         offset: int = Query(0, ge=0),
         account=Depends(staff),
@@ -338,7 +403,11 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         elif state == "excluded":
             query = query.where(Listing.status == "excluded")
         elif state == "no_frame":
-            query = query.where(Listing.blur_key.is_(None))
+            query = query.where(Listing.source_frame_key.is_(None), Listing.blur_key.is_(None))
+        elif state == "with_frame":
+            query = query.where(
+                or_(Listing.source_frame_key.is_not(None), Listing.blur_key.is_not(None))
+            )
         elif state == "rights":
             query = query.where(Listing.rights_hit.is_(True))
         total = session.scalar(select(func.count()).select_from(query.subquery()))
@@ -352,16 +421,19 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         listing_id: str,
         payload: ListingStatusIn,
         request: Request,
-        account=Depends(staff),
+        account=Depends(admin),
         session: Session = Depends(get_session, scope="function"),
     ):
+        """Admin only: 下架 needs a reason (权利人投诉、识别错误…); 恢复上架 clears it."""
         row = session.get(Listing, listing_id)
         if row is None:
             raise not_found("记录")
+        if payload.status == "excluded" and not (payload.reason or "").strip():
+            raise V3Error(422, "reason_required", "请填写下架原因")
         now = clock()
         before = _listing_view(row, now)
         row.status = payload.status
-        row.exclude_reason = (payload.reason or "manual") if payload.status == "excluded" else None
+        row.exclude_reason = payload.reason.strip() if payload.status == "excluded" else None
         row.updated_at = now
         audit(session, account, request).write(
             "v3_listing", row.id, "status", before, _listing_view(row, now)
@@ -576,7 +648,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         return {u.id: u for u in session.scalars(select(User).where(User.id.in_(ids)))}
 
     def staff_order(order, user):
-        body = order_view(order, staff=True)
+        body = masked_order(order_view(order, staff=True))
         body["display_name"] = user.display_name if user and user.display_name else None
         return body
 
@@ -615,7 +687,10 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         account=Depends(staff),
         session: Session = Depends(get_session, scope="function"),
     ):
-        return evidence_expiring(session, clock(), within_days=within_days)
+        found = evidence_expiring(session, clock(), within_days=within_days)
+        for key in ("soon", "overdue"):
+            found[key] = [masked_order(item) for item in found[key]]
+        return found
 
     @app.get(f"{PREFIX}/orders/export")
     def export_orders(
@@ -720,8 +795,12 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             .limit(100)
         )
         return {
-            **order_view(order, staff=True, pdf_url=pdf),
-            "user": {"id": user.id, "display_name": user.display_name, "phone": user.phone}
+            **masked_order(order_view(order, staff=True, pdf_url=pdf)),
+            "user": {
+                "id": user.id,
+                "display_name": user.display_name,
+                "phone": mask_phone(user.phone),
+            }
             if user
             else None,
             "timeline": [
@@ -744,6 +823,79 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         after = order_view(order, staff=True)
         audit(session, account, request).write("v3_order", order.order_no, action, before, after)
         return after
+
+    @app.get(f"{PREFIX}/orders/{{order_no}}/contact")
+    def order_contact(
+        order_no: str,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """Full contact phone for one order. Every call writes an audit row."""
+        order = session.get(V3Order, order_no)
+        if order is None:
+            raise not_found("订单")
+        user = session.get(User, order.user_id)
+        audit(session, account, request).write(
+            "v3_order",
+            order.order_no,
+            "reveal_contact",
+            None,
+            {"order_no": order.order_no, "phone_tail": (order.contact_phone or "")[-4:]},
+        )
+        return {
+            "order_no": order.order_no,
+            "contact_phone": order.contact_phone,
+            "contact_wechat": order.contact_wechat,
+            "user_phone": user.phone if user else None,
+        }
+
+    @app.post(f"{PREFIX}/orders/{{order_no}}/close")
+    def close_order(
+        order_no: str,
+        payload: CloseIn,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """Admin only. Queries WeChat, closes there, then marks the order 已关闭 here."""
+        if not payload.confirm:
+            raise V3Error(422, "confirm_required", "需要二次确认")
+        order = order_or_404(session, order_no)
+        before = order_view(order, staff=True)
+        result = close_unpaid(session, order, clock())
+        after = order_view(order, staff=True)
+        audit(session, account, request).write(
+            "v3_order",
+            order.order_no,
+            "close" if result["outcome"] == "closed" else "close_found_paid",
+            before,
+            {**after, "trade_state": result["trade_state"], "reason": payload.reason},
+        )
+        return {**result, "order": masked_order(after)}
+
+    @app.get(f"{PREFIX}/pay-anomalies")
+    def pay_anomalies(
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """已关闭却收到支付成功回调的订单。处理（人工退款）后标记已处理。"""
+        return {"items": open_anomalies(session)}
+
+    @app.post(f"{PREFIX}/pay-anomalies/{{order_no}}/resolve")
+    def resolve_anomaly(
+        order_no: str,
+        payload: ResolveIn,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        if not any(a["order_no"] == order_no for a in open_anomalies(session)):
+            raise not_found("待处理的支付异常")
+        audit(session, account, request).write(
+            PAY_ANOMALY, order_no, "resolve", None, {"order_no": order_no, "note": payload.note}
+        )
+        return {"items": open_anomalies(session)}
 
     @app.post(f"{PREFIX}/orders/{{order_no}}/accept")
     def accept(
@@ -913,7 +1065,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                 {
                     "id": u.id,
                     "display_name": u.display_name,
-                    "phone": u.phone,
+                    "phone": mask_phone(u.phone),
                     "created_at": iso(u.created_at),
                     "banned": u.ban_type is not None,
                     "balance": bal or 0,
@@ -943,12 +1095,32 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         return {
             "id": user.id,
             "display_name": user.display_name,
-            "phone": user.phone,
+            "phone": mask_phone(user.phone),
             "created_at": iso(user.created_at),
+            "banned": user.ban_type is not None,
+            "ban_type": user.ban_type,
+            "ban_until": iso(user.ban_until),
+            "ban_reason": user.ban_reason,
             "balance": book.balance(user_id),
             "ledger": [ledger_view(r) for r in book.ledger(user_id, 100)],
-            "orders": [order_view(o, staff=True) for o in orders],
+            "orders": [masked_order(order_view(o, staff=True)) for o in orders],
         }
+
+    @app.get(f"{PREFIX}/users/{{user_id}}/phone")
+    def user_phone(
+        user_id: str,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """Full phone for one user. Every call writes an audit row."""
+        user = session.get(User, user_id)
+        if user is None:
+            raise not_found("用户")
+        audit(session, account, request).write(
+            "v3_user", user.id, "reveal_phone", None, {"phone_tail": (user.phone or "")[-4:]}
+        )
+        return {"id": user.id, "phone": user.phone}
 
     @app.post(f"{PREFIX}/users/{{user_id}}/adjust")
     def adjust(

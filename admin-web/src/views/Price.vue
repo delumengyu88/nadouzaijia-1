@@ -57,16 +57,16 @@
         </div>
 
         <div class="card">
-          <h2>充值套餐 <span class="muted small">用户端显示豆数和折扣，最低五折，最多 8 档</span></h2>
+          <h2>充值套餐 <span class="muted small">按实付金额保存（精确到分）；折扣由实付和豆单价算出，只用于展示。最多 8 档</span></h2>
           <t-table row-key="id" :data="pk" :columns="pkCols" size="medium" table-layout="fixed">
             <template #tier="{ rowIndex }"><b>{{ TIER[rowIndex] }}</b></template>
             <template #title="{ row }"><t-input v-if="admin" v-model="row.title" :placeholder="row.beans + ' 豆'" /><span v-else>{{ row.title || row.beans + ' 豆' }}</span></template>
             <template #beans="{ row }"><num v-model="row.beans" :ro="!admin" :min="1" :width="90" /></template>
-            <template #zhe="{ row }">
-              <t-select v-if="admin" v-model="row.zhe" :options="ZHE" />
-              <span v-else>{{ zheText(row.zhe) }}</span>
+            <template #pay="{ row }">
+              <t-input-number v-if="admin" v-model="row.yuan" :min="0.01" :decimal-places="2" theme="normal" style="width: 130px" suffix="元" />
+              <b v-else>{{ yuan(amountOf(row), 2) }}</b>
             </template>
-            <template #pay="{ row }"><b>{{ yuan(amountOf(row), 2) }}</b><span class="sub-line">折合 {{ perBean(row) }} 元 / 豆</span></template>
+            <template #zhe="{ row }">{{ zheText(zheOf({ beans: row.beans, amount_fen: amountOf(row) }, d.bean_price_fen)) }}<span class="sub-line">折合 {{ perBean(row) }} 元 / 豆</span></template>
             <template #xpay="{ row }"><t-input v-if="admin" v-model="row.xpay_product_id" placeholder="未填写" /><span v-else>{{ row.xpay_product_id || '未填写' }}</span></template>
             <template #state="{ row }">
               <t-tag v-if="sellable(row).ok" theme="success" variant="light" size="small">可售</t-tag>
@@ -173,7 +173,6 @@ const Pick = defineComponent({
 const admin = computed(() => isAdmin());
 const RECHARGE_KEYS = ['recharge_channel_ios', 'recharge_channel_android', 'recharge_channel'];
 const EVIDENCE_KEYS = ['evidence_channel_ios', 'evidence_channel_android', 'evidence_channel'];
-const ZHE = [10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5].map((z) => ({ value: z, label: zheText(z) }));
 const d = ref(null);
 const pk = ref([]);
 const confirmOpen = ref(false);
@@ -182,7 +181,8 @@ const saving = ref(false);
 const beanYuan = computed({ get: () => d.value.bean_price_fen / 100, set: (v) => (d.value.bean_price_fen = Math.round(Number(v) * 100)) });
 const evidenceYuan = computed({ get: () => d.value.evidence_fen / 100, set: (v) => (d.value.evidence_fen = Math.round(Number(v) * 100)) });
 const discountZhe = computed({ get: () => Math.round(d.value.source_discount_rate * 100) / 10, set: (z) => (d.value.source_discount_rate = Math.round(z * 10) / 100) });
-const amountOf = (p) => Math.round((Number(p.beans) || 0) * d.value.bean_price_fen * (p.zhe / 10));
+// The stored price is the truth: the input edits yuan, saved as an exact integer of fen.
+const amountOf = (p) => Math.round((Number(p.yuan) || 0) * 100);
 const perBean = (p) => (p.beans ? (amountOf(p) / p.beans / 100).toFixed(2) : '—');
 const evidenceUses = (ch) => d.value.evidence_channel_ios === ch || d.value.evidence_channel_android === ch;
 const mismatch = computed(() => {
@@ -201,8 +201,8 @@ const pkCols = computed(() => [
   { colKey: 'tier', title: '档位', width: 56 },
   { colKey: 'title', title: '展示名', width: 120 },
   { colKey: 'beans', title: '豆数', width: 110 },
-  { colKey: 'zhe', title: '折扣', width: 110 },
-  { colKey: 'pay', title: '用户实付', width: 130 },
+  { colKey: 'pay', title: '用户实付', width: 160 },
+  { colKey: 'zhe', title: '折扣（自动算出）', width: 140 },
   { colKey: 'xpay', title: '虚拟支付道具编号', width: 160 },
   { colKey: 'state', title: '状态', width: 100 },
   ...(admin.value ? [{ colKey: 'op', title: '操作', width: 130 }] : []),
@@ -215,18 +215,16 @@ const diffCols = [
 
 function init(v) {
   d.value = JSON.parse(JSON.stringify(v));
-  pk.value = (v.packages || []).map((p) => ({ ...p, title: p.title || '', xpay_product_id: p.xpay_product_id || '', zhe: zheOf(p, v.bean_price_fen) }));
+  pk.value = (v.packages || []).map((p) => ({ ...p, title: p.title || '', xpay_product_id: p.xpay_product_id || '', yuan: Number(p.amount_fen) / 100 }));
 }
 function draft() {
   const out = JSON.parse(JSON.stringify(d.value));
   out.packages = pk.value.map((p) => {
-    const { zhe, ...rest } = p;
+    const { yuan: _y, ...rest } = p;
     return { ...rest, kind: rest.kind || 'beans', beans: Number(rest.beans), title: rest.title || rest.beans + ' 豆', amount_fen: amountOf(p) };
   });
-  // Unchanged tiers keep their exact stored amount (avoid rounding noise).
-  out.packages.forEach((p, i) => {
+  out.packages.forEach((p) => {
     const old = (pricing.value.packages || []).find((x) => x.id === p.id);
-    if (old && old.beans === p.beans && pricing.value.bean_price_fen === out.bean_price_fen && Math.abs(zheOf(old, pricing.value.bean_price_fen) - pk.value[i].zhe) < 1e-9) p.amount_fen = old.amount_fen;
     if (old && !old.title && p.title === p.beans + ' 豆') p.title = old.title;
   });
   return out;
@@ -241,12 +239,13 @@ function move(i, dir) { const a = pk.value; [a[i], a[i + dir]] = [a[i + dir], a[
 function remove(i) { pk.value.splice(i, 1); }
 function addTier() {
   const top = Math.max(0, ...pk.value.map((p) => Number(p.beans) || 0));
-  pk.value.push({ id: 'p' + Date.now().toString(36), kind: 'beans', beans: top ? top * 2 : 10, title: '', xpay_product_id: '', zhe: 10 });
+  pk.value.push({ id: 'p' + Date.now().toString(36), kind: 'beans', beans: top ? top * 2 : 10, title: '', xpay_product_id: '', yuan: ((top ? top * 2 : 10) * d.value.bean_price_fen) / 100 });
 }
 const discard = () => init(pricing.value);
 
 function review() {
   if (pk.value.some((p) => !p.beans || p.beans < 1)) return MessagePlugin.warning('每档豆数至少 1');
+  if (pk.value.some((p) => amountOf(p) < 1)) return MessagePlugin.warning('每档实付金额至少 0.01 元');
   if (new Set(pk.value.map((p) => p.beans)).size !== pk.value.length) return MessagePlugin.warning('有两档豆数相同，请调整');
   if (pk.value.length > 8) return MessagePlugin.warning('最多 8 档');
   confirmOpen.value = true;

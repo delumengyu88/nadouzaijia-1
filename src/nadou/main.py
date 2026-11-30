@@ -116,10 +116,12 @@ def create_app(
         return {"status": "ok"}
 
     from nadou.v3.admin_api import register_v3_admin
+    from nadou.v3.admin_web import register_admin_web
     from nadou.v3.api import register_v3, register_xpay_push
 
     register_v3(app, get_session, clock)
     register_v3_admin(app, get_session, clock)
+    register_admin_web(app, get_session, clock)
     legacy = get_settings().legacy_membership
     if not legacy:
         # v3.7: membership / band / invite / legacy search and pay routes are off. Tables

@@ -19,7 +19,8 @@ from types import SimpleNamespace
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from nadou.models import User
+from nadou.admin.audit import AuditWriter
+from nadou.models import AuditLog, User
 from nadou.payments.gateway import WeChatUpstreamError
 from nadou.v3 import pay
 from nadou.v3.beans import BeanBook, Insufficient
@@ -689,7 +690,83 @@ def confirm_jsapi(session: Session, order: V3Order, config, txn: dict, now: date
     if reason is not None:
         logger.warning("v3 payment rejected order=%s reason=%s", order.order_no, reason)
         raise V3Error(400, "pay_mismatch", "支付校验失败", reason=reason)
+    if order.status == "closed":
+        record_paid_after_close(session, order, txn, now)
+        return
     fulfil(session, order, now, txn["transaction_id"])
+
+
+PAY_ANOMALY = "v3_pay_anomaly"
+
+
+def record_paid_after_close(session: Session, order: V3Order, txn: dict, now: datetime) -> None:
+    """WeChat says SUCCESS for an order we already closed. Nothing is credited; one audit row
+    (once per transaction) puts it on the admin home page for a manual refund."""
+    tid = txn.get("transaction_id")
+    seen = session.scalars(
+        select(AuditLog).where(
+            AuditLog.object_type == PAY_ANOMALY,
+            AuditLog.object_id == order.order_no,
+            AuditLog.action == "paid_after_close",
+        )
+    ).all()
+    if any((row.after_json or {}).get("transaction_id") == tid for row in seen):
+        return
+    amount = txn.get("amount") if isinstance(txn.get("amount"), dict) else {}
+    logger.error("v3 paid after close order=%s", order.order_no)
+    AuditWriter(session, now, None, None).write(
+        PAY_ANOMALY,
+        order.order_no,
+        "paid_after_close",
+        {"status": order.status},
+        {
+            "order_no": order.order_no,
+            "kind": order.kind,
+            "user_id": order.user_id,
+            "transaction_id": tid,
+            "amount_fen": amount.get("total", order.amount_fen),
+            "success_time": txn.get("success_time"),
+        },
+    )
+
+
+def close_unpaid(session: Session, order: V3Order, now: datetime) -> dict:
+    """Admin 关单 for an unpaid WeChat Pay order: ask WeChat first, close there, then here.
+
+    Returns ``{"outcome": "closed" | "paid", "trade_state": ...}``. If WeChat says the order
+    was paid after all, it is credited as a normal payment instead of being closed."""
+    order = lock_order(session, order.order_no) or order
+    if order.status != "unpaid":
+        raise V3Error(409, "bad_status", f"当前状态（{STATUS_TEXT[order.status]}）不能关单")
+    if order.channel != "jsapi":
+        raise V3Error(
+            409, "not_jsapi", "只有微信支付的待支付订单能在后台关单，虚拟支付订单不会扣款"
+        )
+    config = pay.pay_config()
+    gateway = pay.build_gateway(config)
+    try:
+        txn = gateway.query(order.order_no)
+    except WeChatUpstreamError as exc:
+        raise pay.upstream(exc, "查询") from None
+    state = txn.get("trade_state") if isinstance(txn, dict) else "NOT_FOUND"
+    if state == "SUCCESS":
+        confirm_jsapi(session, order, config, txn, now)
+        return {"outcome": "paid", "trade_state": state}
+    if state == "USERPAYING":
+        raise V3Error(409, "user_paying", "用户正在付款，请稍后再试")
+    if state not in ("NOTPAY", "CLOSED", "PAYERROR", "REVOKED", "NOT_FOUND"):
+        raise V3Error(409, "bad_trade_state", "微信侧状态不是未支付，暂不能关单")
+    if state in ("NOTPAY", "PAYERROR"):
+        try:
+            gateway.close(order.order_no)
+        except WeChatUpstreamError as exc:
+            raise pay.upstream(exc, "关单") from None
+    order.status = "closed"
+    order.updated_at = now
+    session.flush()
+    return {"outcome": "closed", "trade_state": state}
+
+
 
 
 def handle_jsapi_notify(session: Session, body: bytes, headers, now: datetime) -> None:

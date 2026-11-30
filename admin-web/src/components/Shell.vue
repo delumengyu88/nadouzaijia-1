@@ -6,7 +6,6 @@
         <t-menu-item v-for="m in menus" :key="m.path" :value="m.path">
           <template #icon><component :is="m.icon" /></template>
           {{ m.label }}
-          <t-tag v-if="m.legacy" size="small" variant="outline" class="old">旧版</t-tag>
         </t-menu-item>
       </t-menu>
     </t-aside>
@@ -33,7 +32,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { MessagePlugin } from 'tdesign-vue-next';
 import {
   OrderIcon, MoneyIcon, UserIcon, UploadIcon, BookIcon, ServiceIcon, HistoryIcon,
-  UserCircleIcon, ChevronDownIcon,
+  UserCircleIcon, ChevronDownIcon, HomeIcon, SearchIcon, UsergroupIcon,
 } from 'tdesign-icons-vue-next';
 import { call, session } from '../api.js';
 import { ROLE } from '../dict.js';
@@ -45,13 +44,16 @@ const me = computed(() => session.me || {});
 const pwd = ref(false);
 
 const ALL = [
+  { path: '/home', label: '工作台', icon: HomeIcon },
   { path: '/orders', label: '订单', icon: OrderIcon },
-  { path: '/price', label: '价格配置', icon: MoneyIcon },
   { path: '/users', label: '用户', icon: UserIcon },
-  { path: '/legacy/data', label: '数据入库', icon: UploadIcon, legacy: true },
-  { path: '/legacy/info', label: '数据说明', icon: BookIcon, legacy: true },
-  { path: '/legacy/support', label: '客服设置', icon: ServiceIcon, legacy: true },
-  { path: '/legacy/logs', label: '日志', icon: HistoryIcon, legacy: true, admin: true },
+  { path: '/listings', label: '在架查询', icon: SearchIcon },
+  { path: '/data', label: '数据入库', icon: UploadIcon },
+  { path: '/price', label: '价格配置', icon: MoneyIcon },
+  { path: '/support', label: '客服设置', icon: ServiceIcon },
+  { path: '/info', label: '数据说明', icon: BookIcon },
+  { path: '/staff', label: '员工账号', icon: UsergroupIcon, admin: true },
+  { path: '/logs', label: '操作日志', icon: HistoryIcon, admin: true },
 ];
 const menus = computed(() => ALL.filter((m) => !m.admin || me.value.role === 'admin'));
 const active = computed(() => (menus.value.find((m) => route.path.startsWith(m.path)) || {}).path);
@@ -77,7 +79,6 @@ async function onUser(item) {
 .aside :deep(.t-default-menu) { width: 100% !important; background: transparent; }
 .logo { color: #fff; font-size: 16px; font-weight: 600; padding: 20px 20px 16px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .mark { width: 26px; height: 26px; border-radius: 6px; background: #7af5fe; color: #0b0e13; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
-.old { margin-left: 8px; color: #9ea3ab; border-color: #3a3f47; }
 .main { min-width: 0; height: 100vh; overflow: auto; }
 .header { display: flex; align-items: center; justify-content: space-between; background: var(--td-bg-color-container); padding: 0 16px 0 24px; height: 56px; border-bottom: 1px solid var(--td-component-stroke); position: sticky; top: 0; z-index: 10; }
 .crumb { font-weight: 600; }

@@ -8,6 +8,7 @@
           <span style="flex: 1" />
           <t-button v-if="canUpload" size="small" variant="outline" @click="$emit('upload', o.order_no)">上传交付物</t-button>
           <t-button v-if="canMiss" size="small" theme="danger" variant="outline" @click="$emit('miss', o.order_no)">标记未取回并退款</t-button>
+          <t-button v-if="canClose" size="small" theme="danger" variant="outline" @click="$emit('close-order', o.order_no)">关闭订单</t-button>
         </div>
 
         <h3>基本信息</h3>
@@ -28,9 +29,13 @@
           <t-descriptions :column="1" bordered size="small" :label-style="{ width: '110px' }">
             <t-descriptions-item label="手机">
               <template v-if="o.contact_phone">
-                {{ showPhone ? o.contact_phone : maskPhone(o.contact_phone) }}
-                <t-link theme="primary" hover="color" class="gap" @click="showPhone = !showPhone">{{ showPhone ? '隐藏' : '显示完整' }}</t-link>
-                <t-link theme="primary" hover="color" class="gap" @click="cp(o.contact_phone, '手机号')">复制</t-link>
+                {{ full ? full : o.contact_phone }}
+                <t-link v-if="!full" theme="primary" hover="color" class="gap" @click="reveal">查看完整号码</t-link>
+                <template v-else>
+                  <t-link theme="primary" hover="color" class="gap" @click="full = ''">隐藏</t-link>
+                  <t-link theme="primary" hover="color" class="gap" @click="cp(full, '手机号')">复制</t-link>
+                </template>
+                <span class="sub-line">查看完整号码会记入操作日志</span>
               </template>
               <span v-else class="muted">未留</span>
             </t-descriptions-item>
@@ -75,25 +80,26 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { MessagePlugin } from 'tdesign-vue-next';
-import { call } from '../api.js';
+import { call, isAdmin } from '../api.js';
 import { ACTION, CHANNEL, KIND } from '../dict.js';
-import { copy, maskPhone, time, userLabel } from '../format.js';
+import { copy, time, userLabel } from '../format.js';
 import { packageTitle } from './pricing.js';
 import { paid } from './money.js';
 import OrderNo from './OrderNo.vue';
 import StatusTag from './StatusTag.vue';
 
 const props = defineProps({ visible: Boolean, orderNo: String });
-const emit = defineEmits(['update:visible', 'changed', 'upload', 'miss', 'user']);
+const emit = defineEmits(['update:visible', 'changed', 'upload', 'miss', 'close-order', 'user']);
 const o = ref(null);
 const loading = ref(false);
 const saving = ref(false);
 const note = ref('');
-const showPhone = ref(false);
+const full = ref('');
 
 const service = computed(() => o.value && (o.value.kind === 'evidence' || o.value.kind === 'source'));
 const d = computed(() => (o.value && o.value.deliverable) || {});
 const canUpload = computed(() => service.value && o.value.status === 'accepted');
+const canClose = computed(() => o.value && isAdmin() && o.value.status === 'unpaid' && o.value.channel === 'jsapi');
 const canMiss = computed(() => o.value && o.value.kind === 'evidence' && ['pending', 'accepted'].includes(o.value.status));
 const content = computed(() => {
   if (!o.value) return '';
@@ -104,7 +110,7 @@ const content = computed(() => {
 async function load() {
   if (!props.visible || !props.orderNo) return;
   loading.value = true;
-  showPhone.value = false;
+  full.value = '';
   try {
     o.value = await call('/orders/' + props.orderNo);
     note.value = o.value.staff_note || '';
@@ -112,6 +118,12 @@ async function load() {
 }
 watch(() => [props.visible, props.orderNo], load, { immediate: true });
 
+async function reveal() {
+  try {
+    const r = await call(`/orders/${o.value.order_no}/contact`);
+    full.value = r.contact_phone || '';
+  } catch (e) { MessagePlugin.error(e.message); }
+}
 const cp = (v, what) => copy(v, () => MessagePlugin.success(what + '已复制'));
 async function saveNote() {
   saving.value = true;
