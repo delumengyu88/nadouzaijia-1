@@ -41,22 +41,28 @@ def parse_titles(body: bytes, content_type: str) -> dict:
 
 
 def search_report(result: dict) -> bytes:
-    """One row per listing. Locked rows stay masked in the file too."""
+    """One row per exact listing. Fuzzy programs are left out of the file.
+
+    A query whose snapshot has only fuzzy programs, or none, is one 未命中 row.
+    Locked rows stay masked in the file too.
+    """
     wb = Workbook()
     ws = wb.active
     ws.title = "检索结果"
     ws.append(["检索词", "节目", "匹配", "是否解锁", "平台", "平台类型", "上架日期/时间"])
     for q in result["results"]:
-        if not q["programs"]:
+        programs = [p for p in q.get("programs") or [] if p.get("match") == "exact"]
+        if not programs:
             ws.append([q["query"], "", "未命中", "", "", "", ""])
-        for p in q["programs"]:
+            continue
+        for p in programs:
             for x in p["listings"]:
                 if p["unlocked"]:
                     ws.append(
                         [
                             q["query"],
                             p["program_name"],
-                            "精准" if p["match"] == "exact" else "模糊",
+                            "精准",
                             "是",
                             x["platform_name"],
                             x["platform_type"],
@@ -68,7 +74,7 @@ def search_report(result: dict) -> bytes:
                         [
                             q["query"],
                             p["program_name"],
-                            "精准" if p["match"] == "exact" else "模糊",
+                            "精准",
                             "否",
                             x["platform_label"],
                             x["platform_type"],

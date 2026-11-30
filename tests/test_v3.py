@@ -2,11 +2,13 @@
 
 import json
 from datetime import timedelta
+from io import BytesIO
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 from sqlalchemy import func, select
 
 from nadou.admin.auth import StaffDirectory
@@ -16,6 +18,7 @@ from nadou.db import Database
 from nadou.main import create_app
 from nadou.models import User
 from nadou.v3 import samples
+from nadou.v3.files import search_report
 from nadou.v3.frames_copy import copy_frames
 from nadou.v3.ingest import (
     MatrixImporter,
@@ -25,11 +28,11 @@ from nadou.v3.ingest import (
     replace_rights,
 )
 from nadou.v3.matching import RightsIndex, compact, masked_label, match_kind
-from nadou.v3.models import BeanAccount, BeanLedger, Listing, V3Order
+from nadou.v3.models import BeanAccount, BeanLedger, Listing, SearchRecord, V3Order
 from nadou.v3.policy import ConfigStore
 from nadou.v3.recognize_client import set_recognize_client
 from nadou.v3.recognize_storage import set_recognize_storage
-from nadou.v3.search import LOCKED_KEYS, Images, Searcher
+from nadou.v3.search import LOCKED_KEYS, Images, Searcher, exact_program_names
 from nadou.v3.storage import MemoryStorage, set_storage
 from nadou.v3.title_index import TitleIndex
 from tests.conftest import MutableClock
@@ -342,6 +345,144 @@ def _search(env, headers, names):
     r = env.client.post("/api/v3/search", json={"names": names}, headers=headers)
     assert r.status_code == 200, r.text
     return r.json()
+
+
+def _report_rows(blob: bytes) -> list[tuple]:
+    sheet = load_workbook(BytesIO(blob)).active
+    return [
+        tuple("" if cell is None else cell for cell in row)
+        for row in sheet.iter_rows(values_only=True)
+    ]
+
+
+def test_exact_program_names_ignores_fuzzy_and_counts_a_program_once():
+    snapshot = [
+        {
+            "query": "甲",
+            "programs": [
+                {"program_name": "甲", "match": "exact"},
+                {"program_name": "甲 第二季", "match": "fuzzy"},
+            ],
+        },
+        {"query": "甲再搜", "programs": [{"program_name": "甲", "match": "exact"}]},
+        {"query": "只有模糊", "programs": [{"program_name": "丙版", "match": "fuzzy"}]},
+        {"query": "空", "programs": []},
+    ]
+    assert exact_program_names(snapshot) == {"甲"}
+    assert exact_program_names(None) == set()
+    assert exact_program_names([]) == set()
+
+
+def test_search_report_exports_exact_only_and_fuzzy_only_queries_as_misses():
+    blob = search_report(
+        {
+            "results": [
+                {
+                    "query": "人民的名义",
+                    "hit": True,
+                    "programs": [
+                        {
+                            "program_name": "人民的名义",
+                            "match": "exact",
+                            "unlocked": False,
+                            "listings": [
+                                {
+                                    "platform_label": "XXXX有线",
+                                    "platform_type": "有线",
+                                    "period": "近3个月内",
+                                }
+                            ],
+                        },
+                        {
+                            "program_name": "人民的名义TV版",
+                            "match": "fuzzy",
+                            "unlocked": True,
+                            "listings": [
+                                {
+                                    "platform_name": "不应出现的平台",
+                                    "platform_type": "OTT",
+                                    "first_seen_on": "2026-02-02",
+                                }
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "query": "只有模糊",
+                    "hit": True,
+                    "programs": [
+                        {
+                            "program_name": "只有模糊版",
+                            "match": "fuzzy",
+                            "unlocked": False,
+                            "listings": [
+                                {
+                                    "platform_label": "XXXX有线",
+                                    "platform_type": "有线",
+                                    "period": "近3个月内",
+                                }
+                            ],
+                        }
+                    ],
+                },
+                {"query": "完全没有", "hit": False, "programs": []},
+            ]
+        }
+    )
+    rows = _report_rows(blob)
+    assert rows[0] == ("检索词", "节目", "匹配", "是否解锁", "平台", "平台类型", "上架日期/时间")
+    assert rows[1:] == [
+        ("人民的名义", "人民的名义", "精准", "否", "XXXX有线", "有线", "近3个月内"),
+        ("只有模糊", "", "未命中", "", "", "", ""),
+        ("完全没有", "", "未命中", "", "", "", ""),
+    ]
+    flat = " ".join(str(cell) for row in rows for cell in row if cell)
+    assert "人民的名义TV版" not in flat
+    assert "不应出现的平台" not in flat
+    assert "只有模糊版" not in flat
+
+
+def test_hit_programs_counts_exact_only_and_history_recomputes_old_rows(env):
+    _ingest(env.session, env.clock.now, env.store)
+    _named_listing(env, program_name="狂飙 第二季", program_title="狂飙 第二季")
+    _, headers = env.user()
+    found = _search(env, headers, ["狂飙", "庆余年", "没有这个节目"])
+    by_query = {row["query"]: row for row in found["results"]}
+    kinds = {p["match"] for p in by_query["狂飙"]["programs"]}
+    assert kinds == {"exact", "fuzzy"}
+    assert by_query["庆余年"]["programs"][0]["match"] == "fuzzy"
+    assert by_query["庆余年"]["programs"][0]["platform_count"] > 0
+    assert by_query["没有这个节目"]["hit"] is False
+    assert found["hit_programs"] == 1
+    assert set(found["locked_programs"]) == {"狂飙", "狂飙 第二季", "庆余年 第二季"}
+    sid = found["search_id"]
+
+    env.session.expire_all()
+    record = env.session.get(SearchRecord, sid)
+    assert record is not None and record.hit_programs == 1
+    record.hit_programs = 9
+    env.session.commit()
+
+    listed = env.client.get("/api/v3/searches", headers=headers).json()
+    item = next(row for row in listed["items"] if row["search_id"] == sid)
+    assert item["hit_programs"] == 1
+    detail = env.client.get(f"/api/v3/searches/{sid}", headers=headers).json()
+    assert detail["hit_programs"] == 1
+    assert detail["results"][0]["programs"]
+    env.session.expire_all()
+    assert env.session.get(SearchRecord, sid).hit_programs == 9
+
+    exported = env.client.get(f"/api/v3/searches/{sid}/export", headers=headers)
+    assert exported.status_code == 200, exported.text
+    rows = _report_rows(exported.content)
+    queries = {row[0] for row in rows[1:]}
+    assert queries == {"狂飙", "庆余年", "没有这个节目"}
+    assert all(row[2] == "精准" for row in rows[1:] if row[0] == "狂飙")
+    assert ("庆余年", "", "未命中", "", "", "", "") in rows
+    assert ("没有这个节目", "", "未命中", "", "", "", "") in rows
+    flat = " ".join(str(cell) for row in rows for cell in row if cell)
+    assert "第二季" not in flat
+    assert "模糊" not in flat
 
 
 def test_unlock_quote_confirm_deduct_once_and_reveal(env):
