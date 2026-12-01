@@ -57,3 +57,31 @@ export const C = {
   fixed: (colKey, title, width, o = {}) => col(colKey, title, width, { kind: 'nowrap', ...o }),
   ops: (title, groups, o = {}) => col('op', title, opsWidth(groups, o.size), { kind: 'ops', fixed: 'right', ...o }),
 };
+
+// 窄屏时让某一列（如订单的「实付」）在不横向滚动时也完整可见，不被右侧固定列压住。
+// 只在表格放不下、要横向滚动时生效：按需把 shrink 里的长文本列收窄（不低于给定最小宽），
+// 收窄量 = 「从第一列到 key 列的宽度 + 右侧固定列宽 + 固定列阴影留白」超出表格可视宽的部分。
+// 表格放得下时（1280、1440 等）原样返回，列宽不变。
+export const FIXED_SHADOW = 16;
+export function keepVisible(cols, boxWidth, key, shrink) {
+  if (!boxWidth) return cols;
+  const total = cols.reduce((s, c) => s + c.width, 0);
+  if (total <= boxWidth) return cols;
+  const idx = cols.findIndex((c) => c.colKey === key);
+  if (idx < 0) return cols;
+  const fixedRight = cols.filter((c) => c.fixed === 'right').reduce((s, c) => s + c.width, 0);
+  const need = cols.slice(0, idx + 1).reduce((s, c) => s + c.width, 0) + fixedRight + FIXED_SHADOW - boxWidth;
+  if (need <= 0) return cols;
+  const slack = cols.map((c) => (shrink[c.colKey] ? Math.max(0, c.width - shrink[c.colKey]) : 0));
+  const room = slack.reduce((s, x) => s + x, 0);
+  if (!room) return cols;
+  const cut = Math.min(need, room);
+  let left = cut;
+  const out = cols.map((c, i) => {
+    if (!slack[i]) return c;
+    const d = Math.min(slack[i], Math.ceil((cut * slack[i]) / room), left);
+    left -= d;
+    return { ...c, width: c.width - d };
+  });
+  return out;
+}
