@@ -24,7 +24,7 @@
     <template is="clearShot" data="{{shot: row.shot, missing: !row.image_url}}" />
     <view class="grow">
       <view class="pg-nm">{{row.platform_name}}</view>
-      <view class="small" wx:if="{{row.last_seen_on}}">上架日期 {{row.last_seen_on}}</view>
+      <view class="small" wx:if="{{row.first_seen_on || row.last_seen_on}}"><text wx:if="{{row.first_seen_on}}">首次上架 {{row.first_seen_on}}</text><text wx:if="{{row.first_seen_on && row.last_seen_on}}"> · </text><text wx:if="{{row.last_seen_on}}">最近上架 {{row.last_seen_on}}</text></view>
       <view class="mt">
         <text class="chip {{row.match === 'fuzzy' ? 'line' : 'ice'}}" wx:if="{{row.matchText}}">{{row.matchText}}</text>
         <text class="small"> {{fmt.book(item.program_name)}}</text>

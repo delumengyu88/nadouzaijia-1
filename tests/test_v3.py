@@ -4,6 +4,7 @@ import json
 from datetime import timedelta
 from io import BytesIO
 from types import SimpleNamespace
+from urllib.parse import quote
 from uuid import uuid4
 
 import pytest
@@ -430,11 +431,13 @@ def test_search_report_exports_exact_only_and_fuzzy_only_queries_as_misses():
         }
     )
     rows = _report_rows(blob)
-    assert rows[0] == ("检索词", "节目", "匹配", "是否解锁", "平台", "平台类型", "上架日期/时间")
+    assert rows[0] == (
+        "检索词", "节目", "匹配", "是否解锁", "平台", "平台类型", "首次上架", "最近上架"
+    )
     assert rows[1:] == [
-        ("人民的名义", "人民的名义", "精准", "否", "XXXX有线", "有线", "近3个月内"),
-        ("只有模糊", "", "未命中", "", "", "", ""),
-        ("完全没有", "", "未命中", "", "", "", ""),
+        ("人民的名义", "人民的名义", "精准", "否", "XXXX有线", "有线", "", "近3个月内"),
+        ("只有模糊", "", "未命中", "", "", "", "", ""),
+        ("完全没有", "", "未命中", "", "", "", "", ""),
     ]
     flat = " ".join(str(cell) for row in rows for cell in row if cell)
     assert "人民的名义TV版" not in flat
@@ -476,12 +479,17 @@ def test_hit_programs_counts_exact_only_and_history_recomputes_old_rows(env):
 
     exported = env.client.get(f"/api/v3/searches/{sid}/export", headers=headers)
     assert exported.status_code == 200, exported.text
+    # 2026-11-21 12:00 Beijing: the file name is local time, not UTC
+    assert "202611211200" in exported.headers["content-disposition"]
     rows = _report_rows(exported.content)
-    queries = {row[0] for row in rows[1:]}
+    assert rows[0][0].startswith("导出时间：2026-11-21 12:00（北京时间）")
+    assert "数据更新至：" in rows[0][0] and "线索仅供参考，以平台实际为准" in rows[0][0]
+    assert rows[1][-2:] == ("首次上架", "最近上架")
+    queries = {row[0] for row in rows[2:]}
     assert queries == {"狂飙", "庆余年", "没有这个节目"}
-    assert all(row[2] == "精准" for row in rows[1:] if row[0] == "狂飙")
-    assert ("庆余年", "", "未命中", "", "", "", "") in rows
-    assert ("没有这个节目", "", "未命中", "", "", "", "") in rows
+    assert all(row[2] == "精准" for row in rows[2:] if row[0] == "狂飙")
+    assert ("庆余年", "", "未命中", "", "", "", "", "") in rows
+    assert ("没有这个节目", "", "未命中", "", "", "", "", "") in rows
     flat = " ".join(str(cell) for row in rows for cell in row if cell)
     assert "第二季" not in flat
     assert "模糊" not in flat
@@ -654,7 +662,7 @@ def test_clue_export_lists_unlocked_platforms_only(env):
     user, headers = env.user()
     empty = env.client.get("/api/v3/clues/export", headers=headers)
     assert empty.status_code == 200 and empty.content[:2] == b"PK"
-    assert _report_rows(empty.content)[1][0] == "暂无已解锁的节目"
+    assert _report_rows(empty.content)[2][0] == "暂无已解锁的节目"
     assert env.client.get("/api/v3/clues/export").status_code == 401
 
     _beans(env, user, 5)
@@ -666,18 +674,23 @@ def test_clue_export_lists_unlocked_platforms_only(env):
     xlsx = env.client.get("/api/v3/clues/export", headers=headers)
     assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
     assert "attachment" in xlsx.headers["content-disposition"]
+    assert "%E7%BA%BF%E7%B4%A2%E8%AE%B0%E5%BD%95-202611211200.xlsx" in (
+        xlsx.headers["content-disposition"]
+    )
     rows = _report_rows(xlsx.content)
-    assert rows[0][0] == "节目" and len(rows) - 1 == len(clues) > 0
-    assert {row[0] for row in rows[1:]} == {"狂飙"}
-    assert {row[2] for row in rows[1:]} == {c["platform_name"] for c in clues}
+    assert rows[0][0].startswith("导出时间：") and "线索仅供参考" in rows[0][0]
+    assert rows[1][0] == "节目" and len(rows) - 2 == len(clues) > 0
+    assert {row[0] for row in rows[2:]} == {"狂飙"}
+    assert {row[2] for row in rows[2:]} == {c["platform_name"] for c in clues}
     assert "http" not in " ".join(str(cell) for row in rows for cell in row if cell)
 
     one = env.client.get("/api/v3/clues/export", params={"program_name": "狂飙"}, headers=headers)
     assert len(_report_rows(one.content)) == len(rows)
+    assert quote("线索记录-狂飙-202611211200.xlsx") in one.headers["content-disposition"]
     none = env.client.get(
         "/api/v3/clues/export", params={"program_name": "庆余年"}, headers=headers
     )
-    assert _report_rows(none.content)[1][0] == "暂无已解锁的节目"
+    assert _report_rows(none.content)[2][0] == "暂无已解锁的节目"
 
 
 def test_permanent_unlock_scope_survives_a_new_search(env):

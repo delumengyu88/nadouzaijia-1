@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from nadou.auth import UserSessions
 from nadou.models import User
 from nadou.payments.notify_io import notify_body
-from nadou.v3 import files
+from nadou.v3 import clue_shots, files
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
@@ -232,9 +232,10 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         record = own_search(session, user.id, search_id)
         access = Access(session, user.id, now, Policy.load(session), search_id=record.id)
         body = Searcher(session, now, Images(None, 0)).replay(record, access)
-        name = f"检索结果-{record.created_at.strftime('%Y%m%d%H%M')}.xlsx"
+        meta = files.report_meta(now, data_updated_to(session, now))
+        name = f"检索结果-{files.report_stamp(record.created_at)}.xlsx"
         return Response(
-            files.search_report(body),
+            files.search_report(body, meta),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={
                 **NO_STORE,
@@ -480,10 +481,35 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         items, _ = clue_items(session, user, Images(None, 0), None, 0)
         if program_name:
             items = [i for i in items if i["program_name"] == program_name]
-        stamp = clock().strftime("%Y%m%d%H%M")
-        name = f"线索记录-{stamp}.xlsx"
+        ids = list(dict.fromkeys(i["listing_id"] for i in items))
+        listed = (
+            {r.id: r for r in session.scalars(select(Listing).where(Listing.id.in_(ids)))}
+            if ids
+            else {}
+        )
+        sources = [
+            clue_shots.ShotSource(lid, listed[lid].shot_key, listed[lid].source_frame_key)
+            for lid in ids
+            if lid in listed
+        ]
+        store = storage()
+
+        def fetch(source: clue_shots.ShotSource) -> bytes | None:
+            data = store.get(source.shot_key) if (store is not None and source.shot_key) else None
+            if not data and source.source_frame_key:
+                data = fetch_source_frame(source.source_frame_key)
+            return data
+
+        thumbs = clue_shots.fetch_thumbs(sources, fetch)
+        now = clock()
+        meta = files.report_meta(now, data_updated_to(session, now))
+        stamp = files.report_stamp(now)
+        if program_name:
+            name = f"线索记录-{files.safe_filename_part(program_name)}-{stamp}.xlsx"
+        else:
+            name = f"线索记录-{stamp}.xlsx"
         return Response(
-            files.clue_report(items),
+            files.clue_report(items, thumbs, meta),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={
                 **NO_STORE,
