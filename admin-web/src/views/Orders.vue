@@ -14,7 +14,7 @@
       </t-tab-panel>
     </t-tabs>
 
-    <div class="card">
+    <div ref="card" class="card">
       <div class="filters">
         <t-input v-model="f.q" clearable :placeholder="kind === 'recharge' || kind === 'unlock' ? '订单号 / 昵称' : '订单号 / 昵称 / 手机 / 微信 / 节目名'" style="width: 300px" @enter="search">
           <template #prefix-icon><search-icon /></template>
@@ -84,7 +84,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
 import { ChevronDownIcon, DownloadIcon, SearchIcon } from 'tdesign-icons-vue-next';
@@ -93,7 +93,7 @@ import { CHANNEL, KIND, KIND_CHANNELS, KIND_STATUSES, STATUS } from '../dict.js'
 import { maskPhone, time, userLabel, yuan } from '../format.js';
 import { loadPricing, packageTitle } from '../components/pricing.js';
 import { paid } from '../components/money.js';
-import { C, MORE, W } from '../components/table.js';
+import { C, MORE, W, keepVisible } from '../components/table.js';
 import OrderNo from '../components/OrderNo.vue';
 import StatusTag from '../components/StatusTag.vue';
 import OrderDrawer from '../components/OrderDrawer.vue';
@@ -135,7 +135,7 @@ const columns = computed(() => {
   const service = k === 'evidence' || k === 'source';
   // 操作列宽按这一页可能出现的按钮组合算：取证/来源最宽是「上传交付物 + 更多」，充值管理员有「查询退款 + 更多」。
   const ops = service ? [['上传交付物', MORE], ['完成交付', MORE]] : k === 'recharge' ? [['查询退款', MORE], ['详情', MORE]] : [['详情']];
-  return [
+  const cols = [
     C.orderNo(),
     C.text('user', service ? '用户 · 联系方式' : '用户', W.user),
     C.text('content', service ? '节目 · 平台' : k === 'recharge' ? '套餐' : '节目', 184),
@@ -144,7 +144,20 @@ const columns = computed(() => {
     C.status('status', '状态', k === 'evidence' ? 104 : W.status),
     C.ops('操作', ops),
   ];
+  // 1024 等窄屏表格要横向滚动时，收窄「用户」「节目」列，让「实付 / 消耗」列不滚动也完整可见、不被固定的操作列压住。
+  return keepVisible(cols, boxWidth.value, 'paid', { user: 140, content: 120 });
 });
+
+// 表格可视宽度（卡片内容区宽），窗口或侧栏变化时跟着变。
+const card = ref(null);
+const boxWidth = ref(0);
+let ro = null;
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !card.value) return;
+  ro = new ResizeObserver((es) => { boxWidth.value = Math.floor(es[0].contentRect.width); });
+  ro.observe(card.value);
+});
+onBeforeUnmount(() => { if (ro) ro.disconnect(); });
 
 function contentText(o) {
   if (o.kind === 'recharge') return packageTitle(o.package_id || (o.items && o.items[0] && o.items[0].package_id));
