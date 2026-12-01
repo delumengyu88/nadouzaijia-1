@@ -1,4 +1,5 @@
 var request = require('./request')
+var media = require('../utils/media')
 
 function requestId() {
   var raw = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2)
@@ -58,11 +59,11 @@ function clues(limit, offset) {
   return request('/api/v3/clues', { limit: limit || 50, offset: offset || 0 })
 }
 
-function exportClues() {
-  // TODO(api): 线索记录整单下载。接口文档只有 GET /api/v3/clues，没有导出路径。
-  var error = new Error('整单下载接口尚未提供')
-  error.code = 'clue_export_unavailable'
-  return Promise.reject(error)
+function exportClues(programName) {
+  // 线索记录整单下载 / 单个节目下载：GET /api/v3/clues/export[?program_name=]，返回 xlsx。
+  var url = '/api/v3/clues/export'
+  if (programName) url += '?program_name=' + encodeURIComponent(programName)
+  return media.openDoc(url, 'xlsx')
 }
 
 function listing(id) {
