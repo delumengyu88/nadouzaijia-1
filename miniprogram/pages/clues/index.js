@@ -103,8 +103,15 @@ Page({
     if (match) url += '&match=' + match
     wx.navigateTo({ url: url })
   },
-  download: function () {
-    api.exportClues().catch(ui.fail)
+  download: function (e) {
+    var name = (e && e.currentTarget && e.currentTarget.dataset.name) || ''
+    ui.loading(true)
+    api.exportClues(name).then(function () {
+      ui.loading(false)
+    }, function (error) {
+      ui.loading(false)
+      ui.fail(error)
+    })
   },
   back: function () { nav.back('/pages/me/index') }
 })

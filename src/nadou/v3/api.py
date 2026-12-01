@@ -373,18 +373,16 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         )
         return JSONResponse({"items": [order_view(o) for o in rows]}, headers=NO_STORE)
 
-    @app.get("/api/v3/clues")
-    def clues(
-        limit: int = Query(50, ge=1, le=200),
-        offset: int = Query(0, ge=0),
-        user: User = Depends(user_dep),
-        session: Session = Depends(get_session, scope="function"),
-    ):
-        """线索记录: unlocked platforms. Search scope uses the original snapshot, no new data."""
+    def clue_items(
+        session: Session, user: User, img, limit: int | None, offset: int
+    ) -> tuple[list[dict], int | None]:
+        """线索记录 rows. Search scope uses the original snapshot, no new data.
+
+        Returns (items, total). total is only known in search scope.
+        """
         now = clock()
         policy = Policy.load(session)
         data = ConfigStore.get(session, "data")
-        img = images(session)
         if policy.unlock_scope == "search":
             from nadou.v3.models import SearchRecord
 
@@ -435,9 +433,9 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                             **unlocked_listing(row, img),
                         }
                     )
-            return JSONResponse(
-                {"items": items[offset : offset + limit], "total": len(items)}, headers=NO_STORE
-            )
+            if limit is None:
+                return items[offset:], len(items)
+            return items[offset : offset + limit], len(items)
         names = list(
             session.scalars(
                 select(ProgramUnlock.program_name)
@@ -445,20 +443,52 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                 .order_by(ProgramUnlock.created_at.desc())
             )
         )
-        rows = (
-            session.scalars(
-                select(Listing)
-                .where(Listing.program_name.in_(names), *visible(now, data["require_frame"]))
-                .order_by(Listing.program_name, Listing.platform_type, Listing.id)
-                .limit(limit)
-                .offset(offset)
-            )
-            if names
-            else []
+        if not names:
+            return [], None
+        stmt = (
+            select(Listing)
+            .where(Listing.program_name.in_(names), *visible(now, data["require_frame"]))
+            .order_by(Listing.program_name, Listing.platform_type, Listing.id)
+            .offset(offset)
         )
-        return JSONResponse(
-            {"items": [{"program_name": r.program_name, **unlocked_listing(r, img)} for r in rows]},
-            headers=NO_STORE,
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        rows = session.scalars(stmt)
+        return [{"program_name": r.program_name, **unlocked_listing(r, img)} for r in rows], None
+
+    @app.get("/api/v3/clues")
+    def clues(
+        limit: int = Query(50, ge=1, le=200),
+        offset: int = Query(0, ge=0),
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """线索记录: unlocked platforms. Search scope uses the original snapshot, no new data."""
+        items, total = clue_items(session, user, images(session), limit, offset)
+        body: dict = {"items": items}
+        if total is not None:
+            body["total"] = total
+        return JSONResponse(body, headers=NO_STORE)
+
+    @app.get("/api/v3/clues/export")
+    def clues_export(
+        program_name: str | None = Query(None, max_length=200),
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """线索记录整单下载 / 单个节目下载 (xlsx). Only unlocked platforms, no image links."""
+        items, _ = clue_items(session, user, Images(None, 0), None, 0)
+        if program_name:
+            items = [i for i in items if i["program_name"] == program_name]
+        stamp = clock().strftime("%Y%m%d%H%M")
+        name = f"线索记录-{stamp}.xlsx"
+        return Response(
+            files.clue_report(items),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                **NO_STORE,
+                "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}",
+            },
         )
 
     @app.get("/api/v3/listings/{listing_id}")

@@ -649,6 +649,37 @@ def test_unlock_quote_confirm_deduct_once_and_reveal(env):
     assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
 
 
+def test_clue_export_lists_unlocked_platforms_only(env):
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    empty = env.client.get("/api/v3/clues/export", headers=headers)
+    assert empty.status_code == 200 and empty.content[:2] == b"PK"
+    assert _report_rows(empty.content)[1][0] == "暂无已解锁的节目"
+    assert env.client.get("/api/v3/clues/export").status_code == 401
+
+    _beans(env, user, 5)
+    sid = _search(env, headers, ["狂飙", "庆余年"])["search_id"]
+    body = {"programs": ["狂飙"], "search_id": sid, "request_id": "req-clue-export"}
+    assert env.client.post("/api/v3/unlock", json=body, headers=headers).status_code == 200
+
+    clues = env.client.get("/api/v3/clues", headers=headers).json()["items"]
+    xlsx = env.client.get("/api/v3/clues/export", headers=headers)
+    assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
+    assert "attachment" in xlsx.headers["content-disposition"]
+    rows = _report_rows(xlsx.content)
+    assert rows[0][0] == "节目" and len(rows) - 1 == len(clues) > 0
+    assert {row[0] for row in rows[1:]} == {"狂飙"}
+    assert {row[2] for row in rows[1:]} == {c["platform_name"] for c in clues}
+    assert "http" not in " ".join(str(cell) for row in rows for cell in row if cell)
+
+    one = env.client.get("/api/v3/clues/export", params={"program_name": "狂飙"}, headers=headers)
+    assert len(_report_rows(one.content)) == len(rows)
+    none = env.client.get(
+        "/api/v3/clues/export", params={"program_name": "庆余年"}, headers=headers
+    )
+    assert _report_rows(none.content)[1][0] == "暂无已解锁的节目"
+
+
 def test_permanent_unlock_scope_survives_a_new_search(env):
     ConfigStore.put(env.session, "pricing", {"unlock_scope": "permanent"}, env.clock.now, "t")
     env.session.commit()
