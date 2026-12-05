@@ -193,7 +193,7 @@ def test_audit_log_paging_filters_and_chinese(env):  # noqa: F811
     assert page["total"] == 3 and len(page["items"]) == 2
     item = page["items"][0]
     assert item["summary"] == "修改价格配置"
-    assert item["changes"] == [{"label": "解锁（豆/节目）", "before": "3", "after": "4"}]
+    assert item["changes"] == [{"label": "解锁（灵石/节目）", "before": "3", "after": "4"}]
     nxt = c.get(f"{ADMIN}/audit-logs?group=config&limit=2&offset=2", headers=env.admin).json()
     assert len(nxt["items"]) == 1
     assert c.get(f"{ADMIN}/audit-logs?actor=nobody", headers=env.admin).json()["total"] == 0

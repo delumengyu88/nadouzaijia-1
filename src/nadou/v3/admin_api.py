@@ -28,6 +28,7 @@ from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.evidence_timeout import expiring as evidence_expiring
 from nadou.v3.fmt import iso
+from nadou.v3.gifts import staff_page as gift_staff_page
 from nadou.v3.ingest import (
     IngestError,
     MatrixImporter,
@@ -60,10 +61,21 @@ from nadou.v3.orders import (
 from nadou.v3.policy import ConfigError, ConfigStore
 from nadou.v3.storage import storage
 from nadou.v3.support import MAX_QR, qr_key, sniff_image
+from nadou.v3.uid import format_uid, parse_uid
 
 PREFIX = "/api/v1/admin/v3"
-KIND_TEXT = {"evidence": "委托取证", "source": "获取来源", "unlock": "解锁", "recharge": "充值"}
-CHANNEL_TEXT = {"beans": "扣豆", "jsapi": "微信支付", "xpay": "虚拟支付"}
+KIND_TEXT = {
+    "evidence": "委托取证",
+    "source": "获取来源",
+    "unlock": "解锁",
+    "recharge": "充值",
+}
+CHANNEL_TEXT = {
+    "beans": "扣灵石",
+    "member": "会员次数",
+    "jsapi": "微信支付",
+    "xpay": "虚拟支付",
+}
 MAX_PDF = 20 * 1024 * 1024
 MAX_UPLOAD = 200 * 1024 * 1024
 
@@ -90,8 +102,10 @@ class NoteIn(BaseModel):
 
 
 class RefundIn(BaseModel):
-    reason: str = Field(default="未取回", max_length=200)
+    reason: str = Field(default="取证失败", max_length=200)
     confirm: bool = False
+    # 默认按取证失败扣款（下单时快照，默认 ¥200）后退回；full=true 全额退（如我方原因）。
+    full: bool = False
 
 
 class PlatformTypeIn(BaseModel):
@@ -658,7 +672,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
 
     @app.get(f"{PREFIX}/orders")
     def orders(
-        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge)$"),
+        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge|report)$"),
         status: str | None = None,
         q: str | None = None,
         channel: str | None = Query(None, pattern="^(beans|jsapi|xpay)$"),
@@ -695,7 +709,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     @app.get(f"{PREFIX}/orders/export")
     def export_orders(
         request: Request,
-        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge)$"),
+        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge|report)$"),
         status: str | None = None,
         q: str | None = None,
         channel: str | None = Query(None, pattern="^(beans|jsapi|xpay)$"),
@@ -715,7 +729,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             "通道",
             "用户",
             "节目/内容",
-            "豆",
+            "灵石",
             "金额(元)",
             "下单时间",
             "支付时间",
@@ -989,7 +1003,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             request,
             order_no,
             "not_retrieved",
-            lambda order, now: start_refund(session, order, payload.reason, now),
+            lambda order, now: start_refund(session, order, payload.reason, now, full=payload.full),
         )
         session.commit()
         return result
@@ -1052,9 +1066,11 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         ).outerjoin(BeanAccount, BeanAccount.user_id == User.id)
         if q:
             like = f"%{q.strip()}%"
-            query = query.where(
-                or_(User.id.like(like), User.display_name.like(like), User.phone.like(like))
-            )
+            conds = [User.id.like(like), User.display_name.like(like), User.phone.like(like)]
+            no = parse_uid(q) if q.strip().upper().startswith("SENH") else None
+            if no is not None:
+                conds = [User.public_no == no]
+            query = query.where(or_(*conds))
         total = session.scalar(select(func.count()).select_from(query.subquery()))
         rows = session.execute(
             query.order_by(User.created_at.desc()).limit(limit).offset(offset)
@@ -1064,6 +1080,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             "items": [
                 {
                     "id": u.id,
+                    "uid": format_uid(u.public_no),
                     "display_name": u.display_name,
                     "phone": mask_phone(u.phone),
                     "created_at": iso(u.created_at),
@@ -1094,6 +1111,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         )
         return {
             "id": user.id,
+            "uid": format_uid(user.public_no),
             "display_name": user.display_name,
             "phone": mask_phone(user.phone),
             "created_at": iso(user.created_at),
@@ -1273,6 +1291,21 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             raise not_found("二维码")
         media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
         return Response(data, media_type=media, headers={"Cache-Control": "no-store"})
+
+    # ------------------------------------------------------------ 红包管理（用户送灵石，只读）
+
+    @app.get(f"{PREFIX}/gifts")
+    def gift_list(
+        limit: int = Query(50, ge=1, le=200),
+        offset: int = Query(0, ge=0),
+        status: str | None = Query(None, pattern="^(pending|claimed|refunded)$"),
+        q: str | None = Query(None, max_length=16),
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        result = gift_staff_page(session, clock(), limit, offset, status, q)
+        session.commit()
+        return result
 
     @app.exception_handler(ConfigError)
     def config_error(request, exc: ConfigError):

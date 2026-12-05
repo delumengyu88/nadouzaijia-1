@@ -79,11 +79,11 @@ def process(session: Session, now: datetime, *, apply: bool) -> dict:
             if order is None or order.status not in WATCH:
                 continue
             reason = (
-                "超过交付期限未取回，系统自动退回豆"
+                "超过交付期限未取回，系统自动退回灵石"
                 if order.channel == "beans"
                 else "超过交付期限未取回，系统自动原路退款"
             )
-            start_refund(session, order, reason, now)
+            start_refund(session, order, reason, now, full=True)
             actioned.append(order.order_no)
         session.flush()
     summary["applied"] = len(actioned)
@@ -94,11 +94,9 @@ def process(session: Session, now: datetime, *, apply: bool) -> dict:
 def run(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="v3-evidence-timeout",
-        description="列出即将超时的取证订单；加 --apply 且开关打开时自动退款（豆订单退豆）",
+        description="列出即将超时的取证订单；加 --apply 且开关打开时自动退款（灵石订单退灵石）",
     )
-    parser.add_argument(
-        "--apply", action="store_true", help="开关打开时真正发起退款"
-    )
+    parser.add_argument("--apply", action="store_true", help="开关打开时真正发起退款")
     parser.add_argument("--within-days", type=int, default=7, help="即将超时的提前天数，默认 7")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)

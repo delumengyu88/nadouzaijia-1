@@ -38,20 +38,25 @@ ROLE_TEXT = {"admin": "管理员", "support": "客服"}
 LOG_GROUPS = {
     "orders": ("订单", ("v3_order", "v3_order_export", "v3_pay_anomaly")),
     "config": ("价格与配置", ("v3_config",)),
-    "users": ("用户与豆", ("v3_beans", "v3_user", "user")),
+    "users": ("用户与灵石", ("v3_beans", "v3_user", "user")),
     "data": ("在架数据", ("v3_ingest", "v3_listing", "v3_platform", "v3_rights")),
     "staff": ("员工与登录", ("staff_account", "staff_session", "staff_lock")),
 }
 CONFIG_TEXT = {"pricing": "价格配置", "data": "数据配置", "support": "客服设置"}
-KIND_TEXT = {"evidence": "委托取证", "source": "获取来源", "unlock": "解锁", "recharge": "充值"}
+KIND_TEXT = {
+    "evidence": "委托取证",
+    "source": "获取来源",
+    "unlock": "解锁",
+    "recharge": "充值",
+}
 FIELD_TEXT = {
     # pricing
-    "bean_price_fen": "豆单价（分）",
-    "unlock_beans": "解锁（豆/节目）",
-    "source_beans": "获取来源（豆/条）",
+    "bean_price_fen": "灵石单价（分）",
+    "unlock_beans": "解锁（灵石/节目）",
+    "source_beans": "获取来源（灵石/条）",
     "source_discount_rate": "同平台多节目折扣",
     "source_discount_min_programs": "折扣起点（节目数）",
-    "evidence_price_beans": "委托取证（豆/条）",
+    "evidence_price_beans": "委托取证（灵石/条）",
     "evidence_fen": "委托取证微信价（分）",
     "evidence_refund_days": "取证退款有效期（天）",
     "packages": "充值套餐",
@@ -86,7 +91,7 @@ FIELD_TEXT = {
     # orders / users
     "status": "状态",
     "staff_note": "内部备注",
-    "balance": "豆余额",
+    "balance": "灵石余额",
     "role": "角色",
     "platform_type": "平台类型",
     "exclude_reason": "下架原因",
@@ -148,7 +153,7 @@ def _show(key: str, value) -> str:
         return f"¥{value / 100:.2f}"
     if key == "packages" and isinstance(value, list):
         return "；".join(
-            f"{p.get('beans')} 豆 ¥{(p.get('amount_fen') or 0) / 100:.2f}"
+            f"{p.get('beans')} 灵石 ¥{(p.get('amount_fen') or 0) / 100:.2f}"
             for p in value
             if isinstance(p, dict)
         )
@@ -220,12 +225,14 @@ def describe(row: AuditLog, names: dict | None = None) -> str:
             sign = "+" if isinstance(delta, int) and delta > 0 else ""
             note = after.get("note") or ""
             return (
-                f"调整豆余额 {sign}{delta} 豆（{note}）" if note else f"调整豆余额 {sign}{delta} 豆"
+                f"调整灵石余额 {sign}{delta} 灵石（{note}）"
+                if note
+                else f"调整灵石余额 {sign}{delta} 灵石"
             )
         if a == "bean_refund":
             fen = after.get("amount_fen") or 0
-            return f"退豆 {after.get('beans', 0)} 豆，退款 ¥{fen / 100:.2f}"
-        return "豆余额变动"
+            return f"退灵石 {after.get('beans', 0)} 灵石，退款 ¥{fen / 100:.2f}"
+        return "灵石余额变动"
     if t == "v3_user" and a == "reveal_phone":
         return "查看用户完整手机号"
     if t == "user":

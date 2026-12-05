@@ -80,6 +80,9 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(32), unique=True)
     wechat_openid: Mapped[str | None] = mapped_column(String(64), unique=True)
     display_name: Mapped[str | None] = mapped_column(String(64))
+    # 3.9 对外用户号：显示为 SENH + 5 位数字（nadou.v3.uid）。注册后首次取用时分配，
+    # 老用户在迁移 0038 里按注册顺序补发。
+    public_no: Mapped[int | None] = mapped_column(Integer, unique=True)
     ban_type: Mapped[str | None] = mapped_column(String(16))
     ban_reason: Mapped[str | None] = mapped_column(String(500))
     ban_until: Mapped[datetime | None] = mapped_column(AwareDateTime)

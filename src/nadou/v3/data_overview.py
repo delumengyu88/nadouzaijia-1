@@ -124,6 +124,13 @@ def compute(session: Session, now: datetime) -> dict:
             "evidence_fen": pricing["evidence_fen"],
             "evidence_price_beans": pricing["evidence_price_beans"],
             "evidence_refund_days": pricing["evidence_refund_days"],
+            "gem_fen": pricing["gem_fen"],
+            "source_unit_fen": pricing["source_unit_fen"],
+            "source_bulk_fen": pricing["source_bulk_fen"],
+            "source_bulk_min": pricing["source_bulk_min"],
+            "evidence_tiers": pricing["evidence_tiers"],
+            "evidence_fail_fee_fen": pricing["evidence_fail_fee_fen"],
+            "member_tiers": pricing["member_tiers"],
             **Policy(pricing).channels_public(),
         },
         "recognize": {

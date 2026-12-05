@@ -174,7 +174,7 @@ def _print(lines: list[ConvertLine], *, apply_mode: bool) -> None:
     skipped = sum(1 for row in lines if row.status == "skipped")
     verb = "已入账" if apply_mode else "将入账"
     print(
-        f"# {len(lines)} 笔：{verb} {would} 豆；已折算 {already} 笔；跳过 {skipped} 笔。"
+        f"# {len(lines)} 笔：{verb} {would} 灵石；已折算 {already} 笔；跳过 {skipped} 笔。"
         + ("" if apply_mode else " 加 --apply 才会写入。")
     )
 
@@ -182,9 +182,11 @@ def _print(lines: list[ConvertLine], *, apply_mode: bool) -> None:
 def run(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="v3-convert-legacy",
-        description="把仍在有效期的老会员剩余天数折成豆。默认为 dry-run。",
+        description="把仍在有效期的老会员剩余天数折成灵石。默认为 dry-run。",
     )
-    parser.add_argument("--apply", action="store_true", help="真正写入豆流水（可重复执行，不重发）")
+    parser.add_argument(
+        "--apply", action="store_true", help="真正写入灵石流水（可重复执行，不重发）"
+    )
     parser.add_argument("--json", action="store_true", help="输出 JSON 而不是表格")
     args = parser.parse_args(argv)
     from datetime import datetime as dt

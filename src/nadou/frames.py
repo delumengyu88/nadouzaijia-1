@@ -109,7 +109,7 @@ class FrameImage:
 
     WIDTH = 600
     TARGET_BYTES = 50 * 1024
-    MARK = "那豆在架"
+    MARK = "小律飞刀"
 
     @staticmethod
     def prepare(raw: bytes) -> PreparedFrame:

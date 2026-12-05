@@ -4,10 +4,12 @@ Channel per order type comes from pricing config (``recharge_channel``,
 ``evidence_channel``, ``source_channel``): ``jsapi`` = WeChat Pay merchant, ``xpay`` =
 小程序虚拟支付. The order keeps the channel it was created with.
 
-* recharge: unpaid → paid (beans credited or pass extended once) | closed.
-* source: beans mode deducts at once → pending; rmb mode unpaid → pending. Then
-  accepted → done. No refund (功能清单 v3.8 第 7 条).
-* evidence: unpaid → pending → accepted → done, or not retrieved → refunding → refunded.
+* recharge: unpaid → paid (灵石 credited or a member tier granted once) | closed.
+  灵石 is bought by quantity (1 灵石 = ``gem_fen``); members by tier. Channel per OS.
+* source: WeChat Pay (jsapi) only, unpaid → pending → accepted → done. ¥199 per record,
+  ¥99 each when one platform has 2+ records in the order. No refund.
+* evidence: WeChat Pay (jsapi) only, four turnaround tiers. unpaid → pending → accepted →
+  done, or failed → refunding → refunded (amount minus ``evidence_fail_fee_fen``).
 """
 
 import logging
@@ -22,13 +24,18 @@ from sqlalchemy.orm import Session
 from nadou.admin.audit import AuditWriter
 from nadou.models import AuditLog, User
 from nadou.payments.gateway import WeChatUpstreamError
-from nadou.v3 import pay
-from nadou.v3.beans import BeanBook, Insufficient
+from nadou.v3 import members, pay
+from nadou.v3.beans import BeanBook
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
 from nadou.v3.models import AccessPass, Listing, V3Order
-from nadou.v3.policy import Policy
-from nadou.v3.search import Access, listing_for_user, listing_orderable, new_order_no
+from nadou.v3.policy import Policy, evidence_tier
+from nadou.v3.search import (
+    Access,
+    listing_for_user,
+    listing_orderable,
+    new_order_no,
+)
 
 logger = logging.getLogger("nadou.v3.orders")
 
@@ -64,6 +71,16 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
     }
     if order.kind == "recharge":
         body["package_id"] = order.package_id
+    if order.kind == "recharge":
+        item = (order.items or [{}])[0]
+        body["item_kind"] = item.get("kind")
+        if item.get("kind") == "pass":
+            body["tier_id"] = item.get("tier_id")
+            body["title"] = item.get("title")
+        elif order.package_id == "gem":
+            body["qty"] = item.get("qty") or order.beans
+    if order.kind == "unlock":
+        body["paid_with"] = "member" if order.channel == "member" else "beans"
     if order.kind in ("source", "evidence"):
         body["deliverable"] = (
             {
@@ -78,6 +95,13 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
         )
     if order.kind == "evidence":
         body["refund_reason"] = order.refund_reason
+        snap = order.price_snapshot or {}
+        tier = snap.get("tier") or {}
+        body["tier_id"] = tier.get("id")
+        body["tier_title"] = tier.get("title")
+        body["tier_hours"] = tier.get("hours")
+        body["fail_fee_fen"] = snap.get("fail_fee_fen")
+        body["refund_fen"] = snap.get("refund_fen")
     if order.kind in ("evidence", "source"):
         body["contact_phone"] = order.contact_phone
         body["contact_wechat"] = order.contact_wechat
@@ -218,8 +242,13 @@ class Orders:
         order.xpay_product_id = product_id
         self.session.add(order)
         self.session.flush()
-        goods = SimpleNamespace(amount_fen=order.amount_fen, code=xpay_attach(order))
-        return {"virtual_payment": gateway.purchase(goods, product_id, order.order_no, session_key)}
+        qty = xpay_quantity(order)
+        goods = SimpleNamespace(amount_fen=order.amount_fen // qty, code=xpay_attach(order))
+        return {
+            "virtual_payment": gateway.purchase(
+                goods, product_id, order.order_no, session_key, quantity=qty
+            )
+        }
 
     def _require_contact(
         self,
@@ -232,9 +261,7 @@ class Orders:
             normalize_optional_text(
                 contact_wechat, limit=64, code="wechat_too_long", label="微信号"
             ),
-            normalize_optional_text(
-                contact_note, limit=200, code="note_too_long", label="备注"
-            ),
+            normalize_optional_text(contact_note, limit=200, code="note_too_long", label="备注"),
         )
 
     def _new(self, kind: str, channel: str, prefix: str, **fields) -> V3Order:
@@ -259,13 +286,20 @@ class Orders:
         return_to: str | None,
         code: str | None,
         client_os: str | None = None,
+        qty: int = 1,
     ) -> dict:
+        """Buy 灵石 by quantity (package ``gem``). The old 10/50/100 packages are off sale."""
         prior = self._prior(request_id, "recharge")
         if prior is not None:
             return {"order": order_view(prior), "replayed": True}
-        package = self.policy.package(package_id)
-        if package is None:
-            raise V3Error(422, "bad_package", "套餐不存在")
+        if package_id != "gem":
+            if self.policy.package(package_id) is None:
+                raise V3Error(422, "bad_package", "套餐不存在")
+            raise V3Error(409, "package_off_sale", "该套餐已下架，请按个购买灵石或开通会员")
+        max_qty = int(self.policy.c["gem_max_qty"])
+        if not isinstance(qty, int) or isinstance(qty, bool) or not 1 <= qty <= max_qty:
+            raise V3Error(422, "bad_qty", f"一次可买 1–{max_qty} 个灵石")
+        unit = int(self.policy.c["gem_fen"])
         channel = self.policy.channel_for("recharge", client_os)
         order = self._new(
             "recharge",
@@ -273,23 +307,61 @@ class Orders:
             "NR",
             status="unpaid",
             request_id=request_id,
-            beans=package.get("beans") or 0,
-            amount_fen=package["amount_fen"],
-            package_id=package["id"],
+            beans=qty,
+            amount_fen=unit * qty,
+            package_id="gem",
             return_to=(return_to or "")[:300] or None,
-            items=[
-                {
-                    "package_id": package["id"],
-                    "kind": package["kind"],
-                    "beans": package.get("beans"),
-                    "days": package.get("days"),
-                }
-            ],
-            price_snapshot={"package": package, "bean_price_fen": self.policy.c["bean_price_fen"]},
+            items=[{"package_id": "gem", "kind": "beans", "beans": qty, "qty": qty}],
+            price_snapshot={"gem_fen": unit, "qty": qty},
         )
-        title = package.get("title") or package["id"]
         payload = self._start_payment(
-            order, f"那豆在架-{title}", code, package.get("xpay_product_id")
+            order,
+            f"小律飞刀-灵石 ×{qty}",
+            code,
+            self.policy.c.get("gem_xpay_product_id") or None,
+        )
+        return {"order": order_view(order), **payload}
+
+    # ------------------------------------------------------------ member
+
+    def create_member(
+        self,
+        tier_id: str,
+        request_id: str | None,
+        code: str | None = None,
+        client_os: str | None = None,
+    ) -> dict:
+        """购买一档会员（手动续费）。不能降档；升档/续费规则见 members.grant。"""
+        prior = self._prior(request_id, "recharge")
+        if prior is not None:
+            return {"order": order_view(prior), "replayed": True}
+        tier = members.tier_of(self.policy.c, tier_id)
+        members.check_purchase(self.session, self.user.id, self.policy.c, tier, self.now)
+        item = {
+            "package_id": "member",
+            "kind": "pass",
+            "beans": None,
+            "tier_id": tier["id"],
+            "title": tier["title"],
+            "days": int(tier["days"]),
+            "view_quota": int(tier["view_quota"]),
+            "download_quota": int(tier["download_quota"]),
+        }
+        channel = self.policy.channel_for("recharge", client_os)
+        order = self._new(
+            "recharge",
+            channel,
+            "NM",
+            status="unpaid",
+            request_id=request_id,
+            beans=0,
+            amount_fen=int(tier["amount_fen"]),
+            package_id="member",
+            items=[item],
+            price_snapshot={"tier": dict(tier)},
+        )
+        payload = self._start_payment(
+            order, f"小律飞刀-{tier['title']}", code, tier.get("xpay_product_id") or None
         )
         return {"order": order_view(order), **payload}
 
@@ -314,49 +386,45 @@ class Orders:
 
     def source_quote(self, listing_ids: list[str]) -> dict:
         listings = self._source_listings(listing_ids)
-        quote = self.policy.source_quote([(x.id, x.program_name, x.platform_raw) for x in listings])
-        by_id = {x.id: x for x in listings}
         owned = self.source_owned_pairs()
-        items = []
-        total = 0
-        owned_n = 0
-        for line in quote.lines:
-            listing = by_id[line.listing_id]
-            already = (listing.program_name, listing.platform_raw) in owned or (
-                listing.program_name,
-                listing.platform_name,
+
+        def is_owned(x: Listing) -> bool:
+            return (x.program_name, x.platform_raw) in owned or (
+                x.program_name,
+                x.platform_name,
             ) in owned
-            price = 0 if already else line.price
-            if already:
-                owned_n += 1
-            else:
-                total += price
+
+        charged = [x for x in listings if not is_owned(x)]
+        quote = self.policy.source_quote(
+            [(x.id, x.program_name, x.platform_name or x.platform_raw) for x in charged]
+        )
+        lines = {line.listing_id: line for line in quote.lines}
+        items = []
+        for listing in listings:
+            line = lines.get(listing.id)
             items.append(
                 {
                     **_item(listing),
-                    "price": price,
-                    "list_price": line.list_price,
-                    "discounted": line.discounted and not already,
-                    "already_purchased": already,
+                    "price": line.price if line else 0,
+                    "list_price": line.list_price
+                    if line
+                    else int(self.policy.c["source_unit_fen"]),
+                    "discounted": bool(line and line.discounted),
+                    "already_purchased": line is None,
                 }
             )
-        rule = "already_purchased" if owned_n == len(items) else quote.rule
-        balance = self.book.balance(self.user.id)
-        body = {
-            "unit": quote.unit,
-            "rule": rule,
-            "discount_applied": quote.discount_applied and owned_n < len(items),
+        owned_n = len(listings) - len(charged)
+        return {
+            "unit": "fen",
+            "rule": "already_purchased" if not charged else quote.rule,
+            "discount_applied": quote.discount_applied,
+            "unit_fen": int(self.policy.c["source_unit_fen"]),
+            "bulk_fen": int(self.policy.c["source_bulk_fen"]),
+            "bulk_min": int(self.policy.c["source_bulk_min"]),
             "items": items,
-            "total": total,
+            "total": quote.total,
             "already_purchased": owned_n,
         }
-        if quote.unit == "beans":
-            body.update(
-                balance=balance,
-                after=balance - total,
-                shortfall=max(0, total - balance),
-            )
-        return body
 
     def _source_listings(self, listing_ids: list[str]) -> list[Listing]:
         ids = list(dict.fromkeys(i for i in listing_ids if i))
@@ -387,6 +455,14 @@ class Orders:
         quote = self.source_quote(listing_ids)
         if expected_total is not None and expected_total != quote["total"]:
             raise V3Error(409, "quote_changed", "价格已变化，请重新确认", total=quote["total"])
+        if quote["total"] == 0:
+            return {
+                "order": None,
+                "replayed": False,
+                "already_purchased": True,
+                "items": quote["items"],
+                "total": 0,
+            }
         items = [
             {
                 k: it[k]
@@ -398,75 +474,23 @@ class Orders:
                     "price",
                     "list_price",
                     "discounted",
-                    "already_purchased",
                 )
             }
             for it in quote["items"]
+            if not it["already_purchased"]
         ]
         snapshot = {
             "rule": quote["rule"],
-            "unit": quote["unit"],
-            "source_beans": self.policy.c["source_beans"],
-            "source_fen": self.policy.c["source_fen"],
-            "discount_rate": self.policy.c["source_discount_rate"],
+            "unit": "fen",
+            "source_unit_fen": quote["unit_fen"],
+            "source_bulk_fen": quote["bulk_fen"],
+            "source_bulk_min": quote["bulk_min"],
         }
-        if quote["unit"] == "beans":
-            balance = self.book.balance(self.user.id)
-            if quote["total"] == 0:
-                return {
-                    "order": None,
-                    "balance": balance,
-                    "replayed": False,
-                    "already_purchased": True,
-                    "items": quote["items"],
-                    "total": 0,
-                }
-            phone, wechat, note = self._require_contact(
-                contact_phone, contact_wechat, contact_note
-            )
-            if balance < quote["total"]:
-                raise Insufficient(quote["total"], balance)
-            # Persist only newly charged items on the order.
-            items = [it for it in items if not it.get("already_purchased")]
-            order = self._new(
-                "source",
-                "beans",
-                "NS",
-                status="pending",
-                request_id=request_id,
-                beans=quote["total"],
-                items=items,
-                price_snapshot=snapshot,
-                paid_at=self.now,
-                contact_phone=phone,
-                contact_wechat=wechat,
-                contact_note=note,
-            )
-            self.session.add(order)
-            self.session.flush()
-            self.book.apply(
-                self.user.id,
-                -quote["total"],
-                "source",
-                f"source:{request_id}",
-                order_no=order.order_no,
-                note=f"获取来源 {len(items)} 条",
-            )
-            return {
-                "order": order_view(order),
-                "balance": self.book.balance(self.user.id),
-                "replayed": False,
-            }
-        channel = self.policy.c["source_channel"]
-        if channel == "xpay":
-            # Virtual-goods items have a fixed price; per-order discounts cannot map to one item.
-            raise V3Error(503, "xpay_not_supported", "按元计价的来源订单暂只支持微信支付")
-        phone, wechat, note = self._require_contact(
-            contact_phone, contact_wechat, contact_note
-        )
+        phone, wechat, note = self._require_contact(contact_phone, contact_wechat, contact_note)
+        # 查看来源只走微信支付（不能用灵石或会员次数抵）。
         order = self._new(
             "source",
-            channel,
+            "jsapi",
             "NS",
             status="unpaid",
             request_id=request_id,
@@ -477,7 +501,7 @@ class Orders:
             contact_wechat=wechat,
             contact_note=note,
         )
-        payload = self._start_payment(order, f"那豆在架-来源 {len(items)} 条", code, None)
+        payload = self._start_payment(order, f"小律飞刀-来源 {len(items)} 条", code, None)
         return {"order": order_view(order), **payload}
 
     # ------------------------------------------------------------ evidence
@@ -489,23 +513,21 @@ class Orders:
         code: str | None,
         client_os: str | None = None,
         *,
+        tier_id: str | None = None,
         contact_phone: str | None = None,
         contact_wechat: str | None = None,
         contact_note: str | None = None,
     ) -> dict:
+        """委托取证：按档位定价，只走微信支付。失败扣 evidence_fail_fee_fen，其余原路退回。"""
         prior = self._prior(request_id, "evidence")
         if prior is not None:
-            out = {"order": order_view(prior), "replayed": True}
-            if prior.channel == "beans":
-                out["balance"] = self.book.balance(self.user.id)
-            return out
+            return {"order": order_view(prior), "replayed": True}
         phone = normalize_contact_phone(contact_phone)
         wechat = normalize_optional_text(
             contact_wechat, limit=64, code="wechat_too_long", label="微信号"
         )
-        note = normalize_optional_text(
-            contact_note, limit=200, code="note_too_long", label="备注"
-        )
+        note = normalize_optional_text(contact_note, limit=200, code="note_too_long", label="备注")
+        tier = dict(evidence_tier(self.policy.c, tier_id))
         listing = self._unlocked_listing(listing_id)
         busy = self.session.scalar(
             select(V3Order.order_no)
@@ -519,72 +541,29 @@ class Orders:
         )
         if busy:
             raise V3Error(409, "duplicate_open_order", "该平台已有处理中的取证订单", order_no=busy)
-        channel = self.policy.channel_for("evidence", client_os)
-        if channel == "beans":
-            beans = int(self.policy.c["evidence_price_beans"])
-            balance = self.book.balance(self.user.id)
-            if balance < beans:
-                raise Insufficient(beans, balance)
-            order = self._new(
-                "evidence",
-                "beans",
-                "NE",
-                status="pending",
-                request_id=request_id,
-                beans=beans,
-                amount_fen=0,
-                listing_id=listing.id,
-                program_name=listing.program_name,
-                items=[_item(listing)],
-                price_snapshot={
-                    "evidence_price_beans": beans,
-                    "refund_days": self.policy.c["evidence_refund_days"],
-                },
-                paid_at=self.now,
-                contact_phone=phone,
-                contact_wechat=wechat,
-                contact_note=note,
-            )
-            self.session.add(order)
-            self.session.flush()
-            ledger_key = f"evidence:{request_id}" if request_id else f"order:{order.order_no}"
-            self.book.apply(
-                self.user.id,
-                -beans,
-                "evidence",
-                ledger_key,
-                order_no=order.order_no,
-                note=f"委托取证 {listing.program_name}",
-            )
-            return {
-                "order": order_view(order),
-                "balance": self.book.balance(self.user.id),
-                "replayed": False,
-            }
-        amount = self.policy.evidence_fen(listing.network_type)
+        amount = int(tier["amount_fen"])
+        fee = min(int(self.policy.c["evidence_fail_fee_fen"]), amount)
         order = self._new(
             "evidence",
-            channel,
+            "jsapi",
             "NE",
             status="unpaid",
             request_id=request_id,
             amount_fen=amount,
             listing_id=listing.id,
             program_name=listing.program_name,
-            items=[_item(listing)],
+            items=[{**_item(listing), "tier_id": tier["id"], "tier_title": tier["title"]}],
             price_snapshot={
                 "evidence_fen": amount,
-                "refund_days": self.policy.c["evidence_refund_days"],
+                "tier": tier,
+                "fail_fee_fen": fee,
             },
             contact_phone=phone,
             contact_wechat=wechat,
             contact_note=note,
         )
         payload = self._start_payment(
-            order,
-            f"那豆在架-委托取证 {listing.program_name}",
-            code,
-            self.policy.c.get("evidence_xpay_product_id") or None,
+            order, f"小律飞刀-委托取证 {listing.program_name}", code, None
         )
         return {"order": order_view(order), **payload}
 
@@ -607,6 +586,13 @@ class Orders:
         return {"order": order_view(order), "balance": self.book.balance(self.user.id)}
 
 
+def xpay_quantity(order: V3Order) -> int:
+    """灵石 orders are bought by quantity; every other xpay order is one item."""
+    if order.kind == "recharge" and order.package_id == "gem":
+        return max(1, int((order.items or [{}])[0].get("qty") or order.beans or 1))
+    return 1
+
+
 def xpay_attach(order: V3Order) -> str:
     return f"v3:{order.kind}"
 
@@ -623,7 +609,9 @@ def fulfil(session: Session, order: V3Order, now: datetime, transaction_id: str)
     order.updated_at = now
     if order.kind == "recharge":
         item = (order.items or [{}])[0]
-        if item.get("kind", "beans") == "pass":
+        if item.get("kind", "beans") == "pass" and item.get("tier_id"):
+            members.grant(session, order.user_id, item, order.order_no, now)
+        elif item.get("kind", "beans") == "pass":
             current = session.scalar(
                 select(AccessPass.expires_at)
                 .where(AccessPass.user_id == order.user_id, AccessPass.expires_at > now)
@@ -648,13 +636,18 @@ def fulfil(session: Session, order: V3Order, now: datetime, transaction_id: str)
                 "recharge",
                 f"order:{order.order_no}",
                 order_no=order.order_no,
-                note=f"充值 {order.beans} 豆",
+                note=f"购买 {order.beans} 灵石",
             )
         order.status = "paid"
         order.completed_at = now
     else:
         order.status = "pending"
     session.flush()
+
+
+def member_state(session: Session, user_id: str, now: datetime, pricing: dict) -> dict:
+    """会员状态、剩余次数与续费提醒（小程序内提示）。"""
+    return members.state(session, user_id, now, pricing)
 
 
 def _txn_reason(order: V3Order, config, txn: dict, user: User | None) -> str | None:
@@ -767,8 +760,6 @@ def close_unpaid(session: Session, order: V3Order, now: datetime) -> dict:
     return {"outcome": "closed", "trade_state": state}
 
 
-
-
 def handle_jsapi_notify(session: Session, body: bytes, headers, now: datetime) -> None:
     config = pay.pay_config()
     txn = pay.decrypt_notify(config, body, headers, now)
@@ -782,11 +773,27 @@ def handle_jsapi_notify(session: Session, body: bytes, headers, now: datetime) -
 # ---------------------------------------------------------------- refunds (evidence)
 
 
-def start_refund(session: Session, order: V3Order, reason: str, now: datetime) -> None:
+def refund_amount(order: V3Order, *, full: bool = False) -> int:
+    """取证失败退款额：实付减失败扣款（下单时快照）。旧单没有快照的全额退。"""
+    snap = order.price_snapshot or {}
+    if full or snap.get("fail_fee_fen") is None:
+        return order.amount_fen
+    return max(0, order.amount_fen - int(snap["fail_fee_fen"]))
+
+
+def start_refund(
+    session: Session, order: V3Order, reason: str, now: datetime, *, full: bool = False
+) -> None:
+    """取证失败退款。默认扣下单时的失败扣款，其余原路退回；full=True 全额退（员工手动）。"""
     if order.kind != "evidence":
         raise V3Error(409, "not_refundable", "只有取证订单可退款")
     if order.status not in ("pending", "accepted"):
         raise V3Error(409, "bad_status", f"当前状态（{STATUS_TEXT[order.status]}）不能退款")
+    if order.channel != "beans":
+        refund_fen = refund_amount(order, full=full)
+        snap = dict(order.price_snapshot or {})
+        snap["refund_fen"] = refund_fen
+        order.price_snapshot = snap
     order.refund_reason = (reason or "未取回")[:200]
     order.refund_requested_at = now
     order.refund_no = order.refund_no or f"RF{order.order_no}"[:32]
@@ -813,7 +820,9 @@ def start_refund(session: Session, order: V3Order, reason: str, now: datetime) -
                 out_trade_no=order.order_no,
                 out_refund_no=order.refund_no,
                 total_fen=order.amount_fen,
-                refund_fen=order.amount_fen,
+                refund_fen=refund_amount(order, full=full)
+                if (order.price_snapshot or {}).get("refund_fen") is None
+                else int(order.price_snapshot["refund_fen"]),
                 reason=order.refund_reason,
                 notify_url=pay.refund_notify_url(config),
             )
@@ -925,7 +934,7 @@ def handle_xpay_event(session: Session, event: dict, now: datetime) -> bool:
             event.get("Env") != order.xpay_env
             or not isinstance(goods, dict)
             or goods.get("ProductId") != order.xpay_product_id
-            or goods.get("Quantity") != 1
+            or goods.get("Quantity") != xpay_quantity(order)
             or goods.get("ActualPrice") != order.amount_fen
             or goods.get("Attach") != xpay_attach(order)
         ):
@@ -941,7 +950,8 @@ def handle_xpay_event(session: Session, event: dict, now: datetime) -> bool:
     # xpay_refund_notify: only evidence orders are refundable.
     if event.get("RetCode") != 0:
         return True
-    if remote.get("left_fee") != 0 or event.get("RefundFee") != order.amount_fen:
+    expected = int((order.price_snapshot or {}).get("refund_fen") or order.amount_fen)
+    if remote.get("left_fee") != order.amount_fen - expected or event.get("RefundFee") != expected:
         raise HTTPException(409, "退款金额待核实")
     if order.status in ("pending", "accepted", "refunding"):
         order.status = "refunded"

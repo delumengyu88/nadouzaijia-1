@@ -66,7 +66,6 @@ class Listing(Base):
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 
-
 Index(
     "ix_v3_listing_program_name_compact",
     func.replace(Listing.program_name, " ", ""),
@@ -166,7 +165,8 @@ class BeanLedger(Base):
     __tablename__ = "v3_bean_ledger"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('recharge', 'unlock', 'source', 'evidence', 'adjust', 'refund', 'legacy')",
+            "kind IN ('recharge', 'unlock', 'source', 'evidence', 'adjust', 'refund', 'legacy', "
+            "'gift', 'gift_send', 'gift_back')",
             name="ck_v3_ledger_kind",
         ),
         UniqueConstraint("user_id", "request_id", name="uq_v3_ledger_request"),
@@ -209,14 +209,17 @@ class V3Order(Base):
     __tablename__ = "v3_orders"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('recharge', 'unlock', 'source', 'evidence')", name="ck_v3_order_kind"
+            "kind IN ('recharge', 'unlock', 'source', 'evidence')",
+            name="ck_v3_order_kind",
         ),
         CheckConstraint(
             "status IN ('unpaid', 'paid', 'pending', 'accepted', 'done', 'refunding', "
             "'refunded', 'closed')",
             name="ck_v3_order_status",
         ),
-        CheckConstraint("channel IN ('beans', 'jsapi', 'xpay')", name="ck_v3_order_channel"),
+        CheckConstraint(
+            "channel IN ('beans', 'jsapi', 'xpay', 'member')", name="ck_v3_order_channel"
+        ),
         UniqueConstraint("user_id", "request_id", name="uq_v3_order_request"),
         UniqueConstraint("wx_transaction_id", name="uq_v3_order_wx_txn"),
         Index("ix_v3_order_user_kind", "user_id", "kind", "created_at"),
@@ -266,6 +269,38 @@ class V3Order(Base):
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 
+class Gift(Base):
+    """送灵石（3.9）：用户按对方 SENH ID 发的灵石红包。
+
+    创建时从发送人余额扣（ledger gift_send）；只有 recipient 能领（ledger gift）；
+    24 小时没人领自动退回发送人（ledger gift_back）。pending → claimed | refunded。
+    ``id`` 是分享链接里的不可猜编号。
+    """
+
+    __tablename__ = "v3_gifts"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'claimed', 'refunded')", name="ck_v3_gift_status"),
+        CheckConstraint("beans > 0", name="ck_v3_gift_beans"),
+        CheckConstraint("sender_id <> recipient_id", name="ck_v3_gift_not_self"),
+        UniqueConstraint("sender_id", "request_id", name="uq_v3_gift_request"),
+        Index("ix_v3_gift_sender", "sender_id", "created_at"),
+        Index("ix_v3_gift_recipient", "recipient_id", "created_at"),
+        Index("ix_v3_gift_status_expires", "status", "expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    sender_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    recipient_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    beans: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    request_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    refunded_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
 class ProgramUnlock(Base):
     """Unlock of one program. ``search_id`` binds it to a search session (default);
     empty string means a permanent program unlock (unlock_scope=permanent).
@@ -297,6 +332,29 @@ class AccessPass(Base):
     expires_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
     order_no: Mapped[str | None] = mapped_column(String(32))
     source: Mapped[str] = mapped_column(String(16), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    # 3.9 多档会员：档位快照 + 本期次数额度。旧会员行这些列为空，按需求作废、不再生效。
+    tier_id: Mapped[str | None] = mapped_column(String(16))
+    tier_title: Mapped[str | None] = mapped_column(String(40))
+    view_quota: Mapped[int | None] = mapped_column(Integer)
+    download_quota: Mapped[int | None] = mapped_column(Integer)
+
+
+class MemberUse(Base):
+    """会员按次扣额度的流水：kind=view（查看一份报告）/ download（下载一次）。"""
+
+    __tablename__ = "v3_member_uses"
+    __table_args__ = (
+        CheckConstraint("kind IN ('view', 'download')", name="ck_v3_member_use_kind"),
+        Index("ix_v3_member_use_pass_kind", "pass_id", "kind"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    pass_id: Mapped[int] = mapped_column(ForeignKey("v3_passes.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    search_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    programs: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 

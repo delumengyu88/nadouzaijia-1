@@ -63,7 +63,7 @@ def preview(session: Session, user_id: str, beans: int | None = None) -> dict:
     refundable = min(balance, purchased_left if purchased_left else balance)
     want = refundable if beans is None else beans
     if want < 0:
-        raise V3Error(422, "bad_beans", "退豆数不能为负")
+        raise V3Error(422, "bad_beans", "退灵石数不能为负")
     if want > balance:
         raise V3Error(422, "exceeds_balance", "不能超过当前余额", balance=balance)
     fen, used = _allocate(lots, want, policy.c["bean_price_fen"])
@@ -110,7 +110,7 @@ def apply(
     if not confirm:
         raise V3Error(422, "confirm_required", "请二次确认后退款")
     if beans < 1:
-        raise V3Error(422, "bad_beans", "退豆数必须是正整数")
+        raise V3Error(422, "bad_beans", "退灵石数必须是正整数")
     quoted = preview(session, user_id, beans)
     if quoted["amount_fen"] != expected_fen:
         raise V3Error(
@@ -126,7 +126,7 @@ def apply(
         -beans,
         "refund",
         f"bean-refund:{request_id}",
-        note=f"{actor}: 退 {beans} 豆 / {quoted['amount_fen']} 分。{note}"[:200],
+        note=f"{actor}: 退 {beans} 灵石 / {quoted['amount_fen']} 分。{note}"[:200],
     )
     quoted["balance"] = row.balance_after
     quoted["entry"] = ledger_view(row)

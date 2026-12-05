@@ -11,13 +11,16 @@ from nadou.v3.fmt import iso
 from nadou.v3.models import BeanAccount, BeanLedger
 
 KIND_TEXT = {
-    "recharge": "充值",
+    "recharge": "购买",
     "unlock": "解锁",
     "source": "获取来源",
     "evidence": "委托取证",
     "adjust": "调整",
     "refund": "退款",
     "legacy": "老会员折算",
+    "gift": "收到红包",
+    "gift_send": "送出红包",
+    "gift_back": "红包退回",
 }
 
 
@@ -26,7 +29,7 @@ class Insufficient(V3Error):
         super().__init__(
             402,
             "insufficient_beans",
-            "豆不足",
+            "灵石不足",
             need=need,
             balance=balance,
             shortfall=max(0, need - balance),

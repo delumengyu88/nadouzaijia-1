@@ -1,6 +1,7 @@
 """Pricing and entitlement policy. Every price, discount and channel comes from here.
 
-Defaults are the 豆/按次 plan in 功能清单 v3.7. The workbench edits the stored copy; a
+Defaults are the 3.9 plan (灵石 ¥99 / 会员三档 / 来源 ¥199·¥99 / 取证四档).
+The workbench edits the stored copy; a
 change only affects orders created afterwards because orders keep a price snapshot.
 Switching to a pass (权益) plan or RMB-per-item is a config change, not a code change:
 
@@ -22,7 +23,7 @@ Switching to a pass (权益) plan or RMB-per-item is a config change, not a code
 """
 
 import copy
-import math
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -56,16 +57,73 @@ PRICING_DEFAULTS: dict = {
     "source_channel": "jsapi",
     "evidence_auto_refund": False,
     "membership_enabled": False,
+    # ---- 小律飞刀 3.9 (2026-12-06 月月确认) ----
+    # 灵石：1 灵石 = ¥99，解锁 1 个节目的检索结果；按数量购买（1..gem_max_qty）。
+    # iOS 走虚拟支付时用 gem_xpay_product_id（单价 ¥99 的道具，按数量购买）。
+    "gem_fen": 9900,
+    "gem_max_qty": 99,
+    "gem_xpay_product_id": "",
+    # 查看来源：现金、只走微信支付；同一平台一条记录 ¥199，同一平台 2 条及以上每条 ¥99。
+    # 灵石和会员次数都不能抵；查不到来源也不退（下单页不写退款提示）。
+    "source_unit_fen": 19900,
+    "source_bulk_fen": 9900,
+    "source_bulk_min": 2,
+    # 委托取证：四档时效，只走微信支付；失败扣 evidence_fail_fee_fen，其余原路退回。
+    "evidence_tiers": [
+        {"id": "w1", "title": "一周内交付", "hours": 168, "amount_fen": 49900},
+        {"id": "h48", "title": "48 小时内交付", "hours": 48, "amount_fen": 99900},
+        {"id": "h24", "title": "24 小时内交付", "hours": 24, "amount_fen": 149900},
+        {"id": "h12", "title": "12 小时内交付", "hours": 12, "amount_fen": 199900},
+    ],
+    "evidence_default_tier": "h48",
+    "evidence_fail_fee_fen": 20000,
+    # 会员档位：每档独立的价格、有效期、查看次数、下载次数。后台价格页可增删改。
+    # 不支持降档；升档立即生效、剩余次数合并、有效期从当天重算；同档续费次数叠加、到期日顺延。
+    # iOS 虚拟支付用每档的 xpay_product_id。
+    "member_tiers": [
+        {
+            "id": "basic",
+            "title": "基础会员",
+            "amount_fen": 29900,
+            "days": 30,
+            "view_quota": 10,
+            "download_quota": 10,
+            "on_sale": True,
+            "xpay_product_id": "",
+        },
+        {
+            "id": "standard",
+            "title": "标准会员",
+            "amount_fen": 59900,
+            "days": 30,
+            "view_quota": 30,
+            "download_quota": 30,
+            "on_sale": True,
+            "xpay_product_id": "",
+        },
+        {
+            "id": "pro",
+            "title": "专业会员",
+            "amount_fen": 99900,
+            "days": 30,
+            "view_quota": 100,
+            "download_quota": 100,
+            "on_sale": True,
+            "xpay_product_id": "",
+        },
+    ],
+    "member_remind_days": 7,
+    # 旧版 10/50/100 套餐：3.9 起不再出售（小程序只卖单个灵石），留着给旧订单和后台对账。
     "packages": [
-        {"id": "p10", "kind": "beans", "beans": 10, "amount_fen": 18000, "title": "10 豆"},
-        {"id": "p50", "kind": "beans", "beans": 50, "amount_fen": 72000, "title": "50 豆"},
-        {"id": "p100", "kind": "beans", "beans": 100, "amount_fen": 90000, "title": "100 豆"},
+        {"id": "p10", "kind": "beans", "beans": 10, "amount_fen": 18000, "title": "10 灵石"},
+        {"id": "p50", "kind": "beans", "beans": 50, "amount_fen": 72000, "title": "50 灵石"},
+        {"id": "p100", "kind": "beans", "beans": 100, "amount_fen": 90000, "title": "100 灵石"},
     ],
 }
 
 DATA_DEFAULTS: dict = {
-    "delay_days": 14,
-    # Rights-list hits: "delay" = publish after delay_days (已定为延迟 2 周);
+    "delay_days": 30,
+    # Rights-list hits: "delay" = publish after delay_days (2026-12-06 起默认延迟 1 个月);
     # "exclude" = never publish. 后台仍可改.
     "rights_action": "delay",
     # Search and match use the matrix only; a missing screenshot is not a publish gate.
@@ -78,6 +136,14 @@ DATA_DEFAULTS: dict = {
     "fuzzy_limit": 5,
     "history_days": 365,
     "network_fallback": {"专网": "IPTV"},
+    # 展示规则 (2026-12-05)：后台「已归类平台」当前类型为 APP 的结果检索到就直接展示；
+    # 非 APP（有线/IPTV/OTT/小程序/待分类）按 non_app_mode：paid = 照常出现、付费后看详情；
+    # hidden = 不展示；free = 和 APP 一样直接展示。只在查询层生效，不改数据。
+    "app_free": True,
+    "non_app_mode": "paid",
+    # 手机厂商自带的视频应用：即使归类为 APP 也不免费展示，按付费组显示「厂商应用」。
+    # 平台名包含任一关键词（不区分大小写）即命中。后台「数据设置」可增删。
+    "app_exclude": ["OPPO", "vivo", "华为"],
     # Extra 节目名称 values treated as platform/nav OCR junk (appended to the
     # built-in brand list and the unique 「平台」 values of the current matrix).
     "title_blacklist": [],
@@ -153,9 +219,22 @@ SUPPORT_DEFAULTS: dict = {
     "work_hours": "工作日 9:30–18:30",
     "reply_note": "非工作时间留言，次个工作日内回复",
     "faq": [
-        {"q": "搜索收费吗？", "a": "搜索免费。解锁和获取来源按次扣豆。"},
-        {"q": "解锁后能一直看吗？", "a": "解锁只对当次搜索有效。历史结果可免费回看已解锁的内容。"},
-        {"q": "委托取证多少钱？", "a": "每条 ¥500，微信支付。没能取回证据的，原路全额退款。"},
+        {
+            "q": "搜索收费吗？",
+            "a": "搜索免费。APP 平台的结果直接看，其他平台用 1 次会员查看或 1 灵石解锁。",
+        },
+        {
+            "q": "获取来源多少钱？",
+            "a": "每个平台一条记录 ¥199，同一平台 2 条起每条 ¥99，微信支付。",
+        },
+        {
+            "q": "委托取证多少钱？",
+            "a": "¥499 起，按交付时效分四档。取证失败扣 ¥200，其余原路退回。",
+        },
+        {
+            "q": "会员怎么算？",
+            "a": "30 天有效，按次查看和下载，升级时剩余次数合并。不自动续费。",
+        },
         {
             "q": "片单识别不准怎么办？",
             "a": (
@@ -227,8 +306,27 @@ class ConfigStore:
                 "evidence_price_beans",
                 "evidence_refund_days",
                 "source_discount_min_programs",
+                "gem_fen",
+                "gem_max_qty",
+                "source_unit_fen",
+                "source_bulk_fen",
+                "source_bulk_min",
             ):
                 positive_int(name)
+            positive_int("member_remind_days", allow_zero=True)
+            positive_int("evidence_fail_fee_fen", allow_zero=True)
+            if value["gem_max_qty"] > 999:
+                raise ConfigError("gem_max_qty 最多 999")
+            if value["source_bulk_fen"] > value["source_unit_fen"]:
+                raise ConfigError("同平台多条的单价不能高于单条价")
+            for name in ("gem_xpay_product_id", "evidence_xpay_product_id"):
+                if not isinstance(value.get(name), str) or len(value[name]) > 128:
+                    raise ConfigError(f"{name} 必须是不超过 128 字的文本")
+            validate_tiers(value.get("member_tiers"))
+            validate_evidence_tiers(value.get("evidence_tiers"), value.get("evidence_default_tier"))
+            fee = value["evidence_fail_fee_fen"]
+            if any(fee > t["amount_fen"] for t in value["evidence_tiers"]):
+                raise ConfigError("取证失败扣款不能高于任一档价格")
             rate = value.get("source_discount_rate")
             if not isinstance(rate, (int, float)) or not 0 < rate <= 1:
                 raise ConfigError("source_discount_rate 必须在 (0, 1] 之间")
@@ -321,6 +419,17 @@ class ConfigStore:
                 positive_int(name)
             for name in ("delay_days", "blur_radius", "fuzzy_min_len"):
                 positive_int(name, allow_zero=True)
+            if value.get("app_free") not in (True, False):
+                raise ConfigError("app_free 只能是 true / false")
+            if value.get("non_app_mode") not in {"paid", "hidden", "free"}:
+                raise ConfigError("non_app_mode 只能是 paid / hidden / free")
+            ex = value.get("app_exclude")
+            if (
+                not isinstance(ex, list)
+                or len(ex) > 50
+                or any(not isinstance(x, str) or not 1 <= len(x.strip()) <= 30 for x in ex)
+            ):
+                raise ConfigError("app_exclude 格式是 [关键词, …]，每个 1–30 字，最多 50 个")
             if value["rights_action"] not in {"delay", "exclude"}:
                 raise ConfigError("rights_action 只能是 delay / exclude")
             if value["signed_url_ttl"] > 3600:
@@ -376,21 +485,30 @@ class Policy:
         return self.c["unlock_beans"] * programs
 
     def source_quote(self, items: list[tuple[str, str, str]]) -> SourceQuote:
-        """items: (listing_id, program_name, platform_key). Same order, same platform rule."""
-        unit = "beans" if self.c["source_mode"] == "beans" else "fen"
-        base = self.c["source_beans"] if unit == "beans" else self.c["source_fen"]
-        platforms = {p for _, _, p in items}
-        programs = {n for _, n, _ in items}
-        discount = len(platforms) == 1 and len(programs) >= self.c["source_discount_min_programs"]
-        price = math.ceil(base * self.c["source_discount_rate"]) if discount else base
-        lines = [SourceLine(lid, name, plat, price, base, discount) for lid, name, plat in items]
+        """items: (listing_id, program_name, platform_key). 3.9: cash only.
+
+        One record on a platform is ``source_unit_fen`` (¥199); when the order has
+        ``source_bulk_min`` (2) or more records on the same platform, each of those is
+        ``source_bulk_fen`` (¥99). Platforms are priced independently.
+        """
+        unit = int(self.c["source_unit_fen"])
+        bulk = int(self.c["source_bulk_fen"])
+        need = int(self.c["source_bulk_min"])
+        per_platform: dict[str, int] = {}
+        for _, _, plat in items:
+            per_platform[plat] = per_platform.get(plat, 0) + 1
+        lines = []
+        for lid, name, plat in items:
+            cheap = per_platform[plat] >= need
+            lines.append(SourceLine(lid, name, plat, bulk if cheap else unit, unit, cheap))
+        discount = any(x.discounted for x in lines)
         if discount:
-            rule = "discount"
-        elif len(platforms) >= 2:
-            rule = "full_multi_platform"
+            rule = "bulk"
+        elif len(per_platform) >= 2:
+            rule = "multi_platform"
         else:
             rule = "single"
-        return SourceQuote(lines, sum(x.price for x in lines), unit, discount, rule)
+        return SourceQuote(lines, sum(x.price for x in lines), "fen", discount, rule)
 
     def channel_for(self, kind: str, client_os: str | None) -> str:
         """Pick jsapi/xpay (or beans, for evidence) from the client OS."""
@@ -446,3 +564,120 @@ class Policy:
                 row["days"] = p["days"]
             out.append(row)
         return out
+
+
+TIER_ID = re.compile(r"^[a-z0-9_-]{1,16}$")
+
+
+def validate_tiers(tiers) -> None:
+    """会员档位：1–8 档；id 唯一；价格、天数为正整数，查看/下载次数为非负整数。"""
+    if not isinstance(tiers, list) or not 1 <= len(tiers) <= 8:
+        raise ConfigError("member_tiers 需要 1 到 8 档")
+    ids = set()
+    for t in tiers:
+        if (
+            not isinstance(t, dict)
+            or not isinstance(t.get("id"), str)
+            or not TIER_ID.match(t["id"])
+        ):
+            raise ConfigError("会员档位 id 只能是 1–16 位小写字母、数字、- 或 _")
+        if t["id"] in ids:
+            raise ConfigError("会员档位 id 重复")
+        ids.add(t["id"])
+        title = t.get("title")
+        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 20:
+            raise ConfigError("会员档位名称 1–20 字")
+        for name, low in (("amount_fen", 1), ("days", 1), ("view_quota", 0), ("download_quota", 0)):
+            v = t.get(name)
+            if not isinstance(v, int) or isinstance(v, bool) or v < low:
+                raise ConfigError(f"会员档位 {name} 必须是{'正' if low else '非负'}整数")
+        if t["days"] > 3660:
+            raise ConfigError("会员档位有效期最多 3660 天")
+        if t.get("on_sale", True) not in (True, False):
+            raise ConfigError("会员档位 on_sale 只能是 true / false")
+        xp = t.get("xpay_product_id", "")
+        if not isinstance(xp, str) or len(xp) > 128:
+            raise ConfigError("会员档位 xpay_product_id 必须是不超过 128 字的文本")
+    if not any(t.get("on_sale", True) for t in tiers):
+        raise ConfigError("至少要有一档会员在售")
+
+
+def public_tiers(pricing: dict) -> list[dict]:
+    return [
+        {
+            "id": t["id"],
+            "title": t["title"],
+            "amount_fen": int(t["amount_fen"]),
+            "days": int(t["days"]),
+            "view_quota": int(t["view_quota"]),
+            "download_quota": int(t["download_quota"]),
+        }
+        for t in pricing.get("member_tiers") or []
+        if t.get("on_sale", True)
+    ]
+
+
+def tier_rank(pricing: dict, tier_id: str | None) -> int:
+    """档位高低按价格排（不支持降档用）。未知档位返回 -1。"""
+    for t in pricing.get("member_tiers") or []:
+        if t.get("id") == tier_id:
+            return int(t["amount_fen"])
+    return -1
+
+
+EVIDENCE_TIER_ID = re.compile(r"^[a-z0-9_-]{1,16}$")
+
+
+def validate_evidence_tiers(tiers, default_id) -> None:
+    """取证档位：1–6 档；id 唯一；价格为正整数（分），时效 1–720 小时。"""
+    if not isinstance(tiers, list) or not 1 <= len(tiers) <= 6:
+        raise ConfigError("evidence_tiers 需要 1 到 6 档")
+    ids = set()
+    for t in tiers:
+        if not isinstance(t, dict) or not EVIDENCE_TIER_ID.match(str(t.get("id", ""))):
+            raise ConfigError("取证档位 id 只能是 1–16 位小写字母、数字、- 或 _")
+        if t["id"] in ids:
+            raise ConfigError("取证档位 id 重复")
+        ids.add(t["id"])
+        title = t.get("title")
+        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 20:
+            raise ConfigError("取证档位名称 1–20 字")
+        for name, high in (("amount_fen", 10_000_000), ("hours", 720)):
+            v = t.get(name)
+            if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= high:
+                raise ConfigError(f"取证档位 {name} 必须是 1–{high} 的整数")
+    if default_id not in ids:
+        raise ConfigError("evidence_default_tier 必须是已有档位")
+
+
+def public_evidence_tiers(pricing: dict) -> list[dict]:
+    default = pricing.get("evidence_default_tier")
+    return [
+        {
+            "id": t["id"],
+            "title": t["title"],
+            "hours": int(t["hours"]),
+            "amount_fen": int(t["amount_fen"]),
+            "default": t["id"] == default,
+        }
+        for t in pricing.get("evidence_tiers") or []
+    ]
+
+
+def evidence_tier(pricing: dict, tier_id: str | None) -> dict:
+    tiers = pricing.get("evidence_tiers") or []
+    wanted = tier_id or pricing.get("evidence_default_tier")
+    for t in tiers:
+        if t["id"] == wanted:
+            return t
+    from nadou.v3.errors import V3Error
+
+    raise V3Error(422, "bad_evidence_tier", "取证档位不存在，请刷新后重选")
+
+
+def app_excluded(data: dict, platform_name: str | None) -> bool:
+    """平台名命中厂商应用排除名单（OPPO / vivo / 华为 …）。"""
+    name = (platform_name or "").casefold()
+    if not name:
+        return False
+    return any(k.strip().casefold() in name for k in data.get("app_exclude") or [] if k.strip())

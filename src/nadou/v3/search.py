@@ -1,9 +1,10 @@
 """Search, result masking, history and program unlock.
 
-Masking rule (2026-11-28): a locked listing carries only ``listing_id``, ``platform_label``
-("XXXX有线"), ``platform_type``, ``period`` and a blurred ``thumb_url``. Province, platform
-name, operator, network and dates are not in the payload at all. ``locked_listing`` is the
-only place that builds that dict; tests assert its exact key set.
+Masking rule (2026-11-28, 3.9): a locked listing carries only ``listing_id``,
+``platform_label`` ("XXXX有线", "XXXX 移动 IPTV", "XXXX 厂商应用"), ``platform_type``, ``group``
+(the result-page category), ``carrier`` (联通/移动/电信 or ""), ``period`` and a blurred
+``thumb_url``. Province, platform name, network and dates are not in the payload at all.
+``locked_listing`` is the only place that builds that dict; tests assert its exact key set.
 """
 
 import math
@@ -23,10 +24,13 @@ from nadou.v3.fmt import iso
 from nadou.v3.matching import compact, core, fold, masked_label, match_kind
 from nadou.v3.models import AccessPass, Listing, ProgramUnlock, SearchRecord, V3Order
 from nadou.v3.placeholder import PLACEHOLDER_BLUR_PATH
-from nadou.v3.policy import ConfigStore, Policy
+from nadou.v3.policy import ConfigStore, Policy, app_excluded
 
 MAX_NAMES = 200
-LOCKED_KEYS = frozenset({"listing_id", "platform_label", "platform_type", "period", "thumb_url"})
+LOCKED_KEYS = frozenset(
+    {"listing_id", "platform_label", "platform_type", "group", "carrier", "period", "thumb_url"}
+)
+CARRIERS = ("联通", "移动", "电信")
 _LIKE_ESCAPE = re.compile(r"([\\%_])")
 
 
@@ -44,6 +48,56 @@ def visible(now: datetime, require_frame: bool = False):
     return cond + (Listing.blur_key.is_not(None),) if require_frame else cond
 
 
+def listing_free(data: dict, platform_type: str | None, platform_name: str | None = None) -> bool:
+    """Display rule (2026-12-05): APP platforms are shown in full without payment.
+
+    ``platform_type`` is the listing's current type, i.e. what the workbench
+    「已归类平台」 shows; a reclassification rewrites it, so the next search follows.
+    Non-APP rows depend on ``non_app_mode``: ``paid`` (locked until paid), ``hidden``
+    (not returned at all) or ``free``.
+
+    3.9: APP rows whose platform name hits ``app_exclude`` (手机厂商应用：OPPO / vivo / 华为)
+    are not free; they are shown in the paid group as 「厂商应用」.
+    """
+    if data.get("non_app_mode") == "free":
+        return True
+    return (
+        bool(data.get("app_free", True))
+        and platform_type == "APP"
+        and not app_excluded(data, platform_name)
+    )
+
+
+def carrier_of(platform_name: str | None) -> str:
+    name = platform_name or ""
+    for c in CARRIERS:
+        if c in name:
+            return c
+    return ""
+
+
+def group_of(data: dict, platform_type: str | None, platform_name: str | None) -> str:
+    """Result-page category: APP → 联通/移动/电信 (by name) → 有线 → OTT → 其他.
+
+    Vendor apps (app_exclude) count as 其他. IPTV/小程序/待分类 without a carrier are 其他.
+    """
+    if platform_type == "APP" and not app_excluded(data, platform_name):
+        return "APP"
+    carrier = carrier_of(platform_name)
+    if carrier:
+        return carrier
+    if platform_type in ("有线", "OTT"):
+        return platform_type
+    return "其他"
+
+
+def type_filter(data: dict) -> tuple:
+    """Extra WHERE for the ``hidden`` mode. Query-side only, rows are never changed."""
+    if data.get("non_app_mode") == "hidden":
+        return (Listing.platform_type == "APP",)
+    return ()
+
+
 def period_label(last_seen: datetime | None, now: datetime) -> str:
     if last_seen is None:
         return "近1年内"
@@ -57,7 +111,6 @@ def period_label(last_seen: datetime | None, now: datetime) -> str:
 
 def _day(value: datetime | None) -> str | None:
     return value.astimezone(RecordAge.TZ).date().isoformat() if value else None
-
 
 
 def display_title(program_name: str, rows: list[Listing], query: str | None = None) -> str:
@@ -96,11 +149,29 @@ class Images:
         return PLACEHOLDER_BLUR_PATH if variant == "blur" else None
 
 
-def locked_listing(listing: Listing, images: Images, now: datetime) -> dict:
+def locked_label(data: dict, listing: Listing) -> str:
+    """XXXX + type; the carrier word stays visible; vendor apps read 「XXXX 厂商应用」."""
+    if listing.platform_type == "APP" and app_excluded(data, listing.platform_name):
+        return "XXXX 厂商应用"
+    label = masked_label(listing.platform_type)
+    carrier = carrier_of(listing.platform_name)
+    if carrier:
+        return label.replace(
+            "XXXX", f"XXXX {carrier}" + ("" if label.startswith("XXXX ") else " "), 1
+        )
+    return label
+
+
+def locked_listing(
+    listing: Listing, images: Images, now: datetime, data: dict | None = None
+) -> dict:
+    data = data if data is not None else {}
     out = {
         "listing_id": listing.id,
-        "platform_label": masked_label(listing.platform_type),
+        "platform_label": locked_label(data, listing),
         "platform_type": listing.platform_type,
+        "group": group_of(data, listing.platform_type, listing.platform_name),
+        "carrier": carrier_of(listing.platform_name),
         "period": period_label(listing.last_seen_on, now),
         "thumb_url": images.url(listing, "blur"),
     }
@@ -108,10 +179,11 @@ def locked_listing(listing: Listing, images: Images, now: datetime) -> dict:
     return out
 
 
-def unlocked_listing(listing: Listing, images: Images) -> dict:
+def unlocked_listing(listing: Listing, images: Images, data: dict | None = None) -> dict:
     ready = bool(listing.shot_key or listing.source_frame_key)
     return {
         "listing_id": listing.id,
+        "group": group_of(data or {}, listing.platform_type, listing.platform_name),
         "platform_name": listing.platform_name,
         "platform_raw": listing.platform_raw,
         "platform_type": listing.platform_type,
@@ -141,14 +213,29 @@ class Access:
         self._pass: bool | None = None
         self._programs: set[str] | None = None
         self._listing_ok: dict[str, bool] = {}
+        self._data: dict | None = None
+
+    @property
+    def data(self) -> dict:
+        if self._data is None:
+            self._data = ConfigStore.get(self.session, "data")
+        return self._data
+
+    def free(self, listing: Listing) -> bool:
+        return listing_free(self.data, listing.platform_type, listing.platform_name)
 
     def has_pass(self) -> bool:
+        """Legacy 权益 pass: only for unlock_scope=pass. 3.9 tiered members spend quota instead
+        (see members.py), and the old untiered membership is void."""
+        if self.policy.unlock_scope != "pass":
+            return False
         if self._pass is None:
             self._pass = (
                 self.session.scalar(
                     select(AccessPass.id)
                     .where(
                         AccessPass.user_id == self.user_id,
+                        AccessPass.tier_id.is_(None),
                         AccessPass.starts_at <= self.now,
                         AccessPass.expires_at > self.now,
                     )
@@ -192,6 +279,8 @@ class Access:
 
     def listing_unlocked(self, listing: Listing) -> bool:
         """Source, evidence, detail and original screenshot: not just the program, the row."""
+        if self.free(listing):
+            return True
         if self.policy.unlock_scope == "free" or self.has_pass():
             return True
         if self.policy.unlock_scope != "search":
@@ -272,6 +361,7 @@ class Searcher:
         squeezed = compact(canonical)
         base = select(Listing.program_name).where(
             *visible(self.now, self.data["require_frame"]),
+            *type_filter(self.data),
             or_(self._window(), Listing.last_seen_on.is_(None)),
         )
         exact = self.session.scalar(base.where(Listing.program_name == canonical).limit(1))
@@ -330,7 +420,9 @@ class Searcher:
         rows = self.session.scalars(
             select(Listing)
             .where(
-                Listing.program_name.in_(programs), *visible(self.now, self.data["require_frame"])
+                Listing.program_name.in_(programs),
+                *visible(self.now, self.data["require_frame"]),
+                *type_filter(self.data),
             )
             .where(or_(self._window(), Listing.last_seen_on.is_(None)))
             .order_by(Listing.platform_type, Listing.last_seen_on.desc(), Listing.id)
@@ -350,22 +442,33 @@ class Searcher:
     ) -> dict:
         is_open = access.unlocked(name)
         types: dict[str, int] = defaultdict(int)
+        groups: dict[str, int] = defaultdict(int)
+        listings = []
+        locked = 0
         for row in rows:
             types[row.platform_type] += 1
+            groups[group_of(self.data, row.platform_type, row.platform_name)] += 1
+            if is_open or listing_free(self.data, row.platform_type, row.platform_name):
+                listings.append({**unlocked_listing(row, self.images, self.data), "unlocked": True})
+            else:
+                listings.append(
+                    {**locked_listing(row, self.images, self.now, self.data), "unlocked": False}
+                )
+                locked += 1
         title = display_title(name, rows, query)
         return {
             "program_name": title,
             "program_title": title,
             "match": kind,
-            "unlocked": is_open,
+            # True when every row is readable: paid, member, or only APP rows.
+            "unlocked": locked == 0,
+            "paid": is_open,
+            "locked_count": locked,
             "platform_count": len(rows),
             "type_counts": dict(types),
-            "listings": [
-                unlocked_listing(r, self.images)
-                if is_open
-                else locked_listing(r, self.images, self.now)
-                for r in rows
-            ],
+            # 3.9 头部统计：APP/联通/移动/电信/有线/OTT/其他，合计等于 platform_count。
+            "group_counts": dict(groups),
+            "listings": listings,
         }
 
     def run(self, user_id: str, names: list[str], access: Access, *, save: bool = True) -> dict:
@@ -382,6 +485,7 @@ class Searcher:
         programs = sorted({p for pairs in matched.values() for p, _ in pairs})
         grouped = self.listings(programs)
         results, snapshot = [], []
+        locked_names: set[str] = set()
         for q in cleaned:
             views = []
             snap = []
@@ -394,7 +498,10 @@ class Searcher:
                 )
                 if kind != "exact":
                     continue
-                views.append(self.program_view(name, kind, rows, access, query=q))
+                view = self.program_view(name, kind, rows, access, query=q)
+                if view["locked_count"]:
+                    locked_names.add(name)
+                views.append(view)
             results.append({"query": q, "hit": bool(views), "programs": views})
             snapshot.append({"query": q, "programs": snap})
         exact_names = exact_program_names(snapshot)
@@ -403,7 +510,7 @@ class Searcher:
             "query_count": len(cleaned),
             "hit_queries": sum(1 for r in results if r["hit"]),
             "hit_programs": len(exact_names),
-            "locked_programs": sorted(p for p in exact_names if not access.unlocked(p)),
+            "locked_programs": sorted(p for p in exact_names if p in locked_names),
             "results": results,
         }
         if save:
@@ -431,7 +538,12 @@ class Searcher:
             for i in p["listing_ids"]
         ]
         rows = (
-            {r.id: r for r in self.session.scalars(select(Listing).where(Listing.id.in_(ids)))}
+            {
+                r.id: r
+                for r in self.session.scalars(
+                    select(Listing).where(Listing.id.in_(ids), *type_filter(self.data))
+                )
+            }
             if ids
             else {}
         )
@@ -571,7 +683,9 @@ class Unlocker:
             self.session.scalars(
                 select(Listing.program_name)
                 .where(
-                    Listing.program_name.in_(names), *visible(self.now, self.data["require_frame"])
+                    Listing.program_name.in_(names),
+                    *visible(self.now, self.data["require_frame"]),
+                    *type_filter(self.data),
                 )
                 .distinct()
             )
@@ -605,11 +719,24 @@ class Unlocker:
             in_search = allowed is None or n in allowed or compact(n) in allowed_compact
             if n not in have or not in_search:
                 missing.append(n)
-            elif self.access.unlocked(n):
+            elif self.access.unlocked(n) or self._all_free(n):
                 done.append(n)
             else:
                 todo.append(n)
         return todo, done, missing
+
+    def _all_free(self, name: str) -> bool:
+        """Every visible row of the program is already shown without payment (APP)."""
+        pairs = self.session.execute(
+            select(Listing.platform_type, Listing.platform_name)
+            .where(
+                Listing.program_name == name,
+                *visible(self.now, self.data["require_frame"]),
+                *type_filter(self.data),
+            )
+            .distinct()
+        ).all()
+        return bool(pairs) and all(listing_free(self.data, t, n) for t, n in pairs)
 
     def quote(self, programs: list[str]) -> dict:
         scope = self.policy.unlock_scope
@@ -629,8 +756,17 @@ class Unlocker:
         todo, done, missing = self._targets(programs)
         unit = self.policy.c["unlock_beans"]
         total = self.policy.unlock_price(len(todo))
+        from nadou.v3 import members
+
+        views = members.views_left(self.session, self.user_id, self.now)
+        member_ok = bool(todo) and views >= len(todo)
         return {
             "scope": scope,
+            # 会员次数优先：够用时默认用会员次数（pay_with=member），不够再扣灵石。
+            "member_active": members.active_pass(self.session, self.user_id, self.now) is not None,
+            "member_views_left": views,
+            "member_views_need": len(todo),
+            "pay_with": "member" if member_ok else "beans",
             "items": [{"program_name": n, "beans": unit} for n in todo],
             "already_unlocked": done,
             "no_hits": missing,
@@ -645,8 +781,17 @@ class Unlocker:
         }
 
     def unlock(
-        self, programs: list[str], request_id: str, expected_total: int | None = None
+        self,
+        programs: list[str],
+        request_id: str,
+        expected_total: int | None = None,
+        pay_with: str = "auto",
     ) -> dict:
+        """pay_with: auto (会员次数够就用会员，否则扣灵石) | member | beans."""
+        from nadou.v3 import members
+
+        if pay_with not in ("auto", "member", "beans"):
+            raise V3Error(422, "bad_pay_with", "pay_with 只能是 auto / member / beans")
         prior = self.session.scalar(
             select(V3Order).where(V3Order.user_id == self.user_id, V3Order.request_id == request_id)
         )
@@ -668,6 +813,12 @@ class Unlocker:
                 already_unlocked=done,
                 no_hits=missing,
             )
+        use_member = pay_with == "member" or (
+            pay_with == "auto"
+            and members.views_left(self.session, self.user_id, self.now) >= len(todo)
+        )
+        if use_member:
+            return self._unlock_with_member(todo, done, missing, request_id)
         balance = self.book.balance(self.user_id)
         if balance < total:
             raise Insufficient(total, balance)
@@ -700,6 +851,39 @@ class Unlocker:
             order_no=order.order_no,
             note="解锁 " + "、".join(todo[:3]) + (f" 等{len(todo)}部" if len(todo) > 3 else ""),
         )
+        self._grant(todo, order.order_no)
+        return self._result(order, replay=False, skipped=done, missing=missing)
+
+    def _unlock_with_member(
+        self, todo: list[str], done: list[str], missing: list[str], request_id: str
+    ) -> dict:
+        from nadou.v3 import members
+
+        order = V3Order(
+            order_no=new_order_no("NU", self.now),
+            user_id=self.user_id,
+            kind="unlock",
+            status="paid",
+            channel="member",
+            request_id=request_id,
+            beans=0,
+            amount_fen=0,
+            items=[{"program_name": n, "member_views": 1} for n in todo],
+            price_snapshot={"member_views": len(todo)},
+            created_at=self.now,
+            paid_at=self.now,
+            completed_at=self.now,
+            updated_at=self.now,
+        )
+        members.use_views(
+            self.session, self.user_id, self.search_id, todo, order.order_no, self.now
+        )
+        self.session.add(order)
+        self.session.flush()
+        self._grant(todo, order.order_no)
+        return self._result(order, replay=False, skipped=done, missing=missing)
+
+    def _grant(self, todo: list[str], order_no: str) -> None:
         days = self.policy.c.get("unlock_days")
         expires = (
             None
@@ -712,7 +896,7 @@ class Unlocker:
                     user_id=self.user_id,
                     program_name=name,
                     search_id=self.search_id or "",
-                    order_no=order.order_no,
+                    order_no=order_no,
                     created_at=self.now,
                     expires_at=expires,
                 )
@@ -724,13 +908,14 @@ class Unlocker:
                     have.append(name)
             self.record.unlocked_programs = have
         self.session.flush()
-        return self._result(order, replay=False, skipped=done, missing=missing)
 
     def _result(self, order: V3Order, *, replay: bool, skipped=(), missing=()) -> dict:
         return {
             "order_no": order.order_no,
             "unlocked": [i["program_name"] for i in order.items or []],
             "beans": order.beans,
+            "paid_with": "member" if order.channel == "member" else "beans",
+            "member_views": len(order.items or []) if order.channel == "member" else 0,
             "balance": self.book.balance(self.user_id),
             "already_unlocked": list(skipped),
             "no_hits": list(missing),
@@ -748,5 +933,7 @@ def listing_for_user(session: Session, listing_id: str, now: datetime) -> Listin
         or row.publish_at > now
         or (need_frame and not row.blur_key)
     ):
+        raise not_found("结果")
+    if type_filter(ConfigStore.get(session, "data")) and row.platform_type != "APP":
         raise not_found("结果")
     return row

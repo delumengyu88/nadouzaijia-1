@@ -29,14 +29,22 @@ class Xpay:
             raise ValueError("虚拟支付配置不完整")
 
     def purchase(
-        self, product: PayProduct, product_id: str, order_no: str, session_key: str
+        self,
+        product: PayProduct,
+        product_id: str,
+        order_no: str,
+        session_key: str,
+        quantity: int = 1,
     ) -> dict:
+        """product.amount_fen is the unit price; the client pays unit × quantity."""
         if not session_key or not product_id or not order_no:
             raise ValueError("虚拟支付下单参数不完整")
+        if not isinstance(quantity, int) or not 1 <= quantity <= 999:
+            raise ValueError("虚拟支付购买数量不合法")
         sign_data = _payload(
             {
                 "offerId": self.offer_id,
-                "buyQuantity": 1,
+                "buyQuantity": quantity,
                 "env": self.env,
                 "currencyType": "CNY",
                 "productId": product_id,
