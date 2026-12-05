@@ -2,7 +2,7 @@
   <view class="nav" style="padding-top: {{statusBarHeight}}px;">
     <view class="nav-bar">
       <view class="nav-back" bindtap="back">‹</view>
-      <view class="nav-title">充值</view>
+      <view class="nav-title">购买灵石</view>
     </view>
   </view>
   <view style="height: {{navHeight}}px;"></view>

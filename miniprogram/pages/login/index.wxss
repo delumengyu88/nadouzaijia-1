@@ -25,3 +25,5 @@
   box-sizing: border-box;
   padding: 0 48rpx calc(48rpx + env(safe-area-inset-bottom));
 }
+
+.login-logo { width: 300rpx; height: 300rpx; font-size: 80rpx; border-radius: 84rpx; margin: 110rpx auto 70rpx; }

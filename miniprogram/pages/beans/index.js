@@ -4,6 +4,22 @@ var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 
+function ledgerTitle(row) {
+  var note = String(row.note || '')
+  var kind = row.kind_text || view.kindText(row.kind)
+  var m
+  if (row.kind === 'unlock' && (m = /^解锁\s*(.+)$/.exec(note))) {
+    var more = /\s*等(\d+)部$/.exec(m[1])
+    var names = m[1].replace(/\s*等\d+部$/, '').split('、').map(view.book).join('')
+    return '解锁' + names + (more ? ' 等 ' + more[1] + ' 个节目' : '')
+  }
+  if (row.kind === 'gift_send' && (m = /(SENH\d+)/.exec(note))) return '送出红包 · ' + m[1]
+  if (row.kind === 'gift' && (m = /^收到\s*(.+?)\s*的红包$/.exec(note))) return '收到红包 · 来自 ' + m[1]
+  if (row.kind === 'gift_back') return '红包退回（24 小时没人领）'
+  if (row.kind === 'recharge') return '购买'
+  return kind
+}
+
 Page({
   data: {
     statusBarHeight: 20,
@@ -37,22 +53,14 @@ Page({
     self.loading = true
     return api.beans(30, beforeId).then(function (body) {
       var batch = (body.ledger || []).map(function (row) {
-        var kind = row.kind_text || view.kindText(row.kind)
-        var program = row.program_name || ''
-        var platform = row.platform_name || ''
-        var title = kind
-        if (program || platform) {
-          title = [kind, program ? view.book(program) : '', platform].filter(Boolean).join(' · ')
-        }
         return {
           id: row.id,
           kind: row.kind,
           side: view.ledgerSide(row.kind),
-          title: title,
-          note: row.note || '',
+          title: ledgerTitle(row),
           when: view.dateTime(row.created_at) || view.monthDay(row.created_at),
           plus: row.delta > 0,
-          delta: (row.delta > 0 ? '+' : '−') + Math.abs(row.delta) + ' 豆'
+          delta: (row.delta > 0 ? '+' : '−') + Math.abs(row.delta) + ' 灵石'
         }
       })
       var items = beforeId ? self.data.items.concat(batch) : batch
@@ -90,6 +98,6 @@ Page({
     this.apply()
   },
   recharge: function () { wx.navigateTo({ url: '/pages/recharge/index' }) },
-  refund: function () { api.requestBeanRefund().catch(ui.fail) },
+  give: function () { wx.navigateTo({ url: '/pages/give/index' }) },
   back: function () { nav.back('/pages/me/index') }
 })

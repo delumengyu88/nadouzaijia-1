@@ -7,6 +7,7 @@ var ui = require('../../utils/ui')
 Page({
   data: { statusBarHeight: 20, navHeight: 64, groups: [], loaded: false },
   onLoad: function () { this.setData(nav.layout()) },
+  home: function () { wx.switchTab({ url: '/pages/home/index' }) },
   onShow: function () {
     if (!guard.ensure()) return
     this.load()
@@ -25,6 +26,8 @@ Page({
           map[key] = { key: key, program_name: item.program_name, rows: [] }
           groups.push(map[key])
         }
+        item.first = String(item.first_seen_on || '').slice(0, 10)
+        item.last = String(item.last_seen_on || item.first_seen_on || '').slice(0, 10)
         map[key].rows.push(item)
       })
       return self.markMatches(groups).then(function () {

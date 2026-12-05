@@ -1,0 +1,41 @@
+<view class="nav" style="padding-top: {{statusBarHeight}}px;">
+  <view class="nav-bar">
+    <view class="nav-back" bindtap="back">‹</view>
+    <view class="nav-title">送灵石</view>
+  </view>
+</view>
+<view style="height: {{navHeight}}px;"></view>
+<view class="bal">
+  <image class="bal-star" src="/assets/star.png" mode="aspectFit" />
+  <image class="bal-spark" src="/assets/spark.png" mode="aspectFit" />
+  <view class="small">可送余额</view>
+  <view><text class="bal-num">{{balance}}</text> 灵石</view>
+  <image class="bal-gem" src="/assets/gem-lg.png" mode="aspectFit" />
+</view>
+<block wx:if="{{!made}}">
+  <view class="card">
+    <view class="contact-label">对方 ID</view>
+    <input class="contact-input" placeholder="SENH 开头，在对方「我的」页可复制" value="{{toId}}" maxlength="16" bindinput="onId" bindblur="lookup" />
+    <view class="small mt" wx:if="{{toName}}"><text class="status-on">✓</text> 已找到：{{toName}}</view>
+    <view class="field-err" wx:if="{{idErr}}">{{idErr}}</view>
+    <view class="contact-label">赠送数量</view>
+    <input class="contact-input" type="number" placeholder="不限数量" value="{{amount}}" bindinput="onAmount" />
+    <view class="field-err" wx:if="{{amountErr}}">{{amountErr}}</view>
+  </view>
+  <view class="note ice" style="margin: 0 28rpx;">只有这个 ID 能领。24 小时没领，灵石自动退回给你。</view>
+  <view class="pad" style="margin-top: 32rpx;">
+    <view class="btn {{busy ? 'dis' : ''}}" bindtap="make">{{busy ? '生成中' : '生成红包，发给对方'}}</view>
+  </view>
+</block>
+<block wx:else>
+  <view class="card center">
+    <view class="h2">红包已生成</view>
+    <view class="small mt">{{made.beans}} 灵石 · 仅 {{made.to_uid}}（{{made.to_masked_name}}）可领</view>
+    <view class="small">{{made.expiresText}} 前没领自动退回</view>
+  </view>
+  <view class="pad" style="margin-top: 16rpx;">
+    <button class="btn" open-type="share">发给对方</button>
+    <view class="btn lite" style="margin-top: 20rpx;" bindtap="records">查看红包记录</view>
+  </view>
+</block>
+<view class="page-safe"></view>

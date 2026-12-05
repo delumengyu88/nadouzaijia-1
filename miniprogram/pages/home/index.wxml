@@ -11,7 +11,7 @@
     <view class="flow">
       <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-search.png" mode="aspectFit" /></view>免费搜索</view>
       <view class="flow-line"></view>
-      <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-lock.png" mode="aspectFit" /></view>解锁线索</view>
+      <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-lock.png" mode="aspectFit" /></view>解锁报告</view>
       <view class="flow-line"></view>
       <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-globe.png" mode="aspectFit" /></view>获取来源</view>
       <view class="flow-line"></view>
@@ -28,7 +28,7 @@
     </view>
     <view class="small mt">{{updated}}</view>
   </view>
-  <view class="card">
+  <view class="card" wx:if="{{recent.length}}">
     <view class="menu-name">最近搜索</view>
     <view class="recent" wx:if="{{recent.length}}">
       <text wx:for="{{recent}}" wx:key="search_id" data-id="{{item.search_id}}" bindtap="openHistory">{{item.label}}</text>
@@ -39,22 +39,16 @@
     <view class="sheet" catchtap="noop">
       <view class="sheet-close" bindtap="closeSheet">×</view>
       <view class="sheet-title">批量检索</view>
-      <view class="small mb">一次查多个节目</view>
       <textarea class="ta" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
       <view class="bq-foot">
-        <text class="small">已识别 {{recognized}} 个节目</text>
-        <text class="small">自动去重</text>
+        <text class="small">已识别 <text class="strong">{{recognized}}</text> 个节目（已去重）</text>
+        <text class="link small" bindtap="pickFile">改用表格上传</text>
       </view>
       <view class="small" wx:if="{{invalidCount}}">有 {{invalidCount}} 行无法识别</view>
-      <view class="or-line"><text>或</text></view>
-      <view class="drop" bindtap="pickFile"><image src="/assets/ico-upload.png" mode="aspectFit" />上传表单（Excel / CSV）</view>
-      <view class="small center mt" wx:if="{{fileName}}">{{fileName}}</view>
-      <view class="small center mt">第一列填节目名 · <text class="link" bindtap="template">下载模板</text></view>
-      <view class="btn ink" style="margin-top: 28rpx;" bindtap="startBatch">
-        <text>开始检索</text>
-        <view class="go-ice"><image src="/assets/ico-arrow.png" mode="aspectFit" /></view>
-      </view>
-      <view class="small center mt" bindtap="askService">节目很多？联系客服线下报价 ›</view>
+      <view class="small" wx:if="{{fileName}}">{{fileName}}</view>
+      <view class="small">Excel / CSV 第一列填节目名 · <text class="link" bindtap="template">下载模板</text></view>
+      <view class="btn" style="margin-top: 32rpx;" bindtap="startBatch">{{recognized ? "检索 " + recognized + " 个节目" : "开始检索"}}</view>
+      <view class="small center mt">上千个节目？<text class="link" bindtap="askService">找客服线下报价</text></view>
     </view>
   </view>
   <privacy-popup />

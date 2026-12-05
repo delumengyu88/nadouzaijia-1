@@ -3,15 +3,29 @@
     <view class="ghost" style="top: 8px; font-size: 160rpx;">ME</view>
     <view class="me-row">
       <view class="avatar">微</view>
-      <view class="grow">
+      <view class="grow" wx:if="{{!guest}}">
         <view class="menu-name">{{name}}</view>
-        <view class="small">微信授权登录</view>
+        <view class="small uid">ID {{uid}}<text class="link" bindtap="copyId">复制</text></view>
+      </view>
+      <view class="grow" wx:else>
+        <view class="menu-name">登录后查看记录</view>
+        <view class="btn sm me-login" bindtap="login">微信登录</view>
       </view>
       <image class="me-star" src="/assets/star.png" mode="aspectFit" />
       <image class="me-mascot" src="/assets/mascot.png" mode="aspectFit" />
     </view>
   </view>
-  <view class="menu me-menu">
+  <view class="menu me-menu" wx:if="{{!guest}}">
+    <view class="mem-row" bindtap="openMember">
+      <view class="menu-ico"><image src="/assets/ico-me-gem.png" mode="aspectFit" /></view>
+      <view class="menu-main">
+        <view class="menu-name">{{member.title}}</view>
+        <view class="menu-desc">{{member.sub}}</view>
+      </view>
+      <view class="chip {{member.remind ? 'pink' : 'ice'}}">{{member.action}}</view>
+    </view>
+  </view>
+  <view class="menu">
     <view class="menu-row" wx:for="{{rows}}" wx:key="url" data-url="{{item.url}}" bindtap="open">
       <view class="menu-ico"><image src="{{item.icon}}" mode="aspectFit" /></view>
       <view class="menu-main">
@@ -26,6 +40,6 @@
     <text> · </text>
     <text class="link" bindtap="doc" data-id="privacy">隐私政策</text>
     <text> · </text>
-    <text class="link" bindtap="doc" data-id="recharge">充值说明</text>
+    <text class="link" bindtap="doc" data-id="member">会员说明</text>
   </view>
 </view>

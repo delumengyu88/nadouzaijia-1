@@ -7,6 +7,7 @@ var view = require('../../utils/view')
 Page({
   data: { statusBarHeight: 20, navHeight: 64, items: [], loaded: false },
   onLoad: function () { this.setData(nav.layout()) },
+  home: function () { wx.switchTab({ url: '/pages/home/index' }) },
   onShow: function () {
     if (!guard.ensure()) return
     this.load()
@@ -27,8 +28,9 @@ Page({
           return {
             search_id: item.search_id,
             label: count > 1 ? ('批量检索 · ' + count + ' 个节目') : view.book((item.names || [])[0] || '检索'),
+            names: count > 1 ? (item.names || []).slice(0, 3).join('、') + (count > 3 ? ' 等' : '') : '',
             when: view.dateTime(item.searched_at) || view.monthDay(item.searched_at),
-            hitText: '命中 ' + (item.hit_programs || 0) + ' 个节目',
+            hitText: count > 1 ? '命中 ' + (item.hit_programs || 0) + ' 个' : (item.hit_programs ? '已命中' : '未命中'),
             unlockedText: unlockedText
           }
         })

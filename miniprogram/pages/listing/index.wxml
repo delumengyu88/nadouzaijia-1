@@ -7,21 +7,14 @@
 <view style="height: {{navHeight}}px;"></view>
 <view class="card" wx:if="{{ready}}">
   <view class="row sp">
-    <view class="small">{{program}}</view>
-    <view class="chip ice" wx:if="{{matchText}}">{{matchText}}</view>
+    <view class="det-prog">{{program}}</view>
+    <view class="chip line" wx:if="{{fuzzy}}">模糊匹配</view>
   </view>
   <view class="h1" style="font-size: 40rpx; margin: 12rpx 0;">{{platform}}</view>
-  <view class="row sp" wx:if="{{firstSeen}}">
-    <text class="small">首次上架</text>
-    <text class="chip ice">{{firstSeen}}</text>
-  </view>
-  <view class="row sp" wx:if="{{lastSeen}}" style="margin-top: 8rpx;">
-    <text class="small">最近上架</text>
-    <text class="chip ice">{{lastSeen}}</text>
-  </view>
+  <view class="det-dates" wx:if="{{firstSeen}}"><text>首次上架 <text class="strong">{{firstSeen}}</text></text><text>最近上架 <text class="strong">{{lastSeen || firstSeen}}</text></text></view>
   <view class="shot" style="width: 100%; height: 360rpx; margin-top: 20rpx;" bindtap="preview">
     <image wx:if="{{shot}}" src="{{shot}}" mode="aspectFill" />
-    <view class="shot-empty" wx:else>暂无截图</view>
+    <view class="shot-empty" wx:else>{{shotLoading ? '截图加载中' : '暂无截图'}}</view>
   </view>
   <view class="small mt">{{shotHint}}</view>
 </view>
@@ -41,16 +34,28 @@
 <view class="sheet-mask" wx:if="{{sheet}}" bindtap="closeSheet">
   <view class="sheet" catchtap="noop">
     <view class="sheet-close" bindtap="closeSheet">×</view>
-    <view class="sheet-title">{{sheet === 'evidence' ? '委托取证' : '获取来源'}}</view>
+    <view class="sheet-title">{{sheet === 'evidence' ? '委托取证' : '获取视频提供方来源'}}</view>
+    <view class="small mb" wx:if="{{sheet === 'source'}}">每条 {{unitPrice}}；同一平台 {{bulkMin}} 个节目起，每条 {{bulkPrice}}</view>
+    <view class="small mb" wx:if="{{sheet === 'evidence'}}">按交付时效选档</view>
     <view class="kv"><text class="k">节目</text><text>{{program}}</text></view>
     <view class="kv"><text class="k">平台</text><text>{{platform}}</text></view>
-    <view class="kv" wx:if="{{sheet === 'evidence'}}"><text class="k">费用</text><text>{{evidencePrice}}</text></view>
-    <view class="note mt">{{sheetNote}}</view>
+    <block wx:if="{{sheet === 'source' && siblings.length}}">
+      <view class="small mt">同一平台的其他节目（本次检索已解锁），一起买每条 {{bulkPrice}}</view>
+      <view class="tier {{item.on ? 'on' : ''}}" wx:for="{{siblings}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="pickSibling">
+        <view class="ck {{item.on ? 'on' : ''}}">{{item.on ? '✓' : ''}}</view>
+        <view class="grow"><view class="strong">{{item.title}}</view></view>
+      </view>
+    </block>
+    <block wx:if="{{sheet === 'evidence'}}">
+      <view class="tier {{item.on ? 'on' : ''}}" wx:for="{{tiers}}" wx:key="id" data-id="{{item.id}}" bindtap="pickTier">
+        <view class="ck {{item.on ? 'on' : ''}}">{{item.on ? '✓' : ''}}</view>
+        <view class="grow"><view class="strong">{{item.name}}</view></view>
+        <text class="tier-price">{{item.price}}</text>
+      </view>
+      <view class="note mt">取证失败扣 {{failFee}}，其余原路退回。</view>
+    </block>
     <include src="../contact-fields.wxml" />
-    <view class="kv" wx:if="{{sheet === 'source'}}"><text class="k">合计</text><text>{{total}} 豆</text></view>
-    <view class="kv" wx:if="{{sheet === 'source'}}"><text class="k">当前余额</text><text>{{balance}} 豆</text></view>
-    <view class="kv" wx:if="{{sheet === 'source' && shortfall}}"><text class="k">还差</text><text>{{shortfall}} 豆</text></view>
-    <button class="btn" style="margin-top: 16rpx;" wx:if="{{sheet === 'source' && shortfall}}" bindtap="recharge">去充值</button>
-    <button class="btn" style="margin-top: 16rpx;" wx:if="{{sheet === 'evidence' || !shortfall}}" bindtap="confirm" loading="{{busy}}" disabled="{{busy}}">{{sheet === 'evidence' ? '微信支付' : '确认支付'}}</button>
+    <view class="kv" wx:if="{{sheet === 'source'}}"><text class="k">合计{{lineCount > 1 ? '（' + lineCount + ' 条）' : ''}}</text><text class="qtotal">{{totalText}}</text></view>
+    <button class="btn" style="margin-top: 16rpx;" bindtap="confirm" loading="{{busy}}" disabled="{{busy}}">微信支付 {{sheet === 'evidence' ? evidencePrice : totalText}}</button>
   </view>
 </view>

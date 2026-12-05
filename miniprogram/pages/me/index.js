@@ -2,12 +2,13 @@ var api = require('../../api/v3')
 var state = require('../../api/state')
 var guard = require('../../utils/guard')
 var nav = require('../../utils/nav')
+var ui = require('../../utils/ui')
+var view = require('../../utils/view')
 
 function countOf(body, limit) {
-  if (!body) return ''
+  if (!body) return '0'
   if (typeof body.total === 'number') return String(body.total)
   var n = (body.items || []).length
-  if (!n) return '0'
   if (n >= limit) return n + '+'
   return String(n)
 }
@@ -21,48 +22,105 @@ function programCount(body) {
   return String(Object.keys(seen).length)
 }
 
+function memberCard(st, fromPrice) {
+  if (st && st.active) {
+    return {
+      title: (st.tier_title || '') + '会员',
+      sub: '剩余查看 ' + st.views_left + ' · 下载 ' + st.downloads_left + ' · ' + view.dateTime(st.expires_at).slice(0, 10) + ' 到期',
+      remind: !!st.remind,
+      action: '续费'
+    }
+  }
+  if (st && st.expired) return { title: '会员已过期', sub: '续费后马上恢复按次查看和下载', remind: true, action: '续费' }
+  return { title: '未开通会员', sub: '30 天按次查看和下载' + (fromPrice ? '，' + fromPrice + ' 起' : ''), remind: false, action: '开通' }
+}
+
+var GUEST_ROWS = [
+  { icon: '/assets/ico-me-search.png', name: '检索记录', desc: '历史结果免费回看', url: '/pages/searches/index' },
+  { icon: '/assets/ico-me-clue.png', name: '线索记录', desc: '报告、原图，整单下载', url: '/pages/clues/index' },
+  { icon: '/assets/ico-me-evidence.png', name: '订单记录', desc: '解锁、来源、取证、会员、灵石', url: '/pages/orders/index' },
+  { icon: '/assets/ico-me-gem.png', name: '我的灵石', desc: '余额、送灵石和明细', url: '/pages/beans/index' },
+  { icon: '/assets/ico-me-gift.png', name: '红包记录', desc: '送出和收到的红包', url: '/pages/gifts/index' },
+  { icon: '/assets/ico-me-service.png', name: '联系客服', desc: '企业微信 · 大客户线下报价', url: '/pages/service/index', open: true }
+]
+
 Page({
-  data: { statusBarHeight: 20, safeTop: 88, name: '微信用户', rows: [] },
+  data: { statusBarHeight: 20, safeTop: 88, guest: false, name: '微信用户', uid: '', rows: [], member: memberCard(null) },
   onLoad: function () {
     this.setData(nav.layout())
   },
   onShow: function () {
     this.setData(nav.layout())
     nav.syncTab(this, 2)
-    if (!guard.ensure()) return
+    if (!guard.loggedIn()) {
+      // 游客：头像右边「登录后查看记录」，会员卡隐藏，菜单右边只留箭头
+      this.setData({
+        guest: true,
+        rows: GUEST_ROWS.map(function (r) { return Object.assign({ extra: '›' }, r) })
+      })
+      return
+    }
     var user = state.user() || {}
-    this.setData({ name: user.display_name || '微信用户' })
+    this.setData({ guest: false, name: user.display_name || '微信用户', uid: user.uid || this.data.uid })
     this.load()
   },
   onPullDownRefresh: function () {
-    this.load().then(function () { wx.stopPullDownRefresh() }, function () { wx.stopPullDownRefresh() })
+    var job = this.data.guest ? Promise.resolve() : this.load()
+    job.then(function () { wx.stopPullDownRefresh() }, function () { wx.stopPullDownRefresh() })
   },
   load: function () {
     var self = this
+    var none = function () { return null }
     return Promise.all([
-      api.searches(20, 0).catch(function () { return null }),
-      api.clues(200, 0).catch(function () { return null }),
-      api.orders('unlock', 20, 0).catch(function () { return null }),
-      api.orders('source', 20, 0).catch(function () { return null }),
-      api.orders('evidence', 20, 0).catch(function () { return null }),
-      api.beans(1).catch(function () { return null })
+      api.searches(1, 0).catch(none),
+      api.clues(200, 0).catch(none),
+      api.orders('all', 100, 0).catch(none),
+      api.me().catch(none),
+      api.member().catch(none),
+      api.gifts('sent', 1, 0).catch(none),
+      api.gifts('received', 1, 0).catch(none)
     ]).then(function (all) {
-      var beans = all[5] && typeof all[5].balance === 'number' ? all[5].balance + ' 豆' : ''
+      var me = all[3] || {}
+      var st = all[4]
+      var low = ''
+      if (st && st.tiers && st.tiers.length) low = view.yuanLabel(st.tiers.reduce(function (m, t) { return Math.min(m, t.amount_fen) }, st.tiers[0].amount_fen))
+      var gifts = ((all[5] && all[5].total) || 0) + ((all[6] && all[6].total) || 0)
+      var extras = [
+        countOf(all[0], 1) + ' 次 ›',
+        programCount(all[1]) + ' 个节目 ›',
+        countOf(all[2], 100) + ' 笔 ›',
+        (typeof me.balance === 'number' ? me.balance + ' 灵石' : '--') + ' ›',
+        gifts + ' 个 ›',
+        '›'
+      ]
       self.setData({
-        rows: [
-          { icon: '/assets/ico-me-search.png', name: '检索记录', desc: '历史结果免费回看', extra: countOf(all[0], 20) + ' 次 ›', url: '/pages/searches/index' },
-          { icon: '/assets/ico-me-clue.png', name: '线索记录', desc: '报告、原图，整单下载', extra: programCount(all[1]) + ' 个节目 ›', url: '/pages/clues/index' },
-          { icon: '/assets/ico-me-lock.png', name: '解锁记录', desc: '每次解锁的付款明细', extra: countOf(all[2], 20) + ' 笔 ›', url: '/pages/orders/index?kind=unlock' },
-          { icon: '/assets/ico-me-globe.png', name: '来源记录', desc: '买过的提供方来源', extra: countOf(all[3], 20) + ' 笔 ›', url: '/pages/orders/index?kind=source' },
-          { icon: '/assets/ico-me-evidence.png', name: '取证记录', desc: '委托进度、交付物、退款状态', extra: countOf(all[4], 20) + ' 笔 ›', url: '/pages/orders/index?kind=evidence' },
-          { icon: '/assets/ico-me-bean.png', name: '我的豆', desc: '余额、充值与消费明细', extra: (beans || '--') + ' ›', url: '/pages/beans/index' },
-          { icon: '/assets/ico-me-service.png', name: '联系客服', desc: '企业微信 · 大客户线下报价', extra: '›', url: '/pages/service/index' }
-        ]
+        name: me.display_name || self.data.name,
+        uid: me.uid || self.data.uid,
+        member: memberCard(st, low),
+        rows: GUEST_ROWS.map(function (r, i) { return Object.assign({}, r, { extra: extras[i] }) })
       })
     })
   },
+  login: function () {
+    wx.navigateTo({ url: '/pages/login/index' })
+  },
+  copyId: function () {
+    if (!this.data.uid) return
+    wx.setClipboardData({
+      data: this.data.uid,
+      success: function () { ui.tell('ID 已复制') }
+    })
+  },
+  openMember: function () {
+    wx.navigateTo({ url: '/pages/member/index' })
+  },
   open: function (e) {
-    wx.navigateTo({ url: e.currentTarget.dataset.url })
+    var url = e.currentTarget.dataset.url
+    if (this.data.guest && url !== '/pages/service/index') {
+      wx.navigateTo({ url: '/pages/login/index' })
+      return
+    }
+    wx.navigateTo({ url: url })
   },
   doc: function (e) {
     wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })

@@ -5,12 +5,18 @@
   </view>
 </view>
 <view style="height: {{navHeight}}px;"></view>
-<view class="note ice" wx:if="{{items.length}}">历史结果可免费回看，不含最新数据。想看最新结果，从首页重新检索。</view>
-<view class="card" wx:if="{{!items.length && loaded}}">还没有检索记录</view>
+<view class="small pad-x" wx:if="{{items.length}}">免费回看，结果停在当次检索的时间</view>
+<view class="empty-card" wx:if="{{!items.length && loaded}}">
+  <image class="mascot sm" src="/assets/mascot.png" mode="aspectFit" />
+  <view class="menu-name">还没有检索记录</view>
+  <view class="small mt">查过的节目会留在这里，随时免费回看</view>
+  <view class="btn sm-w" bindtap="home">去检索</view>
+</view>
 <view class="card row sp" wx:for="{{items}}" wx:key="search_id" data-id="{{item.search_id}}" bindtap="open">
   <view class="grow">
     <view class="pg-nm">{{item.label}}</view>
-    <view class="small">检索于 {{item.when}}</view>
+    <view class="small" wx:if="{{item.names}}">{{item.names}}</view>
+    <view class="small">{{item.when}}</view>
     <view class="pg-ct">
       <text class="chip">{{item.hitText}}</text>
       <text class="chip ice" wx:if="{{item.unlockedText}}">{{item.unlockedText}}</text>

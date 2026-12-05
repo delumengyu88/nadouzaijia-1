@@ -13,6 +13,10 @@
     "pages/order/index",
     "pages/beans/index",
     "pages/recharge/index",
+    "pages/member/index",
+    "pages/give/index",
+    "pages/claim/index",
+    "pages/gifts/index",
     "pages/service/index",
     "pages/legal/index",
     "pages/legal-doc/index"
@@ -39,9 +43,9 @@
       },
       {
         "pagePath": "pages/shop/index",
-        "text": "豆铺",
-        "iconPath": "assets/tab-bean.png",
-        "selectedIconPath": "assets/tab-bean-on.png"
+        "text": "灵石铺",
+        "iconPath": "assets/tab-gem.png",
+        "selectedIconPath": "assets/tab-gem-on.png"
       },
       {
         "pagePath": "pages/me/index",

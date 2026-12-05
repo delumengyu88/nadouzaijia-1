@@ -8,13 +8,17 @@
 </view>
 <view style="height: {{navHeight}}px;"></view>
 <view class="stack" wx:if="{{groups.length}}">
-  <view class="row sp">
-    <text class="small">已解锁 {{groups.length}} 个节目</text>
-    <view class="pay-go" style="height: 64rpx; line-height: 64rpx; font-size: 26rpx;" bindtap="download">整单下载报告</view>
+  <view class="row sp" style="margin-bottom: 8rpx;">
+    <text class="small">已解锁 {{groups.length}} 个节目 · 报告免费下载</text>
+    <text class="link strong" bindtap="download">全部下载</text>
   </view>
-  <view class="small" style="margin: 12rpx 0 20rpx;">下载免费，只包含已解锁的节目。</view>
 </view>
-<view class="card" wx:if="{{loaded && !groups.length}}">还没有线索记录。解锁节目后，这里会列出平台。</view>
+<view class="empty-card" wx:if="{{loaded && !groups.length}}">
+  <image class="mascot sm" src="/assets/mascot.png" mode="aspectFit" />
+  <view class="menu-name">还没有线索</view>
+  <view class="small mt">解锁节目后，平台、截图和报告都会存在这里</view>
+  <view class="btn sm-w" bindtap="home">去检索</view>
+</view>
 <view class="stack" wx:for="{{groups}}" wx:key="key">
   <view class="row sp" style="margin-bottom: 12rpx;">
     <text class="pg-nm">{{fmt.book(item.program_name)}} · {{item.rows.length}} 个平台</text>
@@ -24,11 +28,8 @@
     <template is="clearShot" data="{{shot: row.shot, missing: !row.image_url}}" />
     <view class="grow">
       <view class="pg-nm">{{row.platform_name}}</view>
-      <view class="small" wx:if="{{row.first_seen_on || row.last_seen_on}}"><text wx:if="{{row.first_seen_on}}">首次上架 {{row.first_seen_on}}</text><text wx:if="{{row.first_seen_on && row.last_seen_on}}"> · </text><text wx:if="{{row.last_seen_on}}">最近上架 {{row.last_seen_on}}</text></view>
-      <view class="mt">
-        <text class="chip {{row.match === 'fuzzy' ? 'line' : 'ice'}}" wx:if="{{row.matchText}}">{{row.matchText}}</text>
-        <text class="small"> {{fmt.book(item.program_name)}}</text>
-      </view>
+      <view class="small">上架 {{row.first}} · 最近 {{row.last}}</view>
+      <view class="mt" wx:if="{{row.match === 'fuzzy'}}"><text class="chip line">模糊匹配</text></view>
     </view>
     <text class="chev">›</text>
   </view>

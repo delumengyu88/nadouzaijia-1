@@ -1,9 +1,16 @@
 var api = require('../../api/v3')
 var guard = require('../../utils/guard')
 var nav = require('../../utils/nav')
-var pay = require('../../utils/pay')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
+var buy = require('../../utils/buy')
+
+// 灵石铺：1 灵石 ¥99 按个买，三档会员（点进会员页买）。游客可以看价格，付款时才登录。
+function tierRows(list) {
+  return (list || []).map(function (t) {
+    return { id: t.id, name: t.title, price: view.yuanLabel(t.amount_fen), days: t.days, view: t.view_quota, down: t.download_quota }
+  })
+}
 
 function create(tab) {
   return {
@@ -11,87 +18,94 @@ function create(tab) {
       statusBarHeight: 20,
       navHeight: 64,
       tab: tab,
+      guest: false,
       balanceText: '--',
-      packages: [],
-      selectedId: '',
-      selectedTitle: '请选择',
+      gemPrice: '¥99',
+      qty: 1,
+      maxQty: 99,
+      qtyPrice: '¥99',
+      selectedTitle: '1 灵石 · ¥99',
+      tiers: [],
       paying: false
     },
-    onLoad: function () {
+    onLoad: function (query) {
       var box = nav.layout()
       box.tab = tab
+      if (query && Number(query.qty) > 0) box.qty = Number(query.qty)
+      this.gemFen = 9900
       this.setData(box)
     },
     onShow: function () {
       if (tab) nav.syncTab(this, 1)
-      if (!guard.ensure()) return
       this.load()
     },
     onPullDownRefresh: function () {
-      var self = this
       this.load().then(function () { wx.stopPullDownRefresh() }, function () { wx.stopPullDownRefresh() })
     },
     load: function () {
       var self = this
+      var guest = !guard.loggedIn()
+      this.setData({ guest: guest })
       var packs = api.packages().then(function (body) {
-        var list = (body.packages || []).filter(function (item) { return item.kind !== 'pass' }).map(function (item) {
-          return {
-            id: item.id,
-            beans: item.beans,
-            hint: view.packageHint(item.discount),
-            discountText: view.discountText(item.discount),
-            rateOn: Number(item.discount) < 0.99,
-            price: view.yuanLabel(item.amount_fen)
-          }
+        if (body.gem_fen) self.gemFen = body.gem_fen
+        self.setData({
+          gemPrice: view.yuanLabel(self.gemFen),
+          maxQty: body.gem_max_qty || 99,
+          tiers: tierRows(body.member_tiers)
         })
-        var selected = self.data.selectedId
-        if (!list.some(function (item) { return item.id === selected })) selected = list.length ? list[list.length - 1].id : ''
-        var title = '请选择'
-        list.forEach(function (item) { if (item.id === selected) title = item.beans + ' 豆' })
-        self.channels = body.channels || { recharge_channel: body.channel || 'jsapi' }
-        self.setData({ packages: list, selectedId: selected, selectedTitle: title })
+        self.price()
       }, ui.fail)
+      if (guest) return packs
       var balance = api.beans(1).then(function (body) {
         self.setData({ balanceText: String(body.balance) })
       }, function () {})
       return Promise.all([packs, balance])
     },
-    choose: function (e) {
-      var id = e.currentTarget.dataset.id
-      var title = '请选择'
-      this.data.packages.forEach(function (item) { if (item.id === id) title = item.beans + ' 豆' })
-      this.setData({ selectedId: id, selectedTitle: title })
+    price: function () {
+      var qty = this.data.qty
+      var amount = view.yuanLabel(qty * this.gemFen)
+      this.setData({ qtyPrice: amount, selectedTitle: qty + ' 灵石 · ' + amount })
+    },
+    minus: function () {
+      if (this.data.qty <= 1) return
+      this.setData({ qty: this.data.qty - 1 })
+      this.price()
+    },
+    plus: function () {
+      if (this.data.qty >= this.data.maxQty) {
+        ui.tell('一次最多买 ' + this.data.maxQty + ' 个')
+        return
+      }
+      this.setData({ qty: this.data.qty + 1 })
+      this.price()
+    },
+    login: function () {
+      wx.navigateTo({ url: '/pages/login/index' })
     },
     openLedger: function () {
       wx.navigateTo({ url: '/pages/beans/index' })
+    },
+    openGive: function () {
+      if (!guard.ensure()) return
+      wx.navigateTo({ url: '/pages/give/index' })
+    },
+    openMember: function (e) {
+      var id = e && e.currentTarget && e.currentTarget.dataset.id
+      wx.navigateTo({ url: '/pages/member/index' + (id ? '?tier=' + id : '') })
     },
     back: function () { nav.back('/pages/shop/index') },
     pay: function () {
       var self = this
       if (self.data.paying) return
       if (!guard.ensure()) return
-      var pkg = null
-      self.data.packages.forEach(function (item) { if (item.id === self.data.selectedId) pkg = item })
-      if (!pkg) {
-        ui.tell('请选择套餐')
-        return
-      }
+      var qty = self.data.qty
       self.setData({ paying: true })
-      pay.codeFor(pay.channelFor(self.channels, 'recharge')).then(function (code) {
-        return api.recharge(pkg.id, api.requestId(), code, pay.clientOs())
-      }).then(function (created) {
-        if (created.replayed && (!created.wechat_pay && !created.virtual_payment) && created.order && created.order.status === 'unpaid') {
-          throw new Error('请重新发起支付')
-        }
-        return pay.checkout(created)
-      }).then(function (result) {
+      buy.gems(qty).then(function (done) {
         self.setData({ paying: false })
-        var order = (result && result.order) || {}
-        var arrived = order.status && order.status !== 'unpaid' && order.status !== 'closed'
-        ui.tell(arrived ? '充值成功' : '支付结果确认中，请稍后在明细里查看')
+        ui.tell(done.arrived ? '已到账 ' + qty + ' 灵石' : '支付结果确认中，请稍后查看')
         self.load()
-        if (arrived && !tab) {
-          try { wx.setStorageSync('nadou.payHint', '充值成功，请再点一次') } catch (err) {}
+        if (done.arrived && !tab) {
+          try { wx.setStorageSync('nadou.payHint', '已到账 ' + qty + ' 灵石') } catch (err) {}
           setTimeout(function () { wx.navigateBack() }, 500)
         }
       }, function (error) {

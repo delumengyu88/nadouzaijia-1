@@ -21,6 +21,10 @@ Page({
     if (getCurrentPages().length > 1) wx.navigateBack()
     else wx.switchTab({ url: '/pages/home/index' })
   },
+  skip: function () {
+    // 游客先看看：首页、灵石铺价格、我的页都能看，付款或检索时再登录
+    wx.switchTab({ url: '/pages/home/index' })
+  },
   submit: function () {
     if (this.data.loading) return
     if (!this.data.agreed) {

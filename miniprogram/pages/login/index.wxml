@@ -9,7 +9,7 @@
     </view>
   </view>
   <view class="login-hero">
-    <view class="brand">那豆在架</view>
+    <view class="brand">小律飞刀</view>
     <view class="h1 center">侵权线索，<text class="mark">免费先查</text></view>
     <view class="sub center mt">100+ 平台在架记录定期更新，一键委托取证</view>
   </view>
@@ -19,5 +19,6 @@
       <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
       <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="privacy">《隐私政策》</text></view>
     </view>
+    <view class="small center" style="margin-top: 20rpx;" bindtap="skip">先看看，暂不登录 ›</view>
   </view>
 </view>

@@ -3,9 +3,6 @@
   <input class="contact-input" type="number" maxlength="11" placeholder="11 位大陆手机号" value="{{phone}}" data-key="phone" bindinput="onContact" />
   <view class="field-err" wx:if="{{phoneErr}}">{{phoneErr}}</view>
   <view class="contact-label">微信号（选填）</view>
-  <input class="contact-input" maxlength="64" placeholder="选填，不超过 64 字" value="{{wechat}}" data-key="wechat" bindinput="onContact" />
+  <input class="contact-input" maxlength="64" placeholder="选填" value="{{wechat}}" data-key="wechat" bindinput="onContact" />
   <view class="field-err" wx:if="{{wechatErr}}">{{wechatErr}}</view>
-  <view class="contact-label">备注（选填）</view>
-  <input class="contact-input" maxlength="200" placeholder="选填，不超过 200 字" value="{{note}}" data-key="note" bindinput="onContact" />
-  <view class="field-err" wx:if="{{noteErr}}">{{noteErr}}</view>
 </view>

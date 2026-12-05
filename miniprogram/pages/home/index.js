@@ -37,7 +37,6 @@ Page({
   onShow: function () {
     nav.syncTab(this, 0)
     nav.setTab(this, this.data.sheet)
-    if (!guard.ensure()) return
     var draft = ''
     try { draft = wx.getStorageSync('nadou.homeDraft') || '' } catch (err) { draft = '' }
     if (draft) {
@@ -45,6 +44,25 @@ Page({
       this.setData({ keyword: draft })
     }
     this.load()
+    if (guard.loggedIn()) this.remindMember()
+  },
+  remindMember: function () {
+    // 会员到期提醒：快到期时每天最多弹一次（不自动续费）。
+    var today = new Date().toISOString().slice(0, 10)
+    var seen = ''
+    try { seen = wx.getStorageSync('nadou.memberRemind') || '' } catch (err) { seen = '' }
+    if (seen === today) return
+    api.member().then(function (state) {
+      if (!state || !state.remind) return
+      try { wx.setStorageSync('nadou.memberRemind', today) } catch (err) {}
+      wx.showModal({
+        title: '会员即将到期',
+        content: state.remind_reason === 'quota' ? '你的会员查看次数快用完了，可以升级档位，剩余次数会合并。' : '你的会员还剩 ' + state.days_left + ' 天到期。会员不会自动续费，同档续费到期日顺延 30 天。',
+        confirmText: '去续费',
+        cancelText: '稍后',
+        success: function (res) { if (res.confirm) wx.navigateTo({ url: '/pages/member/index' }) }
+      })
+    }, function () {})
   },
   onPullDownRefresh: function () {
     var self = this
@@ -65,14 +83,18 @@ Page({
       if (count) line = count + ' 个平台定期更新 · ' + line
       self.setData({ updated: line })
     }, function () {})
+    if (!guard.loggedIn()) {
+      this.setData({ recent: [] })
+      return home
+    }
     var recent = api.searches(8, 0).then(function (body) {
       self.setData({
         recent: (body.items || []).map(function (item) {
           return {
             search_id: item.search_id,
-            label: (item.names || []).slice(0, 2).map(function (name) {
-              return String(name || '').replace(/^《/, '').replace(/》$/, '')
-            }).filter(Boolean).join('、') || '检索'
+            label: (item.query_count || 0) > 1
+              ? '批量 · ' + item.query_count + ' 个节目'
+              : String((item.names || [])[0] || '检索').replace(/^《/, '').replace(/》$/, '')
           }
         })
       })
@@ -91,6 +113,7 @@ Page({
     this.run([name])
   },
   run: function (names) {
+    if (!guard.ensure()) return
     if (!names.length) {
       ui.tell('请输入节目名')
       return
@@ -135,6 +158,7 @@ Page({
   },
   startBatch: function () {
     var self = this
+    if (!guard.ensure()) return
     if (self.data.parsed && self.data.parsed.length) {
       self.closeSheet()
       self.run(self.data.parsed)
@@ -156,6 +180,7 @@ Page({
   },
   pickFile: function () {
     var self = this
+    if (!guard.ensure()) return
     this.openSheet()
     wx.chooseMessageFile({
       count: 1,

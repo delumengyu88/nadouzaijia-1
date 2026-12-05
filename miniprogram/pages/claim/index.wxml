@@ -1,0 +1,22 @@
+<view class="done-page">
+  <view class="ghost">GIFT</view>
+  <image class="deco-star" style="left: 36rpx; top: 280rpx;" src="/assets/star.png" mode="aspectFit" />
+  <image class="deco-spark" style="right: 48rpx; top: 220rpx;" src="/assets/spark.png" mode="aspectFit" />
+  <block wx:if="{{ready}}">
+    <image class="claim-gem bob {{off ? 'off' : ''}}" src="/assets/gem-lg.png" mode="aspectFit" />
+    <view class="sub" style="margin-top: 24rpx;">{{from}}送你的灵石红包</view>
+    <view class="h1" style="margin-top: 8rpx;"><text class="mark {{off ? 'off' : ''}}">{{amount}} 灵石</text></view>
+    <view class="h2" style="margin-top: 24rpx;">{{headline}}</view>
+    <view class="small mt">{{note}}</view>
+    <view class="done-bar">
+      <view class="btn lite" wx:if="{{secondary}}" bindtap="second">{{secondary}}</view>
+      <button class="btn main" wx:if="{{shareAgain}}" open-type="share">{{primary}}</button>
+      <view class="btn main {{busy ? 'dis' : ''}}" wx:else bindtap="primary">{{busy ? '领取中' : primary}}</view>
+    </view>
+  </block>
+  <block wx:elif="{{error}}">
+    <image class="claim-gem off" src="/assets/gem-lg.png" mode="aspectFit" />
+    <view class="h2" style="margin-top: 24rpx;">{{error}}</view>
+    <view class="done-bar"><view class="btn main" bindtap="home">返回首页</view></view>
+  </block>
+</view>

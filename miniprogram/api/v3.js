@@ -41,12 +41,13 @@ function searchDetail(id) {
 }
 
 function unlockQuote(programs, searchId) {
-  // 当次检索解锁必须带 search_id。书面样例省略了该字段，当前分支在 search 口径下会返回 search_id_required。
+  // 当次检索解锁必须带 search_id。报价里有会员剩余查看次数（member_views_left）和 pay_with 建议。
   return request('/api/v3/unlock/quote', { programs: programs, search_id: searchId }, { method: 'POST' })
 }
 
-function unlock(programs, searchId, requestIdValue, expectedTotal) {
-  var body = { programs: programs, search_id: searchId, request_id: requestIdValue }
+function unlock(programs, searchId, requestIdValue, expectedTotal, payWith) {
+  // pay_with: auto（先扣会员查看次数，没有再扣灵石）| member | beans
+  var body = { programs: programs, search_id: searchId, request_id: requestIdValue, pay_with: payWith || 'auto' }
   if (expectedTotal !== undefined && expectedTotal !== null) body.expected_total = expectedTotal
   return request('/api/v3/unlock', body, { method: 'POST' })
 }
@@ -76,22 +77,54 @@ function beans(limit, beforeId) {
   return request('/api/v3/beans', query)
 }
 
-function requestBeanRefund() {
-  // TODO(api): 未使用的豆按实付金额原路退还。后台可以退，用户端 /api/v3 仍没有申请接口。
-  var error = new Error('退还接口尚未开通，请联系客服办理未使用豆的退还')
-  error.code = 'bean_refund_unavailable'
-  return Promise.reject(error)
-}
-
 function packages() {
   return request('/api/v3/recharge/packages', null, { public: true })
 }
 
-function recharge(packageId, requestIdValue, code, clientOs) {
-  var body = { package_id: packageId, client_os: clientOs || 'android' }
+function recharge(packageId, requestIdValue, code, clientOs, qty) {
+  // 3.9：只卖 1 灵石一份（package_id = gem），按数量买。
+  var body = { package_id: packageId || 'gem', client_os: clientOs || 'android', qty: qty || 1 }
   if (requestIdValue) body.request_id = requestIdValue
   if (code) body.code = code
   return request('/api/v3/recharge/orders', body, { method: 'POST' })
+}
+
+function memberOrder(tierId, requestIdValue, code, clientOs) {
+  // 会员三档，30 天，按次查看和下载；同档续费顺延，升级从当天重算，不能降档。
+  var body = { tier_id: tierId, request_id: requestIdValue || requestId() }
+  if (code) body.code = code
+  if (clientOs) body.client_os = clientOs
+  return request('/api/v3/member/orders', body, { method: 'POST' })
+}
+
+function member() {
+  return request('/api/v3/member')
+}
+
+function me() {
+  // SENH ID、昵称、灵石余额
+  return request('/api/v3/me')
+}
+
+function lookupUser(uid) {
+  // 送灵石前核对对方：只返回打码昵称
+  return request('/api/v3/users/lookup', { uid: uid })
+}
+
+function sendGift(toUid, beans, requestIdValue) {
+  return request('/api/v3/gifts', { to_uid: toUid, beans: beans, request_id: requestIdValue || requestId() }, { method: 'POST' })
+}
+
+function gifts(box, limit, offset) {
+  return request('/api/v3/gifts', { box: box || 'sent', limit: limit || 20, offset: offset || 0 })
+}
+
+function gift(id) {
+  return request('/api/v3/gifts/' + encodeURIComponent(id))
+}
+
+function claimGift(id) {
+  return request('/api/v3/gifts/' + encodeURIComponent(id) + '/claim', {}, { method: 'POST' })
 }
 
 function sourceQuote(ids) {
@@ -106,8 +139,9 @@ function sourceOrder(ids, requestIdValue, expectedTotal, code, contact) {
   return request('/api/v3/source/orders', body, { method: 'POST' })
 }
 
-function evidenceOrder(listingId, requestIdValue, code, clientOs, contact) {
+function evidenceOrder(listingId, tierId, requestIdValue, code, clientOs, contact) {
   var body = { listing_id: listingId, client_os: clientOs || 'android' }
+  if (tierId) body.tier_id = tierId
   if (requestIdValue) body.request_id = requestIdValue
   if (code) body.code = code
   if (contact) Object.assign(body, contact)
@@ -115,7 +149,7 @@ function evidenceOrder(listingId, requestIdValue, code, clientOs, contact) {
 }
 
 function orders(kind, limit, offset) {
-  return request('/api/v3/orders', { kind: kind, limit: limit || 20, offset: offset || 0 })
+  return request('/api/v3/orders', { kind: kind || 'all', limit: limit || 20, offset: offset || 0 })
 }
 
 function order(no) {
@@ -142,9 +176,16 @@ module.exports = {
   exportClues: exportClues,
   listing: listing,
   beans: beans,
-  requestBeanRefund: requestBeanRefund,
   packages: packages,
   recharge: recharge,
+  memberOrder: memberOrder,
+  member: member,
+  me: me,
+  lookupUser: lookupUser,
+  sendGift: sendGift,
+  gifts: gifts,
+  gift: gift,
+  claimGift: claimGift,
   sourceQuote: sourceQuote,
   sourceOrder: sourceOrder,
   evidenceOrder: evidenceOrder,

@@ -9,7 +9,7 @@
   <view class="card">
     <view class="row sp">
       <view class="h2">{{headline}}</view>
-      <view class="chip {{kindTone}}" wx:if="{{kindLabel}}">{{kindLabel}}</view>
+      <view class="small" wx:if="{{kindLabel}}">{{kindLabel}}</view>
     </view>
     <view class="{{stepTone === 'refund' ? 'step-card' : ''}}" wx:if="{{steps.length || note}}">
       <view class="steps {{stepTone}}" wx:if="{{steps.length}}">
@@ -31,7 +31,7 @@
           <view>链接：{{deliverable.link}}</view>
           <view wx:if="{{deliverable.code}}">提取码：<text class="strong">{{deliverable.code}}</text></view>
         </view>
-        <view class="btn sm" data-text="{{deliverable.link}}" bindtap="copy">复制链接</view>
+        <view class="btn lite sm" data-text="{{deliverable.link}}" bindtap="copy">复制链接</view>
       </view>
     </view>
     <view class="flr" wx:if="{{deliverable.pdf_name || deliverable.pdf_url}}">
@@ -39,19 +39,19 @@
       <view class="grow">
         <view class="strong">{{deliverable.pdf_name || '报告.pdf'}}</view>
         <view class="small" wx:if="{{deliverable.meta}}">{{deliverable.meta}}</view>
-        <view class="btn ice sm" style="margin-top: 12rpx;" wx:if="{{deliverable.pdf_url}}" bindtap="pdf">下载 / 保存</view>
+        <view class="btn lite sm" wx:if="{{deliverable.pdf_url}}" bindtap="pdf">下载 PDF</view>
       </view>
     </view>
   </view>
-  <view class="note ice" wx:if="{{disclaimer}}">来源仅供参考，本平台不对结果负责。</view>
+  <view class="small pad-x" wx:if="{{disclaimer}}">来源信息仅供参考</view>
   <view class="card" wx:if="{{infos.length}}">
     <view class="kv" wx:for="{{infos}}" wx:key="k">
       <text class="k">{{item.k}}</text>
       <text class="strong">{{item.v}}</text>
     </view>
   </view>
-  <view class="pad" wx:if="{{showService}}">
-    <view class="btn ice" bindtap="service">联系客服</view>
+  <view class="center" wx:if="{{showService}}" style="margin-top: 24rpx;">
+    <text class="small">有疑问？</text><text class="link small" bindtap="service">联系客服</text>
   </view>
   <view style="height: 48rpx; padding-bottom: env(safe-area-inset-bottom); box-sizing: content-box;"></view>
 </block>

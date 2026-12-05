@@ -5,6 +5,11 @@
   </view>
 </view>
 <view style="height: {{navHeight}}px;"></view>
-<view class="pad">
-  <view class="note" style="margin-bottom: 16rpx; color: #2F2F2F;" wx:for="{{paragraphs}}" wx:key="*this">{{item}}</view>
+<view class="card doc">
+  <view class="h2">{{title}}</view>
+  <view class="small mb">更新于 {{updated}} · 生效于 {{updated}}</view>
+  <block wx:for="{{sections}}" wx:key="h">
+    <view class="doc-h">{{item.h}}</view>
+    <view class="doc-p" wx:for="{{item.ps}}" wx:for-item="p" wx:key="*this">{{p}}</view>
+  </block>
 </view>
