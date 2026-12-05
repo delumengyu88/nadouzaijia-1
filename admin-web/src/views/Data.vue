@@ -80,6 +80,12 @@
 
       <t-tab-panel value="config" label="数据配置">
         <div v-if="cfg" class="card">
+          <div class="field"><div class="label">APP 平台结果<span class="hint">以「已归类平台」的当前类型为准；类型是 APP 的，用户检索到就直接展示</span></div>
+            <div class="ctl"><t-switch v-model="cfg.app_free" :disabled="!admin" :label="['直接展示', '需付费']" /></div></div>
+          <div class="field"><div class="label">APP 排除名单<span class="hint">手机厂商自带的视频应用（平台名包含这些词，不分大小写）不算免费 APP，归到付费组显示「厂商应用」。OTT 本来就不算 APP</span></div>
+            <div class="ctl"><t-tag-input v-model="cfg.app_exclude" :disabled="!admin" clearable placeholder="输入后回车，例如 OPPO" style="width: 420px" /></div></div>
+          <div class="field"><div class="label">非 APP 平台结果<span class="hint">有线、IPTV、OTT、小程序、待分类。改归类后下一次检索即生效；只影响展示，不改数据</span></div>
+            <div class="ctl"><t-radio-group v-model="cfg.non_app_mode" :disabled="!admin"><t-radio value="paid">展示，付费后看详情</t-radio><t-radio value="hidden">不展示</t-radio><t-radio value="free">直接展示</t-radio></t-radio-group></div></div>
           <div class="field"><div class="label">维权片单命中后<span class="hint">延迟公开：到期自动出现在搜索里；不公开：一直不出现</span></div>
             <div class="ctl"><t-radio-group v-model="cfg.rights_action" :disabled="!admin"><t-radio value="delay">延迟公开</t-radio><t-radio value="exclude">不公开</t-radio></t-radio-group></div></div>
           <div class="field"><div class="label">延迟天数<span class="hint">选「延迟公开」时生效</span></div>
@@ -235,7 +241,11 @@ async function upload() {
   } catch (e) { MessagePlugin.error(e.message); } finally { busy.value = ''; }
 }
 
+const NON_APP = { paid: '展示，付费后看详情', hidden: '不展示', free: '直接展示' };
 const CFG_LABEL = {
+  app_free: ['APP 平台结果', (v) => (v ? '直接展示' : '需付费')],
+  app_exclude: ['APP 排除名单', (v) => (v && v.length ? v.join('、') : '空')],
+  non_app_mode: ['非 APP 平台结果', (v) => NON_APP[v] || v],
   rights_action: ['维权命中后', (v) => (v === 'exclude' ? '不公开' : '延迟公开')], delay_days: ['延迟天数', (v) => v + ' 天'],
   require_frame: ['没有截图不对外', (v) => (v ? '开' : '关')], history_days: ['数据保留', (v) => v + ' 天'],
   title_blacklist: ['节目名黑名单', (v) => (v && v.length ? v.join('、') : '空')], signed_url_ttl: ['签名链接有效期', (v) => v + ' 秒'],

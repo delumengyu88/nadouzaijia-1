@@ -7,7 +7,7 @@
           <span class="kind">{{ KIND[o.kind] }}</span>
           <span style="flex: 1" />
           <t-button v-if="canUpload" size="small" variant="outline" @click="$emit('upload', o.order_no)">上传交付物</t-button>
-          <t-button v-if="canMiss" size="small" theme="danger" variant="outline" @click="$emit('miss', o.order_no)">标记未取回并退款</t-button>
+          <t-button v-if="canMiss" size="small" theme="danger" variant="outline" @click="$emit('miss', o.order_no)">取证失败并退款</t-button>
           <t-button v-if="canClose" size="small" theme="danger" variant="outline" @click="$emit('close-order', o.order_no)">关闭订单</t-button>
         </div>
 
@@ -103,7 +103,7 @@ const canClose = computed(() => o.value && isAdmin() && o.value.status === 'unpa
 const canMiss = computed(() => o.value && o.value.kind === 'evidence' && ['pending', 'accepted'].includes(o.value.status));
 const content = computed(() => {
   if (!o.value) return '';
-  if (o.value.kind === 'recharge') return packageTitle(o.value.package_id);
+  if (o.value.kind === 'recharge') return packageTitle(o.value.package_id, o.value);
   return (o.value.items || []).map((i) => `《${i.program_name}》${i.platform_name ? ' · ' + i.platform_name : ''}`).join('；') || '—';
 });
 

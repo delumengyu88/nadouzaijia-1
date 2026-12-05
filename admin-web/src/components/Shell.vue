@@ -1,7 +1,7 @@
 <template>
   <t-layout class="shell">
     <t-aside width="232px" class="aside">
-      <div class="logo"><span class="mark">那</span>那豆在架 · 后台</div>
+      <div class="logo"><span class="mark">律</span>小律飞刀 · 后台</div>
       <t-menu :value="active" theme="dark" @change="go">
         <t-menu-item v-for="m in menus" :key="m.path" :value="m.path">
           <template #icon><component :is="m.icon" /></template>
@@ -32,7 +32,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { MessagePlugin } from 'tdesign-vue-next';
 import {
   OrderIcon, MoneyIcon, UserIcon, UploadIcon, BookIcon, ServiceIcon, HistoryIcon,
-  UserCircleIcon, ChevronDownIcon, HomeIcon, SearchIcon, UsergroupIcon,
+  UserCircleIcon, ChevronDownIcon, HomeIcon, SearchIcon, UsergroupIcon, GiftIcon,
 } from 'tdesign-icons-vue-next';
 import { call, session } from '../api.js';
 import { ROLE } from '../dict.js';
@@ -49,6 +49,7 @@ const ALL = [
   { path: '/users', label: '用户', icon: UserIcon },
   { path: '/listings', label: '在架查询', icon: SearchIcon },
   { path: '/data', label: '数据入库', icon: UploadIcon },
+  { path: '/gifts', label: '红包管理', icon: GiftIcon },
   { path: '/price', label: '价格配置', icon: MoneyIcon },
   { path: '/support', label: '客服设置', icon: ServiceIcon },
   { path: '/info', label: '数据说明', icon: BookIcon },

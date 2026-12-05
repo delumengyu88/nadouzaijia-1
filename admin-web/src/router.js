@@ -14,6 +14,7 @@ const routes = [
       { path: 'users', component: () => import('./views/Users.vue'), meta: { title: '用户' } },
       { path: 'listings', component: () => import('./views/Listings.vue'), meta: { title: '在架查询' } },
       { path: 'data', component: () => import('./views/Data.vue'), meta: { title: '数据入库' } },
+      { path: 'gifts', component: () => import('./views/Gifts.vue'), meta: { title: '红包管理' } },
       { path: 'price', component: () => import('./views/Price.vue'), meta: { title: '价格配置' } },
       { path: 'support', component: () => import('./views/Support.vue'), meta: { title: '客服设置' } },
       { path: 'info', component: () => import('./views/Info.vue'), meta: { title: '数据说明' } },
