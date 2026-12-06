@@ -15,8 +15,12 @@
   </block>
   <block wx:else>
     <view class="item" wx:for="{{list}}" wx:key="pagePath" data-path="{{item.pagePath}}" data-index="{{index}}" bindtap="switchTab">
-      <view class="ico">
+      <view wx:if="{{item.fab}}" class="fab">
+        <xl-icon name="search" tone="onDark" size="md" />
+      </view>
+      <view wx:else class="ico">
         <xl-icon name="{{item.glyph}}" size="sm" tone="{{selected === index ? 'brand' : 'placeholder'}}" />
+        <view wx:if="{{item.dot && showDot}}" class="dot"></view>
       </view>
       <text class="label {{selected === index ? 'on' : ''}}">{{item.text}}</text>
     </view>

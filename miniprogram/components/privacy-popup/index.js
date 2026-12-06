@@ -4,7 +4,10 @@ Component({
   lifetimes: {
     attached: function () {
       var self = this
-      this._unsubscribe = privacy.subscribe(function () { self.setData({ show: true }) })
+      this._unsubscribe = privacy.subscribe(function () {
+        self.setData({ show: true })
+        self.triggerEvent('change', { show: true })
+      })
     },
     detached: function () { if (this._unsubscribe) this._unsubscribe() }
   },
@@ -26,10 +29,12 @@ Component({
       else if (e && e.detail && e.detail.buttonId) buttonId = e.detail.buttonId
       privacy.consume().forEach(function (resolve) { resolve({ event: 'agree', buttonId: buttonId }) })
       this.setData({ show: false })
+      this.triggerEvent('change', { show: false })
     },
     onDisagree: function () {
       privacy.consume().forEach(function (resolve) { resolve({ event: 'disagree' }) })
       this.setData({ show: false })
+      this.triggerEvent('change', { show: false })
       wx.showToast({ title: '需要同意隐私指引才能选择文件', icon: 'none' })
     }
   }

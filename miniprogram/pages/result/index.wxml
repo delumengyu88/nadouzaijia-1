@@ -11,13 +11,7 @@
 </view>
 
 <block wx:else>
-<view class="nav" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar">
-    <view class="nav-back" bindtap="back">‹</view>
-    <view class="nav-title">{{title}}</view>
-  </view>
-</view>
-<view style="height: {{navHeight}}px;"></view>
+<nav-bar type="secondary" title="{{title}}" bind:back="back" bind:home="home" />
 
 <view class="empty" wx:if="{{phase === 'error'}}">
   <view class="menu-name">检索没有完成</view>
@@ -84,6 +78,7 @@
         <view class="lock-note">按这次检索解锁，不用重新搜</view>
         <view class="lock-go" data-name="{{item.program_name}}" bindtap="unlockProgram">解锁本节目</view>
       </view>
+      <list-row wx:for="{{item.fresh}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.state}}" platform="{{row.platform}}" date="{{row.date}}" data-id="{{row.listing_id}}" data-name="{{item.program_name}}" bind:tap="openRow" bind:paywall="unlockProgram" />
     </view>
     <view class="miss-line" wx:if="{{misses.length}}">未命中：<text wx:for="{{misses}}" wx:key="*this">{{fmt.book(item)}} </text><text class="link" bindtap="service">找客服人工查</text></view>
   </view>
@@ -166,6 +161,7 @@
           <text class="tag-off" wx:if="{{row.delisted}}">已下架</text>
         </view>
       </view>
+      <list-row wx:if="{{item.open}}" wx:for="{{item.fresh}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.state}}" platform="{{row.platform}}" date="{{row.date}}" data-id="{{row.listing_id}}" data-name="{{item.program_name}}" bind:tap="openRow" bind:paywall="unlockProgram" />
       <view class="lock-foot" wx:if="{{!item.unlocked && item.open}}">
         <view class="lock-note">解锁后看完整平台名、截图、链接和报告</view>
         <view class="lock-go" data-name="{{item.program_name}}" bindtap="unlockProgram">解锁本节目</view>
@@ -197,6 +193,7 @@
       </view>
       <text class="tag-off" wx:if="{{item.delisted}}">已下架</text>
     </view>
+    <list-row wx:for="{{freshRows}}" wx:key="listing_id" type="platform" state="{{item.state}}" platform="{{item.platform}}" date="{{item.date}}" data-id="{{item.listing_id}}" data-name="{{item.program_name}}" bind:tap="openRow" bind:paywall="unlockProgram" />
   </block>
   <block wx:if="{{mode === 'single' && unlockedSingle}}">
     <view class="u-tip"><text class="status-on">已解锁</text><text class="small"> 点平台看截图原图、链接，获取来源或委托取证</text></view>
@@ -214,6 +211,7 @@
         <text class="chev" wx:else>›</text>
       </view>
     </block>
+    <list-row wx:for="{{freshRows}}" wx:key="listing_id" type="platform" state="{{item.state}}" platform="{{item.platform}}" date="{{item.date}}" data-id="{{item.listing_id}}" data-name="{{item.program_name}}" bind:tap="openRow" bind:paywall="unlockProgram" />
   </block>
   <view class="dock-space"></view>
   </block>

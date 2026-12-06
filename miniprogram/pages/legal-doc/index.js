@@ -11,5 +11,7 @@ Page({
     box.sections = doc ? doc.sections : [{ h: '', ps: ['正文暂未提供'] }]
     this.setData(box)
   },
-  back: function () { nav.back('/pages/me/index') }
+  home: function () { nav.home() },
+  back: function () { nav.back('/pages/me/index') },
+  home: function () { nav.home() }
 })

@@ -39,7 +39,10 @@ function create(tab) {
       this.setData(box)
     },
     onShow: function () {
-      if (tab) nav.syncTab(this, 1)
+      if (tab) {
+        nav.syncTab(this, 3)
+        this.paintDot()
+      }
       this.load()
     },
     onPullDownRefresh: function () {
@@ -102,7 +105,15 @@ function create(tab) {
       var id = e && e.currentTarget && e.currentTarget.dataset.id
       wx.navigateTo({ url: '/pages/member/index' + (id ? '?tier=' + id : '') })
     },
+    paintDot: function () {
+      var self = this
+      if (!guard.loggedIn()) { nav.setDot(self, false); return }
+      api.unlockedBadge().then(function (body) {
+        nav.setDot(self, body && body.has_new)
+      }, function () {})
+    },
     back: function () { nav.back('/pages/shop/index') },
+    home: function () { nav.home() },
     toggleAgree: function () {
       this.setData({ agreed: !this.data.agreed })
     },

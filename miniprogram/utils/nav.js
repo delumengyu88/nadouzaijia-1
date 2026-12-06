@@ -42,6 +42,16 @@ function syncTab(page, index) {
   }
 }
 
+function setDot(page, on) {
+  if (page && typeof page.getTabBar === 'function' && page.getTabBar()) {
+    page.getTabBar().setData({ showDot: !!on })
+  }
+}
+
+function home() {
+  wx.switchTab({ url: '/pages/home/index' })
+}
+
 function setTab(page, hidden) {
   if (page && typeof page.getTabBar === 'function' && page.getTabBar()) {
     page.getTabBar().setData({ hidden: !!hidden })
@@ -53,4 +63,4 @@ function back(fallback) {
   else wx.switchTab({ url: fallback || '/pages/home/index' })
 }
 
-module.exports = { layout: layout, syncTab: syncTab, setTab: setTab, back: back }
+module.exports = { layout: layout, syncTab: syncTab, setDot: setDot, setTab: setTab, back: back, home: home }

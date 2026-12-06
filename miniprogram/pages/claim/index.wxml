@@ -1,3 +1,4 @@
+<nav-bar type="secondary" title="领取" bind:back="back" bind:home="home" />
 <view class="done-page">
   <view class="ghost">GIFT</view>
   <image class="deco-star" style="left: 36rpx; top: 280rpx;" src="/assets/star.png" mode="aspectFit" />

@@ -1,1 +1,6 @@
-{ "usingComponents": {}, "enablePullDownRefresh": true }
+{
+  "usingComponents": {
+    "nav-back-home": "/components/nav-back-home/index"
+  },
+  "enablePullDownRefresh": true
+}

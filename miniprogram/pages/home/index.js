@@ -4,39 +4,51 @@ var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 
+var TABS = {
+  '/pages/home/index': 1,
+  '/pages/searches/index': 1,
+  '/pages/orders/index': 1,
+  '/pages/shop/index': 1,
+  '/pages/me/index': 1
+}
+
 function splitTitles(text) {
   var parts = String(text || '').split(/[\n\r,，、;；\t]+/)
   var out = []
   parts.forEach(function (part) {
-    var text = part.trim()
-    if (text && out.indexOf(text) < 0) out.push(text)
+    var name = part.trim()
+    if (name && out.indexOf(name) < 0) out.push(name)
   })
   return out.slice(0, 200)
 }
 
+function overlayOf(data) {
+  return !!(data.sheet || data.searchOn || data.noticeOn || data.privacyOn)
+}
+
 Page({
   data: {
-    statusBarHeight: 20,
-    headerTop: 96,
-    capsuleTop: 48,
-    capsulePad: 96,
-    capsuleStar: 168,
     keyword: '',
-    updated: '数据定期更新',
     unlocked: [],
     sheet: false,
+    searchOn: false,
     paste: '',
     recognized: 0,
     invalidCount: 0,
     fileName: '',
-    parsed: null
-  },
-  onLoad: function () {
-    this.setData(nav.layout())
+    parsed: null,
+    batchLabel: '开始检索',
+    notice: null,
+    noticeOn: false,
+    privacyOn: false,
+    jobBar: '',
+    jobMessage: '',
+    jobId: '',
+    jobSearchId: ''
   },
   onShow: function () {
-    nav.syncTab(this, 0)
-    nav.setTab(this, this.data.sheet)
+    nav.syncTab(this, 2)
+    nav.setTab(this, overlayOf(this.data))
     var draft = ''
     try { draft = wx.getStorageSync('nadou.homeDraft') || '' } catch (err) { draft = '' }
     if (draft) {
@@ -44,10 +56,32 @@ Page({
       this.setData({ keyword: draft })
     }
     this.load()
+    this.watchJobs()
+    this.loadNotice()
+    this.paintDot()
     if (guard.loggedIn()) this.remindMember()
   },
+  onHide: function () {
+    this.stopJobs()
+    nav.setTab(this, false)
+  },
+  onUnload: function () {
+    this.stopJobs()
+    nav.setTab(this, false)
+  },
+  paintDot: function () {
+    var self = this
+    if (!guard.loggedIn()) { nav.setDot(self, false); return }
+    api.unlockedBadge().then(function (body) {
+      nav.setDot(self, body && body.has_new)
+    }, function () {})
+  },
+  cover: function (patch) {
+    var next = Object.assign({}, this.data, patch || {})
+    if (patch) this.setData(patch)
+    nav.setTab(this, overlayOf(next))
+  },
   remindMember: function () {
-    // 会员到期提醒：快到期时每天最多弹一次（不自动续费）。
     var today = new Date().toISOString().slice(0, 10)
     var seen = ''
     try { seen = wx.getStorageSync('nadou.memberRemind') || '' } catch (err) { seen = '' }
@@ -65,37 +99,25 @@ Page({
     }, function () {})
   },
   onPullDownRefresh: function () {
-    var self = this
     this.load().then(function () { wx.stopPullDownRefresh() }, function () { wx.stopPullDownRefresh() })
-  },
-  onHide: function () {
-    nav.setTab(this, false)
-  },
-  onUnload: function () {
-    nav.setTab(this, false)
   },
   load: function () {
     var self = this
-    var home = api.home().then(function (body) {
-      var count = body.platform_count || 0
-      var day = view.monthDay(body.data_updated_to)
-      var line = day ? '数据更新至 ' + day : '数据定期更新'
-      if (count) line = count + ' 个平台定期更新 · ' + line
-      self.setData({ updated: line })
-    }, function () {})
+    var home = api.home().then(function () {}, function () {})
     if (!guard.loggedIn()) {
       this.setData({ unlocked: [] })
       return home
     }
-    var cards = api.unlockedPrograms(8, 0).then(function (body) {
+    var cards = api.unlockedPrograms(2, 0).then(function (body) {
       self.setData({
-        unlocked: (body.items || []).map(function (item) {
+        unlocked: (body.items || []).slice(0, 2).map(function (item) {
           var day = String(item.unlocked_at || '').slice(0, 10)
+          var unseen = Number(item.new_unseen) || 0
           return {
             search_id: item.search_id,
             program_name: item.program_name,
             platform_count: item.platform_count || 0,
-            new_count: item.new_count || 0,
+            badge: unseen ? ('+' + unseen + ' 新增') : '',
             when: day ? day + ' 解锁' : ''
           }
         })
@@ -103,8 +125,61 @@ Page({
     }, function () {})
     return Promise.all([home, cards])
   },
+  loadNotice: function () {
+    var self = this
+    api.announcementCurrent().then(function (body) {
+      var row = body && body.announcement
+      if (!row || !row.id) {
+        if (self.data.noticeOn) self.cover({ noticeOn: false, notice: null })
+        return
+      }
+      if (!guard.loggedIn()) {
+        var seen = ''
+        try { seen = wx.getStorageSync('nadou.annSeen') || '' } catch (err) { seen = '' }
+        if (seen === row.id) return
+      }
+      self.cover({
+        notice: {
+          id: row.id,
+          title: row.title || '公告',
+          body: row.body || '',
+          link_text: row.link_text || '',
+          jump_path: row.jump_path || '',
+          showLink: !!row.link_text,
+          image_url: row.image_url || '',
+          showImage: !!row.image_url,
+          button_text: row.button_text || '知道了'
+        },
+        noticeOn: true
+      })
+    }, function () {})
+  },
+  closeNotice: function () {
+    var row = this.data.notice || {}
+    if (row.id && guard.loggedIn()) api.announcementSeen(row.id).then(function () {}, function () {})
+    else if (row.id) {
+      try { wx.setStorageSync('nadou.annSeen', row.id) } catch (err) {}
+    }
+    this.cover({ noticeOn: false })
+  },
+  openNoticeLink: function () {
+    var path = (this.data.notice && this.data.notice.jump_path) || ''
+    this.closeNotice()
+    if (!path) return
+    if (TABS[path]) wx.switchTab({ url: path })
+    else wx.navigateTo({ url: path })
+  },
+  onPrivacy: function (e) {
+    this.cover({ privacyOn: !!(e.detail && e.detail.show) })
+  },
   onInput: function (e) {
     this.setData({ keyword: e.detail.value })
+  },
+  openSearch: function () {
+    this.cover({ searchOn: true })
+  },
+  closeSearch: function () {
+    this.cover({ searchOn: false })
   },
   go: function () {
     var name = (this.data.keyword || '').trim()
@@ -112,6 +187,7 @@ Page({
       ui.tell('请输入节目名')
       return
     }
+    this.cover({ searchOn: false })
     this.run([name])
   },
   run: function (names) {
@@ -131,12 +207,6 @@ Page({
     try { wx.setStorageSync('nadou.pendingNames', names.slice(0, 200)) } catch (err) {}
     wx.navigateTo({ url: '/pages/result/index' })
   },
-  openHistory: function (e) {
-    wx.navigateTo({ url: '/pages/result/index?id=' + e.currentTarget.dataset.id + '&history=1' })
-  },
-  openUnlocked: function () {
-    wx.navigateTo({ url: '/pages/searches/index?unlocked=1' })
-  },
   openReport: function (e) {
     var id = e.currentTarget.dataset.id
     var name = e.currentTarget.dataset.name || ''
@@ -144,13 +214,15 @@ Page({
       url: '/pages/result/index?id=' + id + '&history=1&program=' + encodeURIComponent(name)
     })
   },
+  openUnlocked: function () {
+    try { wx.setStorageSync('nadou.searchesFilter', 'unlocked') } catch (err) {}
+    wx.switchTab({ url: '/pages/searches/index' })
+  },
   openSheet: function () {
-    this.setData({ sheet: true })
-    nav.setTab(this, true)
+    this.cover({ sheet: true, searchOn: false })
   },
   closeSheet: function () {
-    this.setData({ sheet: false })
-    nav.setTab(this, false)
+    this.cover({ sheet: false })
   },
   askService: function () {
     this.closeSheet()
@@ -159,28 +231,53 @@ Page({
   noop: function () {},
   onPaste: function (e) {
     var text = e.detail.value || ''
-    this.setData({ paste: text, recognized: splitTitles(text).length, parsed: null, invalidCount: 0, fileName: '' })
+    var count = splitTitles(text).length
+    this.setData({
+      paste: text,
+      recognized: count,
+      parsed: null,
+      invalidCount: 0,
+      fileName: '',
+      batchLabel: count ? ('检索 ' + count + ' 个节目') : '开始检索'
+    })
+  },
+  submitJob: function (names) {
+    var self = this
+    ui.loading(true)
+    api.createSearchJob(names, api.requestId()).then(function () {
+      ui.loading(false)
+      self.cover({ sheet: false })
+      ui.tell('已提交')
+      self.watchJobs()
+    }, function (error) {
+      ui.loading(false)
+      ui.fail(error)
+    })
   },
   afterParse: function (body) {
     var titles = body.titles || []
     this.setData({
       parsed: titles,
       recognized: titles.length,
-      invalidCount: (body.invalid_rows || []).length
+      invalidCount: (body.invalid_rows || []).length,
+      batchLabel: titles.length ? ('检索 ' + titles.length + ' 个节目') : '开始检索'
     })
     if (!titles.length) {
       ui.tell('没有识别到节目名')
       return
     }
     if (body.truncated) ui.tell('已按前 200 个节目检索')
-    this.closeSheet()
-    this.run(titles)
+    this.submitJob(titles)
   },
   startBatch: function () {
     var self = this
     if (self.data.parsed && self.data.parsed.length) {
-      self.closeSheet()
-      self.run(self.data.parsed)
+      if (!guard.loggedIn()) {
+        self.closeSheet()
+        self.run(self.data.parsed)
+        return
+      }
+      self.submitJob(self.data.parsed)
       return
     }
     var text = (self.data.paste || '').trim()
@@ -255,5 +352,57 @@ Page({
       },
       fail: function () { ui.tell('模板暂时无法保存') }
     })
+  },
+  stopJobs: function () {
+    if (this._jobTimer) {
+      clearTimeout(this._jobTimer)
+      this._jobTimer = 0
+    }
+  },
+  watchJobs: function () {
+    var self = this
+    self.stopJobs()
+    if (!guard.loggedIn()) return
+    api.listSearchJobs(1).then(function (body) {
+      var items = (body && body.items) || []
+      var running = false
+      var done = null
+      var failed = null
+      items.forEach(function (job) {
+        if (job.status === 'queued' || job.status === 'running') running = true
+        else if (!done && job.status === 'done') done = job
+        else if (!failed && job.status === 'failed') failed = job
+      })
+      if (running) self._jobTimer = setTimeout(function () { self.watchJobs() }, 2000)
+      if (done) {
+        self.setData({
+          jobBar: 'success',
+          jobId: done.job_id,
+          jobSearchId: done.search_id || '',
+          jobMessage: '批量检索已完成'
+        })
+      } else if (failed) {
+        self.setData({
+          jobBar: 'error',
+          jobId: failed.job_id,
+          jobSearchId: '',
+          jobMessage: (failed.error && failed.error.message) || '批量检索没有完成'
+        })
+      } else if (!running) {
+        self.setData({ jobBar: '', jobId: '', jobSearchId: '' })
+      }
+    }, function () {})
+  },
+  openJob: function () {
+    var id = this.data.jobSearchId
+    var jobId = this.data.jobId
+    if (jobId) api.notifySearchJob(jobId).then(function () {}, function () {})
+    this.setData({ jobBar: '', jobId: '', jobSearchId: '' })
+    if (id) wx.navigateTo({ url: '/pages/result/index?id=' + id + '&history=1' })
+  },
+  closeJob: function () {
+    var jobId = this.data.jobId
+    if (jobId) api.notifySearchJob(jobId).then(function () {}, function () {})
+    this.setData({ jobBar: '', jobId: '', jobSearchId: '' })
   }
 })

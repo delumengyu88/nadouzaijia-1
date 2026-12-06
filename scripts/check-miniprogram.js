@@ -80,7 +80,7 @@ function quad(rel) {
   })
 }
 app.pages.forEach(quad)
-if ((app.tabBar.list || []).map(function (item) { return item.text }).join('/') !== '找线索/灵石铺/我的') {
+if ((app.tabBar.list || []).map(function (item) { return item.text }).join('/') !== '线索/订单/检索/灵石/我的') {
   fail('tab bar texts changed')
 }
 app.tabBar.list.forEach(function (item) {
@@ -160,7 +160,8 @@ var iconSpecs = []
 var iconSpecRe = /icon(?:On)?:\s*'([^']+)'/g
 var iconSpec
 while ((iconSpec = iconSpecRe.exec(tabJs))) iconSpecs.push(iconSpec[1])
-if (iconSpecs.length !== 6) fail('custom tab bar must reference 6 icon files, got ' + iconSpecs.length)
+var expectedIcons = (app.tabBar.list || []).length * 2
+if (iconSpecs.length !== expectedIcons) fail('custom tab bar must reference ' + expectedIcons + ' icon files, got ' + iconSpecs.length)
 iconSpecs.forEach(function (spec) {
   var file = path.join(root, spec.replace(/^\//, ''))
   if (!fs.existsSync(file)) {
@@ -556,9 +557,9 @@ if (v3.indexOf('/api/v3/clues/export') === -1 || v3.indexOf('function exportClue
   fail('clue export must call /api/v3/clues/export')
 }
 if (v3.indexOf('TODO(api): 线索记录整单下载') !== -1) fail('clue export must not stay a stub')
-var cluesJs = fs.readFileSync(path.join(root, 'pages/clues/index.js'), 'utf8')
-var cluesWxml = fs.readFileSync(path.join(root, 'pages/clues/index.wxml'), 'utf8')
-if (cluesJs.indexOf('exportClues') === -1 || cluesWxml.indexOf('下载报告') === -1) {
+var searchesJs = fs.readFileSync(path.join(root, 'pages/searches/index.js'), 'utf8')
+var searchesWxml = fs.readFileSync(path.join(root, 'pages/searches/index.wxml'), 'utf8')
+if (searchesJs.indexOf('exportClues') === -1 || searchesWxml.indexOf('下载报告') === -1) {
   fail('clue records must download the real export')
 }
 var paySrc = fs.readFileSync(path.join(root, 'utils/pay.js'), 'utf8')

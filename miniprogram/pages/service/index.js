@@ -29,5 +29,7 @@ Page({
       extInfo: { url: chat.url }
     })
   },
-  back: function () { nav.back('/pages/me/index') }
+  home: function () { nav.home() },
+  back: function () { nav.back('/pages/me/index') },
+  home: function () { nav.home() }
 })

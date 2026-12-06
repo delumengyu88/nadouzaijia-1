@@ -1,7 +1,7 @@
 <view class="tab-page">
   <view class="nav" style="padding-top: {{statusBarHeight}}px;">
     <view class="nav-bar">
-      <view class="nav-back" bindtap="back">‹</view>
+      <nav-back-home theme="light" bind:back="back" bind:home="home" />
       <view class="nav-title">购买灵石</view>
     </view>
   </view>

@@ -166,5 +166,7 @@ Page({
       ui.fail(error)
     })
   },
-  back: function () { nav.back('/pages/me/index') }
+  home: function () { nav.home() },
+  back: function () { nav.back('/pages/orders/index') },
+  home: function () { nav.home() }
 })

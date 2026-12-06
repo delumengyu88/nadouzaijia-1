@@ -199,5 +199,6 @@ Page({
     })
   },
   service: function () { wx.navigateTo({ url: '/pages/service/index' }) },
-  back: function () { nav.back('/pages/shop/index') }
+  back: function () { nav.back('/pages/shop/index') },
+  home: function () { nav.home() }
 })

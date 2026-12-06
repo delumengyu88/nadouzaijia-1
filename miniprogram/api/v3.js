@@ -58,8 +58,38 @@ function searches(limit, offset, unlocked) {
   return request('/api/v3/searches', query)
 }
 
-function unlockedPrograms(limit, offset) {
-  return request('/api/v3/unlocked-programs', { limit: limit || 8, offset: offset || 0 })
+function unlockedPrograms(limit, offset, withListings) {
+  var query = { limit: limit || 8, offset: offset || 0 }
+  if (withListings) query.with_listings = 1
+  return request('/api/v3/unlocked-programs', query)
+}
+
+function unlockedBadge() {
+  return request('/api/v3/unlocked-programs/badge')
+}
+
+function markSearchSeen(id) {
+  return request('/api/v3/searches/' + id + '/seen', {}, { method: 'POST' })
+}
+
+function announcementCurrent() {
+  return request('/api/v3/announcements/current', null, { optionalAuth: true })
+}
+
+function announcementSeen(id) {
+  return request('/api/v3/announcements/' + id + '/seen', {}, { method: 'POST' })
+}
+
+function createSearchJob(names, requestIdValue) {
+  return request('/api/v3/search/jobs', { names: names, request_id: requestIdValue || requestId() }, { method: 'POST' })
+}
+
+function listSearchJobs(unnotified) {
+  return request('/api/v3/search/jobs', { unnotified: unnotified ? 1 : 0, limit: 5 })
+}
+
+function notifySearchJob(id) {
+  return request('/api/v3/search/jobs/' + id + '/notified', {}, { method: 'POST' })
 }
 
 function searchDetail(id) {
@@ -200,6 +230,13 @@ module.exports = {
   guestSearch: guestSearch,
   searches: searches,
   unlockedPrograms: unlockedPrograms,
+  unlockedBadge: unlockedBadge,
+  markSearchSeen: markSearchSeen,
+  announcementCurrent: announcementCurrent,
+  announcementSeen: announcementSeen,
+  createSearchJob: createSearchJob,
+  listSearchJobs: listSearchJobs,
+  notifySearchJob: notifySearchJob,
   searchDetail: searchDetail,
   unlockQuote: unlockQuote,
   unlock: unlock,

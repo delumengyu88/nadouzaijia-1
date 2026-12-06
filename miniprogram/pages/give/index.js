@@ -130,5 +130,7 @@ Page({
     if (this.coverPath) share.imageUrl = this.coverPath
     return share
   },
-  back: function () { nav.back('/pages/beans/index') }
+  home: function () { nav.home() },
+  back: function () { nav.back('/pages/beans/index') },
+  home: function () { nav.home() }
 })

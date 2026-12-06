@@ -1,4 +1,10 @@
 {
-  "usingComponents": {},
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/index",
+    "xl-chip": "/components/chip/index",
+    "xl-tag": "/components/tag/index",
+    "list-row": "/components/list-row/index",
+    "empty-state": "/components/empty-state/index"
+  },
   "enablePullDownRefresh": true
 }

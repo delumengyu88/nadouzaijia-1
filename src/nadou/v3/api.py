@@ -423,6 +423,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         record = own_search(session, user.id, search_id)
         access = Access(session, user.id, now, Policy.load(session), search_id=record.id)
         body = Searcher(session, now, images(session)).replay(record, access)
+        unlocked.annotate_search(session, user.id, now, body)
         body["historical"] = True
         body["download_charge"] = members.opened_by_member(
             session, user.id, record.id

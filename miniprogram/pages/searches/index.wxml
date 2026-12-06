@@ -1,32 +1,32 @@
-<view class="nav" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar">
-    <view class="nav-back" bindtap="back">‹</view>
-    <view class="nav-title">检索记录</view>
-  </view>
-</view>
-<view style="height: {{navHeight}}px;"></view>
-<view class="small pad-x">免费回看；之后新增的平台可补解锁</view>
-<view class="filters">
-  <view class="filter {{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部</view>
-  <view class="filter {{filter === 'unlocked' ? 'on' : ''}}" data-filter="unlocked" bindtap="setFilter">已解锁</view>
-</view>
-<view class="empty-card" wx:if="{{!items.length && loaded}}">
-  <image class="mascot sm" src="/assets/mascot.png" mode="aspectFit" />
-  <view class="menu-name">还没有检索记录</view>
-  <view class="small mt">查过的节目会留在这里，随时免费回看</view>
-  <view class="btn sm-w" bindtap="home">去检索</view>
-</view>
-<view class="card row sp" wx:for="{{items}}" wx:key="search_id" data-id="{{item.search_id}}" bindtap="open">
-  <view class="grow">
-    <view class="pg-nm">{{item.label}}</view>
-    <view class="small" wx:if="{{item.names}}">{{item.names}}</view>
-    <view class="small">{{item.when}}</view>
-    <view class="pg-ct">
-      <text class="chip">命中 {{item.platforms}} 个平台</text>
-      <text class="chip dark" wx:if="{{item.unlockedText}}">{{item.unlockedText}}</text>
-      <text class="chip ice" wx:if="{{item.newText}}">{{item.newText}}</text>
+<view class="tab-page">
+  <nav-bar type="tab" title="线索" />
+  <view class="pad">
+    <view class="filters">
+      <view class="grow">
+        <xl-chip label="全部" state="{{filter === 'all' ? 'selected' : 'default'}}" data-filter="all" bind:tap="setFilter" />
+        <xl-chip label="已解锁" state="{{filter === 'unlocked' ? 'selected' : 'default'}}" showCount="{{unlockedCount !== ''}}" count="{{unlockedCount}}" data-filter="unlocked" bind:tap="setFilter" />
+      </view>
+      <xl-button wx:if="{{filter === 'unlocked' && groups.length}}" size="small" type="outline" label="下载报告" showIcon="{{true}}" icon="download" bind:tap="downloadAll" />
     </view>
+    <block wx:if="{{filter === 'all'}}">
+      <empty-state wx:if="{{loaded && !days.length}}" type="empty" title="还没有检索记录" caption="查过的节目会留在这里" action="去检索" bind:action="home" />
+      <block wx:for="{{days}}" wx:key="key">
+        <text class="day">{{item.day}}</text>
+        <list-row wx:for="{{item.rows}}" wx:for-item="row" wx:key="search_id" type="nav" title="{{row.label}}" meta="{{row.meta}}" data-id="{{row.search_id}}" bind:tap="open" />
+      </block>
+    </block>
+    <block wx:else>
+      <empty-state wx:if="{{loaded && !groups.length}}" type="empty" title="还没有线索" caption="解锁节目后，平台和报告会留在这里" action="去检索" bind:action="home" />
+      <view class="card" wx:for="{{groups}}" wx:key="key">
+        <view class="head">
+          <text class="title">{{item.program_name}}</text>
+          <xl-tag wx:if="{{item.badge}}" tone="new" label="{{item.badge}}" />
+        </view>
+        <text class="meta">命中 {{item.platform_count}} 个平台 · {{item.when}}</text>
+        <text class="link" data-name="{{item.rawName}}" bindtap="download">下载报告</text>
+        <list-row wx:for="{{item.shown}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.state}}" platform="{{row.platform}}" date="{{row.date}}" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" data-name="{{item.rawName}}" bind:tap="openRow" bind:paywall="openPay" />
+        <text class="link" wx:if="{{item.more}}" data-key="{{item.key}}" bindtap="toggle">展开全部 {{item.total}} 个平台</text>
+      </view>
+    </block>
   </view>
-  <text class="chev">›</text>
 </view>
-<view class="page-safe"></view>

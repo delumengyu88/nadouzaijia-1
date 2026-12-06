@@ -50,5 +50,7 @@ Page({
     wx.navigateTo({ url: '/pages/claim/index?id=' + e.currentTarget.dataset.id })
   },
   give: function () { wx.navigateTo({ url: '/pages/give/index' }) },
-  back: function () { nav.back('/pages/me/index') }
+  home: function () { nav.home() },
+  back: function () { nav.back('/pages/me/index') },
+  home: function () { nav.home() }
 })

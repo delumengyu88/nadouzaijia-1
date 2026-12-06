@@ -87,7 +87,8 @@ Page({
     })
   },
   second: function () { this.home() },
-  home: function () { wx.switchTab({ url: '/pages/home/index' }) },
+  home: function () { nav.home() },
+  back: function () { nav.back() },
   onShareAppMessage: function () {
     var g = this.gift || {}
     return { title: (g.from_name || '朋友') + '送你 ' + (g.beans || '') + ' 灵石', path: '/pages/claim/index?id=' + this.id }

@@ -35,13 +35,10 @@ function memberCard(st, fromPrice) {
   return { title: '未开通会员', sub: '30 天按次查看和下载' + (fromPrice ? '，' + fromPrice + ' 起' : ''), remind: false, action: '开通' }
 }
 
-var GUEST_ROWS = [
-  { icon: '/assets/ico-me-search.png', name: '检索记录', desc: '历史结果免费回看', url: '/pages/searches/index' },
-  { icon: '/assets/ico-me-clue.png', name: '线索记录', desc: '报告、原图，整单下载', url: '/pages/clues/index' },
-  { icon: '/assets/ico-me-evidence.png', name: '订单记录', desc: '解锁、来源、取证、会员、灵石', url: '/pages/orders/index' },
-  { icon: '/assets/ico-me-gem.png', name: '我的灵石', desc: '余额、送灵石和明细', url: '/pages/beans/index' },
-  { icon: '/assets/ico-me-gift.png', name: '红包记录', desc: '送出和收到的红包', url: '/pages/gifts/index' },
-  { icon: '/assets/ico-me-service.png', name: '联系客服', desc: '企业微信 · 大客户线下报价', url: '/pages/service/index', open: true }
+var ROWS = [
+  { name: '我的灵石', desc: '余额、送灵石和明细', url: '/pages/beans/index' },
+  { name: '红包记录', desc: '送出和收到的红包', url: '/pages/gifts/index' },
+  { name: '联系客服', desc: '在线答疑', url: '/pages/service/index', open: true }
 ]
 
 Page({
@@ -51,12 +48,12 @@ Page({
   },
   onShow: function () {
     this.setData(nav.layout())
-    nav.syncTab(this, 2)
+    nav.syncTab(this, 4)
+    this.paintDot()
     if (!guard.loggedIn()) {
-      // 游客：头像右边「登录后查看记录」，会员卡隐藏，菜单右边只留箭头
       this.setData({
         guest: true,
-        rows: GUEST_ROWS.map(function (r) { return Object.assign({ extra: '›' }, r) })
+        rows: ROWS.map(function (row) { return Object.assign({ extra: '' }, row) })
       })
       return
     }
@@ -72,39 +69,44 @@ Page({
     var self = this
     var none = function () { return null }
     return Promise.all([
-      api.searches(1, 0).catch(none),
-      api.clues(200, 0).catch(none),
-      api.orders('all', 100, 0).catch(none),
       api.me().catch(none),
       api.member().catch(none),
       api.gifts('sent', 1, 0).catch(none),
       api.gifts('received', 1, 0).catch(none)
     ]).then(function (all) {
-      var me = all[3] || {}
-      var st = all[4]
+      var me = all[0] || {}
+      var st = all[1]
       var low = ''
       if (st && st.tiers && st.tiers.length) low = view.yuanLabel(st.tiers.reduce(function (m, t) { return Math.min(m, t.amount_fen) }, st.tiers[0].amount_fen))
-      var gifts = ((all[5] && all[5].total) || 0) + ((all[6] && all[6].total) || 0)
+      var gifts = ((all[2] && all[2].total) || 0) + ((all[3] && all[3].total) || 0)
       var card = memberCard(st, low)
       if (me.frozen) {
         card = Object.assign({}, card, { action: '已冻结', frozen: true })
       }
       var extras = [
-        countOf(all[0], 1) + ' 次 ›',
-        programCount(all[1]) + ' 个节目 ›',
-        countOf(all[2], 100) + ' 笔 ›',
-        (typeof me.balance === 'number' ? me.balance + ' 灵石' : '--') + ' ›',
-        gifts + ' 个 ›',
-        '›'
+        typeof me.balance === 'number' ? me.balance + ' 灵石' : '',
+        gifts + ' 个',
+        ''
       ]
       self.setData({
         name: me.display_name || self.data.name,
         uid: me.uid || self.data.uid,
         frozen: !!me.frozen,
-        member: card,
-        rows: GUEST_ROWS.map(function (r, i) { return Object.assign({}, r, { extra: extras[i] }) })
+        member: Object.assign({}, card, {
+          metric: st && st.active ? String(st.views_left) : '',
+          unit: st && st.active ? '次查看' : '',
+          active: !!(st && st.active)
+        }),
+        rows: ROWS.map(function (row, i) { return Object.assign({}, row, { extra: extras[i] }) })
       })
     })
+  },
+  paintDot: function () {
+    var self = this
+    if (!guard.loggedIn()) { nav.setDot(self, false); return }
+    api.unlockedBadge().then(function (body) {
+      nav.setDot(self, body && body.has_new)
+    }, function () {})
   },
   login: function () {
     wx.navigateTo({ url: '/pages/login/index' })
@@ -130,6 +132,10 @@ Page({
     var url = e.currentTarget.dataset.url
     if (this.data.guest && url !== '/pages/service/index') {
       wx.navigateTo({ url: '/pages/login/index' })
+      return
+    }
+    if (url === '/pages/searches/index' || url === '/pages/orders/index' || url === '/pages/home/index' || url === '/pages/shop/index') {
+      wx.switchTab({ url: url })
       return
     }
     wx.navigateTo({ url: url })

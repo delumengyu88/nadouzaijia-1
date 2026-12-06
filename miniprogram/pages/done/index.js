@@ -36,12 +36,11 @@ Page({
       })
     }
   },
-  home: function () {
-    wx.switchTab({ url: '/pages/home/index' })
-  },
+  home: function () { nav.home() },
+  back: function () { nav.back() },
   records: function () {
-    if (this.data.orderNo) wx.redirectTo({ url: '/pages/order/index?no=' + this.data.orderNo })
-    else wx.redirectTo({ url: '/pages/orders/index' })
+    if (this.data.orderNo) wx.navigateTo({ url: '/pages/order/index?no=' + this.data.orderNo })
+    else wx.switchTab({ url: '/pages/orders/index' })
   },
   openKf: function () {
     var chat = this.data.support.chat

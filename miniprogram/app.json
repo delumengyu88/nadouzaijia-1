@@ -1,5 +1,6 @@
 {
   "pages": [
+    "pages/splash/index",
     "pages/home/index",
     "pages/shop/index",
     "pages/me/index",
@@ -37,14 +38,26 @@
     "borderStyle": "white",
     "list": [
       {
+        "pagePath": "pages/searches/index",
+        "text": "线索",
+        "iconPath": "assets/tab-clue.png",
+        "selectedIconPath": "assets/tab-clue-on.png"
+      },
+      {
+        "pagePath": "pages/orders/index",
+        "text": "订单",
+        "iconPath": "assets/tab-orders.png",
+        "selectedIconPath": "assets/tab-orders-on.png"
+      },
+      {
         "pagePath": "pages/home/index",
-        "text": "找线索",
+        "text": "检索",
         "iconPath": "assets/tab-search.png",
         "selectedIconPath": "assets/tab-search-on.png"
       },
       {
         "pagePath": "pages/shop/index",
-        "text": "灵石铺",
+        "text": "灵石",
         "iconPath": "assets/tab-gem.png",
         "selectedIconPath": "assets/tab-gem-on.png"
       },

@@ -208,6 +208,67 @@ def badge(session: Session, user_id: str, now: datetime) -> dict:
     return {"has_new": count > 0, "new_total": count}
 
 
+def annotate_search(session: Session, user_id: str, now: datetime, body: dict) -> dict:
+    """Mark listings published after the user last opened the report. Locked rows stay masked."""
+    names = [
+        program.get("program_name")
+        for block in body.get("results") or []
+        for program in block.get("programs") or []
+        if program.get("program_name")
+    ]
+    if not names:
+        return body
+    seen = {
+        row.program_name: row.seen_at
+        for row in session.scalars(
+            select(ProgramSeen).where(
+                ProgramSeen.user_id == user_id, ProgramSeen.program_name.in_(names)
+            )
+        )
+    }
+    unlocks: dict[str, datetime] = {}
+    for row in session.scalars(
+        select(ProgramUnlock)
+        .where(
+            ProgramUnlock.user_id == user_id,
+            ProgramUnlock.program_name.in_(names),
+            ProgramUnlock.search_id != "",
+        )
+        .order_by(ProgramUnlock.created_at.desc())
+    ):
+        unlocks.setdefault(row.program_name, row.created_at)
+    ids = [
+        item.get("listing_id")
+        for block in body.get("results") or []
+        for program in block.get("programs") or []
+        for item in program.get("listings") or []
+        if item.get("listing_id")
+    ]
+    found = {}
+    if ids:
+        found = {
+            row.id: row for row in session.scalars(select(Listing).where(Listing.id.in_(ids)))
+        }
+    for block in body.get("results") or []:
+        for program in block.get("programs") or []:
+            name = program.get("program_name")
+            cutoff = seen.get(name) or unlocks.get(name)
+            for item in program.get("listings") or []:
+                row = found.get(item.get("listing_id"))
+                fresh = bool(
+                    cutoff
+                    and row is not None
+                    and row.status == "published"
+                    and row.publish_at
+                    and row.publish_at > cutoff
+                )
+                item["is_new"] = fresh
+                if fresh and not item.get("unlocked"):
+                    for key in _LOCKED_DROP:
+                        item.pop(key, None)
+    return body
+
+
 def mark_seen(session: Session, user_id: str, search_id: str, now: datetime) -> dict:
     record = own_search(session, user_id, search_id)
     names: list[str] = []

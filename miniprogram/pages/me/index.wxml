@@ -1,49 +1,31 @@
 <view class="tab-page">
-  <view class="hero me-hero" style="padding-top: {{safeTop}}px;">
-    <view class="ghost" style="top: 8px; font-size: 160rpx;">ME</view>
-    <view class="me-row">
-      <view class="avatar">微</view>
+  <nav-bar type="tab" title="我的" />
+  <view class="pad">
+    <view class="who">
+      <view class="avatar"><xl-icon name="user" tone="brand" /></view>
       <view class="grow" wx:if="{{!guest}}">
-        <view class="menu-name">{{name}}</view>
-        <view class="small uid">ID {{uid}}<text class="link" bindtap="copyId">复制</text></view>
+        <text class="name">{{name}}</text>
+        <view class="uid" bindtap="copyId">
+          <text>ID {{uid}}</text>
+          <text class="link">复制</text>
+        </view>
       </view>
       <view class="grow" wx:else>
-        <view class="menu-name">登录后查看记录</view>
-        <view class="btn sm me-login" bindtap="login">微信登录</view>
+        <text class="name">登录后查看记录</text>
+        <xl-button size="small" label="微信登录" bind:tap="login" />
       </view>
-      <image class="me-star" src="/assets/star.png" mode="aspectFit" />
-      <image class="me-mascot" src="/assets/mascot.png" mode="aspectFit" />
     </view>
-  </view>
-  <view class="banner" wx:if="{{frozen}}" bindtap="service">
-    <view>账户因退款冻结，请联系客服</view>
-    <view class="banner-go">联系客服</view>
-  </view>
-  <view class="menu me-menu" wx:if="{{!guest}}">
-    <view class="mem-row" bindtap="openMember">
-      <view class="menu-ico"><image src="/assets/ico-me-gem.png" mode="aspectFit" /></view>
-      <view class="menu-main">
-        <view class="menu-name">{{member.title}}</view>
-        <view class="menu-desc">{{member.sub}}</view>
-      </view>
-      <view class="chip {{member.remind ? 'pink' : 'ice'}}">{{member.action}}</view>
+    <vip-card wx:if="{{!guest}}" state="{{member.active ? 'active' : 'inactive'}}" title="{{member.title}}" metric="{{member.metric}}" unit="{{member.unit}}" caption="{{member.sub}}" bindtap="openMember" />
+    <view class="renew" wx:if="{{!guest}}" bindtap="openMember">{{member.action}}</view>
+    <view class="list">
+      <list-row wx:for="{{rows}}" wx:key="url" type="nav" title="{{item.name}}" meta="{{item.desc}}" showValue="{{!!item.extra}}" value="{{item.extra}}" data-url="{{item.url}}" bind:tap="open" />
     </view>
-  </view>
-  <view class="menu">
-    <view class="menu-row" wx:for="{{rows}}" wx:key="url" data-url="{{item.url}}" bindtap="open">
-      <view class="menu-ico"><image src="{{item.icon}}" mode="aspectFit" /></view>
-      <view class="menu-main">
-        <view class="menu-name">{{item.name}}</view>
-        <view class="menu-desc">{{item.desc}}</view>
-      </view>
-      <view class="menu-extra">{{item.extra}}</view>
+    <view class="docs">
+      <text class="link" bindtap="doc" data-id="user">用户协议</text>
+      <text class="dot"> · </text>
+      <text class="link" bindtap="doc" data-id="privacy">隐私政策</text>
+      <text class="dot"> · </text>
+      <text class="link" bindtap="doc" data-id="member">会员说明</text>
     </view>
-  </view>
-  <view class="center small" style="padding-bottom: 12rpx;">
-    <text class="link" bindtap="doc" data-id="user">用户协议</text>
-    <text> · </text>
-    <text class="link" bindtap="doc" data-id="privacy">隐私政策</text>
-    <text> · </text>
-    <text class="link" bindtap="doc" data-id="member">会员说明</text>
   </view>
 </view>

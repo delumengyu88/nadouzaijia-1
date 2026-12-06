@@ -1,0 +1,32 @@
+@import "../../styles/tokens.wxss";
+
+.splash {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: var(--space-7) var(--space-page-x);
+  background: var(--gradient-hero);
+}
+.brand {
+  color: var(--color-text-on-dark);
+  font-size: var(--font-size-title-lg);
+  font-weight: var(--font-weight-bold);
+}
+.slogan {
+  margin-top: var(--space-4);
+  color: var(--color-text-on-dark);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-bold);
+}
+.sub {
+  margin-top: var(--space-3);
+  color: var(--color-text-on-dark-secondary);
+  font-size: var(--font-size-footnote);
+}
+.mascot {
+  width: var(--size-illust-lg);
+  height: var(--size-illust-lg);
+  margin-top: var(--space-7);
+  align-self: flex-end;
+}

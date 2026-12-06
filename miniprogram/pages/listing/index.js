@@ -57,13 +57,22 @@ Page({
     wechat: '',
     phoneErr: '',
     wechatErr: '',
-    noteErr: ''
+    noteErr: '',
+    phoneState: 'default',
+    phoneTouched: false,
+    intent: 'evidence',
+    sourceRule: '同一平台 2 个起，第 2 条起每条',
+    sourceOrder: false,
+    evidenceOrder: false
   },
   onLoad: function (query) {
     this.setData(nav.layout())
     this.id = query.id || ''
     this.searchId = query.search_id || ''
     this.tierList = DEFAULT_TIERS
+    var seeded = tierRows(this.tierList)
+    var picked = seeded.filter(function (row) { return row.on })[0] || {}
+    this.setData({ tiers: seeded, evidencePrice: picked.price || '¥999', intent: 'evidence' })
     if (query.match === 'fuzzy') this.setData({ fuzzy: true })
     if (!guard.ensure()) return
     var self = this
@@ -75,6 +84,12 @@ Page({
       if (body.source_bulk_fen) patch.bulkPrice = view.yuanLabel(body.source_bulk_fen)
       if (body.source_bulk_min) patch.bulkMin = body.source_bulk_min
       if (body.evidence_fail_fee_fen !== undefined) patch.failFee = view.yuanLabel(body.evidence_fail_fee_fen)
+      var pickedId = (self.data.tiers.filter(function (row) { return row.on })[0] || {}).id
+      var tiers = tierRows(self.tierList, pickedId)
+      var on = tiers.filter(function (row) { return row.on })[0] || {}
+      patch.tiers = tiers
+      patch.evidencePrice = on.price || self.data.evidencePrice
+      patch.sourceRule = '同一平台 2 个起，第 2 条起每条 ' + (patch.bulkPrice || self.data.bulkPrice)
       self.setData(patch)
       self.labels()
     }, function () {})
@@ -87,11 +102,32 @@ Page({
       try { wx.removeStorageSync('nadou.payHint') } catch (err) {}
       ui.tell(hint)
     }
+    this.loadPhone()
+  },
+  loadPhone: function () {
+    var self = this
+    if (self.data.phoneTouched || !guard.loggedIn()) return
+    api.me().then(function (me) {
+      var masked = me && me.contact_phone_masked
+      if (!masked || self.data.phoneTouched) return
+      self.setData({ phone: masked, phoneState: 'maskedPrefill' })
+    }, function () {})
+  },
+  onPhoneEdit: function () {
+    this.setData({ phone: '', phoneState: 'editing', phoneTouched: true, phoneErr: '' })
+  },
+  onPhone: function (e) {
+    this.setData({ phone: (e.detail && e.detail.value) || '', phoneState: 'editing', phoneTouched: true, phoneErr: '' })
+  },
+  onWechat: function (e) {
+    this.setData({ wechat: e.detail.value, wechatErr: '' })
   },
   labels: function () {
     var row = this.row
     if (!row) return
     this.setData({
+      sourceOrder: !!(row.source_order),
+      evidenceOrder: !!(row.evidence_order),
       sourceLabel: row.source_order ? '查看订单' : this.data.unitPrice + ' 获取',
       evidenceLabel: row.evidence_order ? '查看进度' : (this.data.evidenceLabel.indexOf('起') > 0 ? this.data.evidenceLabel : '¥499 起')
     })
@@ -112,6 +148,7 @@ Page({
         shotHint: pending ? '截图补充中' : '截图原图 · 点开可放大'
       })
       self.labels()
+      self.prepareBuy()
       if (row.image_url) {
         media.download(row.image_url).then(function (path) {
           self.setData({ shot: path || '', shotLoading: false })
@@ -157,6 +194,13 @@ Page({
       return quote
     })
   },
+  prepareBuy: function () {
+    var self = this
+    this.findSiblings().then(function (siblings) {
+      self.setData({ siblings: siblings })
+      return self.quote()
+    }).then(function () {}, function () {})
+  },
   onSource: function () {
     var order = this.row && this.row.source_order
     if (order) {
@@ -174,7 +218,7 @@ Page({
         ui.tell('这个平台已有来源订单')
         return
       }
-      self.setData({ sheet: 'source', needContact: true, phoneErr: '', wechatErr: '', noteErr: '' })
+      self.setData({ intent: 'source', needContact: true, phoneErr: '', wechatErr: '', noteErr: '' })
     }, function (error) {
       ui.loading(false)
       ui.fail(error)
@@ -199,14 +243,36 @@ Page({
     var tiers = tierRows(this.tierList)
     var on = tiers.filter(function (t) { return t.on })[0] || {}
     this.setData({
-      sheet: 'evidence',
+      intent: 'evidence',
       tiers: tiers,
-      evidencePrice: on.price || '',
+      evidencePrice: on.price || '¥999',
       needContact: true,
       phoneErr: '',
       wechatErr: '',
       noteErr: ''
     })
+  },
+  paySource: function () {
+    var order = this.row && this.row.source_order
+    if (order) {
+      wx.navigateTo({ url: '/pages/order/index?no=' + order.order_no })
+      return
+    }
+    this.setData({ intent: 'source' })
+    this.confirm('source')
+  },
+  payEvidence: function () {
+    var order = this.row && this.row.evidence_order
+    if (order) {
+      wx.navigateTo({ url: '/pages/order/index?no=' + order.order_no })
+      return
+    }
+    this.setData({ intent: 'evidence' })
+    this.confirm('evidence')
+  },
+  payCurrent: function () {
+    if (this.data.intent === 'source') this.paySource()
+    else this.payEvidence()
   },
   pickTier: function (e) {
     var tiers = tierRows(this.tierList, e.currentTarget.dataset.id)
@@ -229,20 +295,36 @@ Page({
   openDoc: function (e) {
     wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
   },
-  confirm: function () {
+  confirm: function (kindArg) {
     var self = this
     if (self.data.busy) return
     if (!self.data.agreed) {
       ui.tell('请先阅读并同意协议')
       return
     }
-    var kind = self.data.sheet
-    var checked = contact.validate({ phone: self.data.phone, wechat: self.data.wechat, note: '' })
-    if (!checked.ok) {
-      self.setData({ phoneErr: checked.phoneErr, wechatErr: checked.wechatErr })
-      return
+    var kind = typeof kindArg === 'string' ? kindArg : (self.data.intent || 'evidence')
+    var phone = self.data.phone || ''
+    var masked = self.data.phoneState === 'maskedPrefill' && phone.indexOf('*') !== -1
+    var fields
+    if (masked) {
+      if (String(self.data.wechat || '').trim().length > 64) {
+        self.setData({ wechatErr: '微信号不能超过 64 字' })
+        return
+      }
+      fields = { contact_phone: phone }
+      if (String(self.data.wechat || '').trim()) fields.contact_wechat = String(self.data.wechat).trim()
+    } else {
+      var checked = contact.validate({ phone: phone, wechat: self.data.wechat, note: '' })
+      if (!checked.ok) {
+        self.setData({
+          phoneErr: checked.phoneErr,
+          wechatErr: checked.wechatErr,
+          phoneState: checked.phoneErr ? 'error' : self.data.phoneState
+        })
+        return
+      }
+      fields = contact.payload(checked)
     }
-    var fields = contact.payload(checked)
     var rid = self.quoteRequest || api.requestId()
     self.setData({ busy: true })
     var job
@@ -274,5 +356,6 @@ Page({
       ui.fail(error)
     })
   },
-  back: function () { nav.back() }
+  back: function () { nav.back() },
+  home: function () { nav.home() }
 })

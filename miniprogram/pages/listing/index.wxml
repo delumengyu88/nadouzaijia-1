@@ -1,65 +1,49 @@
-<view class="nav" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar">
-    <view class="nav-back" bindtap="back">‹</view>
-    <view class="nav-title">线索详情</view>
+<nav-bar type="secondary" title="线索详情" bind:back="back" bind:home="home" />
+<view class="pad" wx:if="{{ready}}">
+  <view class="card">
+    <text class="title">{{program}}</text>
+    <text class="platform">{{platform}}</text>
+    <text class="meta" wx:if="{{firstSeen}}">首次上架 {{firstSeen}} · 最近 {{lastSeen || firstSeen}}</text>
+    <image wx:if="{{shot}}" class="shot" src="{{shot}}" mode="widthFix" bindtap="preview" />
+    <text class="meta" wx:else>{{shotLoading ? '截图加载中' : '暂无截图'}}</text>
+    <text class="meta">{{shotHint}}</text>
   </view>
-</view>
-<view style="height: {{navHeight}}px;"></view>
-<view class="card" wx:if="{{ready}}">
-  <view class="row sp">
-    <view class="det-prog">{{program}}</view>
-    <view class="chip line" wx:if="{{fuzzy}}">模糊匹配</view>
-  </view>
-  <view class="h1" style="font-size: 40rpx; margin: 12rpx 0;">{{platform}}</view>
-  <view class="det-dates" wx:if="{{firstSeen}}"><text>首次上架 <text class="strong">{{firstSeen}}</text></text><text>最近上架 <text class="strong">{{lastSeen || firstSeen}}</text></text></view>
-  <view class="shot" style="width: 100%; height: 360rpx; margin-top: 20rpx;" bindtap="preview">
-    <image wx:if="{{shot}}" src="{{shot}}" mode="aspectFill" />
-    <view class="shot-empty" wx:else>{{shotLoading ? '截图加载中' : '暂无截图'}}</view>
-  </view>
-  <view class="small mt">{{shotHint}}</view>
-</view>
-<view class="card row sp" wx:if="{{ready}}">
-  <view class="menu-name">视频提供方来源</view>
-  <view class="btn lite sm" style="margin-left: auto;" bindtap="onSource">{{sourceLabel}}</view>
-</view>
-<view class="card row sp" wx:if="{{ready}}">
-  <view class="menu-name">委托取证</view>
-  <view class="btn lite sm" style="margin-left: auto;" bindtap="onEvidence">{{evidenceLabel}}</view>
-</view>
-<view class="empty" wx:if="{{error}}">
-  <view class="menu-name">{{error}}</view>
-</view>
-<view class="page-safe"></view>
-
-<view class="sheet-mask" wx:if="{{sheet}}" bindtap="closeSheet">
-  <view class="sheet" catchtap="noop">
-    <view class="sheet-close" bindtap="closeSheet">×</view>
-    <view class="sheet-title">{{sheet === 'evidence' ? '委托取证' : '获取视频提供方来源'}}</view>
-    <view class="small mb" wx:if="{{sheet === 'source'}}">同一平台第 1 条 {{unitPrice}}，第 2 条起每条 {{bulkPrice}}</view>
-    <view class="small mb" wx:if="{{sheet === 'evidence'}}">按交付时效选档</view>
-    <view class="kv"><text class="k">节目</text><text>{{program}}</text></view>
-    <view class="kv"><text class="k">平台</text><text>{{platform}}</text></view>
-    <block wx:if="{{sheet === 'source' && siblings.length}}">
-      <view class="small mt">同一平台第 1 条 {{unitPrice}}，第 2 条起每条 {{bulkPrice}}</view>
-      <view class="tier {{item.on ? 'on' : ''}}" wx:for="{{siblings}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="pickSibling">
-        <view class="ck {{item.on ? 'on' : ''}}">{{item.on ? '✓' : ''}}</view>
-        <view class="grow"><view class="strong">{{item.title}}</view></view>
-      </view>
-    </block>
-    <block wx:if="{{sheet === 'evidence'}}">
-      <view class="tier {{item.on ? 'on' : ''}}" wx:for="{{tiers}}" wx:key="id" data-id="{{item.id}}" bindtap="pickTier">
-        <view class="ck {{item.on ? 'on' : ''}}">{{item.on ? '✓' : ''}}</view>
-        <view class="grow"><view class="strong">{{item.name}}</view></view>
-        <text class="tier-price">{{item.price}}</text>
-      </view>
-      <view class="note mt">取证失败（平台已下架、无法完成录屏公证）扣 {{failFee}}，其余原路退回；超时按实际交付时效退差价，超过 168 小时按一周档算，一周档不退。</view>
-    </block>
-    <include src="../contact-fields.wxml" />
-    <view class="kv" wx:if="{{sheet === 'source'}}"><text class="k">合计{{lineCount > 1 ? '（' + lineCount + ' 条）' : ''}}</text><text class="qtotal">{{totalText}}</text></view>
-    <view class="agree" bindtap="toggleAgree">
-      <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
-      <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
+  <service-card type="source" title="获取来源" price="{{unitPrice}}" rule="{{sourceRule}}">
+    <text class="meta">视频提供方来源</text>
+    <text class="meta">同一平台第 1 条 {{unitPrice}}，第 2 条起每条 {{bulkPrice}}</text>
+    <view class="sib" wx:for="{{siblings}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="pickSibling">
+      <text>{{item.on ? '已选' : '可选'}} {{item.title}}</text>
     </view>
-    <button class="btn {{agreed ? '' : 'dis'}}" style="margin-top: 16rpx;" bindtap="confirm" loading="{{busy}}" disabled="{{busy || !agreed}}">微信支付 {{sheet === 'evidence' ? evidencePrice : totalText}}</button>
+    <xl-button wx:if="{{sourceOrder}}" type="outline" label="查看订单" bind:tap="paySource" />
+    <xl-button wx:else label="{{'微信支付 ' + totalText}}" bind:tap="paySource" />
+  </service-card>
+  <service-card type="evidence" state="{{phoneErr ? 'error' : 'default'}}" title="委托取证" price="{{evidencePrice}}" rule="{{'取证失败扣 ' + failFee + '，其余原路退回。'}}" error="{{phoneErr}}">
+    <view class="tiers">
+      <tier-option wx:for="{{tiers}}" wx:key="id" name="{{item.name}}" price="{{item.price}}" state="{{item.on ? 'selected' : 'default'}}" data-id="{{item.id}}" bind:tap="pickTier" />
+    </view>
+    <xl-button wx:if="{{evidenceOrder}}" type="outline" label="查看进度" bind:tap="payEvidence" />
+    <xl-button wx:else label="{{'微信支付 ' + evidencePrice}}" bind:tap="payEvidence" />
+  </service-card>
+  <xl-field label="联系手机号" state="{{phoneState}}" value="{{phone}}" showHelper="{{phoneState === 'error'}}" helper="{{phoneErr}}" bind:input="onPhone" bind:edit="onPhoneEdit" />
+  <view class="card">
+    <text class="meta">微信号（选填）</text>
+    <input class="input" placeholder="选填" value="{{wechat}}" bindinput="onWechat" />
+    <text class="err" wx:if="{{wechatErr}}">{{wechatErr}}</text>
   </view>
+  <view class="agree" bindtap="toggleAgree">
+    <text>{{agreed ? '已同意' : '请勾选'}}</text>
+    <text>我已阅读并同意</text>
+    <text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>
+    <text>和</text>
+    <text class="link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text>
+  </view>
+</view>
+<empty-state wx:if="{{error}}" type="error" title="{{error}}" action="返回" bind:action="back" />
+<view class="dock-space"></view>
+<view class="paybar" wx:if="{{ready}}">
+  <view class="pay-l">
+    <text class="pay-sub">{{intent === 'source' ? '获取来源' : '委托取证'}}</text>
+    <text class="pay-main">{{intent === 'source' ? totalText : evidencePrice}}</text>
+  </view>
+  <view class="pay-go" bindtap="payCurrent">微信支付</view>
 </view>

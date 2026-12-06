@@ -1,3 +1,5 @@
 {
-  "usingComponents": {}
+  "usingComponents": {
+    "nav-back-home": "/components/nav-back-home/index"
+  }
 }

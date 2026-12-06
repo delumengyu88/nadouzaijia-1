@@ -6,6 +6,46 @@ var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var buy = require('../../utils/buy')
 
+function markFresh(model, body) {
+  var src = {}
+  ;((body && body.results) || []).forEach(function (result) {
+    ;(result.programs || []).forEach(function (program) {
+      ;(program.listings || []).forEach(function (row) {
+        if (row && row.listing_id) src[row.listing_id] = row
+      })
+    })
+  })
+  ;(model.programs || []).forEach(function (program) {
+    program.fresh = []
+    ;(program.listings || []).forEach(function (row) {
+      var raw = src[row.listing_id] || {}
+      row.is_new = !!raw.is_new
+      if (raw.platform_type) row.platform_type = raw.platform_type
+      if (raw.platform_label) row.platform_label = raw.platform_label
+      if (raw.platform_name) row.platform_name = raw.platform_name
+      if (!row.is_new || row.delisted) return
+      var app = row.app || row.platform_type === 'APP'
+      if (row.unlocked && app) {
+        program.fresh.push({
+          listing_id: row.listing_id,
+          state: 'new',
+          platform: row.platform_name || row.name,
+          date: row.first || '新增',
+          program_name: program.program_name
+        })
+      } else if (!row.unlocked) {
+        program.fresh.push({
+          listing_id: row.listing_id,
+          state: 'paywall',
+          platform: row.platform_label || row.rest || row.platform_type || '',
+          date: '',
+          program_name: program.program_name
+        })
+      }
+    })
+  })
+}
+
 function stamp(iso) {
   var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(String(iso || ''))
   return m ? Number(m[2]) + '月' + Number(m[3]) + '日 ' + m[4] : ''
@@ -92,11 +132,12 @@ Page({
   onShow: function () {
     var hint = ''
     try { hint = wx.getStorageSync('nadou.payHint') || '' } catch (err) { hint = '' }
-    if (hint) {
+      if (hint) {
       try { wx.removeStorageSync('nadou.payHint') } catch (err) {}
       ui.tell(hint)
       if (this.searchId && this.model) this.reload()
     }
+    if (this.model) this.consumeUnlock()
   },
   loadPending: function () {
     var names = []
@@ -178,6 +219,7 @@ Page({
     } else if (historical && model.programs.length && !model.programs.some(function (p) { return p.open })) {
       model.programs[0].open = true
     }
+    markFresh(model, body)
     this.model = model
     var names = this.names || []
     this.setData({
@@ -198,6 +240,22 @@ Page({
     })
     this.publish()
     this.fillThumbs()
+    this.markSeen(model)
+    this.consumeUnlock()
+  },
+  markSeen: function (model) {
+    if (this._seenPosted || !this.searchId) return
+    var opened = (model.programs || []).some(function (program) { return program.unlocked })
+    if (!opened) return
+    this._seenPosted = true
+    api.markSearchSeen(this.searchId).then(function () {}, function () {})
+  },
+  consumeUnlock: function () {
+    var name = ''
+    try { name = wx.getStorageSync('nadou.resultUnlock') || '' } catch (err) { name = '' }
+    if (!name || !this.model) return
+    try { wx.removeStorageSync('nadou.resultUnlock') } catch (err) {}
+    this.unlockProgram({ currentTarget: { dataset: { name: name } } })
   },
   publish: function () {
     if (!this.model) return
@@ -219,6 +277,7 @@ Page({
     if (single && first) {
       patch.freeRows = first.freeRows
       patch.lockRows = first.lockRows
+      patch.freshRows = first.fresh || []
       if (first.unlocked) {
         patch.groups = [
           { t: 'APP 平台', n: first.freeRows.length, rows: first.freeRows },
@@ -549,5 +608,6 @@ Page({
     else if (this.names && this.names.length) this.run(this.names)
     else this.loadPending()
   },
-  back: function () { nav.back() }
+  back: function () { nav.back() },
+  home: function () { nav.home() }
 })

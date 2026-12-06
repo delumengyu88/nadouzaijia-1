@@ -1,41 +1,13 @@
-<view class="nav" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar">
-    <view class="nav-back" bindtap="back">‹</view>
-    <view class="nav-title">会员</view>
-  </view>
-</view>
-<view style="height: {{navHeight}}px;"></view>
+<nav-bar type="secondary" title="会员" bind:back="back" bind:home="home" />
+<vip-card state="{{current ? 'active' : 'inactive'}}" title="{{current ? current.name + '会员' : (guest ? '登录后查看' : (expiredText || '未开通'))}}" metric="{{current.view}}" unit="次查看" caption="{{current ? (current.expire + ' 到期 · 剩余下载 ' + current.down + ' 次') : '开通后 30 天内按次查看和下载报告'}}" />
 <view class="banner" wx:if="{{frozen}}" bindtap="service">
   <view>账户因退款冻结，请联系客服</view>
   <view class="banner-go">联系客服</view>
 </view>
-<view class="bal">
-  <image class="bal-star" src="/assets/star.png" mode="aspectFit" />
-  <image class="bal-spark" src="/assets/spark.png" mode="aspectFit" />
-  <view class="small">当前档位</view>
-  <block wx:if="{{current}}">
-    <view><text class="bal-num">{{current.name}}</text> 会员</view>
-    <view class="small" style="margin-top: 8rpx;">{{current.expire}} 到期</view>
-    <view class="row" style="margin-top: 20rpx;">
-      <text class="chip dark">剩余查看 {{current.view}} 次</text>
-      <text class="chip dark" style="margin-left: 12rpx;">剩余下载 {{current.down}} 次</text>
-    </view>
-  </block>
-  <block wx:else>
-    <view class="bal-guest">{{guest ? '登录后查看' : (expiredText || '未开通')}}</view>
-    <view class="small" style="margin-top: 8rpx;">开通后 30 天内按次查看和下载报告</view>
-  </block>
-  <image class="bal-gem" src="/assets/gem-lg.png" mode="aspectFit" />
-</view>
-<view class="pk {{item.state}}" wx:for="{{tiers}}" wx:key="id" data-id="{{item.id}}" bindtap="choose">
-  <view>
-    <view class="tag-row"><text class="pk-num">{{item.name}}</text><text class="chip {{item.tagTone}}" wx:if="{{item.tag}}">{{item.tag}}</text></view>
-    <view class="small" wx:if="{{item.off}}">已下架档位到期后不可续费</view>
-    <view class="small" wx:else>{{item.days}} 天 · 查看 {{item.view}} 次 · 下载 {{item.down}} 次</view>
-  </view>
-  <view class="row">
-    <view class="chip line">{{item.price}}</view>
-  </view>
+<view wx:for="{{tiers}}" wx:key="id">
+  <tier-option name="{{item.name}}" price="{{item.price}}" state="{{item.state === 'on' ? 'selected' : (item.state === 'dis' ? 'disabled' : 'default')}}" data-id="{{item.id}}" bind:tap="choose" />
+  <view class="small" wx:if="{{item.off}}">已下架档位到期后不可续费</view>
+  <view class="small" wx:else>{{item.days}} 天 · 查看 {{item.view}} 次 · 下载 {{item.down}} 次</view>
 </view>
 <view class="pad">
   <view class="note" style="background: #fff;">

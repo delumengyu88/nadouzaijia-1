@@ -1,1 +1,7 @@
-{ "usingComponents": {} }
+{
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/index",
+    "vip-card": "/components/vip-card/index",
+    "tier-option": "/components/tier-option/index"
+  }
+}

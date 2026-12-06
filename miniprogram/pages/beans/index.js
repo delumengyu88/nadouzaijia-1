@@ -101,5 +101,7 @@ Page({
   },
   recharge: function () { wx.navigateTo({ url: '/pages/recharge/index' }) },
   give: function () { wx.navigateTo({ url: '/pages/give/index' }) },
-  back: function () { nav.back('/pages/me/index') }
+  home: function () { nav.home() },
+  back: function () { nav.back('/pages/me/index') },
+  home: function () { nav.home() }
 })

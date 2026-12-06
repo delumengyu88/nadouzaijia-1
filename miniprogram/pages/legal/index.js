@@ -11,5 +11,7 @@ Page({
   open: function (e) {
     wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
   },
-  back: function () { nav.back('/pages/me/index') }
+  home: function () { nav.home() },
+  back: function () { nav.back('/pages/me/index') },
+  home: function () { nav.home() }
 })

@@ -1,27 +1,20 @@
-<view class="nav" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar">
-    <view class="nav-back" bindtap="back">‹</view>
-    <view class="nav-title">订单记录</view>
+<view class="tab-page">
+  <nav-bar type="tab" title="订单" />
+  <view class="pad">
+    <view class="filters">
+      <xl-chip wx:for="{{kinds}}" wx:key="id" label="{{item.name}}" state="{{kind === item.id ? 'selected' : 'default'}}" data-kind="{{item.id}}" bind:tap="setKind" />
+    </view>
+    <empty-state wx:if="{{loaded && !items.length}}" type="empty" title="还没有订单" caption="解锁、来源、取证、会员和灵石的订单都在这里" action="去搜索" bind:action="goSearch" />
+    <view class="card" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
+      <view class="row">
+        <xl-tag tone="brand" label="{{item.kindText}}" />
+        <xl-tag tone="{{item.tone}}" label="{{item.status_text}}" />
+      </view>
+      <text class="title">{{item.title}}</text>
+      <view class="row">
+        <text class="meta">{{item.when}}</text>
+        <text class="price">{{item.sub}}</text>
+      </view>
+    </view>
   </view>
 </view>
-<view style="height: {{navHeight}}px;"></view>
-<view class="filters">
-  <view class="filter {{kind === item.id ? 'on' : ''}}" wx:for="{{kinds}}" wx:key="id" data-kind="{{item.id}}" bindtap="setKind">{{item.name}}</view>
-</view>
-<view class="empty-card" wx:if="{{loaded && !items.length}}">
-  <image class="mascot sm" src="/assets/mascot.png" mode="aspectFit" />
-  <view class="menu-name">还没有订单</view>
-  <view class="small mt">解锁、来源、取证、会员和灵石的订单都在这里</view>
-</view>
-<view class="order" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
-  <view class="row sp">
-    <text class="chip {{item.kindTone}}">{{item.kindText}}</text>
-    <text class="chip {{item.tone}}">{{item.status_text}}</text>
-  </view>
-  <view class="order-title">{{item.title}}</view>
-  <view class="row sp">
-    <text class="small">{{item.when}}</text>
-    <text class="order-price">{{item.sub}}</text>
-  </view>
-</view>
-<view class="page-safe"></view>

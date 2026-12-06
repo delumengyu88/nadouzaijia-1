@@ -1,67 +1,53 @@
 <view class="tab-page">
-  <view class="hero home-hero">
-    <view class="home-copy" style="padding-top: {{headerTop}}px;">
-      <view class="h1">侵权线索，</view>
-      <view class="h1"><text class="mark">免费先查</text></view>
-      <view class="sub mt">免费查线索，一键委托取证</view>
-    </view>
-    <image class="home-mascot" style="top: {{headerTop}}px;" src="/assets/mascot.png" mode="aspectFit" />
-    <view class="hi home-hi" style="top: {{headerTop}}px;">Hi</view>
-    <image class="deco-star" style="top: {{headerTop}}px; right: 200rpx;" src="/assets/star.png" mode="aspectFit" />
-    <view class="flow">
-      <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-search.png" mode="aspectFit" /></view>免费搜索</view>
-      <view class="flow-line"></view>
-      <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-lock.png" mode="aspectFit" /></view>解锁报告</view>
-      <view class="flow-line"></view>
-      <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-globe.png" mode="aspectFit" /></view>获取来源</view>
-      <view class="flow-line"></view>
-      <view class="flow-step last"><view class="flow-ico"><image src="/assets/ico-flow-shield.png" mode="aspectFit" /></view>委托取证</view>
-    </view>
+  <nav-bar type="tab" title="" />
+  <view class="job" wx:if="{{jobBar}}">
+    <top-bar tone="{{jobBar}}" message="{{jobMessage}}" action="查看" showAction="{{jobBar === 'success'}}" bind:action="openJob" bind:close="closeJob" />
   </view>
-  <view class="home-search">
-    <view class="search">
-      <input placeholder="输入节目名，模糊也能搜" value="{{keyword}}" bindinput="onInput" confirm-type="search" bindconfirm="go" />
-      <view class="tool-gap"></view>
-      <view class="tool" bindtap="openSheet"><image src="/assets/ico-paste.png" mode="aspectFit" /></view>
-      <view class="tool" bindtap="pickFile"><image src="/assets/ico-upload.png" mode="aspectFit" /></view>
-      <view class="go-round" bindtap="go">→</view>
+  <view class="hero">
+    <text class="brand">小律飞刀</text>
+    <view class="slogan">侵权线索，免费先查</view>
+    <view class="sub">100+ 平台定期更新</view>
+    <view class="flow">免费搜索 · 解锁报告 · 获取来源 · 委托取证</view>
+  </view>
+  <view class="pad">
+    <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="开始检索" bind:focus="openSearch" bind:confirm="go" />
+    <view class="tiles">
+      <view class="col">
+        <feature-tile size="small" title="获取来源" caption="免费先查之后" icon="file" bind:tap="openSearch" />
+        <feature-tile size="small" title="委托取证" caption="微信支付" icon="shield" bind:tap="openSearch" />
+      </view>
+      <feature-tile size="tall" title="批量检索" caption="免费搜索" icon="zoom" bind:tap="openSheet" />
     </view>
-    <view class="small mt">{{updated}}</view>
   </view>
   <view class="card" wx:if="{{unlocked.length}}">
-    <view class="row sp">
-      <view class="menu-name">已解锁节目</view>
-      <view class="link" bindtap="openUnlocked">查看全部</view>
+    <view class="head">
+      <text class="title">已解锁节目</text>
+      <text class="link" bindtap="openUnlocked">查看全部</text>
     </view>
-    <view class="rpt" wx:for="{{unlocked}}" wx:key="program_name" data-id="{{item.search_id}}" data-name="{{item.program_name}}" bindtap="openReport">
+    <view class="hit" wx:for="{{unlocked}}" wx:key="search_id" data-id="{{item.search_id}}" data-name="{{item.program_name}}" bindtap="openReport">
       <view class="grow">
-        <view class="nm-row">
-          <view class="pg-nm">{{item.program_name}}</view>
-          <text class="free-tag" wx:if="{{item.new_count}}">+{{item.new_count}} 新增</text>
-        </view>
-        <view class="pg-ct">
-          <text class="chip">命中 {{item.platform_count}} 个平台</text>
-          <text class="small">{{item.when}}</text>
-        </view>
+        <view class="name">{{item.program_name}}</view>
+        <view class="meta">命中 {{item.platform_count}} 个平台 · {{item.when}}</view>
       </view>
-      <text class="chev">›</text>
+      <xl-tag wx:if="{{item.badge}}" tone="new" label="{{item.badge}}" />
     </view>
   </view>
-  <view class="sheet-mask" wx:if="{{sheet}}" bindtap="closeSheet">
-    <view class="sheet" catchtap="noop">
-      <view class="sheet-close" bindtap="closeSheet">×</view>
-      <view class="sheet-title">批量检索</view>
-      <textarea class="ta" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
-      <view class="bq-foot">
-        <text class="small">已识别 <text class="strong">{{recognized}}</text> 个节目（已去重）</text>
-        <text class="link small" bindtap="pickFile">改用表格上传</text>
-      </view>
-      <view class="small" wx:if="{{invalidCount}}">有 {{invalidCount}} 行无法识别</view>
-      <view class="small" wx:if="{{fileName}}">{{fileName}}</view>
-      <view class="small">Excel / CSV 第一列填节目名 · <text class="link" bindtap="template">下载模板</text></view>
-      <view class="btn" style="margin-top: 32rpx;" bindtap="startBatch">{{recognized ? "检索 " + recognized + " 个节目" : "开始检索"}}</view>
-      <view class="small center mt">上千个节目？<text class="link" bindtap="askService">找客服线下报价</text></view>
-    </view>
+  <bottom-sheet show="{{searchOn}}" title="检索" bind:close="closeSearch">
+    <search-bar state="focused" value="{{keyword}}" placeholder="输入节目名" action="开始检索" bind:input="onInput" bind:confirm="go" />
+    <xl-button label="开始检索" bind:tap="go" />
+  </bottom-sheet>
+  <bottom-sheet show="{{sheet}}" title="批量检索" bind:close="closeSheet">
+    <textarea class="ta" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
+    <view class="note">已识别 {{recognized}} 个节目</view>
+    <view class="note" wx:if="{{invalidCount}}">有 {{invalidCount}} 行无法识别</view>
+    <view class="note" wx:if="{{fileName}}">{{fileName}}</view>
+    <text class="link" bindtap="pickFile">表格上传</text>
+    <text class="link" bindtap="template">下载模板</text>
+    <xl-button label="{{batchLabel}}" bind:tap="startBatch" />
+    <view class="note">上千个节目？<text class="link" bindtap="askService">找客服线下报价</text></view>
+  </bottom-sheet>
+  <view class="mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
+    <notice-card title="{{notice.title}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{notice.showImage}}" image="{{notice.image_url}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
   </view>
-  <privacy-popup />
+  <privacy-popup bind:change="onPrivacy" />
 </view>

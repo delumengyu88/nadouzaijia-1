@@ -1,5 +1,6 @@
 {
   "usingComponents": {
-    "privacy-popup": "/components/privacy-popup/index"
+    "xl-button": "/components/button/index",
+    "xl-icon": "/components/icon/index"
   }
 }
