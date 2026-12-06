@@ -328,23 +328,39 @@ function padHeight(img, height) {
 }
 
 function paintPathBar(img) {
-  const strip = Math.min(28, Math.floor(img.height * 0.035))
+  const strip = Math.min(34, Math.floor(img.height * 0.04))
   const w = img.width
   const y0 = img.height - strip
-  if (y0 < 2) return img
-  const sample = ((y0 - 2) * w + 4) * 4
-  const red = img.data[sample]
-  const green = img.data[sample + 1]
-  const blue = img.data[sample + 2]
-  const edge = Math.min(w, 96)
+  if (y0 < 8) return img
+  const sampleY = y0 - 6
+  const x1 = Math.floor(w * 0.32)
+  const x2 = Math.floor(w * 0.68)
+  const buckets = new Map()
+  for (let x = x1; x < x2; x += 2) {
+    const i = (sampleY * w + x) * 4
+    const key = (img.data[i] << 16) | (img.data[i + 1] << 8) | img.data[i + 2]
+    buckets.set(key, (buckets.get(key) || 0) + 1)
+  }
+  let best = 0xf5f7fb
+  let count = 0
+  buckets.forEach(function (n, key) {
+    if (n > count) { count = n; best = key }
+  })
+  const red = (best >> 16) & 255
+  const green = (best >> 8) & 255
+  const blue = best & 255
+  const left = Math.min(w, 128)
+  const right = Math.min(w, 96)
+  function fill(x, y) {
+    const i = (y * w + x) * 4
+    img.data[i] = red
+    img.data[i + 1] = green
+    img.data[i + 2] = blue
+    img.data[i + 3] = 255
+  }
   for (let y = y0; y < img.height; y++) {
-    for (let x = 0; x < edge; x++) {
-      const i = (y * w + x) * 4
-      img.data[i] = red
-      img.data[i + 1] = green
-      img.data[i + 2] = blue
-      img.data[i + 3] = 255
-    }
+    for (let x = 0; x < left; x++) fill(x, y)
+    for (let x = w - right; x < w; x++) fill(x, y)
   }
   return img
 }

@@ -13,7 +13,6 @@
       </view>
       <image class="hero-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
     </view>
-    <view class="hero-fade"></view>
     <view class="shot-search hero-search">
       <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
     </view>
@@ -33,7 +32,7 @@
   <view class="card" wx:if="{{unlocked.length}}">
     <view class="head">
       <text class="title">已解锁节目</text>
-      <text class="link" bindtap="openUnlocked">查看全部</text>
+      <text class="link" bindtap="openUnlocked">查看全部 ›</text>
     </view>
     <view class="hit" wx:for="{{unlocked}}" wx:key="search_id" data-id="{{item.search_id}}" data-name="{{item.program_name}}" bindtap="openReport">
       <view class="grow">
@@ -46,6 +45,7 @@
       <xl-tag wx:if="{{item.badge}}" tone="new" label="{{item.badge}}" />
     </view>
   </view>
+  <view class="tab-gap"></view>
   <bottom-sheet show="{{searchOn}}" title="检索节目" showHandle="{{false}}" bind:close="closeSearch">
     <view class="search-box">
       <input class="search-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchOn}}" bindinput="onInput" bindconfirm="go" />
@@ -59,8 +59,11 @@
         <text class="note">最近搜索</text>
         <text class="link" bindtap="clearRecent">清空</text>
       </view>
-      <view class="chips">
-        <xl-chip wx:for="{{recent}}" wx:key="*this" label="{{item}}" data-name="{{item}}" bind:tap="useRecent" />
+      <view class="clocks">
+        <view class="clock" wx:for="{{recent}}" wx:key="*this" data-name="{{item}}" bindtap="useRecent">
+          <xl-icon name="clock" size="sm" tone="placeholder" />
+          <text>{{item}}</text>
+        </view>
       </view>
     </view>
     <xl-button class="shot-go" label="免费查" bind:tap="go" />

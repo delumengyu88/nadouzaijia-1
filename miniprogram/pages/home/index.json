@@ -9,7 +9,8 @@
     "top-bar": "/components/top-bar/index",
     "xl-button": "/components/button/index",
     "xl-chip": "/components/chip/index",
-    "xl-tag": "/components/tag/index"
+    "xl-tag": "/components/tag/index",
+    "xl-icon": "/components/icon/index"
   },
   "enablePullDownRefresh": true
 }

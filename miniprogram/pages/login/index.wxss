@@ -1,6 +1,6 @@
 @import "../../styles/tokens.wxss";
 
-page { background: var(--color-bg-surface); }
+page { background: var(--color-brand-subtle); }
 
 .login {
   min-height: 100vh;
@@ -8,17 +8,19 @@ page { background: var(--color-bg-surface); }
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-4);
-  padding: var(--space-7) var(--space-page-x);
-  background: var(--color-bg-surface);
+  justify-content: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-page-x) var(--space-5);
+  background: linear-gradient(180deg, var(--color-brand-subtle) 0%, var(--color-bg-page) 46%, var(--color-bg-surface) 100%);
 }
 .close { align-self: flex-start; color: var(--color-text-primary); font-size: var(--font-size-title); padding: var(--space-2); }
-.mascot { width: var(--size-illust-empty); height: var(--size-illust-empty); }
+.mascot { width: calc(var(--size-illust-empty) + var(--size-illust-md)); height: calc(var(--size-illust-empty) + var(--size-illust-sm)); }
 .brand { color: var(--color-brand-primary); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); }
-.slogan { color: var(--color-text-primary); font-size: var(--font-size-title); font-weight: var(--font-weight-bold); }
-.sub { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
-.agree { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
+.slogan { color: var(--color-text-tertiary); font-size: var(--font-size-body); font-weight: var(--font-weight-regular); }
+.sub { color: var(--color-text-tertiary); font-size: var(--font-size-footnote); }
+.agree { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
+.tick { width: var(--size-icon-sm); height: var(--size-icon-sm); border-radius: var(--radius-full); border: var(--size-border) solid var(--color-border-default); box-sizing: border-box; flex: none; }
+.tick.on { background: var(--color-brand-primary); border-color: var(--color-brand-primary); }
 .link { color: var(--color-brand-primary); }
 .tests { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2); }
 .test-label { width: 100%; text-align: center; color: var(--color-text-placeholder); font-size: var(--font-size-caption); }

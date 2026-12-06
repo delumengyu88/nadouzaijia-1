@@ -6,15 +6,6 @@
   padding: var(--space-4) var(--space-page-x) var(--space-6);
   overflow: hidden;
 }
-.hero-fade {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 46%;
-  background: var(--gradient-hero-fade);
-  pointer-events: none;
-}
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .recent { display: flex; flex-direction: column; gap: var(--space-2); }
 .hero-mascot {
@@ -59,7 +50,8 @@
 .head { display: flex; align-items: center; justify-content: space-between; }
 .title { font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
 .link { color: var(--color-brand-primary); font-size: var(--font-size-footnote); }
-.hit { display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-4); }
+.hit { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: var(--size-border-hairline) solid var(--color-border-default); }
+.tab-gap { height: calc(var(--size-tabbar-fab-rise) + var(--space-8)); }
 .grow { flex: 1; }
 .name { color: var(--color-text-primary); font-size: var(--font-size-body); font-weight: var(--font-weight-bold); }
 .meta-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
@@ -81,6 +73,8 @@
 .search-tools { display: flex; gap: var(--space-2); }
 .tool { display: inline-flex; align-items: center; height: var(--size-button-height-sm); padding: 0 var(--space-3); border-radius: var(--radius-full); background: var(--color-bg-surface); color: var(--color-text-primary); font-size: var(--font-size-footnote); border: var(--size-border) solid var(--color-border-default); }
 .recent-hd { display: flex; align-items: center; justify-content: space-between; }
+.clocks { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.clock { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--size-button-height-sm); padding: 0 var(--space-3); border-radius: var(--radius-full); background: var(--color-bg-fill); color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
 .batch-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-3); }
 .count { color: var(--color-brand-primary); font-weight: var(--font-weight-bold); }
 .mask {
@@ -94,4 +88,4 @@
   align-items: center;
   justify-content: center;
 }
-.job { position: relative; z-index: 3; margin-bottom: var(--space-3); }
+.job { position: absolute; left: 0; right: 0; top: 0; z-index: 4; }

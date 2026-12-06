@@ -5,32 +5,23 @@
   min-height: 100vh;
   box-sizing: border-box;
   background: var(--color-bg-page);
-  padding: 0 var(--space-3) calc(var(--size-button-height) + var(--space-7) + env(safe-area-inset-bottom));
+  padding: 0 var(--space-3) var(--space-7);
 }
 .wash {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  height: 42vh;
-  background: var(--gradient-hero);
+  height: 46vh;
+  background: linear-gradient(180deg, var(--color-brand-deep) 0%, var(--color-brand-primary) 42%, var(--color-bg-page) 100%);
   pointer-events: none;
-}
-.wash::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 55%;
-  background: var(--gradient-hero-fade);
 }
 .runner {
   position: relative;
   display: block;
-  width: 60%;
-  height: 28vh;
-  margin: var(--space-3) auto var(--space-4);
+  width: 46%;
+  height: 20vh;
+  margin: 0 auto var(--space-2);
 }
 .card {
   position: relative;
@@ -43,16 +34,13 @@
   align-items: center;
   gap: var(--space-3);
 }
-.from { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
+.from { color: var(--color-text-secondary); font-size: var(--font-size-body); }
 .sum { display: flex; align-items: baseline; gap: var(--space-2); }
 .num { color: var(--color-brand-deep); font-size: var(--font-size-number); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); }
 .unit { color: var(--color-brand-deep); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); }
 .until { display: flex; align-items: center; gap: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-caption); background: var(--color-bg-fill); border-radius: var(--radius-full); padding: var(--space-1) var(--space-3); }
 .claim-go {
-  position: fixed;
-  left: var(--space-page-x);
-  right: var(--space-page-x);
-  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  margin-top: calc(var(--space-8) + var(--space-8) + var(--space-8) + var(--space-7));
   height: var(--size-button-height);
   line-height: var(--size-button-height);
   text-align: center;

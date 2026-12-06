@@ -1,5 +1,5 @@
 <view class="token-host cap theme-{{theme}}">
-  <view class="hit" bindtap="back"><xl-icon name="left" size="sm" tone="{{theme === 'dark' ? 'onDark' : 'primary'}}" /><text>返回</text></view>
+  <view class="hit" bindtap="back"><xl-icon name="left" size="sm" tone="{{theme === 'dark' ? 'onDark' : 'primary'}}" /></view>
   <view class="split"></view>
-  <view class="hit" bindtap="home"><text>回首页</text></view>
+  <view class="hit" bindtap="home"><xl-icon name="home" size="sm" tone="{{theme === 'dark' ? 'onDark' : 'primary'}}" /></view>
 </view>

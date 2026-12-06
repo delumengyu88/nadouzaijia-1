@@ -212,6 +212,8 @@ Page({
     var model = view.presentSearch(body, { historical: historical, searchId: this.searchId })
     model.programs.forEach(function (p) {
       view.splitRows(p)
+      p.chips = view.shownCounts([p.group_counts])
+      p.liveCount = p.platform_count || (p.listings || []).length
       if (open && open[p.program_name]) p.open = true
     })
     if (this.focusProgram) {
@@ -454,15 +456,7 @@ Page({
       return
     }
     var note = ''
-    if (names.length === 1) {
-      var prog = counts[names[0]] || {}
-      var opened = (prog.listings || []).filter(function (row) { return row.unlocked }).length
-      var added = prog.new_count || (prog.listings || []).filter(function (row) {
-        return !row.unlocked && !row.delisted
-      }).length
-      if (opened && added) note = '已解锁的 ' + opened + ' 个平台不再收费，新增 ' + added + ' 个平台解锁 1 次'
-    }
-    if (!note && (quote.already_unlocked || []).length) {
+    if ((quote.already_unlocked || []).length) {
       note = '已解锁、不再扣：' + quote.already_unlocked.map(view.book).join('、')
     }
     var total = Number(quote.total) || 0
