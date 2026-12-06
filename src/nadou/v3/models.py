@@ -35,6 +35,7 @@ class Listing(Base):
             "status IN ('staged', 'published', 'excluded')", name="ck_v3_listing_status"
         ),
         Index("ix_v3_listing_visible", "status", "publish_at"),
+        Index("ix_v3_listing_program_publish", "program_name", "status", "publish_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -449,6 +450,69 @@ class RecognizeJob(Base):
     created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
     truncated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class ProgramSeen(Base):
+    """上次查看某节目完整报告的时刻。+N 从这之后新上架的平台算起。"""
+
+    __tablename__ = "v3_program_seen"
+    __table_args__ = (
+        UniqueConstraint("user_id", "program_name", name="uq_v3_program_seen"),
+        Index("ix_v3_program_seen_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    program_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    seen_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class AnnouncementRead(Base):
+    """登录用户关掉某条公告。游客不写这张表。"""
+
+    __tablename__ = "v3_announcement_reads"
+    __table_args__ = (
+        UniqueConstraint("announcement_id", "user_id", name="uq_v3_announcement_read"),
+        Index("ix_v3_announcement_read_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    announcement_id: Mapped[str] = mapped_column(ForeignKey("announcements.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    seen_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class SearchJob(Base):
+    """登录用户的异步批量检索。免费、不扣费；检索记录和完成状态同一事务写入。"""
+
+    __tablename__ = "v3_search_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'done', 'failed')",
+            name="ck_v3_search_job_status",
+        ),
+        UniqueConstraint("user_id", "request_id", name="uq_v3_search_job_request"),
+        Index("ix_v3_search_job_user", "user_id", "created_at"),
+        Index("ix_v3_search_job_status", "status", "created_at"),
+        Index("ix_v3_search_job_search", "search_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    request_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False)
+    names: Mapped[list] = mapped_column(JSON, nullable=False)
+    name_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    search_id: Mapped[str | None] = mapped_column(String(36))
+    hit_programs: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    error_message: Mapped[str | None] = mapped_column(String(200))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    notified_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
 
 
 class RecognizeFile(Base):

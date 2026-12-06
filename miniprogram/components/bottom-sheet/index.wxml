@@ -1,0 +1,9 @@
+<view wx:if="{{show}}" class="token-host mask" catchtouchmove="noop" bindtap="close">
+  <view class="sheet" catchtap="noop">
+    <view class="handle"></view>
+    <text class="title">{{title}}</text>
+    <text wx:if="{{state === 'error'}}" class="err">加载失败</text>
+    <view wx:if="{{state === 'loading'}}" class="sk"></view>
+    <slot />
+  </view>
+</view>

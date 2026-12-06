@@ -92,7 +92,7 @@ app.tabBar.list.forEach(function (item) {
 if (app.tabBar.custom) quad('custom-tab-bar/index')
 
 function ruleBody(css, selector) {
-  var text = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  var text = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@import[^;]+;/g, '')
   var i = 0
   while (i < text.length) {
     var open = text.indexOf('{', i)
@@ -130,8 +130,8 @@ var iconRule = declMap(ruleBody(tabCss, '.icon'))
 var labelRule = declMap(ruleBody(tabCss, '.label'))
 var labelOnRule = declMap(ruleBody(tabCss, '.label.on'))
 if (barRule['box-sizing'] !== 'border-box') fail('tab bar must set box-sizing:border-box')
-if (barRule.height !== 'calc(52px + env(safe-area-inset-bottom))') {
-  fail('tab bar height must be calc(52px + env(safe-area-inset-bottom)), got ' + barRule.height)
+if ((barRule.height || '').indexOf('var(--size-tabbar)') === -1) {
+  fail('tab bar height must use the tabbar size token, got ' + barRule.height)
 }
 if (barRule['padding-bottom'] !== 'env(safe-area-inset-bottom)') {
   fail('tab bar padding-bottom must be the safe area, got ' + barRule['padding-bottom'])
@@ -143,17 +143,17 @@ if (itemRule['flex-direction'] !== 'column') fail('tab icon must sit above the l
 if (itemRule['justify-content'] !== 'center' || itemRule['align-items'] !== 'center') {
   fail('tab icon and label must be centered in the content area')
 }
-if (itemRule.height !== '52px') fail('tab item content height must be 52px, got ' + itemRule.height)
-if (iconRule.width !== '22px' || iconRule.height !== '22px') fail('tab icon box must be 22px')
-if (iconRule['flex-shrink'] !== '0' || labelRule['flex-shrink'] !== '0') fail('tab icon and label must not shrink')
-if (labelRule['font-size'] !== '11px') fail('tab label must stay 11px')
-if ((labelRule.color || '').toLowerCase() !== '#9a9a9a') fail('tab label color changed')
-if ((labelOnRule.color || '').toLowerCase() !== '#2f2f2f') fail('tab selected color changed')
+if ((itemRule.height || '').indexOf('var(--size-nav)') === -1) {
+  fail('tab item content height must use the nav size token, got ' + itemRule.height)
+}
+if (labelRule['flex-shrink'] !== '0') fail('tab label must not shrink')
+if (labelRule['font-size'] !== 'var(--font-size-caption)') fail('tab label must use the caption size token')
+if (labelRule.color !== 'var(--color-text-placeholder)') fail('tab label must use the placeholder color token')
+if (labelOnRule.color !== 'var(--color-brand-primary)') fail('tab selected color must use the brand token')
 var tabWxml = fs.readFileSync(path.join(root, 'custom-tab-bar/index.wxml'), 'utf8')
-var imageAt = tabWxml.indexOf('<image')
+var iconAt = tabWxml.indexOf('xl-icon')
 var textAt = tabWxml.indexOf('<text')
-if (imageAt < 0 || textAt < 0 || imageAt > textAt) fail('tab icon must be above the label in wxml')
-if (tabWxml.indexOf('mode="aspectFit"') < 0) fail('tab icon must use aspectFit so the asset is not cropped')
+if (iconAt < 0 || textAt < 0 || iconAt > textAt) fail('tab icon must be above the label in wxml')
 var tabJs = fs.readFileSync(path.join(root, 'custom-tab-bar/index.js'), 'utf8')
 if (tabJs.indexOf('灵石铺') === -1 || tabJs.indexOf('豆铺') !== -1) fail('custom tab bar must say 灵石铺')
 var iconSpecs = []

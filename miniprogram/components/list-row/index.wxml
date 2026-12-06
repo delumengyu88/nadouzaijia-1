@@ -1,0 +1,28 @@
+<view class="token-host row type-{{type}} state-{{state}}" bindtap="onTap">
+  <block wx:if="{{state === 'loading'}}">
+    <view class="sk sk-a"></view><view class="sk sk-b"></view>
+  </block>
+  <block wx:elif="{{type === 'platform'}}">
+    <view class="thumb"><xl-icon name="{{state === 'paywall' ? 'lock' : 'file'}}" size="sm" tone="brand" /></view>
+    <view class="main">
+      <text class="title">{{platform}}</text>
+      <text wx:if="{{date}}" class="meta">{{date}}</text>
+    </view>
+    <xl-tag wx:if="{{state === 'new'}}" tone="new" label="新增" />
+    <text wx:elif="{{state === 'paywall'}}" class="pay">补差价查看</text>
+    <xl-icon wx:else name="right" size="sm" tone="placeholder" />
+  </block>
+  <block wx:elif="{{type === 'order'}}">
+    <view class="main">
+      <text class="title">{{title}}</text>
+      <text wx:if="{{meta}}" class="meta">{{meta}}</text>
+    </view>
+    <view wx:if="{{showValue}}" class="val"><text class="num">{{value}}</text><text class="unit">{{unit}}</text></view>
+    <xl-icon name="right" size="sm" tone="placeholder" />
+  </block>
+  <block wx:else>
+    <view class="main"><text class="title">{{title}}</text><text wx:if="{{meta}}" class="meta">{{meta}}</text></view>
+    <view wx:if="{{showValue}}" class="val"><text class="num">{{value}}</text><text class="unit">{{unit}}</text></view>
+    <xl-icon name="right" size="sm" tone="placeholder" />
+  </block>
+</view>

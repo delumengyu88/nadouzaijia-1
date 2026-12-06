@@ -878,7 +878,8 @@ def test_source_order_requires_contact_and_returns_support(env, gateway, pay_key
     assert created.status_code == 200, created.text
     body = created.json()
     order = body["order"]
-    assert order["contact_phone"] == "13900139000"
+    assert order["contact_phone"] == "139****9000"
+    assert order["contact_phone_masked"] is True
     assert order["contact_wechat"] == "source_wx"
     assert order["contact_note"] == "来源单联系"
     assert "faq" in body["support"]
@@ -1645,7 +1646,8 @@ def test_evidence_order_requires_contact_and_returns_support(env, gateway, pay_k
     assert created.status_code == 200, created.text
     body = created.json()
     order = body["order"]
-    assert order["contact_phone"] == "13800138000"
+    assert order["contact_phone"] == "138****8000"
+    assert order["contact_phone_masked"] is True
     assert order["contact_wechat"] == "kiki_wx"
     assert order["contact_note"] == "晚上方便接听"
     assert "support" in body

@@ -8,6 +8,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from nadou.admin.api import AdminApi
@@ -103,6 +104,31 @@ def create_app(
             "user": user_profile(session, user, now),
         }
 
+    @app.post("/api/v1/auth/acceptance-login")
+    def acceptance_login(
+        payload: WeChatLoginIn,
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.acceptance import PERSONAS, enabled
+
+        if not enabled():
+            raise HTTPException(404, "not found")
+        openid = PERSONAS.get(payload.code)
+        if not openid:
+            raise HTTPException(404, "not found")
+        now = clock()
+        user = session.scalar(select(User).where(User.wechat_openid == openid))
+        if user is None:
+            raise HTTPException(404, "not found")
+        require_active(user, now)
+        token = UserSessions.issue(session, user, now)
+        return {
+            "token": token,
+            "token_type": "bearer",
+            "expires_at": (now + UserSessions.TTL).isoformat(),
+            "user": user_profile(session, user, now),
+        }
+
     @app.get("/api/v1/auth/me")
     def me(
         user: User = Depends(current_user),
@@ -118,7 +144,9 @@ def create_app(
     from nadou.v3.admin_api import register_v3_admin
     from nadou.v3.admin_web import register_admin_web
     from nadou.v3.api import register_v3, register_xpay_push
+    from nadou.v3.search_jobs import bind as bind_search_jobs
 
+    bind_search_jobs(database, clock)
     register_v3(app, get_session, clock)
     register_v3_admin(app, get_session, clock)
     register_admin_web(app, get_session, clock)

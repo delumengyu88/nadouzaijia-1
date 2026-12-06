@@ -1,0 +1,7 @@
+{
+  "usingComponents": {
+    "nav-back-home": "/components/nav-back-home/index"
+  },
+  "component": true,
+  "styleIsolation": "isolated"
+}

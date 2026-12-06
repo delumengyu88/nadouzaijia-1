@@ -1,0 +1,9 @@
+<view class="token-host wrap">
+  <view class="box state-{{state}}">
+    <xl-icon name="search" size="sm" tone="{{state === 'disabled' ? 'placeholder' : 'brand'}}" />
+    <input class="input" value="{{value}}" placeholder="{{placeholder}}" placeholder-class="ph"
+      disabled="{{state === 'disabled'}}" bindinput="onInput" bindfocus="onFocus" confirm-type="search" bindconfirm="onConfirm" />
+    <view class="go" bindtap="onConfirm"><text>{{action}}</text></view>
+  </view>
+  <text wx:if="{{showHelper}}" class="helper {{state === 'error' ? 'bad' : ''}}">{{helper}}</text>
+</view>

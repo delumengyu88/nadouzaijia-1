@@ -1,0 +1,5 @@
+<view class="token-host tile size-{{size}} state-{{state}}" bindtap="onTap">
+  <text class="title">{{title}}</text>
+  <text wx:if="{{caption}}" class="caption">{{caption}}</text>
+  <view class="art"><xl-icon name="{{icon}}" size="lg" tone="brand" /></view>
+</view>

@@ -1,0 +1,7 @@
+<view class="token-host box">
+  <view class="art"><xl-icon name="{{type === 'error' ? 'close' : type === 'loading' ? 'clock' : 'search'}}" size="lg" tone="{{type === 'error' ? 'danger' : 'brand'}}" /></view>
+  <text class="title">{{title}}</text>
+  <text wx:if="{{caption}}" class="cap">{{caption}}</text>
+  <xl-button wx:if="{{action && type !== 'loading'}}" label="{{action}}" bind:tap="onTap" />
+  <view wx:if="{{type === 'loading'}}" class="sk"></view>
+</view>

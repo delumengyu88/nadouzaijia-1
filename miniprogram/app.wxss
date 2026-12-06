@@ -1,3 +1,5 @@
+@import "./styles/tokens.wxss";
+
 page {
   background: #F1F0EF;
   color: #2F2F2F;

@@ -559,6 +559,9 @@ class Announcement(Base):
     frequency: Mapped[str] = mapped_column(String(16), nullable=False)
     online: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    # 4.0 公告插画（私有存储 key）和小程序内跳转。老数据这两列为空。
+    image_key: Mapped[str | None] = mapped_column(String(300), default=None)
+    jump_path: Mapped[str | None] = mapped_column(String(200), default=None)
 
 
 class PublicExamplePermit(Base):

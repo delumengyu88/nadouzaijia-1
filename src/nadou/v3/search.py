@@ -490,7 +490,15 @@ class Searcher:
             "listings": listings,
         }
 
-    def run(self, user_id: str, names: list[str], access: Access, *, save: bool = True) -> dict:
+    def run(
+        self,
+        user_id: str,
+        names: list[str],
+        access: Access,
+        *,
+        save: bool = True,
+        progress=None,
+    ) -> dict:
         cleaned: list[str] = []
         for raw in names:
             text = (raw or "").strip()
@@ -505,7 +513,9 @@ class Searcher:
         grouped = self.listings(programs)
         results, snapshot = [], []
         locked_names: set[str] = set()
-        for q in cleaned:
+        for index, q in enumerate(cleaned):
+            if progress is not None and index % 10 == 0:
+                progress(index, len(cleaned))
             views = []
             snap = []
             for name, kind in matched[q]:

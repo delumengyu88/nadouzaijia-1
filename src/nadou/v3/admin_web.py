@@ -41,6 +41,7 @@ LOG_GROUPS = {
     "users": ("用户与灵石", ("v3_beans", "v3_user", "user")),
     "data": ("在架数据", ("v3_ingest", "v3_listing", "v3_platform", "v3_rights")),
     "staff": ("员工与登录", ("staff_account", "staff_session", "staff_lock")),
+    "content": ("公告", ("announcement",)),
 }
 CONFIG_TEXT = {"pricing": "价格配置", "data": "数据配置", "support": "客服设置"}
 KIND_TEXT = {
@@ -253,6 +254,15 @@ def describe(row: AuditLog, names: dict | None = None) -> str:
     if t == "v3_rights":
         what = "维权片单" if oid == "titles" else "片名写法对照表"
         return f"上传{what}（{after.get('spellings', 0)} 个写法）"
+    if t == "announcement":
+        title = after.get("title") or before.get("title") or oid
+        return {
+            "save_announcement": f"保存公告「{title}」",
+            "online_announcement": f"上线公告「{title}」",
+            "offline_announcement": f"下线公告「{title}」",
+            "upload_announcement_image": f"上传公告插画「{title}」",
+            "clear_announcement_image": f"清除公告插画「{title}」",
+        }.get(a, f"修改公告「{title}」")
     if t == "v3_ingest":
         return f"手动上传片名矩阵（批次 {oid}）"
     if t == "staff_account":

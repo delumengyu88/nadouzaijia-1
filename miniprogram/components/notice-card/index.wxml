@@ -1,0 +1,8 @@
+<view class="token-host card">
+  <image wx:if="{{showIllustration && image}}" class="art" src="{{image}}" mode="aspectFit" />
+  <view wx:elif="{{showIllustration}}" class="art ph"><xl-icon name="gift" size="lg" tone="brand" /></view>
+  <text class="title">{{title}}</text>
+  <text class="body">{{body}}</text>
+  <text wx:if="{{showLink}}" class="link" bindtap="onLink">{{link}}</text>
+  <xl-button label="{{button}}" bind:tap="onButton" />
+</view>

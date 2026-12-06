@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from nadou.admin.audit import AuditWriter
+from nadou.admin.phone import PhoneMask
 from nadou.models import AuditLog, User
 from nadou.payments.gateway import WeChatUpstreamError
 from nadou.v3 import members, pay
@@ -110,7 +111,12 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
         body["fail_fee_fen"] = snap.get("fail_fee_fen")
         body["refund_fen"] = snap.get("refund_fen")
     if order.kind in ("evidence", "source"):
-        body["contact_phone"] = order.contact_phone
+        if staff:
+            body["contact_phone"] = order.contact_phone
+        else:
+            body["contact_phone"] = PhoneMask.partial(order.contact_phone)
+            if order.contact_phone:
+                body["contact_phone_masked"] = True
         body["contact_wechat"] = order.contact_wechat
         body["contact_note"] = order.contact_note
     if staff:
@@ -138,6 +144,37 @@ def _item(listing: Listing) -> dict:
 
 
 CN_MOBILE = re.compile(r"^1[3-9]\d{9}$")
+MASKED_PHONE = re.compile(r"^\d{3}\*{4}\d{4}$")
+
+
+def last_contact_phone(session: Session, user_id: str) -> str | None:
+    """Newest contact number on this user's source or evidence order. Full value, server-side."""
+    return session.scalar(
+        select(V3Order.contact_phone)
+        .where(
+            V3Order.user_id == user_id,
+            V3Order.kind.in_(("evidence", "source")),
+            V3Order.contact_phone.is_not(None),
+            V3Order.contact_phone != "",
+        )
+        .order_by(V3Order.created_at.desc())
+        .limit(1)
+    )
+
+
+def masked_contact_phone(session: Session, user_id: str) -> str | None:
+    return PhoneMask.partial(last_contact_phone(session, user_id))
+
+
+def resolve_contact_phone(session: Session, user_id: str, value: str | None) -> str:
+    """A masked value is accepted only when it matches this user's own last saved number."""
+    text = "" if value is None else str(value).strip()
+    if MASKED_PHONE.match(text):
+        stored = last_contact_phone(session, user_id)
+        if stored and PhoneMask.partial(stored) == text:
+            return stored
+        raise V3Error(422, "invalid_phone", "请填写正确的大陆手机号")
+    return normalize_contact_phone(value)
 
 
 def normalize_contact_phone(value: str | None) -> str:
@@ -264,7 +301,7 @@ class Orders:
         contact_note: str | None,
     ) -> tuple[str, str | None, str | None]:
         return (
-            normalize_contact_phone(contact_phone),
+            resolve_contact_phone(self.session, self.user.id, contact_phone),
             normalize_optional_text(
                 contact_wechat, limit=64, code="wechat_too_long", label="微信号"
             ),
@@ -541,7 +578,7 @@ class Orders:
         prior = self._prior(request_id, "evidence")
         if prior is not None:
             return {"order": order_view(prior), "replayed": True}
-        phone = normalize_contact_phone(contact_phone)
+        phone = resolve_contact_phone(self.session, self.user.id, contact_phone)
         wechat = normalize_optional_text(
             contact_wechat, limit=64, code="wechat_too_long", label="微信号"
         )

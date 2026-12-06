@@ -11,20 +11,22 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from nadou.auth import UserSessions
-from nadou.models import User
+from nadou.models import Announcement, User
 from nadou.payments.notify_io import notify_body
-from nadou.v3 import clue_shots, files, gifts, members
+from nadou.v3 import announcements, clue_shots, files, gifts, members, search_jobs, unlocked
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
 from nadou.v3.frames_copy import blurred
 from nadou.v3.frames_source import fetch_source_frame
 from nadou.v3.ingest import data_updated_to
-from nadou.v3.models import Listing, ProgramUnlock, SearchRecord, V3Order
+from nadou.v3.models import Listing, ProgramUnlock, V3Order
 from nadou.v3.orders import (
     Orders,
+    fulfil,
     handle_jsapi_notify,
     handle_refund_notify,
+    masked_contact_phone,
     member_state,
     order_view,
 )
@@ -50,6 +52,11 @@ from nadou.v3.uid import ensure_uid
 NO_STORE = {"Cache-Control": "private, no-store"}
 RequestId = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
 OptionalRequestId = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
+
+
+class SearchJobIn(BaseModel):
+    names: list[str] = Field(min_length=1, max_length=200)
+    request_id: str = Field(min_length=8, max_length=64)
 
 
 class SearchIn(BaseModel):
@@ -210,6 +217,55 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
         return Response(data, media_type=media, headers={"Cache-Control": "private, max-age=300"})
 
+    def viewer(
+        authorization: str | None,
+        session: Session,
+    ) -> User | None:
+        if not (authorization or "").strip():
+            return None
+        try:
+            return UserSessions.resolve(session, authorization, clock())
+        except HTTPException as exc:
+            if exc.status_code == 401:
+                raise V3Error(401, "unauthorized", "未登录") from None
+            raise V3Error(exc.status_code, "forbidden", str(exc.detail)) from None
+
+    @app.get("/api/v3/announcements/current")
+    def announcement_current(
+        authorization: str | None = Header(default=None),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        user = viewer(authorization, session)
+        ttl = ConfigStore.get(session, "data")["signed_url_ttl"]
+        body = announcements.current_for(
+            session, clock(), user.id if user else None, ttl
+        )
+        return JSONResponse(body, headers=NO_STORE)
+
+    @app.post("/api/v3/announcements/{announcement_id}/seen")
+    def announcement_seen(
+        announcement_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        row = session.get(Announcement, announcement_id)
+        if row is None:
+            raise not_found("公告")
+        announcements.mark_seen(session, announcement_id, user.id, clock())
+        return JSONResponse({"ok": True}, headers=NO_STORE)
+
+    @app.get("/api/v3/announcements/{announcement_id}/image")
+    def announcement_image(
+        announcement_id: str,
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        row = session.get(Announcement, announcement_id)
+        data = storage().get(row.image_key) if row and row.image_key else None
+        if data is None:
+            raise not_found("公告插画")
+        media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+        return Response(data, media_type=media, headers={"Cache-Control": "private, max-age=300"})
+
     # ------------------------------------------------------------ search
 
     @app.post("/api/v3/search/parse")
@@ -230,6 +286,48 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         access = Access(session, user.id, now, Policy.load(session))
         body = Searcher(session, now, images(session)).run(user.id, payload.names, access)
         return JSONResponse(body, headers=NO_STORE)
+
+    @app.post("/api/v3/search/jobs", status_code=202)
+    def search_jobs_create(
+        payload: SearchJobIn,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        body = search_jobs.enqueue(session, user.id, payload.names, payload.request_id, clock())
+        return JSONResponse(body, status_code=202, headers=NO_STORE)
+
+    @app.get("/api/v3/search/jobs")
+    def search_jobs_list(
+        unnotified: int = Query(0, ge=0, le=1),
+        limit: int = Query(5, ge=1, le=20),
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        body = search_jobs.list_jobs(
+            session, user.id, clock(), unnotified=bool(unnotified), limit=limit
+        )
+        return JSONResponse(body, headers=NO_STORE)
+
+    @app.get("/api/v3/search/jobs/{job_id}")
+    def search_job_detail(
+        job_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        job = search_jobs.own_job(session, user.id, job_id)
+        search_jobs.maybe_recover(session, job, clock())
+        session.refresh(job)
+        return JSONResponse(search_jobs.job_view(job), headers=NO_STORE)
+
+    @app.post("/api/v3/search/jobs/{job_id}/notified")
+    def search_job_notified(
+        job_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        return JSONResponse(
+            search_jobs.mark_notified(session, user.id, job_id, clock()), headers=NO_STORE
+        )
 
     @app.post("/api/v3/search/guest")
     def search_guest(
@@ -280,45 +378,28 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
     def unlocked_programs(
         limit: int = Query(8, ge=1, le=50),
         offset: int = Query(0, ge=0),
+        with_listings: int = Query(0, ge=0, le=1),
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
-        rows = session.scalars(
-            select(ProgramUnlock)
-            .where(ProgramUnlock.user_id == user.id, ProgramUnlock.search_id != "")
-            .order_by(ProgramUnlock.created_at.desc())
+        if with_listings and limit > 20:
+            raise V3Error(422, "too_many", "带平台明细时一次最多 20 个节目")
+        body = unlocked.page(
+            session,
+            user.id,
+            clock(),
+            limit=limit,
+            offset=offset,
+            with_listings=bool(with_listings),
         )
-        latest: dict[str, ProgramUnlock] = {}
-        for row in rows:
-            latest.setdefault(row.program_name, row)
-        chosen = list(latest.values())
-        page = chosen[offset : offset + limit]
-        items = []
-        for row in page:
-            record = session.get(SearchRecord, row.search_id)
-            snap_ids: set[str] = set()
-            if record is not None:
-                for block in record.snapshot or []:
-                    for program in block.get("programs") or []:
-                        if program.get("program_name") == row.program_name:
-                            snap_ids.update(program.get("listing_ids") or [])
-            current = set(
-                session.scalars(
-                    select(Listing.id).where(
-                        Listing.program_name == row.program_name, Listing.status == "published"
-                    )
-                )
-            )
-            items.append(
-                {
-                    "program_name": row.program_name,
-                    "search_id": row.search_id,
-                    "unlocked_at": iso(row.created_at),
-                    "platform_count": len(snap_ids),
-                    "new_count": len(current - snap_ids),
-                }
-            )
-        return JSONResponse({"total": len(chosen), "items": items}, headers=NO_STORE)
+        return JSONResponse(body, headers=NO_STORE)
+
+    @app.get("/api/v3/unlocked-programs/badge")
+    def unlocked_badge(
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        return JSONResponse(unlocked.badge(session, user.id, clock()), headers=NO_STORE)
 
     @app.get("/api/v3/searches")
     def searches(
@@ -347,6 +428,15 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             session, user.id, record.id
         ) and not members.downloaded(session, user.id, record.id)
         body["downloads_left"] = members.downloads_left(session, user.id, now)
+        return JSONResponse(body, headers=NO_STORE)
+
+    @app.post("/api/v3/searches/{search_id}/seen")
+    def search_seen(
+        search_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        body = unlocked.mark_seen(session, user.id, search_id, clock())
         return JSONResponse(body, headers=NO_STORE)
 
     @app.get("/api/v3/searches/{search_id}/export")
@@ -825,6 +915,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             {
                 "uid": uid,
                 "display_name": user.display_name,
+                "contact_phone_masked": masked_contact_phone(session, user.id),
                 **BeanBook(session, clock()).split(user.id),
             },
             headers=NO_STORE,
@@ -1028,6 +1119,28 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         result = Orders(session, user, clock()).sync(order_no)
         session.commit()
         return JSONResponse(result, headers=NO_STORE)
+
+    class AcceptanceSettleIn(BaseModel):
+        order_no: str = Field(min_length=4, max_length=32)
+
+    @app.post("/api/v3/pay/acceptance-settle")
+    def acceptance_settle(
+        payload: AcceptanceSettleIn,
+        authorization: str | None = Header(default=None),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """Pretend the order was paid. Always registered; 404 unless acceptance mode is on."""
+        from nadou.acceptance import enabled
+
+        if not enabled():
+            raise V3Error(404, "not_found", "没有这个接口")
+        user = user_dep(authorization, session)
+        order = session.get(V3Order, payload.order_no)
+        if order is None or order.user_id != user.id:
+            raise not_found("订单")
+        if order.status == "unpaid":
+            fulfil(session, order, clock(), ("ACC" + order.order_no)[:32])
+        return JSONResponse({"order": order_view(order)}, headers=NO_STORE)
 
     # ------------------------------------------------------------ WeChat Pay notifications
 

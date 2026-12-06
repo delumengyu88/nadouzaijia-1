@@ -34,5 +34,10 @@ build/
 # Local mini program overrides (apiBase etc.), never committed.
 /miniprogram/config.local.js
 
+# Generated next to the token source. The copy that ships is miniprogram/styles/tokens.wxss.
+/scripts/tokens/tokens.wxss
+/scripts/tokens/tokens.css
+/scripts/tokens/tokens.flat.json
+
 # Admin web build output (built inside the Docker image)
 /src/nadou/static/admin/next/

@@ -1,0 +1,116 @@
+/* 小律飞刀设计变量（小程序）
+ * 由 build-tokens.js 从 tokens.json 生成，请勿手改。2026-12-06 v1.0.5 */
+page {
+
+  /* color */
+  --color-brand-subtle: #EEF3FF; /* 浅蓝底：选中卡底、图标底托、信息标签底 */
+  --color-brand-border: #DCE6FF; /* 次按钮描边、浅蓝分隔 */
+  --color-brand-soft: #8EAEFF; /* 头图渐变末端、规则圆点、禁用主按钮 */
+  --color-brand-primary: #2F6BF5; /* 主色：主按钮、链接、选中态、关键数字、Tab 选中 */
+  --color-brand-pressed: #1F55D9; /* 按下态、按钮渐变深端、浅底上的主色文字 */
+  --color-brand-deep: #163A8F; /* 头图渐变最深处 */
+  --color-text-primary: #0F1B3D; /* 标题、主数字、列表主行 */
+  --color-text-secondary: #3B4763; /* 正文 */
+  --color-text-tertiary: #6B7591; /* 次级说明、键值对的键 */
+  --color-text-placeholder: #9AA2B8; /* 占位符、未选中 Tab、行尾箭头（不用于正文） */
+  --color-text-on-dark: #FFFFFF; /* 深色底上的主文字 */
+  --color-text-on-dark-secondary: rgba(255,255,255,0.72); /* 深色底上的次文字 */
+  --color-bg-page: #F5F7FB; /* 页面底色 */
+  --color-bg-surface: #FFFFFF; /* 卡片、浮层、底栏 */
+  --color-bg-fill: #F1F4F9; /* 输入框、标签、弹层明细块 */
+  --color-bg-glass: rgba(255,255,255,0.16); /* 深色底上的玻璃块、分隔 */
+  --color-bg-mask: rgba(15,27,61,0.48); /* 弹层遮罩 */
+  --color-bg-capsule: rgba(255,255,255,0.72); /* 二级页左上「返回 | 回首页」胶囊底（白底半透明，与微信胶囊呼应） */
+  --color-border-default: #E6EAF2; /* 分隔线、卡片描边 */
+  --color-vip-deep: #0F1B3D; /* 权益卡渐变深端（海军蓝） */
+  --color-vip-base: #163A8F; /* 权益卡渐变浅端、白底续费按钮文字（与头图最深处同色，卡片向更深海军收束，和亮蓝头图拉开层次） */
+  --color-vip-text: #1F4EAE; /* 浅底上的会员标签文字 */
+  --color-vip-accent: #9CC0FF; /* 深底上的强调图标、冰蓝晶体高光 */
+  --color-vip-subtle: #E8F1FF; /* 浅底会员标签底 */
+  --color-success-default: #0E8A68; /* 在架、已完成、成功 */
+  --color-success-subtle: #E6F6F1; /* 成功标签底 */
+  --color-warning-default: #B86E0E; /* 待接单、处理中、快到期（不作价格色） */
+  --color-warning-subtle: #FCF3E6; /* 提醒标签底 */
+  --color-danger-default: #D23F3F; /* 失败、错误、余额不足 */
+  --color-danger-subtle: #FCECEC; /* 失败标签底 */
+
+  /* gradient */
+  --gradient-hero: linear-gradient(170deg, var(--color-brand-deep) 0%, var(--color-brand-pressed) 38%, var(--color-brand-primary) 68%, var(--color-brand-soft) 100%); /* 首页、我的、登录、已提交头图 */
+  --gradient-hero-fade: linear-gradient(180deg, rgba(245,247,251,0) 0%, var(--color-bg-page) 100%); /* 头图底部融入页面底色 */
+  --gradient-button: linear-gradient(135deg, var(--color-brand-primary) 0%, var(--color-brand-pressed) 100%); /* 主按钮（全站唯一） */
+  --gradient-vip: linear-gradient(135deg, var(--color-vip-base) 0%, var(--color-vip-deep) 100%); /* 会员/余额权益卡（深海军蓝） */
+  --gradient-tile: linear-gradient(160deg, var(--color-brand-subtle) 0%, var(--color-bg-surface) 70%); /* 大拼块底 */
+
+  /* font */
+  --font-size-caption: 22rpx; /* Tab 文字、角标 */
+  --font-size-footnote: 24rpx; /* 辅助信息、标签、日期 */
+  --font-size-body: 28rpx; /* 正文、键值对、列表副行 */
+  --font-size-title-sm: 32rpx; /* 列表主行、按钮、卡片标题 */
+  --font-size-title: 36rpx; /* 导航标题、弹层标题 */
+  --font-size-title-lg: 44rpx; /* 节目名、档位名、价格 */
+  --font-size-display: 56rpx; /* 头图标语、状态大字 */
+  --font-size-number: 72rpx; /* 关键数字：余额、命中数、剩余次数 */
+  --font-line-height-tight: 1.2; /* 标题、数字 */
+  --font-line-height-body: 1.5; /* 正文 */
+  --font-line-height-relaxed: 1.7; /* 规则、协议正文 */
+  --font-weight-regular: 400; /* 正文 */
+  --font-weight-medium: 500; /* 标签 */
+  --font-weight-bold: 700; /* 标题、数字、按钮 */
+
+  /* space */
+  --space-1: 4rpx; /* 微调 */
+  --space-2: 8rpx; /* 图标与文字 */
+  --space-3: 16rpx; /* 卡片间距、行内间距 */
+  --space-4: 24rpx; /* 卡片内边距 */
+  --space-5: 32rpx; /* 区块间距、大卡内边距 */
+  --space-6: 40rpx; /* 弹层顶部 */
+  --space-7: 48rpx; /* 底部安全距 */
+  --space-8: 64rpx; /* 大留白 */
+  --space-page-x: 32rpx; /* 页面左右边距 */
+
+  /* radius */
+  --radius-sm: 12rpx; /* 标签、缩略图、输入框、图标底托 */
+  --radius-md: 24rpx; /* 卡片、支付条、首页搜索框，以及全部按钮（主按钮、次按钮、描边按钮、支付条按钮、弹层按钮、搜索框内按钮一律 24，不用全圆胶囊） */
+  --radius-lg: 40rpx; /* 底部弹层顶角、权益卡 */
+  --radius-full: 999rpx; /* 胶囊标签、筛选胶囊、分段切换、头像、圆点；不用于按钮 */
+
+  /* shadow */
+  --shadow-1: 0 2rpx 8rpx rgba(15,27,61,0.04), 0 1rpx 2rpx rgba(15,27,61,0.04); /* 普通列表卡 */
+  --shadow-2: 0 12rpx 32rpx rgba(31,85,217,0.10), 0 2rpx 6rpx rgba(15,27,61,0.05); /* 浮层卡、支付条、主按钮 */
+  --shadow-3: 0 -12rpx 48rpx rgba(15,27,61,0.16); /* 底部弹层 */
+  --shadow-tabbar: 0 -8rpx 24rpx rgba(15,27,61,0.10); /* 底部 Tab 栏上沿细阴影 */
+
+  /* size */
+  --size-button-height: 96rpx; /* 主按钮、次按钮 */
+  --size-button-height-sm: 64rpx; /* 卡内小按钮、筛选标签 */
+  --size-tag: 44rpx; /* 状态标签高 */
+  --size-row: 128rpx; /* 列表行、支付条高 */
+  --size-nav: 88rpx; /* 导航栏（不含状态栏） */
+  --size-tabbar: 136rpx; /* 底部 Tab 栏高度（含安全区，不含凸起按钮高出的部分） */
+  --size-icon-sm: 32rpx; /* 行内图标 */
+  --size-icon-md: 40rpx; /* 常规图标 */
+  --size-icon-lg: 56rpx; /* 大图标 */
+  --size-tabbar-fab: 96rpx; /* 中间凸起检索按钮直径 */
+  --size-tabbar-fab-rise: 68rpx; /* 检索按钮凸出 Tab 栏的高度（约栏高一半） */
+  --size-tabbar-dot: 16rpx; /* Tab 图标红点角标直径 */
+  --size-capsule: 64rpx; /* 导航胶囊高度（与右上角微信胶囊同高）：二级页「返回 | 回首页」 */
+  --size-card-full: 750rpx; /* 画布/屏幕宽、通栏组件宽（导航栏、Tab 栏、底部弹层） */
+  --size-card: 686rpx; /* 页边距内卡片宽（画布 750 − 两侧 space/page-x） */
+  --size-sheet: 600rpx; /* 居中弹窗、公告浮卡宽 */
+  --size-tile-w: 331rpx; /* 首页小拼块宽（页边距内两列之一） */
+  --size-tile-sm: 216rpx; /* 首页小拼块高度（左上/左下） */
+  --size-tile-lg: 456rpx; /* 首页大拼块高度（右侧跨两行） */
+  --size-border-hairline: 1rpx; /* 细分隔线、细描边（胶囊分隔、列表行分割线） */
+  --size-border: 2rpx; /* 常规描边（描边按钮、选中档位、聚焦输入、错误描边） */
+  --size-sheet-handle-width: 72rpx; /* 底部弹层拖拽条宽 */
+  --size-sheet-handle-height: 8rpx; /* 底部弹层拖拽条高 */
+  --size-capsule-wechat-w: 174rpx; /* 右上角微信系统胶囊宽（占位，与返回回首页胶囊呼应） */
+  --size-search: 112rpx; /* 首页搜索框高度 */
+  --size-illust-sm: 108rpx; /* 小拼块 3D 图宽（获取来源、委托取证） */
+  --size-illust-md: 150rpx; /* 权益卡灵石、公告浮卡插画宽 */
+  --size-illust-lg: 216rpx; /* 大拼块 3D 图宽（批量检索） */
+  --size-illust-empty: 240rpx; /* 空状态插画边长 */
+
+  --font-family-base: "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", system-ui, sans-serif;
+  --font-family-number: "DIN Alternate", "Roboto", var(--font-family-base);
+}

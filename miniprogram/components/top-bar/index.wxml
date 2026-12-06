@@ -1,0 +1,5 @@
+<view class="token-host bar tone-{{tone}}">
+  <text class="msg">{{message}}</text>
+  <text wx:if="{{showAction}}" class="act" bindtap="onAction">{{action}}</text>
+  <view bindtap="onClose"><xl-icon name="close" size="sm" tone="{{tone === 'error' ? 'danger' : 'success'}}" /></view>
+</view>

@@ -1,0 +1,228 @@
+"""Unlocked-program list, the +N a user has not opened yet, and the tab badge.
+
+``new_count`` (snapshot gap, used to price a top-up) is unchanged.
+``new_unseen`` counts platforms published after the user last opened the report.
+New non-APP rows stay masked: this module never adds ``platform_name`` to a locked row.
+"""
+
+from datetime import datetime
+
+from sqlalchemy import and_, func, select
+from sqlalchemy.orm import Session
+
+from nadou.v3.fmt import iso
+from nadou.v3.models import Listing, ProgramSeen, ProgramUnlock, SearchRecord
+from nadou.v3.policy import ConfigStore, Policy
+from nadou.v3.search import Access, Images, Searcher, own_search, type_filter
+from nadou.v3.storage import storage
+
+_LOCKED_DROP = (
+    "platform_name",
+    "platform_raw",
+    "network_type",
+    "image_url",
+    "first_seen_on",
+    "last_seen_on",
+    "frame_status",
+)
+
+
+def _latest(session: Session, user_id: str) -> list[ProgramUnlock]:
+    rows = session.scalars(
+        select(ProgramUnlock)
+        .where(ProgramUnlock.user_id == user_id, ProgramUnlock.search_id != "")
+        .order_by(ProgramUnlock.created_at.desc())
+    )
+    latest: dict[str, ProgramUnlock] = {}
+    for row in rows:
+        latest.setdefault(row.program_name, row)
+    return list(latest.values())
+
+
+def _seen_map(session: Session, user_id: str) -> dict[str, datetime]:
+    rows = session.scalars(select(ProgramSeen).where(ProgramSeen.user_id == user_id))
+    return {row.program_name: row.seen_at for row in rows}
+
+
+def _unseen_counts(
+    session: Session, now: datetime, cutoffs: dict[str, datetime]
+) -> dict[str, int]:
+    if not cutoffs:
+        return {}
+    data = ConfigStore.get(session, "data")
+    rows = session.scalars(
+        select(Listing).where(
+            Listing.program_name.in_(list(cutoffs)),
+            Listing.status == "published",
+            Listing.publish_at <= now,
+            *type_filter(data),
+        )
+    )
+    counts = dict.fromkeys(cutoffs, 0)
+    for row in rows:
+        if row.publish_at > cutoffs[row.program_name]:
+            counts[row.program_name] += 1
+    return counts
+
+
+def _cutoffs(chosen: list[ProgramUnlock], seen: dict[str, datetime]) -> dict[str, datetime]:
+    return {row.program_name: seen.get(row.program_name) or row.created_at for row in chosen}
+
+
+def _snapshot_gap(session: Session, row: ProgramUnlock) -> tuple[int, int]:
+    record = session.get(SearchRecord, row.search_id)
+    snap_ids: set[str] = set()
+    if record is not None:
+        for block in record.snapshot or []:
+            for program in block.get("programs") or []:
+                if program.get("program_name") == row.program_name:
+                    snap_ids.update(program.get("listing_ids") or [])
+    current = set(
+        session.scalars(
+            select(Listing.id).where(
+                Listing.program_name == row.program_name, Listing.status == "published"
+            )
+        )
+    )
+    return len(snap_ids), len(current - snap_ids)
+
+
+def _safe_listing(item: dict, row: Listing | None, cutoff: datetime) -> dict:
+    """Locked rows keep the masked label only. ``is_new`` follows publish time."""
+    is_new = bool(
+        row is not None and row.status == "published" and row.publish_at and row.publish_at > cutoff
+    )
+    body = dict(item)
+    body["is_new"] = is_new
+    body["unlocked"] = bool(item.get("unlocked"))
+    if not body["unlocked"]:
+        for key in _LOCKED_DROP:
+            body.pop(key, None)
+    return body
+
+
+def _listings_for(
+    session: Session,
+    searcher: Searcher,
+    access: Access,
+    row: ProgramUnlock,
+    cutoff: datetime,
+) -> list[dict]:
+    record = session.get(SearchRecord, row.search_id)
+    if record is None:
+        return []
+    replay = searcher.replay(record, access)
+    view = None
+    for block in replay.get("results") or []:
+        for program in block.get("programs") or []:
+            if program.get("program_name") == row.program_name:
+                view = program
+                break
+        if view is not None:
+            break
+    if view is None:
+        return []
+    ids = [item.get("listing_id") for item in view.get("listings") or [] if item.get("listing_id")]
+    rows = {}
+    if ids:
+        found = session.scalars(select(Listing).where(Listing.id.in_(ids)))
+        rows = {item.id: item for item in found}
+    return [
+        _safe_listing(item, rows.get(item.get("listing_id")), cutoff) for item in view["listings"]
+    ]
+
+
+def page(
+    session: Session,
+    user_id: str,
+    now: datetime,
+    *,
+    limit: int,
+    offset: int,
+    with_listings: bool,
+) -> dict:
+    chosen = _latest(session, user_id)
+    seen = _seen_map(session, user_id)
+    cutoffs = _cutoffs(chosen, seen)
+    unseen = _unseen_counts(session, now, cutoffs)
+    items = []
+    searcher = None
+    access = None
+    if with_listings:
+        data = ConfigStore.get(session, "data")
+        access = Access(session, user_id, now, Policy.load(session))
+        searcher = Searcher(session, now, Images(storage(), data["signed_url_ttl"]))
+    for row in chosen[offset : offset + limit]:
+        platform_count, new_count = _snapshot_gap(session, row)
+        item = {
+            "program_name": row.program_name,
+            "search_id": row.search_id,
+            "unlocked_at": iso(row.created_at),
+            "platform_count": platform_count,
+            "new_count": new_count,
+            "new_unseen": unseen.get(row.program_name, 0),
+        }
+        if with_listings and searcher is not None and access is not None:
+            item["listings"] = _listings_for(
+                session, searcher, access, row, cutoffs[row.program_name]
+            )
+        items.append(item)
+    return {"total": len(chosen), "new_total": sum(unseen.values()), "items": items}
+
+
+def badge(session: Session, user_id: str, now: datetime) -> dict:
+    """One query: latest unlock per program, left join last-seen, count newer listings."""
+    data = ConfigStore.get(session, "data")
+    latest = (
+        select(
+            ProgramUnlock.program_name.label("program_name"),
+            func.max(ProgramUnlock.created_at).label("unlocked_at"),
+        )
+        .where(ProgramUnlock.user_id == user_id, ProgramUnlock.search_id != "")
+        .group_by(ProgramUnlock.program_name)
+        .subquery()
+    )
+    cutoff = func.coalesce(ProgramSeen.seen_at, latest.c.unlocked_at)
+    total = session.scalar(
+        select(func.count(Listing.id))
+        .select_from(latest)
+        .outerjoin(
+            ProgramSeen,
+            and_(
+                ProgramSeen.user_id == user_id,
+                ProgramSeen.program_name == latest.c.program_name,
+            ),
+        )
+        .join(
+            Listing,
+            and_(
+                Listing.program_name == latest.c.program_name,
+                Listing.status == "published",
+                Listing.publish_at <= now,
+                Listing.publish_at > cutoff,
+                *type_filter(data),
+            ),
+        )
+    )
+    count = int(total or 0)
+    return {"has_new": count > 0, "new_total": count}
+
+
+def mark_seen(session: Session, user_id: str, search_id: str, now: datetime) -> dict:
+    record = own_search(session, user_id, search_id)
+    names: list[str] = []
+    for name in record.unlocked_programs or []:
+        if name and name not in names:
+            names.append(name)
+    for name in names:
+        row = session.scalar(
+            select(ProgramSeen).where(
+                ProgramSeen.user_id == user_id, ProgramSeen.program_name == name
+            )
+        )
+        if row is None:
+            session.add(ProgramSeen(user_id=user_id, program_name=name, seen_at=now))
+        else:
+            row.seen_at = now
+    session.flush()
+    return {"cleared": names, "new_total": badge(session, user_id, now)["new_total"]}

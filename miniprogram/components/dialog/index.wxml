@@ -1,0 +1,8 @@
+<view wx:if="{{show}}" class="token-host mask" catchtouchmove="noop">
+  <view class="panel">
+    <text class="title">{{title}}</text>
+    <text wx:if="{{state === 'error'}}" class="err">没有完成，请重试</text>
+    <view wx:if="{{state === 'loading'}}" class="sk"></view>
+    <slot />
+  </view>
+</view>

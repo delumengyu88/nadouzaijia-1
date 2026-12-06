@@ -1,0 +1,4 @@
+<view class="token-host opt state-{{state}}" bindtap="onTap">
+  <text class="name">{{name}}</text>
+  <text class="price">{{price}}</text>
+</view>

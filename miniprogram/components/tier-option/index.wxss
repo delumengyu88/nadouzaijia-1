@@ -1,0 +1,8 @@
+@import "../../styles/token-host.wxss";
+
+.opt{display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;padding:var(--space-4);border-radius:var(--radius-md);background:var(--color-bg-surface);border:var(--size-border-hairline) solid var(--color-border-default);}
+.state-selected{background:var(--color-brand-subtle);border:var(--size-border) solid var(--color-brand-primary);}
+.state-disabled{background:var(--color-bg-fill);color:var(--color-text-placeholder);}
+.name{font-size:var(--font-size-footnote);color:var(--color-text-secondary);}
+.price{font-size:var(--font-size-title-sm);font-weight:var(--font-weight-bold);color:var(--color-text-primary);}
+.state-selected .price{color:var(--color-brand-primary);}

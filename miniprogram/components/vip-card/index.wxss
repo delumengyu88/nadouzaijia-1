@@ -1,0 +1,10 @@
+@import "../../styles/token-host.wxss";
+
+.card{border-radius:var(--radius-lg);padding:var(--space-6);background:var(--gradient-vip);box-shadow:var(--shadow-2);color:var(--color-text-on-dark);}
+.top{display:flex;align-items:center;justify-content:space-between;}
+.title{font-size:var(--font-size-title);font-weight:var(--font-weight-bold);}
+.metric{display:flex;align-items:baseline;gap:var(--space-2);margin-top:var(--space-3);}
+.num{font-size:var(--font-size-number);font-weight:var(--font-weight-bold);line-height:var(--font-line-height-tight);}
+.unit,.cap{font-size:var(--font-size-footnote);color:var(--color-text-on-dark-secondary);}
+.cap{display:block;margin-top:var(--space-2);}
+.sk{margin-top:var(--space-4);height:var(--space-6);border-radius:var(--radius-sm);background:var(--color-bg-glass);}

@@ -114,6 +114,7 @@ class AnnouncementIn(BaseModel):
     body: str
     button_text: str
     jump_label: str | None = None
+    jump_path: str | None = None
     starts_at: datetime
     ends_at: datetime
     frequency: Literal["once", "every"]

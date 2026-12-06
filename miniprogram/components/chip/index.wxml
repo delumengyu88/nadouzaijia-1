@@ -1,0 +1,4 @@
+<view class="token-host chip state-{{state}}" bindtap="onTap">
+  <text class="label">{{label}}</text>
+  <text wx:if="{{showCount}}" class="count">{{count}}</text>
+</view>

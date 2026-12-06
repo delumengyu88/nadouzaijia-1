@@ -1,0 +1,11 @@
+@import "../../styles/token-host.wxss";
+
+.tile{position:relative;box-sizing:border-box;width:var(--size-tile-w);border-radius:var(--radius-md);padding:var(--space-5);background:var(--gradient-tile);box-shadow:var(--shadow-2);overflow:hidden;}
+.size-small{height:var(--size-tile-sm);}
+.size-tall{height:var(--size-tile-lg);}
+.state-pressed{background:var(--color-brand-subtle);}
+.state-disabled{background:var(--color-bg-fill);box-shadow:none;}
+.title{font-size:var(--font-size-title);font-weight:var(--font-weight-bold);color:var(--color-text-primary);}
+.caption{display:block;margin-top:var(--space-2);font-size:var(--font-size-footnote);color:var(--color-text-tertiary);}
+.art{position:absolute;right:var(--space-3);bottom:var(--space-3);}
+.state-disabled .title{color:var(--color-text-placeholder);}

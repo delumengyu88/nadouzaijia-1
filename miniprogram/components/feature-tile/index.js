@@ -1,0 +1,10 @@
+Component({
+  properties: {
+    size: { type: String, value: 'small' },
+    state: { type: String, value: 'default' },
+    title: { type: String, value: '获取来源' },
+    caption: { type: String, value: '' },
+    icon: { type: String, value: 'file' }
+  },
+  methods: { onTap: function () { if (this.data.state !== 'disabled') this.triggerEvent('tap') } }
+})

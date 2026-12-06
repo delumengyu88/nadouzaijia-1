@@ -1,0 +1,9 @@
+@import "../../styles/token-host.wxss";
+
+.bar{display:flex;align-items:center;gap:var(--space-3);min-height:var(--size-button-height);padding:var(--space-3) var(--space-4);border-radius:var(--radius-md);box-shadow:var(--shadow-1);box-sizing:border-box;}
+.tone-success{background:var(--color-success-subtle);color:var(--color-success-default);}
+.tone-info{background:var(--color-brand-subtle);color:var(--color-brand-primary);}
+.tone-warning{background:var(--color-warning-subtle);color:var(--color-warning-default);}
+.tone-error{background:var(--color-danger-subtle);color:var(--color-danger-default);}
+.msg{flex:1;font-size:var(--font-size-body);}
+.act{font-size:var(--font-size-body);font-weight:var(--font-weight-bold);}

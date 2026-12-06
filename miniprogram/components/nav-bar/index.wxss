@@ -1,0 +1,10 @@
+@import "../../styles/token-host.wxss";
+
+.bar{box-sizing:border-box;padding-left:var(--space-page-x);padding-bottom:var(--space-3);}
+.type-tab{background:var(--color-bg-page);}
+.type-secondary{background:var(--color-bg-page);}
+.type-dark{background:var(--gradient-hero);}
+.row{display:flex;align-items:center;gap:var(--space-3);}
+.title{font-size:var(--font-size-title);font-weight:var(--font-weight-bold);color:var(--color-text-primary);line-height:var(--font-line-height-tight);}
+.type-dark .title{color:var(--color-text-on-dark);}
+.spacer{width:var(--size-capsule-wechat-w);flex-shrink:0;}

@@ -815,6 +815,7 @@ class AdminApi:
                     body=payload.body,
                     button_text=payload.button_text,
                     jump_label=payload.jump_label,
+                    jump_path=payload.jump_path,
                     starts_at=AwareInstant.parse(payload.starts_at),
                     ends_at=AwareInstant.parse(payload.ends_at),
                     frequency=payload.frequency,

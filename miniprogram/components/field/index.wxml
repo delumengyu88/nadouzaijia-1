@@ -1,0 +1,12 @@
+<view class="token-host field">
+  <text wx:if="{{label}}" class="label">{{label}}</text>
+  <view class="box state-{{state}}">
+    <input wx:if="{{state !== 'maskedPrefill'}}" class="input" type="number" maxlength="{{maxlength}}"
+      value="{{state === 'editing' ? '' : value}}" placeholder="{{placeholder}}" placeholder-class="ph"
+      disabled="{{state === 'disabled'}}" focus="{{state === 'editing' || state === 'focused'}}"
+      bindinput="onInput" bindfocus="onFocus" />
+    <text wx:else class="masked">{{value}}</text>
+    <text wx:if="{{state === 'maskedPrefill'}}" class="edit" bindtap="onEdit">修改</text>
+  </view>
+  <text wx:if="{{showHelper || state === 'error'}}" class="helper {{state === 'error' ? 'bad' : ''}}">{{helper}}</text>
+</view>

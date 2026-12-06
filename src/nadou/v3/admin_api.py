@@ -198,12 +198,8 @@ def shanghai_days(day_from: str | None, day_to: str | None):
 
 def mask_phone(phone: str | None) -> str | None:
     """138****1234. Admin lists and details never carry the full number; staff reveal it on a
-    separate, audited route."""
-    if not phone:
-        return phone
-    if len(phone) >= 7:
-        return phone[:3] + "****" + phone[-4:]
-    return PhoneMask.apply(phone)
+    separate, audited route. Same shape as the user-facing mask."""
+    return PhoneMask.partial(phone)
 
 
 def masked_order(body: dict) -> dict:
@@ -1421,6 +1417,95 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         data = storage().get(key) if key else None
         if data is None:
             raise not_found("二维码")
+        media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+        return Response(data, media_type=media, headers={"Cache-Control": "no-store"})
+
+    # ------------------------------------------------------------ 公告（4.0，客服只读，管理员改）
+
+    @app.get(f"{PREFIX}/announcements")
+    def admin_announcements(
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.admin.content import AnnouncementBook
+
+        book = AnnouncementBook(session, AuditWriter(session, clock(), account, None), clock())
+        return book.list_rows()
+
+    @app.post(f"{PREFIX}/announcements/{{announcement_id}}/image")
+    async def upload_announcement_image(announcement_id: str, request: Request):
+        import hashlib
+
+        from nadou.models import Announcement
+        from nadou.v3.announcements import MAX_IMAGE, image_key_for
+
+        body = await request.body()
+        if not body or len(body) > MAX_IMAGE:
+            raise V3Error(413, "bad_size", "插画为空或超过 1MB")
+        found = sniff_image(body)
+        if found is None:
+            raise V3Error(415, "bad_type", "只支持 PNG / JPG 图片")
+        content_type, ext = found
+
+        def work(session, account):
+            if account.role != "admin":
+                raise HTTPException(403, "admin only")
+            row = session.get(Announcement, announcement_id)
+            if row is None:
+                raise not_found("公告")
+            digest = hashlib.sha256(body).hexdigest()
+            key = image_key_for(row.id, digest, ext)
+            storage().put(key, body, content_type)
+            before = row.image_key or ""
+            row.image_key = key
+            session.flush()
+            audit(session, account, request).write(
+                "announcement",
+                row.id,
+                "upload_announcement_image",
+                {"image_key": before},
+                {"image_key": key, "bytes": len(body)},
+            )
+            return {"image_preview": True}
+
+        return await _run_sync(request, work)
+
+    @app.delete(f"{PREFIX}/announcements/{{announcement_id}}/image")
+    def clear_announcement_image(
+        announcement_id: str,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.models import Announcement
+
+        row = session.get(Announcement, announcement_id)
+        if row is None:
+            raise not_found("公告")
+        before = row.image_key or ""
+        row.image_key = None
+        session.flush()
+        audit(session, account, request).write(
+            "announcement",
+            row.id,
+            "clear_announcement_image",
+            {"image_key": before},
+            {"image_key": ""},
+        )
+        return {"image_preview": False}
+
+    @app.get(f"{PREFIX}/announcements/{{announcement_id}}/image-preview")
+    def announcement_image_preview(
+        announcement_id: str,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.models import Announcement
+
+        row = session.get(Announcement, announcement_id)
+        data = storage().get(row.image_key) if row and row.image_key else None
+        if data is None:
+            raise not_found("插画")
         media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
         return Response(data, media_type=media, headers={"Cache-Control": "no-store"})
 
