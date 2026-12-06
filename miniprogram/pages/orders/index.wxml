@@ -1,5 +1,5 @@
 <view class="tab-page">
-  <nav-bar type="tab" title="订单" />
+  <nav-bar type="tab" title="订单记录" />
   <view class="pad">
     <scroll-view class="filters" scroll-x="true" enhanced show-scrollbar="{{false}}">
       <view class="filter-row">

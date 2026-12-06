@@ -10,7 +10,8 @@
   padding: var(--space-7) var(--space-page-x);
   background: var(--color-bg-page);
 }
-.mascot { width: var(--size-illust-lg); height: var(--size-illust-lg); }
+.close { align-self: flex-start; color: var(--color-text-primary); font-size: var(--font-size-title); padding: var(--space-2); }
+.mascot { width: var(--size-illust-empty); height: var(--size-illust-empty); }
 .brand { color: var(--color-brand-primary); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); }
 .slogan { color: var(--color-text-primary); font-size: var(--font-size-title); font-weight: var(--font-weight-bold); }
 .sub { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }

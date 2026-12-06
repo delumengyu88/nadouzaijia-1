@@ -6,6 +6,7 @@
 </view>
 <view style="height: {{navHeight}}px;"></view>
 <view class="card center">
+  <image class="mascot sm" src="/assets/design/mascot-front.webp" mode="aspectFit" />
   <view class="sub">取证对接、订单问题、意见反馈</view>
   <image wx:if="{{support.qr}}" class="support-qr" src="{{support.qr}}" mode="aspectFit" show-menu-by-longpress="{{true}}" />
   <view class="small mt" wx:if="{{support.qrNote}}">{{support.qrNote}}</view>

@@ -91,16 +91,24 @@
 </block>
 
 <block wx:if="{{phase === 'ready' && !historical}}">
-  <view class="hv-a" wx:if="{{mode === 'single'}}">
+  <view class="hv-a hero-card" wx:if="{{mode === 'single'}}">
+    <image class="hero-gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
     <view class="hv-top">
       <view class="hv-name">{{fmt.showTitle(visiblePrograms[0].program_title)}}</view>
-      <view class="hv-total"><text class="hv-label">命中</text><text class="hv-num">{{listingTotal}}</text><text class="hv-label">个平台</text></view>
+      <view class="hv-total"><text class="hv-num">{{listingTotal}}</text><text class="hv-label">个平台在架</text></view>
     </view>
     <view class="hv-cells">
       <view class="hv-cell" wx:for="{{shownCounts}}" wx:key="key">
         <view class="hv-n {{item.key === 'app' ? 'acc' : ''}}">{{item.n}}</view>
         <view class="hv-l">{{item.label}}</view>
       </view>
+    </view>
+    <view class="hero-bar" wx:if="{{!unlockedSingle && bar === 'unlock'}}">
+      <view>
+        <text class="hero-k">解锁本节目</text>
+        <text class="hero-v">{{barMain}}</text>
+      </view>
+      <view class="hero-go" bindtap="openUnlock">解锁本节目</view>
     </view>
   </view>
 
@@ -173,7 +181,7 @@
   </view>
 
   <block wx:if="{{mode === 'single' && !unlockedSingle}}">
-    <view class="sec-hd" wx:if="{{freeRows.length}}"><text class="t">APP 平台</text><text class="small">免费查看</text></view>
+    <view class="sec-hd" wx:if="{{freeRows.length}}"><text class="t">APP · 免费</text></view>
     <view class="hit" wx:for="{{freeRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
       <view class="shot"><image wx:if="{{item.shot}}" src="{{item.shot}}" mode="aspectFill" /></view>
       <view class="grow">
@@ -185,8 +193,9 @@
       <xl-tag wx:if="{{item.is_new && !item.delisted}}" tone="new" label="新增" />
       <text class="tag-off" wx:elif="{{item.delisted}}">已下架</text>
     </view>
-    <view class="sec-hd" wx:if="{{lockRows.length}}"><text class="t">IPTV / OTT / 有线</text><text class="small">解锁后看完整平台名</text></view>
-    <view class="hit" wx:for="{{lockRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openLockRow">
+    <view class="sec-hd" wx:if="{{lockRows.length}}"><text class="t">其他平台</text><text class="small">解锁后看完整平台名</text></view>
+    <view class="grid">
+    <view class="hit cell" wx:for="{{lockRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openLockRow">
       <view class="shot"><image wx:if="{{item.shot}}" src="{{item.shot}}" mode="aspectFill" /></view>
       <view class="grow">
         <view class="small" wx:if="{{item.delisted}}">{{item.name}}</view>
@@ -195,6 +204,7 @@
         <view class="small" wx:else><text class="status-on">在架</text></view>
       </view>
       <text class="tag-off" wx:if="{{item.delisted}}">已下架</text>
+    </view>
     </view>
     <list-row wx:for="{{freshRows}}" wx:key="listing_id" type="platform" state="{{item.state}}" platform="{{item.platform}}" date="{{item.date}}" data-id="{{item.listing_id}}" data-name="{{item.program_name}}" bind:tap="openRow" bind:paywall="unlockProgram" />
   </block>
@@ -222,7 +232,7 @@
 </block>
 </block>
 
-<view class="paybar" wx:if="{{bar === 'unlock'}}">
+<view class="paybar" wx:if="{{bar === 'unlock' && mode !== 'single'}}">
   <view class="pay-l">
     <text class="pay-sub">{{barSub}}</text>
     <text class="pay-main">{{barMain}}</text>
@@ -251,11 +261,22 @@
         </view>
         <view class="qprice"><text class="strong">{{item.priceText}}</text></view>
       </view>
-      <block wx:if="{{memberOk}}">
-        <view class="kv qsplit"><text class="k">将扣除</text><text class="qtotal">{{need}} 次查看</text></view>
-        <view class="kv"><text class="k">本期剩余查看</text><text class="strong">{{memberLeft}} 次</text></view>
-        <view class="kv"><text class="k">确认后剩余</text><text class="strong">{{memberAfter}} 次</text></view>
-      </block>
+      <view class="pair" wx:if="{{memberOk}}">
+        <view class="choice {{payWith !== 'beans' ? 'on' : ''}}" data-with="member" bindtap="choosePay">
+          <text class="choice-h">会员次数</text>
+          <text class="choice-k">将扣除</text>
+          <text class="choice-n">{{need}} 次查看</text>
+          <text class="choice-k">本期剩余查看 {{memberLeft}} 次</text>
+          <text class="choice-k">确认后剩余 {{memberAfter}} 次</text>
+        </view>
+        <view class="choice {{payWith === 'beans' ? 'on' : ''}}" data-with="beans" bindtap="choosePay">
+          <text class="choice-h">灵石</text>
+          <text class="choice-k">将扣除</text>
+          <text class="choice-n">{{total}} 灵石</text>
+          <text class="choice-k">当前余额 {{balance}} 灵石</text>
+          <text class="choice-k">支付后余额 {{after}} 灵石</text>
+        </view>
+      </view>
       <block wx:else>
         <view class="kv qsplit"><text class="k">合计消耗</text><view class="qtotal qrow"><text>{{totalText}}</text><view class="gem-dot"><image src="/assets/design/icon3d-gem.webp" mode="aspectFit" /></view></view></view>
         <view class="kv"><text class="k">当前余额</text><text class="strong">{{balance}} 灵石</text></view>
@@ -264,8 +285,7 @@
       </block>
     </view>
     <view class="note" wx:if="{{quoteNote}}">{{quoteNote}}</view>
-    <view class="btn {{busy || frozen ? 'dis' : ''}}" style="margin-top: 12rpx;" wx:if="{{memberOk}}" data-with="member" bindtap="confirm">{{busy ? '处理中' : '用 ' + need + ' 次会员查看'}}</view>
-    <view class="btn lite {{frozen ? 'dis' : ''}}" style="margin-top: 16rpx;" wx:if="{{memberOk && !shortfall}}" data-with="beans" bindtap="confirm">改用 {{total}} 灵石解锁（余额 {{balance}}）</view>
+    <view class="btn {{busy || frozen ? 'dis' : ''}}" style="margin-top: 12rpx;" wx:if="{{memberOk}}" data-with="{{payWith || 'member'}}" bindtap="confirm">{{busy ? '处理中' : (payWith === 'beans' ? ('用 ' + total + ' 灵石解锁') : ('用 ' + need + ' 次会员查看'))}}</view>
     <view class="agree" wx:if="{{shortfall && !memberOk}}" bindtap="toggleAgree">
       <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
       <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>

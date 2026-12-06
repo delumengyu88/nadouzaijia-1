@@ -95,10 +95,14 @@ Page({
         name: me.display_name || self.data.name,
         uid: me.uid || self.data.uid,
         frozen: !!me.frozen,
+        initial: (me.display_name || self.data.name || '微').slice(0, 1),
         member: Object.assign({}, card, {
           metric: st && st.active ? String(st.views_left) : '',
           unit: st && st.active ? '次查看' : '',
-          active: !!(st && st.active)
+          active: !!(st && st.active),
+          views: st && st.active ? st.views_left : '',
+          downs: st && st.active ? st.downloads_left : '',
+          expire: st && st.active ? view.dateTime(st.expires_at).slice(0, 10) : ''
         }),
         rows: ROWS.map(function (row, i) { return Object.assign({}, row, { extra: extras[i] }) })
       })

@@ -84,6 +84,7 @@ Page({
     barSub: '',
     barMain: '',
     sheet: '',
+    payWith: 'member',
     sheetTitle: '',
     sheetHint: '',
     quoteItems: [],
@@ -283,8 +284,8 @@ Page({
       patch.freshRows = first.fresh || []
       if (first.unlocked) {
         patch.groups = [
-          { t: 'APP 平台', n: first.freeRows.length, rows: first.freeRows },
-          { t: 'IPTV / OTT / 有线', n: first.lockRows.length, rows: first.lockRows }
+          { t: 'APP · 免费', n: first.freeRows.length, rows: first.freeRows },
+          { t: '其他平台', n: first.lockRows.length, rows: first.lockRows }
         ].filter(function (g) { return g.n })
       }
     }
@@ -539,8 +540,12 @@ Page({
       ui.fail(error)
     })
   },
+  choosePay: function (e) {
+    var withWhat = (e && e.currentTarget && e.currentTarget.dataset.with) || 'member'
+    this.setData({ payWith: withWhat })
+  },
   confirm: function (e) {
-    this.confirmWith((e && e.currentTarget.dataset.with) || 'auto')
+    this.confirmWith((e && e.currentTarget.dataset.with) || this.data.payWith || 'auto')
   },
   confirmWith: function (payWith) {
     var self = this

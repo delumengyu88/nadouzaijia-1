@@ -2,7 +2,8 @@
   <nav-bar type="tab" title="我的" />
   <view class="pad">
     <view class="who">
-      <view class="avatar"><xl-icon name="user" tone="brand" /></view>
+      <view class="avatar letter">{{initial || '微'}}</view>
+      <image class="me-gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
       <view class="grow" wx:if="{{!guest}}">
         <text class="name">{{name}}</text>
         <view class="uid" bindtap="copyId">
@@ -15,8 +16,18 @@
         <xl-button size="small" label="微信登录" bind:tap="login" />
       </view>
     </view>
-    <vip-card wx:if="{{!guest}}" state="{{member.active ? 'active' : 'inactive'}}" title="{{member.title}}" metric="{{member.metric}}" unit="{{member.unit}}" caption="{{member.sub}}" bindtap="openMember" />
-    <view class="renew" wx:if="{{!guest}}" bindtap="openMember">{{member.action}}</view>
+    <view class="member-card" wx:if="{{!guest && member.active}}" bindtap="openMember">
+      <view class="member-top">
+        <text class="member-title">{{member.title}}</text>
+        <text class="renew">{{member.action}}</text>
+      </view>
+      <view class="metrics">
+        <view><text class="n">{{member.views}} 次</text><text class="l">剩余查看</text></view>
+        <view><text class="n">{{member.downs}} 次</text><text class="l">剩余下载</text></view>
+        <view><text class="n">{{member.expire}}</text><text class="l">到期</text></view>
+      </view>
+    </view>
+    <vip-card wx:elif="{{!guest}}" state="inactive" title="{{member.title}}" caption="{{member.sub}}" bindtap="openMember" />
     <view class="list">
       <list-row wx:for="{{rows}}" wx:key="url" type="nav" title="{{item.name}}" meta="{{item.desc}}" showValue="{{!!item.extra}}" value="{{item.extra}}" data-url="{{item.url}}" bind:tap="open" />
     </view>

@@ -2,6 +2,16 @@
 
 .pad { padding: var(--space-4) var(--space-page-x) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
 .who { display: flex; align-items: center; gap: var(--space-4); }
+.who { position: relative; }
+.letter { color: var(--color-text-on-dark); background: var(--color-brand-primary); font-size: var(--font-size-title); font-weight: var(--font-weight-bold); }
+.me-gem { position: absolute; right: 0; top: 0; width: var(--size-illust-md); height: var(--size-illust-md); }
+.member-card { background: var(--gradient-hero); border-radius: var(--radius-lg); padding: var(--space-5); color: var(--color-text-on-dark); }
+.member-top { display: flex; align-items: center; justify-content: space-between; }
+.member-title { font-size: var(--font-size-title); font-weight: var(--font-weight-bold); }
+.member-card .renew { background: var(--color-bg-surface); color: var(--color-brand-primary); border-radius: var(--radius-full); padding: var(--space-2) var(--space-4); }
+.metrics { display: flex; justify-content: space-between; margin-top: var(--space-4); }
+.n { display: block; font-size: var(--font-size-title); font-weight: var(--font-weight-bold); }
+.l { display: block; font-size: var(--font-size-caption); color: var(--color-text-on-dark-secondary); }
 .avatar {
   width: var(--size-illust-sm);
   height: var(--size-illust-sm);
