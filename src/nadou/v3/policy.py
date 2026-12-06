@@ -63,7 +63,7 @@ PRICING_DEFAULTS: dict = {
     "gem_fen": 9900,
     "gem_max_qty": 99,
     "gem_xpay_product_id": "",
-    # 查看来源：现金、只走微信支付；同一平台一条记录 ¥199，同一平台 2 条及以上每条 ¥99。
+    # 查看来源：现金、只走微信支付。同一平台第 1 条 ¥199，第 2 条起每条 ¥99.5。
     # 灵石和会员次数都不能抵；查不到来源也不退（下单页不写退款提示）。
     "source_unit_fen": 19900,
     # 同一平台第 1 条 source_unit_fen，第 2 条起每条 source_bulk_fen（¥99.5，不抹零）。
@@ -630,6 +630,7 @@ def public_tiers(pricing: dict) -> list[dict]:
             "days": int(t["days"]),
             "view_quota": int(t["view_quota"]),
             "download_quota": int(t["download_quota"]),
+            "on_sale": True,
         }
         for t in pricing.get("member_tiers") or []
         if t.get("on_sale", True)

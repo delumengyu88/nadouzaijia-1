@@ -960,3 +960,63 @@ def test_migration_0039_round_trips(tmp_path, monkeypatch):
         eng.dispose()
     finally:
         get_settings.cache_clear()
+
+
+def test_history_shows_later_platforms_and_a_paid_topup_opens_them(env):  # noqa: F811
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    body = _search(env, headers, ["狂飙"])
+    sid = body["search_id"]
+    _beans(env, user, 3)
+    paid = env.client.post(
+        "/api/v3/unlock",
+        json={
+            "programs": ["狂飙"],
+            "search_id": sid,
+            "request_id": "req-hist-1",
+            "expected_total": 1,
+        },
+        headers=headers,
+    )
+    assert paid.status_code == 200, paid.text
+    opened = _program(env.client.get(f"/api/v3/searches/{sid}", headers=headers).json())
+    sample_id = opened["listings"][0]["listing_id"]
+    sample = env.session.get(Listing, sample_id)
+    now = env.clock.now
+    extra = Listing(
+        id=str(uuid4()),
+        program_name=sample.program_name,
+        program_title=sample.program_title,
+        platform_raw="新增平台-测试",
+        platform_name="新增平台",
+        platform_type="IPTV",
+        status="published",
+        ingested_at=now,
+        publish_at=now,
+        batch_id=sample.batch_id,
+        updated_at=now,
+    )
+    sample.status = "excluded"
+    env.session.add(extra)
+    env.session.commit()
+    replay = _program(env.client.get(f"/api/v3/searches/{sid}", headers=headers).json())
+    assert replay["new_count"] == 1
+    added = next(row for row in replay["listings"] if row["listing_id"] == extra.id)
+    assert added["unlocked"] is False and "platform_name" not in added
+    gone = next(row for row in replay["listings"] if row["listing_id"] == sample.id)
+    assert gone["delisted"] is True and gone["platform_name"] == sample.platform_name
+    again = env.client.post(
+        "/api/v3/unlock",
+        json={
+            "programs": ["狂飙"],
+            "search_id": sid,
+            "request_id": "req-hist-2",
+            "expected_total": 1,
+        },
+        headers=headers,
+    )
+    assert again.status_code == 200, again.text
+    after = _program(env.client.get(f"/api/v3/searches/{sid}", headers=headers).json())
+    assert after["new_count"] == 0
+    opened_new = next(row for row in after["listings"] if row["listing_id"] == extra.id)
+    assert opened_new["unlocked"] is True and opened_new["platform_name"] == "新增平台"

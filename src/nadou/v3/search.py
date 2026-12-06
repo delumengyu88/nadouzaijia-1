@@ -445,18 +445,23 @@ class Searcher:
         locked = 0
         for row in rows:
             if row.status != "published":
-                listings.append(
-                    {
-                        "listing_id": row.id,
-                        "unlocked": False,
-                        "delisted": True,
-                        "platform_label": "已下架",
-                        "platform_type": row.platform_type,
-                        "group": group_of(self.data, row.platform_type, row.platform_name),
-                        "carrier": "",
-                        "thumb_url": None,
-                    }
-                )
+                opened = listing_free(
+                    self.data, row.platform_type, row.platform_name
+                ) or access.listing_unlocked(row)
+                item = {
+                    "listing_id": row.id,
+                    "unlocked": False,
+                    "delisted": True,
+                    "platform_label": row.platform_name if opened else "已下架",
+                    "platform_type": row.platform_type,
+                    "group": group_of(self.data, row.platform_type, row.platform_name),
+                    "carrier": "",
+                    "thumb_url": None,
+                }
+                if opened:
+                    item["platform_name"] = row.platform_name
+                    item["first_seen_on"] = _day(row.first_seen_on)
+                listings.append(item)
                 continue
             types[row.platform_type] += 1
             groups[group_of(self.data, row.platform_type, row.platform_name)] += 1
@@ -567,13 +572,22 @@ class Searcher:
             for p in q["programs"]:
                 if p.get("match") != "exact":
                     continue
-                listed = [rows[i] for i in p["listing_ids"] if i in rows]
+                known = list(p["listing_ids"])
+                extra_stmt = select(Listing).where(
+                    Listing.program_name == p["program_name"],
+                    *visible(self.now, self.data["require_frame"]),
+                    *type_filter(self.data),
+                )
+                if known:
+                    extra_stmt = extra_stmt.where(Listing.id.not_in(known))
+                extra = list(self.session.scalars(extra_stmt))
+                listed = [rows[i] for i in known if i in rows] + extra
                 if listed:
-                    views.append(
-                        self.program_view(
-                            p["program_name"], p["match"], listed, access, query=q.get("query")
-                        )
+                    view = self.program_view(
+                        p["program_name"], p["match"], listed, access, query=q.get("query")
                     )
+                    view["new_count"] = len(extra)
+                    views.append(view)
             results.append({"query": q["query"], "hit": bool(views), "programs": views})
         groups: dict[str, int] = defaultdict(int)
         platforms = 0
@@ -968,14 +982,49 @@ class Unlocker:
                     self.session.add(row)
                     self.session.flush()
             except IntegrityError:
-                self.session.expunge(row)
+                # A top-up of the same program already has a row. The savepoint
+                # rollback drops the duplicate, so expunge only if it is still here.
+                if row in self.session:
+                    self.session.expunge(row)
         if self.record is not None:
             have = list(self.record.unlocked_programs or [])
             for name in todo:
                 if name not in have:
                     have.append(name)
             self.record.unlocked_programs = have
+            self._remember_rows(todo)
         self.session.flush()
+
+    def _remember_rows(self, names: list[str]) -> None:
+        """Keep newly published rows on this search so a paid top-up actually opens them."""
+        if self.record is None or not names:
+            return
+        snap = []
+        for block in self.record.snapshot or []:
+            snap.append(
+                {
+                    "query": block.get("query"),
+                    "programs": [dict(program) for program in block.get("programs") or []],
+                }
+            )
+        wanted = set(names)
+        for block in snap:
+            for program in block["programs"]:
+                if program.get("match") != "exact" or program.get("program_name") not in wanted:
+                    continue
+                ids = list(program.get("listing_ids") or [])
+                rows = self.session.scalars(
+                    select(Listing).where(
+                        Listing.program_name == program["program_name"],
+                        *visible(self.now, self.data["require_frame"]),
+                        *type_filter(self.data),
+                    )
+                )
+                for row in rows:
+                    if row.id not in ids:
+                        ids.append(row.id)
+                program["listing_ids"] = ids
+        self.record.snapshot = snap
 
     def _result(self, order: V3Order, *, replay: bool, skipped=(), missing=()) -> dict:
         return {

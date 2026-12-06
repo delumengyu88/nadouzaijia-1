@@ -255,11 +255,32 @@ def unlock_search(
     record.unlocked_programs = unlocked
 
 
+def _sale_tiers(pricing: dict, current: AccessPass | None) -> list[dict]:
+    """On-sale tiers, plus the caller's current tier when that tier has been delisted."""
+    tiers = public_tiers(pricing)
+    if current is None or any(t["id"] == current.tier_id for t in tiers):
+        return tiers
+    raw = tier_of(pricing, current.tier_id, on_sale_only=False)
+    if raw is None:
+        return tiers
+    return tiers + [
+        {
+            "id": raw["id"],
+            "title": raw.get("title") or current.tier_title,
+            "amount_fen": int(raw["amount_fen"]),
+            "days": int(raw.get("days") or 30),
+            "view_quota": int(raw.get("view_quota") or 0),
+            "download_quota": int(raw.get("download_quota") or 0),
+            "on_sale": False,
+        }
+    ]
+
+
 def state(session: Session, user_id: str, now: datetime, pricing: dict) -> dict:
     p = active_pass(session, user_id, now)
     remind_days = int(pricing.get("member_remind_days") or 0)
     base = {
-        "tiers": public_tiers(pricing),
+        "tiers": _sale_tiers(pricing, p),
         "gem_fen": int(pricing["gem_fen"]),
         "remind_days": remind_days,
     }
@@ -322,6 +343,11 @@ def opened_by_member(session: Session, user_id: str, search_id: str) -> bool:
 def views_left(session: Session, user_id: str, now: datetime) -> int:
     p = active_pass(session, user_id, now)
     return left(session, p)[0] if p is not None else 0
+
+
+def downloads_left(session: Session, user_id: str, now: datetime) -> int:
+    p = active_pass(session, user_id, now)
+    return left(session, p)[1] if p is not None else 0
 
 
 def use_views(

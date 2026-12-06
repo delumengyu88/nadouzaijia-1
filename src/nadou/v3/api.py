@@ -343,6 +343,10 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         access = Access(session, user.id, now, Policy.load(session), search_id=record.id)
         body = Searcher(session, now, images(session)).replay(record, access)
         body["historical"] = True
+        body["download_charge"] = members.opened_by_member(
+            session, user.id, record.id
+        ) and not members.downloaded(session, user.id, record.id)
+        body["downloads_left"] = members.downloads_left(session, user.id, now)
         return JSONResponse(body, headers=NO_STORE)
 
     @app.get("/api/v3/searches/{search_id}/export")

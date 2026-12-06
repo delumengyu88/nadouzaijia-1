@@ -79,6 +79,10 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
             body["title"] = item.get("title")
         elif order.package_id == "gem":
             body["qty"] = item.get("qty") or order.beans
+        snap = order.price_snapshot or {}
+        if snap.get("refunded_beans"):
+            body["refunded_beans"] = int(snap["refunded_beans"])
+            body["refunded_fen"] = int(snap.get("refunded_fen") or 0)
     if order.kind == "unlock":
         body["paid_with"] = "member" if order.channel == "member" else "beans"
     if order.kind in ("source", "evidence"):
