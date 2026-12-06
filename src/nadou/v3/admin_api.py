@@ -984,6 +984,10 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             if not (order.deliver_link and order.deliver_code and order.deliver_pdf_key):
                 raise V3Error(409, "deliverable_missing", DELIVERABLE_REQUIRED)
             order.status, order.completed_at = "done", now
+            if order.kind == "evidence":
+                from nadou.v3.orders import quote_evidence_diff
+
+                quote_evidence_diff(session, order, now)
 
         return transition(session, account, request, order_no, "complete", fn)
 
@@ -1003,7 +1007,13 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             request,
             order_no,
             "not_retrieved",
-            lambda order, now: start_refund(session, order, payload.reason, now, full=payload.full),
+            lambda order, now: start_refund(
+                session,
+                order,
+                "平台已下架、无法完成录屏公证",
+                now,
+                full=payload.full,
+            ),
         )
         session.commit()
         return result
@@ -1179,7 +1189,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     ):
         if session.get(User, user_id) is None:
             raise not_found("用户")
-        return preview_bean_refund(session, user_id, beans)
+        return preview_bean_refund(session, user_id, beans, clock())
 
     @app.post(f"{PREFIX}/users/{{user_id}}/bean-refund")
     def bean_refund(
@@ -1191,7 +1201,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     ):
         if session.get(User, user_id) is None:
             raise not_found("用户")
-        quoted = preview_bean_refund(session, user_id, payload.beans)
+        quoted = preview_bean_refund(session, user_id, payload.beans, clock())
         result = apply_bean_refund(
             session,
             user_id,

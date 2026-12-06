@@ -151,11 +151,18 @@ class ConfigHistory(Base):
 
 
 class BeanAccount(Base):
+    """Total balance is recharge plus gift. A negative total means the account is frozen.
+
+    Recharge covers paid orders, legacy bean/membership conversion and gift refunds.
+    Gift covers red packets received. Spending uses gift first, then recharge.
+    """
+
     __tablename__ = "v3_bean_accounts"
-    __table_args__ = (CheckConstraint("balance >= 0", name="ck_v3_bean_balance"),)
 
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
     balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    recharge_balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    gift_balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 
@@ -178,6 +185,8 @@ class BeanLedger(Base):
     )
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     delta: Mapped[int] = mapped_column(Integer, nullable=False)
+    recharge_delta: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    gift_delta: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     order_no: Mapped[str | None] = mapped_column(String(32))
@@ -299,6 +308,18 @@ class Gift(Base):
     claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
     refunded_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class RateHit(Base):
+    """One counted request for a rate limit. Shared across processes via the database."""
+
+    __tablename__ = "v3_rate_hits"
+    __table_args__ = (Index("ix_v3_rate_hit_key", "scope", "key", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scope: Mapped[str] = mapped_column(String(32), nullable=False)
+    key: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 
 class ProgramUnlock(Base):

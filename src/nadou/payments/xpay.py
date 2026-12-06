@@ -121,6 +121,32 @@ def provider_call(gateway: Xpay, path: str, body: dict) -> dict:
         raise HTTPException(502, "微信虚拟支付服务暂不可用") from None
 
 
+def refund_order(
+    env: int,
+    openid: str,
+    order_no: str,
+    refund_no: str,
+    left_fee: int,
+    refund_fee: int,
+    reason: str,
+) -> dict:
+    """Ask WeChat virtual payment to refund. ``left_fee`` is what remains after this refund."""
+    return provider_call(
+        configured(env),
+        "/xpay/refund_order",
+        {
+            "openid": openid,
+            "env": env,
+            "order_id": order_no,
+            "refund_order_id": refund_no,
+            "left_fee": left_fee,
+            "refund_fee": refund_fee,
+            "refund_reason": (reason or "退款")[:80],
+            "req_from": "1",
+        },
+    )
+
+
 def query_order(env: int, openid: str, order_no: str) -> dict:
     from fastapi import HTTPException
 

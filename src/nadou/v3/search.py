@@ -28,7 +28,7 @@ from nadou.v3.policy import ConfigStore, Policy, app_excluded
 
 MAX_NAMES = 200
 LOCKED_KEYS = frozenset(
-    {"listing_id", "platform_label", "platform_type", "group", "carrier", "period", "thumb_url"}
+    {"listing_id", "platform_label", "platform_type", "group", "carrier", "thumb_url"}
 )
 CARRIERS = ("联通", "移动", "电信")
 _LIKE_ESCAPE = re.compile(r"([\\%_])")
@@ -172,7 +172,6 @@ def locked_listing(
         "platform_type": listing.platform_type,
         "group": group_of(data, listing.platform_type, listing.platform_name),
         "carrier": carrier_of(listing.platform_name),
-        "period": period_label(listing.last_seen_on, now),
         "thumb_url": images.url(listing, "blur"),
     }
     assert out.keys() == LOCKED_KEYS
@@ -440,15 +439,30 @@ class Searcher:
         access: Access,
         query: str | None = None,
     ) -> dict:
-        is_open = access.unlocked(name)
         types: dict[str, int] = defaultdict(int)
         groups: dict[str, int] = defaultdict(int)
         listings = []
         locked = 0
         for row in rows:
+            if row.status != "published":
+                listings.append(
+                    {
+                        "listing_id": row.id,
+                        "unlocked": False,
+                        "delisted": True,
+                        "platform_label": "已下架",
+                        "platform_type": row.platform_type,
+                        "group": group_of(self.data, row.platform_type, row.platform_name),
+                        "carrier": "",
+                        "thumb_url": None,
+                    }
+                )
+                continue
             types[row.platform_type] += 1
             groups[group_of(self.data, row.platform_type, row.platform_name)] += 1
-            if is_open or listing_free(self.data, row.platform_type, row.platform_name):
+            free = listing_free(self.data, row.platform_type, row.platform_name)
+            # A row stays open when it was already in any unlocked search for this program.
+            if free or access.listing_unlocked(row):
                 listings.append({**unlocked_listing(row, self.images, self.data), "unlocked": True})
             else:
                 listings.append(
@@ -462,7 +476,7 @@ class Searcher:
             "match": kind,
             # True when every row is readable: paid, member, or only APP rows.
             "unlocked": locked == 0,
-            "paid": is_open,
+            "paid": access.unlocked(name),
             "locked_count": locked,
             "platform_count": len(rows),
             "type_counts": dict(types),
@@ -561,12 +575,21 @@ class Searcher:
                         )
                     )
             results.append({"query": q["query"], "hit": bool(views), "programs": views})
+        groups: dict[str, int] = defaultdict(int)
+        platforms = 0
+        for block in results:
+            for program in block["programs"]:
+                platforms += int(program.get("platform_count") or 0)
+                for key, count in (program.get("group_counts") or {}).items():
+                    groups[key] = groups.get(key, 0) + int(count)
         return {
             "search_id": record.id,
             "searched_at": iso(record.created_at),
             "query_count": len(record.names),
             "hit_queries": sum(1 for r in results if r["hit"]),
             "hit_programs": len(exact_program_names(record.snapshot)),
+            "platform_count": platforms,
+            "group_counts": groups,
             "results": results,
         }
 
@@ -587,27 +610,54 @@ def exact_program_names(snapshot: list | None) -> set[str]:
     return names
 
 
-def history(session: Session, user_id: str, limit: int, offset: int) -> dict:
+def history(
+    session: Session, user_id: str, limit: int, offset: int, *, unlocked_only: bool = False
+) -> dict:
     base = select(SearchRecord).where(SearchRecord.user_id == user_id)
-    total = session.scalar(select(func.count()).select_from(base.subquery()))
-    rows = session.scalars(
-        base.order_by(SearchRecord.created_at.desc()).limit(limit).offset(offset)
-    )
+    if unlocked_only:
+        base = base.where(SearchRecord.unlocked_programs.is_not(None))
+    total_rows = list(session.scalars(base.order_by(SearchRecord.created_at.desc())))
+    if unlocked_only:
+        total_rows = [r for r in total_rows if r.unlocked_programs]
+    total = len(total_rows)
+    rows = total_rows[offset : offset + limit]
+    data = ConfigStore.get(session, "data")
     return {
         "total": total,
-        "items": [
-            {
-                "search_id": r.id,
-                "searched_at": iso(r.created_at),
-                "names": r.names[:5],
-                "query_count": len(r.names),
-                # Recomputed from the snapshot so rows saved under the old
-                # (exact + fuzzy) total still show exact-only hits. The column
-                # is not rewritten.
-                "hit_programs": len(exact_program_names(r.snapshot)),
-            }
-            for r in rows
-        ],
+        "items": [_history_item(session, r, data) for r in rows],
+    }
+
+
+def _history_item(session: Session, record: SearchRecord, data: dict) -> dict:
+    names = exact_program_names(record.snapshot)
+    platform_ids = [
+        i
+        for block in record.snapshot or []
+        for program in block.get("programs") or []
+        if program.get("match") == "exact"
+        for i in program.get("listing_ids") or []
+    ]
+    unlocked = list(record.unlocked_programs or [])
+    new_count = 0
+    if unlocked:
+        current = set(
+            session.scalars(
+                select(Listing.id).where(
+                    Listing.program_name.in_(unlocked),
+                    Listing.status == "published",
+                )
+            )
+        )
+        new_count = len(current - set(platform_ids))
+    return {
+        "search_id": record.id,
+        "searched_at": iso(record.created_at),
+        "names": record.names[:5],
+        "query_count": len(record.names),
+        "hit_programs": len(names),
+        "unlocked_programs": unlocked,
+        "platform_count": len(set(platform_ids)),
+        "new_count": new_count,
     }
 
 
@@ -719,11 +769,26 @@ class Unlocker:
             in_search = allowed is None or n in allowed or compact(n) in allowed_compact
             if n not in have or not in_search:
                 missing.append(n)
-            elif self.access.unlocked(n) or self._all_free(n):
+            elif not self._has_locked_row(n):
                 done.append(n)
             else:
                 todo.append(n)
         return todo, done, missing
+
+    def _has_locked_row(self, name: str) -> bool:
+        rows = self.session.scalars(
+            select(Listing).where(
+                Listing.program_name == name,
+                *visible(self.now, self.data["require_frame"]),
+                *type_filter(self.data),
+            )
+        )
+        for row in rows:
+            if listing_free(self.data, row.platform_type, row.platform_name):
+                continue
+            if not self.access.listing_unlocked(row):
+                return True
+        return False
 
     def _all_free(self, name: str) -> bool:
         """Every visible row of the program is already shown without payment (APP)."""
@@ -771,7 +836,6 @@ class Unlocker:
             "already_unlocked": done,
             "no_hits": missing,
             "unit_beans": unit,
-            "bean_price_fen": self.policy.c["bean_price_fen"],
             "total": total,
             "balance": balance,
             "after": balance - total,
@@ -801,6 +865,7 @@ class Unlocker:
             return self._result(prior, replay=True)
         if not self.policy.charges_per_program():
             raise V3Error(409, "scope_not_program", "当前口径不按节目解锁")
+        self.book.ensure_open(self.user_id)
         todo, done, missing = self._targets(programs)
         total = self.policy.unlock_price(len(todo))
         if expected_total is not None and expected_total != total:
@@ -832,10 +897,7 @@ class Unlocker:
             beans=total,
             amount_fen=0,
             items=[{"program_name": n, "beans": self.policy.c["unlock_beans"]} for n in todo],
-            price_snapshot={
-                "unlock_beans": self.policy.c["unlock_beans"],
-                "bean_price_fen": self.policy.c["bean_price_fen"],
-            },
+            price_snapshot={"unlock_beans": self.policy.c["unlock_beans"]},
             created_at=self.now,
             paid_at=self.now,
             completed_at=self.now,
@@ -890,17 +952,23 @@ class Unlocker:
             if self.policy.unlock_scope == "search"
             else (self.now + timedelta(days=days) if days else None)
         )
+        from sqlalchemy.exc import IntegrityError
+
         for name in todo:
-            self.session.add(
-                ProgramUnlock(
-                    user_id=self.user_id,
-                    program_name=name,
-                    search_id=self.search_id or "",
-                    order_no=order_no,
-                    created_at=self.now,
-                    expires_at=expires,
-                )
+            row = ProgramUnlock(
+                user_id=self.user_id,
+                program_name=name,
+                search_id=self.search_id or "",
+                order_no=order_no,
+                created_at=self.now,
+                expires_at=expires,
             )
+            try:
+                with self.session.begin_nested():
+                    self.session.add(row)
+                    self.session.flush()
+            except IntegrityError:
+                self.session.expunge(row)
         if self.record is not None:
             have = list(self.record.unlocked_programs or [])
             for name in todo:

@@ -331,7 +331,7 @@ def test_locked_results_carry_only_type_and_no_real_names(env):
     for row in program["listings"]:
         assert set(row) == LOCKED_KEYS | {"unlocked"} and row["unlocked"] is False
         assert row["platform_label"].startswith("XXXX")
-        assert row["period"].startswith("近") or row["period"] == "1年以上"
+        assert "period" not in row
     assert body["results"][1]["hit"] is False
     assert (
         env.client.get(
@@ -458,7 +458,7 @@ def test_search_report_exports_exact_only_and_fuzzy_only_queries_as_misses():
         "最近上架",
     )
     assert rows[1:] == [
-        ("人民的名义", "人民的名义", "精准", "否", "XXXX有线", "有线", "", "近3个月内"),
+        ("人民的名义", "人民的名义", "精准", "否", "XXXX有线", "有线", "", ""),
         ("只有模糊", "", "未命中", "", "", "", "", ""),
         ("完全没有", "", "未命中", "", "", "", "", ""),
     ]
@@ -658,17 +658,17 @@ def test_unlock_quote_confirm_deduct_once_and_reveal(env):
         headers=headers,
     ).json()
     assert q2["total"] == 0 and q2["already_unlocked"] == ["狂飙"]
-    # A new search from the home page is locked again and would be charged.
+    # A later search of the same rows stays open. Only platforms added after
+    # the unlock are locked, and those cost one more unlock.
     fresh = _search(env, headers, ["狂飙"])
     program = fresh["results"][0]["programs"][0]
-    assert program["unlocked"] is False
-    assert set(program["listings"][0]) == LOCKED_KEYS | {"unlocked"}
+    assert program["unlocked"] is True
     q3 = env.client.post(
         "/api/v3/unlock/quote",
         json={"programs": ["狂飙"], "search_id": fresh["search_id"]},
         headers=headers,
     ).json()
-    assert q3["total"] == 1 and q3["already_unlocked"] == []
+    assert q3["total"] == 0 and q3["already_unlocked"] == ["狂飙"]
     # The original search stays unlocked in 我的/检索记录, no extra charge.
     replay = env.client.get(f"/api/v3/searches/{sid}", headers=headers).json()
     assert replay["historical"] and replay["results"][0]["programs"][0]["unlocked"]
@@ -815,7 +815,7 @@ def test_source_group_pricing_and_wechat_pay_only(env, gateway):  # noqa: F811
     rows = {(x.program_name, x.platform_raw): x.id for x in env.session.scalars(select(Listing))}
     same = [rows[("狂飙", "广东移动IPTV")], rows[("繁花", "广东移动IPTV")]]
     q = env.client.post("/api/v3/source/quote", json={"listing_ids": same}, headers=headers).json()
-    assert q["rule"] == "bulk" and [i["price"] for i in q["items"]] == [9900, 9900]
+    assert q["rule"] == "bulk" and [i["price"] for i in q["items"]] == [19900, 9950]
     mixed = [rows[("狂飙", "广东移动IPTV")], rows[("狂飙", "北京歌华有线")]]
     q2 = env.client.post(
         "/api/v3/source/quote", json={"listing_ids": mixed}, headers=headers
@@ -826,7 +826,7 @@ def test_source_group_pricing_and_wechat_pay_only(env, gateway):  # noqa: F811
         json={
             "listing_ids": same,
             "request_id": "req-src-1",
-            "expected_total": 19800,
+            "expected_total": 29850,
             "contact_phone": "13800138000",
         },
         headers=headers,
@@ -1913,15 +1913,15 @@ def test_source_already_purchased_is_free_on_quote_and_reorder(env, gateway, pay
         "/api/v3/source/quote", json={"listing_ids": ids[:2]}, headers=headers
     ).json()
     assert [i["price"] for i in both["items"]] == [0, 19900]
-    # Unlock is still billed per search, even when the listing was already sourced.
+    # Rows already unlocked stay open on the next search, so this does not charge again.
     sid2 = _search(env, headers, ["狂飙"])["search_id"]
     unlock = env.client.post(
         "/api/v3/unlock",
         json={"programs": ["狂飙"], "search_id": sid2, "request_id": "req-u-own-2"},
         headers=headers,
     )
-    assert unlock.status_code == 200
-    assert unlock.json()["balance"] == 0
+    assert unlock.status_code == 409 and unlock.json()["code"] == "nothing_to_unlock"
+    assert env.client.get("/api/v3/beans", headers=headers).json()["balance"] == 1
 
 
 def test_evidence_timeout_lists_soon_and_auto_refunds_only_when_enabled(env, gateway, pay_keys):  # noqa: F811

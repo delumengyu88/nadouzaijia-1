@@ -20,7 +20,7 @@ from nadou.v3.fmt import iso
 from nadou.v3.frames_copy import blurred
 from nadou.v3.frames_source import fetch_source_frame
 from nadou.v3.ingest import data_updated_to
-from nadou.v3.models import Listing, ProgramUnlock, V3Order
+from nadou.v3.models import Listing, ProgramUnlock, SearchRecord, V3Order
 from nadou.v3.orders import (
     Orders,
     handle_jsapi_notify,
@@ -231,14 +231,106 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         body = Searcher(session, now, images(session)).run(user.id, payload.names, access)
         return JSONResponse(body, headers=NO_STORE)
 
-    @app.get("/api/v3/searches")
-    def searches(
-        limit: int = Query(20, ge=1, le=100),
+    @app.post("/api/v3/search/guest")
+    def search_guest(
+        payload: SearchIn,
+        request: Request,
+        session: Session = Depends(get_session, scope="function"),
+        device_id: str = Header(default="", alias="X-Device-Id"),
+    ):
+        from nadou.admin.auth import ClientAddress
+        from nadou.v3.rate import allow
+
+        now = clock()
+        if len(payload.names) > 20:
+            raise V3Error(422, "too_many", "一次最多 20 个节目，请先登录后再批量检索")
+        token = device_id.strip()
+        if len(token) < 8 or len(token) > 64:
+            raise V3Error(422, "device_required", "请更新后再检索")
+        allow(session, "guest_device", token, now, 5, "搜得太快了，请稍后再试")
+        allow(session, "guest_ip", ClientAddress.of(request), now, 5, "搜得太快了，请稍后再试")
+        access = Access(session, "", now, Policy.load(session))
+        body = Searcher(session, now, images(session)).run("", payload.names, access, save=False)
+        programs = []
+        groups: dict[str, int] = {}
+        platforms = 0
+        for block in body["results"]:
+            for program in block["programs"]:
+                programs.append(
+                    {
+                        "program_name": program["program_name"],
+                        "platform_count": program["platform_count"],
+                        "group_counts": program["group_counts"],
+                    }
+                )
+                platforms += int(program["platform_count"])
+                for key, count in (program.get("group_counts") or {}).items():
+                    groups[key] = groups.get(key, 0) + int(count)
+        return JSONResponse(
+            {
+                "hit_programs": body["hit_programs"],
+                "platform_count": platforms,
+                "group_counts": groups,
+                "programs": programs,
+            },
+            headers=NO_STORE,
+        )
+
+    @app.get("/api/v3/unlocked-programs")
+    def unlocked_programs(
+        limit: int = Query(8, ge=1, le=50),
         offset: int = Query(0, ge=0),
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
-        return JSONResponse(history(session, user.id, limit, offset), headers=NO_STORE)
+        rows = session.scalars(
+            select(ProgramUnlock)
+            .where(ProgramUnlock.user_id == user.id, ProgramUnlock.search_id != "")
+            .order_by(ProgramUnlock.created_at.desc())
+        )
+        latest: dict[str, ProgramUnlock] = {}
+        for row in rows:
+            latest.setdefault(row.program_name, row)
+        chosen = list(latest.values())
+        page = chosen[offset : offset + limit]
+        items = []
+        for row in page:
+            record = session.get(SearchRecord, row.search_id)
+            snap_ids: set[str] = set()
+            if record is not None:
+                for block in record.snapshot or []:
+                    for program in block.get("programs") or []:
+                        if program.get("program_name") == row.program_name:
+                            snap_ids.update(program.get("listing_ids") or [])
+            current = set(
+                session.scalars(
+                    select(Listing.id).where(
+                        Listing.program_name == row.program_name, Listing.status == "published"
+                    )
+                )
+            )
+            items.append(
+                {
+                    "program_name": row.program_name,
+                    "search_id": row.search_id,
+                    "unlocked_at": iso(row.created_at),
+                    "platform_count": len(snap_ids),
+                    "new_count": len(current - snap_ids),
+                }
+            )
+        return JSONResponse({"total": len(chosen), "items": items}, headers=NO_STORE)
+
+    @app.get("/api/v3/searches")
+    def searches(
+        limit: int = Query(20, ge=1, le=100),
+        offset: int = Query(0, ge=0),
+        unlocked: int = Query(0, ge=0, le=1),
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        return JSONResponse(
+            history(session, user.id, limit, offset, unlocked_only=unlocked == 1), headers=NO_STORE
+        )
 
     @app.get("/api/v3/searches/{search_id}")
     def search_detail(
@@ -261,15 +353,16 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
     ):
         now = clock()
         record = own_search(session, user.id, search_id)
-        # 会员额度打开的报告：每次下载扣 1 次下载额度（用完 / 到期返回 409）。
-        if members.use_download(session, user.id, record, now):
-            session.commit()
         access = Access(session, user.id, now, Policy.load(session), search_id=record.id)
         body = Searcher(session, now, Images(None, 0)).replay(record, access)
         meta = files.report_meta(now, data_updated_to(session, now))
+        payload = files.search_report(body, meta)
+        # Deduct only after the file exists. A later download of the same search is free.
+        if members.use_download(session, user.id, record, now):
+            session.commit()
         name = f"检索结果-{files.report_stamp(record.created_at)}.xlsx"
         return Response(
-            files.search_report(body, meta),
+            payload,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={
                 **NO_STORE,
@@ -438,6 +531,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                 else []
             )
             items = []
+            seen: set[str] = set()
             for record in records:
                 allowed = set(record.unlocked_programs or [])
                 ids: list[str] = []
@@ -463,8 +557,9 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                 )
                 for lid in ids:
                     row = listed.get(lid)
-                    if row is None:
+                    if row is None or row.status != "published" or lid in seen:
                         continue
+                    seen.add(lid)
                     items.append(
                         {
                             "program_name": row.program_name,
@@ -663,7 +758,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         book = BeanBook(session, clock())
         return JSONResponse(
             {
-                "balance": book.balance(user.id),
+                **book.split(user.id),
                 "ledger": [ledger_view(r) for r in book.ledger(user.id, limit, before_id)],
             },
             headers=NO_STORE,
@@ -725,7 +820,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             {
                 "uid": uid,
                 "display_name": user.display_name,
-                "balance": BeanBook(session, clock()).balance(user.id),
+                **BeanBook(session, clock()).split(user.id),
             },
             headers=NO_STORE,
         )
@@ -737,7 +832,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         """送灵石前核对：按 SENH ID 查对方，只返回打码昵称。"""
-        return JSONResponse(gifts.lookup(session, user, uid), headers=NO_STORE)
+        return JSONResponse(gifts.lookup(session, user, uid, clock()), headers=NO_STORE)
 
     @app.post("/api/v3/gifts")
     def gift_create(

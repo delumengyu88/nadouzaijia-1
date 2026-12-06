@@ -337,6 +337,18 @@ class Orders:
             return {"order": order_view(prior), "replayed": True}
         tier = members.tier_of(self.policy.c, tier_id)
         members.check_purchase(self.session, self.user.id, self.policy.c, tier, self.now)
+        current = members.active_pass(self.session, self.user.id, self.now)
+        prior = None
+        if current is not None:
+            views_left, downloads_left = members.left(self.session, current)
+            prior = {
+                "tier_id": current.tier_id,
+                "tier_title": current.tier_title,
+                "expires_at": current.expires_at.isoformat(),
+                "views_left": views_left,
+                "downloads_left": downloads_left,
+                "upgrade": current.tier_id != tier["id"],
+            }
         item = {
             "package_id": "member",
             "kind": "pass",
@@ -358,7 +370,7 @@ class Orders:
             amount_fen=int(tier["amount_fen"]),
             package_id="member",
             items=[item],
-            price_snapshot={"tier": dict(tier)},
+            price_snapshot={"tier": dict(tier), "prior_member": prior},
         )
         payload = self._start_payment(
             order, f"小律飞刀-{tier['title']}", code, tier.get("xpay_product_id") or None
@@ -781,6 +793,60 @@ def refund_amount(order: V3Order, *, full: bool = False) -> int:
     return max(0, order.amount_fen - int(snap["fail_fee_fen"]))
 
 
+def quote_evidence_diff(session: Session, order: V3Order, now: datetime) -> int:
+    """Refund the gap when delivery took longer than the bought tier. Week tier never refunds."""
+    if order.kind != "evidence" or order.paid_at is None or order.refund_no:
+        return 0
+    bought = (order.price_snapshot or {}).get("tier") or {}
+    bought_hours = int(bought.get("hours") or 0)
+    if bought_hours >= 168:
+        return 0
+    paid_at = order.paid_at
+    if paid_at.tzinfo is None and now.tzinfo is not None:
+        paid_at = paid_at.replace(tzinfo=now.tzinfo)
+    elif paid_at.tzinfo is not None and now.tzinfo is None:
+        paid_at = paid_at.replace(tzinfo=None)
+    elapsed = (now - paid_at).total_seconds() / 3600
+    tiers = sorted(Policy.load(session).c["evidence_tiers"], key=lambda item: int(item["hours"]))
+    actual = tiers[-1]
+    for tier in tiers:
+        if elapsed <= int(tier["hours"]):
+            actual = tier
+            break
+    diff = int(order.amount_fen) - int(actual["amount_fen"])
+    if diff <= 0:
+        return 0
+    snap = dict(order.price_snapshot or {})
+    snap["diff_fen"] = diff
+    snap["actual_tier_id"] = actual["id"]
+    snap["refund_fen"] = diff
+    order.price_snapshot = snap
+    order.refund_no = f"RD{order.order_no}"[:32]
+    order.refund_reason = "超时退差价"
+    order.refund_requested_at = now
+    order.updated_at = now
+    if order.channel == "jsapi":
+        config = pay.pay_config()
+        try:
+            result = pay.build_gateway(config).refund(
+                out_trade_no=order.order_no,
+                out_refund_no=order.refund_no,
+                total_fen=order.amount_fen,
+                refund_fen=diff,
+                reason=order.refund_reason,
+                notify_url=pay.refund_notify_url(config),
+            )
+        except WeChatUpstreamError as exc:
+            raise pay.upstream(exc, "退款") from None
+        if (result or {}).get("status") == "SUCCESS":
+            snap["refund_state"] = "refunded"
+            order.refunded_at = now
+        else:
+            snap["refund_state"] = "pending_wechat"
+        order.price_snapshot = snap
+    return diff
+
+
 def start_refund(
     session: Session, order: V3Order, reason: str, now: datetime, *, full: bool = False
 ) -> None:
@@ -839,9 +905,13 @@ def _apply_refund_status(order: V3Order, result: dict | None, now: datetime) -> 
     if result.get("refund_id"):
         order.wx_refund_id = str(result["refund_id"])[:64]
     status = result.get("status") or result.get("refund_status")
-    if status == "SUCCESS" and order.status == "refunding":
-        order.status = "refunded"
-        order.refunded_at = now
+    if status == "SUCCESS":
+        if order.status == "refunding":
+            order.status = "refunded"
+        order.refunded_at = order.refunded_at or now
+        snap = dict(order.price_snapshot or {})
+        snap["refund_state"] = "refunded"
+        order.price_snapshot = snap
         order.updated_at = now
 
 

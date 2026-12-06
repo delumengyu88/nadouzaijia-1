@@ -2,7 +2,7 @@
 
 规则：
 * 购买任一档立即生效。不支持降档（生效中不能买更便宜的档）。
-* 升档：剩余次数并入新的一期，有效期从当天重算（now + days）。
+* 升档：按新档全价，原剩余天数和次数作废，有效期从当天重算（now + days）。
 * 同档提前续费：次数叠加，到期日在原到期日上顺延 days。
 * 查看：解锁 1 个节目扣 1 次查看（解锁时会员次数优先，没有次数再扣灵石，见 search.Unlocker）。
   同一次检索里已解锁的节目再看不扣。
@@ -60,8 +60,9 @@ def used(session: Session, pass_id: int, kind: str) -> int:
 
 
 def left(session: Session, p: AccessPass) -> tuple[int, int]:
-    views = max(0, int(p.view_quota or 0) - used(session, p.id, "view"))
-    downloads = max(0, int(p.download_quota or 0) - used(session, p.id, "download"))
+    """Remaining counts. Negative means a refund clawed back more than was left."""
+    views = int(p.view_quota or 0) - used(session, p.id, "view")
+    downloads = int(p.download_quota or 0) - used(session, p.id, "download")
     return views, downloads
 
 
@@ -88,26 +89,28 @@ def check_purchase(
 
 
 def grant(session: Session, user_id: str, item: dict, order_no: str, now: datetime) -> AccessPass:
-    """Payment confirmed. Upgrade: merge counts, restart at now + days. Same tier: counts add
-    and expiry moves days past the current expiry. A lower tier (only reachable if prices
-    changed between order and payment) never shortens what the user had."""
+    """Payment confirmed. Same tier: counts add and expiry moves days past the current expiry.
+    Upgrade: the new tier starts today with a full quota; leftover days and counts are void.
+    A lower tier (only reachable if prices changed between order and payment) is ignored."""
     days = int(item["days"])
     views = int(item.get("view_quota") or 0)
     downloads = int(item.get("download_quota") or 0)
     tier_id, title = item.get("tier_id"), item.get("title")
     current = active_pass(session, user_id, now)
     expires = now + timedelta(days=days)
-    if current is not None:
+    if current is not None and current.tier_id == tier_id:
         v, d = left(session, current)
-        views += v
-        downloads += d
-        if current.tier_id == tier_id:
-            expires = current.expires_at + timedelta(days=days)
-        else:
-            pricing = Policy.load(session).c
-            if tier_rank(pricing, tier_id) < tier_rank(pricing, current.tier_id):
-                tier_id, title = current.tier_id, current.tier_title
-                expires = max(expires, current.expires_at)
+        views += max(0, v)
+        downloads += max(0, d)
+        expires = current.expires_at + timedelta(days=days)
+        current.expires_at = now
+    elif current is not None:
+        pricing = Policy.load(session).c
+        if tier_id and tier_rank(pricing, tier_id) < tier_rank(pricing, current.tier_id):
+            tier_id, title = current.tier_id, current.tier_title
+            v, d = left(session, current)
+            views, downloads = max(0, v), max(0, d)
+            expires = max(expires, current.expires_at)
         current.expires_at = now
     p = AccessPass(
         user_id=user_id,
@@ -288,6 +291,9 @@ def downloaded(session: Session, user_id: str, search_id: str) -> bool:
 
 def use_download(session: Session, user_id: str, record: SearchRecord, now: datetime) -> bool:
     """会员次数解锁过节目的检索：第一次下载扣 1 次下载额度，再下载不扣。其余不扣。"""
+    from nadou.v3.beans import BeanBook
+
+    BeanBook(session, now).ensure_open(user_id)
     if not opened_by_member(session, user_id, record.id):
         return False
     if downloaded(session, user_id, record.id):

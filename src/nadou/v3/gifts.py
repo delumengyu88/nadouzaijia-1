@@ -15,7 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from nadou.models import User
-from nadou.v3.beans import BeanBook, Insufficient
+from nadou.v3.beans import BeanBook
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
 from nadou.v3.models import Gift
@@ -54,6 +54,7 @@ def settle(session: Session, gift: Gift, now: datetime) -> Gift:
         "gift_back",
         f"gift-back:{locked.id}",
         note="红包 24 小时未领取，已退回",
+        bucket="recharge",
     )
     locked.status = "refunded"
     locked.refunded_at = now
@@ -76,7 +77,17 @@ def sweep(session: Session, now: datetime, limit: int = 500) -> int:
     return len(rows)
 
 
-def lookup(session: Session, me: User, uid: str) -> dict:
+def lookup(session: Session, me: User, uid: str, now: datetime | None = None) -> dict:
+    from nadou.v3.rate import allow
+
+    allow(
+        session,
+        "gift_lookup",
+        me.id,
+        now or datetime.now(),
+        10,
+        "查得太快了，请稍后再试",
+    )
     target = find_by_uid(session, uid)
     if target is None:
         raise V3Error(404, "uid_not_found", "没有这个 ID，请让对方在「我的」页复制后再试")
@@ -135,9 +146,19 @@ class Gifts:
         if target.id == self.user.id:
             raise V3Error(422, "gift_self", "不能送给自己")
         ensure_uid(self.session, self.user)
-        balance = self.book.balance(self.user.id)
-        if balance < beans:
-            raise Insufficient(beans, balance)
+        split = self.book.split(self.user.id)
+        if split["frozen"]:
+            from nadou.v3.beans import Frozen
+
+            raise Frozen()
+        if split["recharge_balance"] < beans:
+            raise V3Error(
+                402,
+                "gift_recharge_only",
+                "赠送的灵石不能再送人，请先购买灵石",
+                recharge_balance=split["recharge_balance"],
+                gift_balance=split["gift_balance"],
+            )
         gift = Gift(
             id="g" + secrets.token_urlsafe(18).replace("-", "x").replace("_", "y")[:24],
             sender_id=self.user.id,
@@ -157,6 +178,7 @@ class Gifts:
             "gift_send",
             f"gift-send:{gift.id}",
             note=f"送给 {format_uid(target.public_no)}",
+            bucket="recharge",
         )
         return {
             "gift": self._view(gift, viewer_is_sender=True),
@@ -253,6 +275,14 @@ def staff_page(
     q: str | None = None,
 ) -> dict:
     """红包管理：用户之间的送灵石记录。员工只能看，不能改。"""
+    pending_expired = int(
+        session.scalar(
+            select(func.count())
+            .select_from(Gift)
+            .where(Gift.status == "pending", Gift.expires_at <= now)
+        )
+        or 0
+    )
     sweep(session, now)
     query = select(Gift)
     if status in STATUS_TEXT:
@@ -260,7 +290,7 @@ def staff_page(
     if q:
         user = find_by_uid(session, q)
         if user is None:
-            return {"total": 0, "items": []}
+            return {"total": 0, "pending_expired": pending_expired, "items": []}
         query = query.where(or_(Gift.sender_id == user.id, Gift.recipient_id == user.id))
     total = session.scalar(select(func.count()).select_from(query.subquery()))
     rows = session.scalars(query.order_by(Gift.created_at.desc()).limit(limit).offset(offset))
@@ -286,7 +316,7 @@ def staff_page(
                 "refunded_at": iso(g.refunded_at),
             }
         )
-    return {"total": total or 0, "items": items}
+    return {"total": total or 0, "pending_expired": pending_expired, "items": items}
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -66,7 +66,8 @@ PRICING_DEFAULTS: dict = {
     # 查看来源：现金、只走微信支付；同一平台一条记录 ¥199，同一平台 2 条及以上每条 ¥99。
     # 灵石和会员次数都不能抵；查不到来源也不退（下单页不写退款提示）。
     "source_unit_fen": 19900,
-    "source_bulk_fen": 9900,
+    # 同一平台第 1 条 source_unit_fen，第 2 条起每条 source_bulk_fen（¥99.5，不抹零）。
+    "source_bulk_fen": 9950,
     "source_bulk_min": 2,
     # 委托取证：四档时效，只走微信支付；失败扣 evidence_fail_fee_fen，其余原路退回。
     "evidence_tiers": [
@@ -225,15 +226,35 @@ SUPPORT_DEFAULTS: dict = {
         },
         {
             "q": "获取来源多少钱？",
-            "a": "每个平台一条记录 ¥199，同一平台 2 条起每条 ¥99，微信支付。",
+            "a": "同一平台第 1 条 ¥199，第 2 条起每条 ¥99.5，只能微信支付。查不到来源也不退款。",
         },
         {
             "q": "委托取证多少钱？",
-            "a": "¥499 起，按交付时效分四档。取证失败扣 ¥200，其余原路退回。",
+            "a": (
+                "¥499 起，按交付时效分四档，只能微信支付。"
+                "取证失败（平台已下架、无法完成录屏公证）扣 ¥200，其余原路退回。"
+                "超时按实际用时退差价，超过 168 小时按一周档算，一周档不退。"
+            ),
         },
         {
             "q": "会员怎么算？",
-            "a": "30 天有效，按次查看和下载，升级时剩余次数合并。不自动续费。",
+            "a": (
+                "30 天有效，按次查看和下载。升级按新档全价付款，"
+                "原剩余天数和次数作废，从当天起算 30 天。"
+                "续同一档次数叠加、到期日往后延 30 天。已下架档位到期后不可续费。不自动续费。"
+            ),
+        },
+        {
+            "q": "下载扣次数吗？",
+            "a": "用会员次数解锁的检索报告，第一次下载扣 1 次，再下载不扣。线索记录导出不扣次数。",
+        },
+        {
+            "q": "灵石怎么退？",
+            "a": (
+                "只有对应了原付款订单的充值灵石能退，每个 ¥99，"
+                "付款后 7 天内，不超过该订单购买数量。"
+                "赠送的、以及老豆和老会员换来的，不能退。"
+            ),
         },
         {
             "q": "片单识别不准怎么办？",
@@ -487,24 +508,22 @@ class Policy:
     def source_quote(self, items: list[tuple[str, str, str]]) -> SourceQuote:
         """items: (listing_id, program_name, platform_key). 3.9: cash only.
 
-        One record on a platform is ``source_unit_fen`` (¥199); when the order has
-        ``source_bulk_min`` (2) or more records on the same platform, each of those is
-        ``source_bulk_fen`` (¥99). Platforms are priced independently.
+        The first record on a platform is ``source_unit_fen`` (¥199). Each further
+        record on that platform is ``source_bulk_fen`` (¥99.5). Platforms are independent.
         """
         unit = int(self.c["source_unit_fen"])
         bulk = int(self.c["source_bulk_fen"])
-        need = int(self.c["source_bulk_min"])
-        per_platform: dict[str, int] = {}
-        for _, _, plat in items:
-            per_platform[plat] = per_platform.get(plat, 0) + 1
+        seen: dict[str, int] = {}
         lines = []
         for lid, name, plat in items:
-            cheap = per_platform[plat] >= need
+            nth = seen.get(plat, 0)
+            seen[plat] = nth + 1
+            cheap = nth >= 1
             lines.append(SourceLine(lid, name, plat, bulk if cheap else unit, unit, cheap))
         discount = any(x.discounted for x in lines)
         if discount:
             rule = "bulk"
-        elif len(per_platform) >= 2:
+        elif len(seen) >= 2:
             rule = "multi_platform"
         else:
             rule = "single"

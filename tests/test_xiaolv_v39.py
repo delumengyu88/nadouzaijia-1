@@ -4,6 +4,7 @@ SENH ID、查看来源 / 委托取证定价。Synthetic data only."""
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import quote
+from uuid import uuid4
 
 from alembic import command
 from alembic.config import Config
@@ -13,6 +14,7 @@ from nadou.v3.models import AccessPass, BeanLedger, Listing, V3Order
 from nadou.v3.policy import ConfigError, ConfigStore
 from tests.test_v3 import (  # noqa: F401  (env, gateway, pay_keys, v3_env are fixtures)
     _beans,
+    _force_jsapi,
     _ingest,
     _notify,
     _search,
@@ -337,7 +339,7 @@ def test_history_search_can_be_unlocked_with_member_or_beans(env, gateway, pay_k
     assert _member(env, headers)["views_left"] == 9
 
 
-def test_upgrade_restarts_30_days_and_merges_counts(env, gateway, pay_keys):  # noqa: F811
+def test_upgrade_restarts_30_days_and_voids_leftover_counts(env, gateway, pay_keys):  # noqa: F811
     _ingest(env.session, env.clock.now, env.store)
     user, headers = env.user()
     _buy_member(env, pay_keys, headers, "basic", "req-up-1", "tx-up-1", 29900)
@@ -348,7 +350,7 @@ def test_upgrade_restarts_30_days_and_merges_counts(env, gateway, pay_keys):  # 
     _buy_member(env, pay_keys, headers, "standard", "req-up-2", "tx-up-2", 59900)
     st = _member(env, headers)
     # 9 left + 30 new; expiry restarts at now + 30 (old 20 remaining days are not added)
-    assert st["tier_id"] == "standard" and st["views_left"] == 39 and st["downloads_left"] == 40
+    assert st["tier_id"] == "standard" and st["views_left"] == 30 and st["downloads_left"] == 30
     assert st["days_left"] == 30
     # downgrade is refused while active
     down = env.client.post(
@@ -606,19 +608,19 @@ def test_source_is_199_per_record_and_99_each_for_two_on_one_platform(env, gatew
     two = env.client.post(
         "/api/v3/source/quote", json={"listing_ids": [pair[0].id, pair[1].id]}, headers=headers
     ).json()
-    assert two["total"] == 2 * 9900 and all(i["discounted"] for i in two["items"])
+    assert two["total"] == 19900 + 9950 and [i["price"] for i in two["items"]] == [19900, 9950]
     mixed = env.client.post(
         "/api/v3/source/quote",
         json={"listing_ids": [pair[0].id, pair[1].id, single.id]},
         headers=headers,
     ).json()
-    assert mixed["total"] == 2 * 9900 + 19900
+    assert mixed["total"] == 19900 + 9950 + 19900
     r = env.client.post(
         "/api/v3/source/orders",
         json={
             "listing_ids": [pair[0].id, pair[1].id],
             "request_id": "req-src-1",
-            "expected_total": 19800,
+            "expected_total": 19900 + 9950,
             "contact_phone": "13800138000",
         },
         headers=headers,
@@ -626,10 +628,11 @@ def test_source_is_199_per_record_and_99_each_for_two_on_one_platform(env, gatew
     assert r.status_code == 200, r.text
     order = r.json()["order"]
     # WeChat Pay only: no 灵石 spent
-    assert order["channel"] == "jsapi" and order["amount_fen"] == 19800 and order["beans"] == 0
+    assert order["channel"] == "jsapi"
+    assert order["amount_fen"] == 19900 + 9950 and order["beans"] == 0
     assert env.client.get("/api/v3/beans", headers=headers).json()["balance"] == 0
     pricing = env.client.get("/api/v3/pricing").json()
-    assert pricing["source_unit_fen"] == 19900 and pricing["source_bulk_fen"] == 9900
+    assert pricing["source_unit_fen"] == 19900 and pricing["source_bulk_fen"] == 9950
 
 
 def test_evidence_tiers_and_failure_refund_keeps_200(env, gateway, pay_keys):  # noqa: F811
@@ -722,6 +725,47 @@ def test_pricing_config_validates_new_keys(env):  # noqa: F811
             "/api/v1/admin/v3/config/pricing", headers=env.admin, json={"changes": bad}
         )
         assert r.status_code in (400, 422), (bad, r.text)
+
+
+def test_orderless_recharge_is_not_refundable(env, gateway, pay_keys):  # noqa: F811
+    """Converted or backfilled beans have no paid order, so they cannot be refunded."""
+    _force_jsapi(env, recharge=True)
+    user, headers = env.user()
+    _beans(env, user, 4)
+    only = env.client.get(
+        f"/api/v1/admin/v3/users/{user.id}/bean-refund?beans=1", headers=env.admin
+    )
+    assert only.status_code == 422 and only.json()["refundable"] == 0
+    created = env.client.post(
+        "/api/v3/recharge/orders",
+        json={"package_id": "gem", "qty": 2, "request_id": "req-mix-1", "client_os": "android"},
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    no = created.json()["order"]["order_no"]
+    fen = created.json()["order"]["amount_fen"]
+    assert (
+        _notify(
+            env,
+            pay_keys,
+            transaction(no, amount={"total": fen, "payer_total": fen, "currency": "CNY"}),
+        ).status_code
+        == 204
+    )
+    preview = env.client.get(
+        f"/api/v1/admin/v3/users/{user.id}/bean-refund?beans=2", headers=env.admin
+    ).json()
+    assert preview["refundable_beans"] == 2 and preview["amount_fen"] == fen
+    spent = env.client.post(
+        f"/api/v1/admin/v3/users/{user.id}/adjust",
+        headers=env.admin,
+        json={"delta": -2, "note": "花掉新购", "request_id": uuid4().hex},
+    )
+    assert spent.status_code == 200, spent.text
+    left = env.client.get(
+        f"/api/v1/admin/v3/users/{user.id}/bean-refund?beans=1", headers=env.admin
+    )
+    assert left.status_code == 422 and left.json()["refundable"] == 0
 
 
 # ---------------------------------------------------------------- migration

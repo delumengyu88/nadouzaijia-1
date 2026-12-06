@@ -36,6 +36,15 @@ class Insufficient(V3Error):
         )
 
 
+class Frozen(V3Error):
+    def __init__(self) -> None:
+        super().__init__(403, "account_frozen", "账户因退款冻结，请联系客服")
+
+
+def is_frozen(account: BeanAccount | None) -> bool:
+    return account is not None and account.balance < 0
+
+
 class BeanBook:
     def __init__(self, session: Session, now: datetime) -> None:
         self.session = session
@@ -48,7 +57,9 @@ class BeanBook:
         account = self.session.scalar(query)
         if account is not None:
             return account
-        account = BeanAccount(user_id=user_id, balance=0, updated_at=self.now)
+        account = BeanAccount(
+            user_id=user_id, balance=0, recharge_balance=0, gift_balance=0, updated_at=self.now
+        )
         try:
             with self.session.begin_nested():
                 self.session.add(account)
@@ -60,7 +71,36 @@ class BeanBook:
 
     def balance(self, user_id: str) -> int:
         account = self.session.get(BeanAccount, user_id)
-        return account.balance if account else 0
+        if account is None:
+            return 0
+        self._repair(account)
+        return account.balance
+
+    def split(self, user_id: str) -> dict:
+        account = self.session.get(BeanAccount, user_id)
+        if account is None:
+            return {"balance": 0, "recharge_balance": 0, "gift_balance": 0, "frozen": False}
+        self._repair(account)
+        return {
+            "balance": account.balance,
+            "recharge_balance": account.recharge_balance,
+            "gift_balance": account.gift_balance,
+            "frozen": is_frozen(account),
+        }
+
+    def ensure_open(self, user_id: str) -> BeanAccount:
+        account = self.account(user_id)
+        self._repair(account)
+        if is_frozen(account):
+            raise Frozen()
+        return account
+
+    @staticmethod
+    def _repair(account: BeanAccount) -> None:
+        """Rows written before the two books existed keep their total in the recharge book."""
+        if account.recharge_balance + account.gift_balance != account.balance:
+            if account.recharge_balance == 0 and account.gift_balance == 0:
+                account.recharge_balance = account.balance
 
     def existing(self, user_id: str, request_id: str) -> BeanLedger | None:
         return self.session.scalar(
@@ -78,19 +118,34 @@ class BeanBook:
         *,
         order_no: str | None = None,
         note: str | None = None,
+        bucket: str | None = None,
+        allow_negative: bool = False,
     ) -> BeanLedger:
-        """Idempotent per (user, request_id). Raises Insufficient below zero."""
+        """Idempotent per (user, request_id).
+
+        Credits land in recharge unless ``kind`` is ``gift`` (or ``bucket="gift"``).
+        Debits spend gift first, then recharge, except ``gift_send`` which spends
+        recharge only. ``allow_negative`` is the refund clawback path.
+        """
         found = self.existing(user_id, request_id)
         if found is not None:
             return found
         account = self.account(user_id, lock=True)
-        if account.balance + delta < 0:
-            raise Insufficient(-delta, account.balance)
-        account.balance += delta
+        self._repair(account)
+        gift_delta, recharge_delta = self._split(account, delta, kind, bucket)
+        if not allow_negative and (
+            account.gift_balance + gift_delta < 0 or account.recharge_balance + recharge_delta < 0
+        ):
+            raise Insufficient(abs(delta), account.balance)
+        account.gift_balance += gift_delta
+        account.recharge_balance += recharge_delta
+        account.balance = account.recharge_balance + account.gift_balance
         account.updated_at = self.now
         row = BeanLedger(
             user_id=user_id,
-            delta=delta,
+            delta=gift_delta + recharge_delta,
+            recharge_delta=recharge_delta,
+            gift_delta=gift_delta,
             balance_after=account.balance,
             kind=kind,
             order_no=order_no,
@@ -101,6 +156,18 @@ class BeanBook:
         self.session.add(row)
         self.session.flush()
         return row
+
+    @staticmethod
+    def _split(account: BeanAccount, delta: int, kind: str, bucket: str | None) -> tuple[int, int]:
+        if bucket == "gift":
+            return delta, 0
+        if bucket == "recharge" or kind == "gift_send":
+            return 0, delta
+        if delta >= 0:
+            return (delta, 0) if kind == "gift" else (0, delta)
+        need = -delta
+        from_gift = min(max(account.gift_balance, 0), need)
+        return -from_gift, -(need - from_gift)
 
     def ledger(
         self, user_id: str, limit: int = 50, before_id: int | None = None
@@ -117,6 +184,8 @@ def ledger_view(row: BeanLedger) -> dict:
         "kind": row.kind,
         "kind_text": KIND_TEXT.get(row.kind, row.kind),
         "delta": row.delta,
+        "recharge_delta": row.recharge_delta,
+        "gift_delta": row.gift_delta,
         "balance_after": row.balance_after,
         "order_no": row.order_no,
         "note": row.note,
