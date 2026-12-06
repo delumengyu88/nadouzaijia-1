@@ -14,8 +14,8 @@ page { background: var(--color-brand-subtle); }
   background: linear-gradient(180deg, var(--color-brand-subtle) 0%, var(--color-bg-page) 46%, var(--color-bg-surface) 100%);
 }
 .close { align-self: flex-start; color: var(--color-text-primary); font-size: var(--font-size-title); padding: var(--space-2); }
-.mascot { width: calc(var(--size-illust-empty) + var(--size-illust-lg)); height: calc(var(--size-illust-empty) + var(--size-illust-md)); margin-top: var(--space-5); }
-.login-go { display: block; width: 100%; margin-top: var(--space-6); }
+.mascot { width: calc(var(--size-illust-empty) + var(--size-illust-lg)); height: calc(var(--size-illust-empty) + var(--size-illust-lg)); margin-top: var(--space-7); }
+.login-go { display: block; width: 100%; margin-top: calc(var(--space-8) + var(--space-8) + var(--space-6)); }
 .brand { color: var(--color-brand-primary); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); }
 .slogan { color: var(--color-text-tertiary); font-size: var(--font-size-body); font-weight: var(--font-weight-regular); }
 .sub { color: var(--color-text-tertiary); font-size: var(--font-size-footnote); }

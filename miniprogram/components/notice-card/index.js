@@ -2,6 +2,7 @@ Component({
   properties: {
     kicker: { type: String, value: '' },
     title: { type: String, value: '公告' },
+    title2: { type: String, value: '' },
     body: { type: String, value: '' },
     link: { type: String, value: '' },
     showLink: { type: Boolean, value: false },

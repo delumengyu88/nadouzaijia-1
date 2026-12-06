@@ -212,6 +212,14 @@ Page({
     var model = view.presentSearch(body, { historical: historical, searchId: this.searchId })
     model.programs.forEach(function (p) {
       view.splitRows(p)
+      var localThumbs = ['/assets/design/thumb-l1.png', '/assets/design/thumb-l2.png', '/assets/design/thumb-l3.png', '/assets/design/thumb-l4.png']
+      ;(p.lockRows || []).forEach(function (row, i) {
+        if (!row.unlocked) row.shot = localThumbs[i % localThumbs.length]
+        else if (!row.shot) row.shot = '/assets/design/thumb-u.png'
+      })
+      ;(p.freeRows || []).forEach(function (row) {
+        if (!row.shot) row.shot = '/assets/design/thumb-app.png'
+      })
       p.chips = view.shownCounts([p.group_counts])
       p.liveCount = p.platform_count || (p.listings || []).length
       if (open && open[p.program_name]) p.open = true

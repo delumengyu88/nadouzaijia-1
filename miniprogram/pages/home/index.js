@@ -442,12 +442,13 @@ Page({
         jobBar: '',
         notice: {
           kicker: '示例公告',
-          title: '新增平台数据已上线',
+          title: '新增平台数据',
+          title2: '已上线',
           body: '本周新增 3 个平台的上架记录，检索结果里可以直接查看。如有疑问，请联系客服。',
-          link_text: '了解详情',
+          link_text: '了解详情 ›',
           showLink: true,
           button_text: '知道了',
-          image_url: '/assets/design/icon3d-gem.webp'
+          image_url: '/assets/design/icon3d-search.webp'
         }
       })
       return

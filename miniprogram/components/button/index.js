@@ -9,7 +9,8 @@ Component({
     icon: { type: String, value: 'check' },
     openType: { type: String, value: '' },
     buttonId: { type: String, value: '' },
-    fill: { type: Boolean, value: false }
+    fill: { type: Boolean, value: false },
+    soft: { type: Boolean, value: false }
   },
   methods: {
     onTap: function () {

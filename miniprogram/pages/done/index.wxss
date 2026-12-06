@@ -25,7 +25,7 @@
 }
 .card {
   position: relative;
-  margin-top: calc(var(--space-8) + var(--space-6));
+  margin-top: var(--space-4);
   background: var(--color-bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
@@ -47,7 +47,7 @@
   display: block;
   text-align: center;
   color: var(--color-text-primary);
-  font-size: var(--font-size-title-lg);
+  font-size: var(--font-size-display);
   line-height: var(--font-line-height-relaxed);
   font-weight: var(--font-weight-bold);
 }
