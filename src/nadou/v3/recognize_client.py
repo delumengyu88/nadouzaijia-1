@@ -86,9 +86,10 @@ def sign(secret: str, method: str, path: str, body: bytes, timestamp: str, nonce
 
 
 def _form_token(value: str) -> str:
-    text = str(value).replace('\\', '\\\\')
+    text = str(value).replace("\\", "\\\\")
     text = text.replace('"', '\\"')
-    return text.replace('\r', ' ').replace('\n', ' ')
+    return text.replace("\r", " ").replace("\n", " ")
+
 
 def encode_multipart(
     fields: dict[str, str],
@@ -232,9 +233,13 @@ def normalize_item(raw: dict) -> dict:
         row = locations[0].get("row") if row is None else row
     ocr_primary = _as_text(raw.get("ocr_primary"))
     ocr_review = _as_text(raw.get("ocr_review"))
-    raw_text = _as_text(raw.get("raw_text")) or ocr_primary or ocr_review or _as_text(
-        raw.get("ocr_text")
-    ) or ""
+    raw_text = (
+        _as_text(raw.get("raw_text"))
+        or ocr_primary
+        or ocr_review
+        or _as_text(raw.get("ocr_text"))
+        or ""
+    )
     title = _as_text(raw.get("title")) or _as_text(raw.get("matrix_title"))
     title_primary = _as_text(raw.get("title_primary"))
     title_review = _as_text(raw.get("title_review"))
@@ -380,10 +385,7 @@ class HttpRecognizeClient:
             raise RecognizeServiceError(400, "unsupported_type", "识别服务只接受图片或 PDF")
         body, content_type = encode_multipart(
             {"type": typ, "max_titles": str(max_titles)},
-            [
-                (name, data, ctype or "application/octet-stream")
-                for name, data, ctype in files
-            ],
+            [(name, data, ctype or "application/octet-stream") for name, data, ctype in files],
         )
         return self._request(
             "POST",
@@ -393,9 +395,7 @@ class HttpRecognizeClient:
         )
 
     def get(self, job_id: str, params: dict | None = None) -> dict:
-        return self._request(
-            "GET", f"/internal/recognize/jobs/{job_id}", params=params or None
-        )
+        return self._request("GET", f"/internal/recognize/jobs/{job_id}", params=params or None)
 
     def cancel(self, job_id: str) -> dict:
         return self._request("DELETE", f"/internal/recognize/jobs/{job_id}")
