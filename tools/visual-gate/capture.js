@@ -12,6 +12,7 @@ const outDir = process.env.VISUAL_OUT || path.join(root, 'artifacts', 'local', '
 const project = process.env.MINIPROGRAM_DIR
 const cli = process.env.WECHAT_DEVTOOLS
 const PERSONA = { A: 'luming', B: 'fresh', C: 'fresh', O: 'lin', '游客': '' }
+const EXPECT_UID = { luming: 'SENH10001', fresh: 'SENH10002', lin: 'SENH10003' }
 const TAB_ROUTES = {
   'pages/home/index': true,
   'pages/searches/index': true,
@@ -185,6 +186,18 @@ async function invoke(mini, method, arg) {
   }
 }
 
+async function sessionUid(mini) {
+  try {
+    return await mini.evaluate(function () {
+      var saved = wx.getStorageSync('nadou.session.v1')
+      var user = saved && saved.user
+      return (user && user.uid) || ''
+    })
+  } catch (err) {
+    return ''
+  }
+}
+
 async function logout(mini) {
   const page = await goTo(mini, '/pages/me/index')
   await page.waitFor(400)
@@ -203,13 +216,20 @@ async function ensurePersona(mini, persona, current) {
     return ''
   }
   if (code === undefined) return current
-  if (current === code) return current
+  const want = EXPECT_UID[code] || ''
+  if (current === code) {
+    const uid = await sessionUid(mini)
+    if (!want || uid === want) return code
+  }
+  await logout(mini)
   const page = await goTo(mini, '/pages/login/index')
-  await page.waitFor(500)
+  await page.waitFor(600)
   const button = await page.$('.shot-' + code)
   if (button) await button.tap()
   else await invoke(mini, 'acceptPersona', code)
-  await sleep(900)
+  await sleep(1000)
+  const uid = await sessionUid(mini)
+  if (want && uid !== want) console.error('会话不是预期身份', code, '当前', uid || '空')
   return code
 }
 
@@ -307,28 +327,44 @@ function padHeight(img, height) {
   return out
 }
 
-function cropPathBar(img) {
-  const strip = Math.min(32, Math.floor(img.height * 0.045))
-  if (strip < 8) return img
-  const PNG = require('pngjs').PNG
-  const out = new PNG({ width: img.width, height: img.height - strip })
-  img.data.copy(out.data, 0, 0, out.height * img.width * 4)
-  return out
+function paintPathBar(img) {
+  const strip = Math.min(28, Math.floor(img.height * 0.035))
+  const w = img.width
+  const y0 = img.height - strip
+  if (y0 < 2) return img
+  const sample = ((y0 - 2) * w + 4) * 4
+  const red = img.data[sample]
+  const green = img.data[sample + 1]
+  const blue = img.data[sample + 2]
+  const edge = Math.min(w, 96)
+  for (let y = y0; y < img.height; y++) {
+    for (let x = 0; x < edge; x++) {
+      const i = (y * w + x) * 4
+      img.data[i] = red
+      img.data[i + 1] = green
+      img.data[i + 2] = blue
+      img.data[i + 3] = 255
+    }
+  }
+  return img
 }
 
 function normalizeFile(file, state) {
   const PNG = require('pngjs').PNG
   let img = PNG.sync.read(fs.readFileSync(file))
   const raw = img.width + 'x' + img.height
-  img = cropPathBar(img)
+  img = paintPathBar(img)
   img = cropFrame(img)
   if (img.width !== 750) img = scaleWidth(img, 750)
-  if (state && state.height && !state.long && img.height > state.height + 4) {
-    const PNG = require('pngjs').PNG
-    const cut = new PNG({ width: img.width, height: state.height })
-    img.data.copy(cut.data, 0, 0, state.height * img.width * 4)
-    img = cut
-  } else if (state && state.height && Math.abs(img.height - state.height) <= 4) {
+  if (state && state.height && !state.long) {
+    if (img.height < state.height) img = padHeight(img, state.height)
+    else if (img.height > state.height) {
+      const PNG = require('pngjs').PNG
+      const cut = new PNG({ width: img.width, height: state.height })
+      img.data.copy(cut.data, 0, 0, state.height * img.width * 4)
+      img = cut
+    }
+  } else if (state && state.height && img.height < state.height) {
     img = padHeight(img, state.height)
   }
   fs.writeFileSync(file, PNG.sync.write(img))

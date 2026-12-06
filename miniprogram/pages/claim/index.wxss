@@ -5,7 +5,7 @@
   min-height: 100vh;
   box-sizing: border-box;
   background: var(--color-bg-page);
-  padding: 0 var(--space-page-x) calc(var(--space-7) + env(safe-area-inset-bottom));
+  padding: 0 var(--space-3) calc(var(--size-button-height) + var(--space-7) + env(safe-area-inset-bottom));
 }
 .wash {
   position: absolute;
@@ -16,12 +16,13 @@
   background: var(--gradient-hero);
   pointer-events: none;
 }
-.wash-fade {
+.wash::after {
+  content: "";
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 36%;
+  height: 55%;
   background: var(--gradient-hero-fade);
 }
 .runner {
@@ -45,10 +46,13 @@
 .from { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
 .sum { display: flex; align-items: baseline; gap: var(--space-2); }
 .num { color: var(--color-brand-deep); font-size: var(--font-size-number); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); }
-.unit { color: var(--color-brand-primary); font-size: var(--font-size-body); font-weight: var(--font-weight-bold); }
+.unit { color: var(--color-brand-deep); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); }
 .until { display: flex; align-items: center; gap: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-caption); background: var(--color-bg-fill); border-radius: var(--radius-full); padding: var(--space-1) var(--space-3); }
 .claim-go {
-  margin-top: calc(var(--space-8) + var(--space-8) + var(--space-7));
+  position: fixed;
+  left: var(--space-page-x);
+  right: var(--space-page-x);
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
   height: var(--size-button-height);
   line-height: var(--size-button-height);
   text-align: center;

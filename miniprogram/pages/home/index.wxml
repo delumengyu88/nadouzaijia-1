@@ -5,12 +5,15 @@
   </view>
   <view class="hero">
     <view class="copy">
-      <text class="brand">小律飞刀</text>
-      <text class="slogan">侵权线索，</text>
-      <text class="slogan line">免费先查</text>
-      <text class="sub">100+ 平台定期更新</text>
+      <view class="copy-text">
+        <text class="brand">小律飞刀</text>
+        <text class="slogan">侵权线索，</text>
+        <text class="slogan line">免费先查</text>
+        <text class="sub">100+ 平台定期更新</text>
+      </view>
+      <image class="hero-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
     </view>
-    <image class="hero-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+    <view class="hero-fade"></view>
     <view class="shot-search hero-search">
       <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
     </view>
@@ -35,7 +38,10 @@
     <view class="hit" wx:for="{{unlocked}}" wx:key="search_id" data-id="{{item.search_id}}" data-name="{{item.program_name}}" bindtap="openReport">
       <view class="grow">
         <view class="name">{{item.program_name}}</view>
-        <view class="meta">命中 {{item.platform_count}} 个平台 · {{item.when}}</view>
+        <view class="meta-line">
+          <text class="pill">命中 {{item.platform_count}} 个平台</text>
+          <text class="meta">{{item.when}}</text>
+        </view>
       </view>
       <xl-tag wx:if="{{item.badge}}" tone="new" label="{{item.badge}}" />
     </view>

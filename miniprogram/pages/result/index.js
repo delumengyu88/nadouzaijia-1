@@ -231,7 +231,7 @@ Page({
       guest: !!body.guest,
       downloadCharge: !!body.download_charge,
       downloadsLeft: Number(body.downloads_left) || 0,
-      title: historical ? '历史结果' : (model.empty ? '搜索结果' : '搜索结果'),
+      title: '搜索结果',
       misses: model.misses,
       programTotal: model.programs.length + model.misses.length,
       hitPrograms: model.programs.length,
@@ -245,7 +245,17 @@ Page({
     this.consumeUnlock()
   },
   prepareShot: function (mode) {
-    if (mode === 'unlock') this.openUnlock()
+    if (mode !== 'unlock' || !this.model) {
+      if (mode === 'unlock') this.openUnlock()
+      return
+    }
+    var programs = this.model.programs || []
+    var target = null
+    programs.forEach(function (p) { if (!target && view.canUnlock(p)) target = p })
+    if (!target && programs.length) target = programs[0]
+    programs.forEach(function (p) { p.selected = p === target })
+    this.publish()
+    this.openUnlock()
   },
   markSeen: function (model) {
     if (this._seenPosted || !this.searchId) return
@@ -293,7 +303,7 @@ Page({
       this.setData(patch)
       return
     }
-    if (!this.data.historical) {
+    if (!this.data.historical || single) {
       if (single && first && !first.unlocked) {
         patch.bar = 'unlock'
         patch.barSub = '解锁看截图、链接、上架时间和报告'

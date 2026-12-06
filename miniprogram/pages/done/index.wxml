@@ -1,5 +1,5 @@
 <view class="stage">
-  <view class="wash"><view class="wash-fade"></view></view>
+  <view class="wash"></view>
   <nav-bar type="plain" title="" bind:back="back" bind:home="home" />
   <image class="runner" src="/assets/design/mascot-run.webp" mode="aspectFit" />
   <view class="card">

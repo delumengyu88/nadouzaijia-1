@@ -14,8 +14,8 @@
     <text class="link" catchtap="openDoc" data-id="privacy">《隐私政策》</text>
   </view>
   <view class="tests" wx:if="{{develop}}">
-    <xl-button class="shot-luming" type="text" size="small" label="鹿鸣" data-code="luming" bind:tap="acceptance" />
-    <xl-button class="shot-fresh" type="text" size="small" label="新用户" data-code="fresh" bind:tap="acceptance" />
-    <xl-button class="shot-lin" type="text" size="small" label="林禾" data-code="lin" bind:tap="acceptance" />
+    <xl-button class="shot-luming" type="outline" size="small" label="鹿鸣" data-code="luming" bind:tap="acceptance" />
+    <xl-button class="shot-fresh" type="outline" size="small" label="新用户" data-code="fresh" bind:tap="acceptance" />
+    <xl-button class="shot-lin" type="outline" size="small" label="林禾" data-code="lin" bind:tap="acceptance" />
   </view>
 </view>

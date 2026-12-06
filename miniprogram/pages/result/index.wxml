@@ -35,11 +35,12 @@
   </view>
 </view>
 
-<block wx:if="{{phase === 'ready' && historical}}">
+<block wx:if="{{phase === 'ready' && historical && mode !== 'single'}}">
   <view class="hist-strip"><text class="strong">历史结果</text><text> · 检索于 {{searchedText}} · 之后新增可补解锁</text></view>
   <view class="stack batch-list" style="padding-bottom: calc(200rpx + env(safe-area-inset-bottom));">
     <view class="pg" wx:for="{{visiblePrograms}}" wx:key="program_name">
-      <view class="pg-hd">
+      <view class="pg-hd sum-card">
+        <image class="sum-gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
         <view class="pg-t" data-name="{{item.program_name}}" bindtap="toggleOpen">
           <view class="pg-nm">{{fmt.showTitle(item.program_title)}}</view>
           <view class="pg-ct">
@@ -51,7 +52,7 @@
         <text class="chev" data-name="{{item.program_name}}" bindtap="toggleOpen">{{item.open ? '▴' : '▾'}}</text>
       </view>
       <view class="pg-bd" wx:if="{{item.open}}">
-        <view class="sec-hd in-pg" wx:if="{{item.freeRows.length}}"><text class="t">APP 平台</text></view>
+        <view class="sec-hd in-pg" wx:if="{{item.freeRows.length}}"><text class="t">APP · 免费</text></view>
         <view class="hit in-pg" wx:for="{{item.freeRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
           <view class="shot"><image wx:if="{{row.shot}}" src="{{row.shot}}" mode="aspectFill" /></view>
           <view class="grow"><view class="menu-name">{{row.name}}</view><view class="small" wx:if="{{row.first}}">上架 {{row.first}}</view></view>
@@ -90,7 +91,7 @@
   </view>
 </block>
 
-<block wx:if="{{phase === 'ready' && !historical}}">
+<block wx:if="{{phase === 'ready' && (!historical || mode === 'single')}}">
   <view class="hv-a hero-card" wx:if="{{mode === 'single'}}">
     <image class="hero-gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
     <view class="hv-top">
@@ -99,8 +100,8 @@
     </view>
     <view class="hv-cells">
       <view class="hv-cell" wx:for="{{shownCounts}}" wx:key="key">
-        <view class="hv-n {{item.key === 'app' ? 'acc' : ''}}">{{item.n}}</view>
         <view class="hv-l">{{item.label}}</view>
+        <view class="hv-n {{item.key === 'app' ? 'acc' : ''}}">{{item.n}}</view>
       </view>
     </view>
     <view class="hero-bar" wx:if="{{!unlockedSingle && bar === 'unlock'}}">
@@ -109,6 +110,13 @@
         <text class="hero-v">{{barMain}}</text>
       </view>
       <view class="hero-go" bindtap="openUnlock">解锁本节目</view>
+    </view>
+    <view class="hero-bar" wx:elif="{{unlockedSingle}}">
+      <view>
+        <text class="hero-k">已解锁</text>
+        <text class="hero-v">报告免费下载</text>
+      </view>
+      <view class="hero-go" bindtap="download">下载报告</view>
     </view>
   </view>
 
@@ -195,36 +203,40 @@
     </view>
     <view class="sec-hd" wx:if="{{lockRows.length}}"><text class="t">其他平台</text><text class="small">解锁后看完整平台名</text></view>
     <view class="grid">
-    <view class="hit cell" wx:for="{{lockRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openLockRow">
-      <view class="shot"><image wx:if="{{item.shot}}" src="{{item.shot}}" mode="aspectFill" /></view>
-      <view class="grow">
-        <view class="small" wx:if="{{item.delisted}}">{{item.name}}</view>
-        <view class="menu-name" wx:else><text class="mask">XXXX</text> {{item.rest}}</view>
-        <view class="small" wx:if="{{item.delisted}}">{{item.first ? '上架 ' + item.first : ''}}</view>
-        <view class="small" wx:else><text class="status-on">在架</text></view>
+    <view class="poster" wx:for="{{lockRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openLockRow">
+      <view class="poster-shot locked">
+        <image wx:if="{{item.shot}}" src="{{item.shot}}" mode="aspectFill" />
       </view>
-      <text class="tag-off" wx:if="{{item.delisted}}">已下架</text>
+      <view class="poster-name">{{item.delisted ? item.name : item.rest}}</view>
+      <view class="poster-meta"><text class="status-on">在架</text></view>
     </view>
     </view>
     <list-row wx:for="{{freshRows}}" wx:key="listing_id" type="platform" state="{{item.state}}" platform="{{item.platform}}" date="{{item.date}}" data-id="{{item.listing_id}}" data-name="{{item.program_name}}" bind:tap="openRow" bind:paywall="unlockProgram" />
   </block>
   <block wx:if="{{mode === 'single' && unlockedSingle}}">
-    <view class="u-tip"><text class="status-on">已解锁</text><text class="small"> 点平台看截图原图、链接，获取来源或委托取证</text></view>
-    <block wx:for="{{groups}}" wx:for-item="g" wx:key="t">
-      <view class="sec-hd"><text class="t">{{g.t}}</text><text class="small">{{g.n}} 个</text></view>
-      <view class="hit" wx:for="{{g.rows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
-        <view class="shot"><image wx:if="{{item.shot}}" src="{{item.shot}}" mode="aspectFill" /></view>
-        <view class="grow">
-          <view class="small" wx:if="{{item.delisted}}">{{item.name}}</view>
-          <view class="menu-name" wx:else>{{item.name}}</view>
-          <view class="small" wx:if="{{item.delisted && item.first}}">上架 {{item.first}}</view>
-          <view class="small" wx:elif="{{item.first && !item.delisted}}">上架 {{item.first}} · 最近 {{item.last || item.first}}</view>
-        </view>
-        <xl-tag wx:if="{{item.is_new && !item.delisted}}" tone="new" label="新增" />
-        <text class="tag-off" wx:elif="{{item.delisted}}">已下架</text>
-        <text class="chev" wx:else>›</text>
+    <view class="sec-hd" wx:if="{{freeRows.length}}"><text class="t">APP · 免费</text></view>
+    <view class="hit" wx:for="{{freeRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
+      <view class="shot"><image wx:if="{{item.shot}}" src="{{item.shot || '/assets/design/thumb-app.png'}}" mode="aspectFill" /></view>
+      <view class="grow">
+        <view class="menu-name">{{item.name}} <xl-tag wx:if="{{item.is_new && !item.delisted}}" tone="new" label="新增" /></view>
+        <view class="small"><text class="status-on">在架</text></view>
       </view>
-    </block>
+      <text class="chev">›</text>
+    </view>
+    <view class="sec-hd" wx:if="{{lockRows.length}}"><text class="t">其他平台</text></view>
+    <view class="grid">
+      <view class="poster" wx:for="{{lockRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
+        <view class="poster-shot {{item.unlocked ? '' : 'locked'}}">
+          <image wx:if="{{item.shot || item.unlocked}}" src="{{item.shot || '/assets/design/thumb-u.png'}}" mode="aspectFill" />
+        </view>
+        <view class="poster-name">{{item.unlocked ? item.name : item.rest}}</view>
+        <view class="poster-meta">
+          <text class="status-on">在架</text>
+          <text wx:if="{{item.unlocked && item.first}}">上架 {{item.first}}</text>
+          <text class="paylink" wx:elif="{{!item.unlocked}}">补差价查看</text>
+        </view>
+      </view>
+    </view>
     <list-row wx:for="{{freshRows}}" wx:key="listing_id" type="platform" state="{{item.state}}" platform="{{item.platform}}" date="{{item.date}}" data-id="{{item.listing_id}}" data-name="{{item.program_name}}" bind:tap="openRow" bind:paywall="unlockProgram" />
   </block>
   <view class="dock-space"></view>
@@ -239,7 +251,7 @@
   </view>
   <view class="pay-go" bindtap="openUnlock">{{mode === 'single' ? '解锁本节目' : '解锁已选'}}</view>
 </view>
-<view class="paybar" wx:if="{{bar === 'download'}}">
+<view class="paybar" wx:if="{{bar === 'download' && mode !== 'single'}}">
   <view class="pay-l"><text class="pay-sub">已解锁 {{unlockedCount}} 个节目{{downloadCharge ? ' · 剩余下载 ' + downloadsLeft + ' 次' : ''}}</text><text class="pay-main">{{downloadCharge ? '首次下载扣 1 次' : '报告免费下载'}}</text></view>
   <view class="pay-go" bindtap="download">下载报告</view>
 </view>

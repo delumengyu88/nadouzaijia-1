@@ -7,7 +7,7 @@
   box-sizing: border-box;
   background: var(--gradient-hero);
 }
-.copy { position: relative; z-index: 1; padding: 0 var(--space-page-x); }
+.copy { position: relative; z-index: 1; padding: calc(var(--space-8) + var(--space-8) + var(--space-8) + var(--space-7)) var(--space-page-x) 0; }
 .brand, .slogan, .sub { display: block; }
 .brand {
   color: var(--color-text-on-dark);
@@ -25,12 +25,12 @@
 .sub {
   margin-top: var(--space-4);
   color: var(--color-text-on-dark-secondary);
-  font-size: var(--font-size-footnote);
+  font-size: var(--font-size-title-sm);
 }
 .runner {
   position: absolute;
-  right: 0;
+  right: -22%;
   bottom: 0;
-  width: 92%;
-  max-height: 64vh;
+  width: 120%;
+  max-height: 72vh;
 }

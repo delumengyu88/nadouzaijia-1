@@ -5,7 +5,7 @@
   min-height: 100vh;
   box-sizing: border-box;
   background: var(--color-bg-page);
-  padding: 0 var(--space-page-x) calc(var(--space-7) + env(safe-area-inset-bottom));
+  padding: 0 var(--space-3) calc(var(--size-button-height) + var(--space-7) + env(safe-area-inset-bottom));
 }
 .wash {
   position: absolute;
@@ -16,12 +16,13 @@
   background: var(--gradient-hero);
   pointer-events: none;
 }
-.wash-fade {
+.wash::after {
+  content: "";
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 36%;
+  height: 55%;
   background: var(--gradient-hero-fade);
 }
 .runner {
@@ -54,7 +55,7 @@
   display: block;
   text-align: center;
   color: var(--color-text-primary);
-  font-size: var(--font-size-title-lg);
+  font-size: var(--font-size-display);
   font-weight: var(--font-weight-bold);
 }
 .lead {
@@ -62,7 +63,7 @@
   margin-top: var(--space-2);
   text-align: center;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-footnote);
+  font-size: var(--font-size-body);
 }
 .line {
   height: var(--size-border-hairline);
@@ -70,12 +71,15 @@
   background: var(--color-border-default);
 }
 .kv { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; }
-.k { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
-.v { color: var(--color-text-primary); font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); }
+.k { color: var(--color-text-secondary); font-size: var(--font-size-body); }
+.v { color: var(--color-text-primary); font-size: var(--font-size-body); font-weight: var(--font-weight-bold); }
 .actions {
+  position: fixed;
+  left: var(--space-page-x);
+  right: var(--space-page-x);
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
   display: flex;
   gap: var(--space-3);
-  margin-top: var(--space-6);
 }
 .done-back, .done-next {
   flex: 1;
