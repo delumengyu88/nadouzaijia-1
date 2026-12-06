@@ -161,9 +161,7 @@ def page(
             "new_unseen": unseen.get(row.program_name, 0),
         }
         if with_listings and searcher is not None and access is not None:
-            item["listings"] = _listings_for(
-                session, searcher, access, row, row.created_at
-            )
+            item["listings"] = _listings_for(session, searcher, access, row, row.created_at)
         items.append(item)
     return {"total": len(chosen), "new_total": sum(unseen.values()), "items": items}
 
