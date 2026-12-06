@@ -43,7 +43,7 @@
 
 <block wx:if="{{phase === 'ready' && historical}}">
   <view class="hist-strip"><text class="strong">历史结果</text><text> · 检索于 {{searchedText}} · 之后新增可补解锁</text></view>
-  <view class="stack batch-list">
+  <view class="stack batch-list" style="padding-bottom: calc(200rpx + env(safe-area-inset-bottom));">
     <view class="pg" wx:for="{{visiblePrograms}}" wx:key="program_name">
       <view class="pg-hd">
         <view class="pg-t" data-name="{{item.program_name}}" bindtap="toggleOpen">
@@ -53,7 +53,7 @@
             <text class="chip line" wx:if="{{item.match === 'fuzzy'}}">模糊匹配</text>
           </view>
         </view>
-        <text class="chip dark" wx:if="{{item.unlocked}}">已解锁</text>
+        <text class="chip dark" wx:if="{{item.unlocked || item.paid}}">已解锁</text>
         <text class="chev" data-name="{{item.program_name}}" bindtap="toggleOpen">{{item.open ? '▴' : '▾'}}</text>
       </view>
       <view class="pg-bd" wx:if="{{item.open}}">
@@ -138,7 +138,7 @@
             <text class="chip line" wx:if="{{item.match === 'fuzzy'}}">模糊匹配</text>
           </view>
         </view>
-        <text class="chip dark" wx:if="{{item.unlocked}}">已解锁</text>
+        <text class="chip dark" wx:if="{{item.unlocked || item.paid}}">已解锁</text>
         <text class="chev" data-name="{{item.program_name}}" bindtap="toggleOpen">{{item.open ? '▴' : '▾'}}</text>
       </view>
       <view class="pg-bd" wx:if="{{item.open}}">

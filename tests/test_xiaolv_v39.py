@@ -831,7 +831,10 @@ def test_wechat_console_refund_claws_beans_and_freezes(env, gateway, pay_keys): 
     clawback_external_refund(env.session, row, "console-r1", fen, env.clock.now)
     env.session.commit()
     me = env.client.get("/api/v3/me", headers=headers).json()
+    beans = env.client.get("/api/v3/beans", headers=headers).json()
     assert me["balance"] == -1 and me["frozen"] is True
+    assert beans["frozen"] is True and beans["balance"] == me["balance"]
+    assert beans["recharge_balance"] == me["recharge_balance"]
     assert clawback_external_refund(env.session, row, "console-r1", fen, env.clock.now) == "already"
     sid = _search(env, headers, ["狂飙"])["search_id"]
     blocked = env.client.post(
@@ -1005,6 +1008,14 @@ def test_history_shows_later_platforms_and_a_paid_topup_opens_them(env):  # noqa
     assert added["unlocked"] is False and "platform_name" not in added
     gone = next(row for row in replay["listings"] if row["listing_id"] == sample.id)
     assert gone["delisted"] is True and gone["platform_name"] == sample.platform_name
+    # Already unlocked, but the new row is still locked, so a top-up quote is 1.
+    quote = env.client.post(
+        "/api/v3/unlock/quote",
+        json={"programs": ["狂飙"], "search_id": sid},
+        headers=headers,
+    ).json()
+    assert quote["total"] == 1 and quote["items"][0]["program_name"] == "狂飙"
+    assert replay["paid"] is True and replay["unlocked"] is False
     again = env.client.post(
         "/api/v3/unlock",
         json={

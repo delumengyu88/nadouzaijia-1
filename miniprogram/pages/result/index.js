@@ -279,7 +279,7 @@ Page({
   toggleProgram: function (e) {
     var name = e.currentTarget.dataset.name
     this.model.programs.forEach(function (program) {
-      if (program.program_name === name && !program.unlocked) program.selected = !program.selected
+      if (program.program_name === name && view.canUnlock(program)) program.selected = !program.selected
     })
     this.publish()
   },
@@ -294,7 +294,7 @@ Page({
     var name = e.currentTarget.dataset.name
     if (!name || !this.model) return
     this.model.programs.forEach(function (program) {
-      program.selected = program.program_name === name && !program.unlocked
+      program.selected = program.program_name === name && view.canUnlock(program)
     })
     this.publish()
     this.openUnlock()
@@ -331,8 +331,10 @@ Page({
   },
   targetNames: function () {
     var programs = this.model.programs
-    if (this.model.single && programs[0] && !programs[0].unlocked) return [programs[0].program_name]
-    return view.selectedLocked(programs).map(function (program) { return program.program_name })
+    if (this.model.single && view.canUnlock(programs[0])) return [programs[0].program_name]
+    return programs.filter(function (program) {
+      return program.selected && view.canUnlock(program)
+    }).map(function (program) { return program.program_name })
   },
   openUnlock: function () {
     var self = this

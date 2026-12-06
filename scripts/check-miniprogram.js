@@ -606,6 +606,24 @@ if (shop.indexOf('立即支付') === -1 || shop.indexOf('1 灵石') === -1 || sh
 if (shop.indexOf('豆') !== -1 || shop.indexOf('申请退还') !== -1 || shop.indexOf('不过期') !== -1) {
   fail('shop must sell 灵石 and must not offer an unused-gem refund')
 }
+if (shop.indexOf('position: fixed') !== -1 || shop.indexOf('position:fixed') !== -1) {
+  fail('shop agree and freeze banner must stay in flow, above the pay bar')
+}
+var resultJs = fs.readFileSync(path.join(root, 'pages/result/index.js'), 'utf8')
+if (resultJs.indexOf('canUnlock') === -1) fail('top-up unlock must include an already-unlocked program')
+var orderText = require(path.join(root, 'utils/order-text.js'))
+var kept = orderText.title({
+  kind: 'recharge',
+  item_kind: 'pass',
+  package_id: 'member',
+  title: '会员',
+  items: [{ kind: 'pass', title: '标准会员', days: 30 }]
+})
+if (kept.indexOf('标准') === -1) fail('member order title dropped the tier name: ' + kept)
+var viewUtil = require(path.join(root, 'utils/view.js'))
+if (!viewUtil.canUnlock({ unlocked: true, new_count: 2, listings: [] })) {
+  fail('an unlocked program with new platforms must still be selectable')
+}
 walk(root, []).forEach(function (file) {
   var ext = path.extname(file)
   if (ext !== '.wxml' && ext !== '.js') return

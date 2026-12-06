@@ -329,6 +329,18 @@ function lockedPrograms(programs) {
   return (programs || []).filter(function (program) { return !program.unlocked })
 }
 
+// A program can still be topped up after it was unlocked, when later platforms are locked.
+function canUnlock(program) {
+  if (!program) return false
+  if (program.new_count) return true
+  var rows = program.listings || []
+  var i
+  for (i = 0; i < rows.length; i++) {
+    if (!rows[i].unlocked && !rows[i].delisted) return true
+  }
+  return !program.unlocked
+}
+
 function selectedLocked(programs) {
   return lockedPrograms(programs).filter(function (program) { return program.selected })
 }
@@ -454,6 +466,7 @@ module.exports = {
   presentSearch: presentSearch,
   applyFilter: applyFilter,
   lockedPrograms: lockedPrograms,
+  canUnlock: canUnlock,
   selectedLocked: selectedLocked,
   selectedSources: selectedSources,
   samePlatformDiscount: samePlatformDiscount,

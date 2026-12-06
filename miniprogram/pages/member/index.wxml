@@ -5,6 +5,10 @@
   </view>
 </view>
 <view style="height: {{navHeight}}px;"></view>
+<view class="banner" wx:if="{{frozen}}" bindtap="service">
+  <view>账户因退款冻结，请联系客服</view>
+  <view class="banner-go">联系客服</view>
+</view>
 <view class="bal">
   <image class="bal-star" src="/assets/star.png" mode="aspectFit" />
   <image class="bal-spark" src="/assets/spark.png" mode="aspectFit" />
@@ -42,15 +46,11 @@
     <view class="rule">不支持降档；不自动续费，到期前会提醒你</view>
   </view>
 </view>
-<view class="dock-space"></view>
-<view class="banner" wx:if="{{frozen}}" bindtap="service" style="position: fixed; left: 28rpx; right: 28rpx; bottom: calc(22px + env(safe-area-inset-bottom) + 250rpx); z-index: 30; margin: 0;">
-  <view>账户因退款冻结，请联系客服</view>
-  <view class="banner-go">联系客服</view>
-</view>
-<view class="agree" style="position: fixed; left: 28rpx; right: 28rpx; bottom: calc(22px + env(safe-area-inset-bottom) + 140rpx); z-index: 30; margin-top: 0;" bindtap="toggleAgree">
+<view class="agree" bindtap="toggleAgree">
   <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
   <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
 </view>
+<view class="dock-space"></view>
 <view class="paybar">
   <view class="pay-l">
     <text class="pay-sub">{{paySub}}</text>

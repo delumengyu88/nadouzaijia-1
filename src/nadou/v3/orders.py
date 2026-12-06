@@ -75,8 +75,11 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
         item = (order.items or [{}])[0]
         body["item_kind"] = item.get("kind")
         if item.get("kind") == "pass":
-            body["tier_id"] = item.get("tier_id")
-            body["title"] = item.get("title")
+            snap_tier = (order.price_snapshot or {}).get("tier") or {}
+            tier_title = item.get("title") or snap_tier.get("title") or ""
+            body["tier_id"] = item.get("tier_id") or snap_tier.get("id")
+            body["title"] = tier_title
+            body["tier_title"] = tier_title
         elif order.package_id == "gem":
             body["qty"] = item.get("qty") or order.beans
         snap = order.price_snapshot or {}

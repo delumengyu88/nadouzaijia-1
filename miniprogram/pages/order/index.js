@@ -95,7 +95,7 @@ Page({
       kindLabel = '解锁'
       infos.push({ k: '消耗', v: text.price(order) })
     } else {
-      title = text.isMember(order) ? '会员订单' : '灵石订单'
+      title = text.isMember(order) ? '订单详情' : '灵石订单'
       kindLabel = text.kindText(order)
       if (text.isMember(order) && s === 'refunded') {
         headline = '会员已撤销'

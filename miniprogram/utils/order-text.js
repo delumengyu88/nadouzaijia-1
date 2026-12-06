@@ -73,11 +73,27 @@ function names(order) {
   return { programs: progs, platforms: plats }
 }
 
-function title(order) {
-  if (isMember(order)) {
-    var item = (order.items || [])[0] || {}
-    return view.tierName(order.title || item.title || '') + '会员 · ' + (item.days || 30) + ' 天'
+function memberProduct(order) {
+  var item = (order.items || [])[0] || {}
+  // Prefer the line item. A short order title of 「会员」 must not hide 「标准」.
+  var candidates = [item.title, item.tier_title, order.tier_title, order.title]
+  var i
+  var name = ''
+  for (i = 0; i < candidates.length; i++) {
+    var raw = String(candidates[i] || '').replace(/\s*·\s*\d+\s*天\s*$/, '').trim()
+    var stripped = view.tierName(raw)
+    if (stripped) {
+      name = stripped.slice(-2) === '会员' ? stripped : stripped + '会员'
+      break
+    }
   }
+  if (!name) name = '会员'
+  var days = item.days || order.days || 30
+  return name + ' · ' + days + ' 天'
+}
+
+function title(order) {
+  if (isMember(order)) return memberProduct(order)
   if (order.kind === 'recharge') return '购买 ' + (order.qty || order.beans || 1) + ' 灵石'
   var n = names(order)
   if (!n.programs.length) return order.order_no
