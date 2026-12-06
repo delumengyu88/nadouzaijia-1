@@ -13,9 +13,12 @@
       </view>
       <image class="hero-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
     </view>
-    <view class="hero-fade"></view>
-    <view class="shot-search hero-search">
+    <view class="shot-search hero-search" wx:if="{{!(noticeOn || privacyShot)}}">
       <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
+    </view>
+    <view class="shot-search hero-search fake" wx:else>
+      <text class="fake-ph">输入节目名</text>
+      <text class="fake-go">免费查</text>
     </view>
   </view>
   <view wx:if="{{false}}">免费搜索 解锁报告 开始检索</view>
@@ -49,7 +52,9 @@
   <view class="tab-gap"></view>
   <bottom-sheet show="{{searchOn}}" title="检索节目" showHandle="{{false}}" bind:close="closeSearch">
     <view class="search-box">
-      <input class="search-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchOn}}" bindinput="onInput" bindconfirm="go" />
+      <view class="search-field">
+        <input class="search-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchOn}}" bindinput="onInput" bindconfirm="go" />
+      </view>
       <view class="search-tools">
         <view class="tool" bindtap="openSheet">粘贴批量</view>
         <view class="tool" bindtap="pickFile">表格上传</view>

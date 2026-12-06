@@ -44,6 +44,7 @@ page { background: linear-gradient(180deg, var(--color-brand-subtle) 0%, var(--c
 .radio { width: var(--size-icon-sm); height: var(--size-icon-sm); border-radius: var(--radius-full); border: var(--size-border) solid var(--color-border-default); box-sizing: border-box; flex: none; }
 .radio.on { display: flex; align-items: center; justify-content: center; border-color: var(--color-brand-primary); background: var(--color-brand-primary); }
 .radio.on::after { content: ""; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-bg-surface); }
+.sheet-mask { z-index: 1000; }
 .sheet-mask.float { align-items: flex-start; justify-content: center; padding: calc(var(--space-8) * 9 + var(--space-3) + var(--space-2)) var(--space-4) var(--space-4); }
 .sheet-mask.float .sheet { width: calc(var(--size-sheet) + var(--space-8) + var(--space-2)); border-radius: var(--radius-lg); overflow: visible; }
 .sheet-gem { position: absolute; right: 0; top: calc(var(--size-illust-sm) * -1); width: var(--size-illust-md); height: var(--size-illust-md); pointer-events: none; }

@@ -217,9 +217,23 @@ Page({
         if (!row.unlocked) row.shot = localThumbs[i % localThumbs.length]
         else if (!row.shot) row.shot = '/assets/design/thumb-u.png'
       })
+      var kept = []
+      var seenName = {}
       ;(p.freeRows || []).forEach(function (row) {
         if (!row.shot) row.shot = '/assets/design/thumb-app.png'
+        var key = row.name || row.listing_id
+        var prev = seenName[key]
+        if (!prev) {
+          seenName[key] = row
+          kept.push(row)
+          return
+        }
+        if (row.is_new && !prev.is_new) {
+          kept[kept.indexOf(prev)] = row
+          seenName[key] = row
+        }
       })
+      p.freeRows = kept
       p.chips = view.shownCounts([p.group_counts])
       p.liveCount = p.platform_count || (p.listings || []).length
       if (open && open[p.program_name]) p.open = true

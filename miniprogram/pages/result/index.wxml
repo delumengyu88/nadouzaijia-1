@@ -214,7 +214,8 @@
     <view class="grid">
     <view class="poster" wx:for="{{lockRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openLockRow">
       <view class="poster-shot locked">
-        <image wx:if="{{item.shot}}" src="{{item.shot}}" mode="aspectFill" />
+        <image src="{{item.shot || '/assets/design/thumb-l1.png'}}" mode="aspectFill" />
+        <view class="poster-lock"><xl-icon name="lock" size="sm" tone="onDark" /></view>
       </view>
       <view class="poster-name">{{item.delisted ? item.name : item.rest}}</view>
       <view class="poster-meta"><text class="status-on">在架</text></view>
