@@ -6,4 +6,5 @@
 .title{display:block;max-width:calc(var(--font-size-title-lg) * 4 + var(--space-4));font-size:var(--font-size-title-lg);font-weight:var(--font-weight-bold);color:var(--color-text-primary);line-height:var(--font-line-height-tight);}
 .desc{margin-top:var(--space-3);font-size:var(--font-size-body);color:var(--color-text-secondary);line-height:var(--font-line-height-body);}
 .link{color:var(--color-brand-primary);font-weight:var(--font-weight-bold);}
-.actions{display:flex;gap:var(--space-3);margin-top:var(--space-5);}
+.actions{display:flex;width:100%;gap:var(--space-3);margin-top:var(--space-5);}
+.half{flex:1;width:0;display:block;min-width:0;}

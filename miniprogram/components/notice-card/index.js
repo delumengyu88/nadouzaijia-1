@@ -1,5 +1,6 @@
 Component({
   properties: {
+    kicker: { type: String, value: '' },
     title: { type: String, value: '公告' },
     body: { type: String, value: '' },
     link: { type: String, value: '' },

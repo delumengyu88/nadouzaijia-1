@@ -19,15 +19,16 @@
 .runner {
   position: relative;
   display: block;
-  width: 46%;
-  height: 20vh;
-  margin: 0 auto var(--space-2);
+  width: 58%;
+  height: 24vh;
+  margin: var(--space-4) auto 0;
 }
 .card {
   position: relative;
   background: var(--color-bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
+  margin-top: var(--space-8);
   padding: var(--space-6) var(--space-5);
   display: flex;
   flex-direction: column;
@@ -40,11 +41,11 @@
 .unit { color: var(--color-brand-deep); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); }
 .until { display: flex; align-items: center; gap: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-caption); background: var(--color-bg-fill); border-radius: var(--radius-full); padding: var(--space-1) var(--space-3); }
 .claim-go {
-  margin-top: calc(var(--space-8) + var(--space-8) + var(--space-8) + var(--space-7));
+  margin: calc(var(--space-8) + var(--space-6)) calc(var(--space-8) + var(--space-4)) 0;
   height: var(--size-button-height);
   line-height: var(--size-button-height);
   text-align: center;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-md);
   background: var(--color-brand-primary);
   color: var(--color-text-on-dark);
   font-size: var(--font-size-body);

@@ -8,7 +8,8 @@ Component({
     showIcon: { type: Boolean, value: false },
     icon: { type: String, value: 'check' },
     openType: { type: String, value: '' },
-    buttonId: { type: String, value: '' }
+    buttonId: { type: String, value: '' },
+    fill: { type: Boolean, value: false }
   },
   methods: {
     onTap: function () {

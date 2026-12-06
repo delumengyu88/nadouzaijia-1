@@ -130,7 +130,7 @@ Page({
   },
   loadNotice: function () {
     var self = this
-    if (this._shotQuiet) return
+    if (this._shotQuiet || this._shotNotice) return
     api.announcementCurrent().then(function (body) {
       var row = body && body.announcement
       if (!row || !row.id) {
@@ -406,11 +406,12 @@ Page({
         else if (!failed && job.status === 'failed') failed = job
       })
       if (running) self._jobTimer = setTimeout(function () { self.watchJobs() }, 2000)
+      var quiet = self.data.noticeOn || self.data.searchOn || self.data.sheet || self.data.privacyShot || (self._shotQuiet && self._shotMode !== 'toast')
       if (done) {
-        if (self.data.noticeOn || (self._shotQuiet && self._shotMode !== 'toast')) self._pendingJob = done
+        if (quiet) self._pendingJob = done
         else self.showJob(done)
       } else if (failed) {
-        if (self.data.noticeOn) self._pendingJob = failed
+        if (quiet) self._pendingJob = failed
         else self.showJob(failed)
       } else if (!running) {
         self.setData({ jobBar: '', jobId: '', jobSearchId: '' })
@@ -431,13 +432,23 @@ Page({
     this._shotQuiet = mode !== 'notice'
     if (mode === 'notice') {
       this._pendingJob = null
+      this._shotNotice = true
+      this._shotQuiet = true
       this.cover({
         noticeOn: true,
         searchOn: false,
         sheet: false,
         privacyShot: false,
         jobBar: '',
-        notice: this.data.notice || { title: '示例公告', body: '验收公告', button_text: '知道了', showLink: false, showImage: false }
+        notice: {
+          kicker: '示例公告',
+          title: '新增平台数据已上线',
+          body: '本周新增 3 个平台的上架记录，检索结果里可以直接查看。如有疑问，请联系客服。',
+          link_text: '了解详情',
+          showLink: true,
+          button_text: '知道了',
+          image_url: '/assets/design/icon3d-gem.webp'
+        }
       })
       return
     }
@@ -452,8 +463,9 @@ Page({
         sheet: false,
         noticeOn: false,
         privacyShot: false,
-        keyword: this.data.keyword || '小当家',
-        recent: this.data.recent && this.data.recent.length ? this.data.recent : ['小当家', '中华一番']
+        jobBar: '',
+        keyword: '小当家',
+        recent: ['小当家', '批量 · 6 个节目', '不存在的片名', '中华一番']
       })
       return
     }
@@ -465,6 +477,7 @@ Page({
         searchOn: false,
         noticeOn: false,
         privacyShot: false,
+        jobBar: '',
         paste: sample,
         recognized: sampleCount,
         batchLabel: '检索 ' + sampleCount + ' 个节目',

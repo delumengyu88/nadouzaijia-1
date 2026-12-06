@@ -13,6 +13,7 @@
       </view>
       <image class="hero-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
     </view>
+    <view class="hero-fade"></view>
     <view class="shot-search hero-search">
       <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
     </view>
@@ -50,14 +51,14 @@
     <view class="search-box">
       <input class="search-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchOn}}" bindinput="onInput" bindconfirm="go" />
       <view class="search-tools">
-        <text class="tool" bindtap="openSheet">粘贴批量</text>
-        <text class="tool" bindtap="pickFile">表格上传</text>
+        <view class="tool" bindtap="openSheet">粘贴批量</view>
+        <view class="tool" bindtap="pickFile">表格上传</view>
       </view>
     </view>
     <view class="recent" wx:if="{{recent.length}}">
       <view class="recent-hd">
         <text class="note">最近搜索</text>
-        <text class="link" bindtap="clearRecent">清空</text>
+        <view class="clear" bindtap="clearRecent"><text class="cx">×</text><text>清空</text></view>
       </view>
       <view class="clocks">
         <view class="clock" wx:for="{{recent}}" wx:key="*this" data-name="{{item}}" bindtap="useRecent">
@@ -66,7 +67,7 @@
         </view>
       </view>
     </view>
-    <xl-button class="shot-go" label="免费查" bind:tap="go" />
+    <xl-button class="shot-go" fill="{{true}}" label="免费查" bind:tap="go" />
   </bottom-sheet>
   <bottom-sheet show="{{sheet}}" title="批量检索" showHandle="{{false}}" bind:close="closeSheet">
     <textarea class="ta" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
@@ -80,11 +81,11 @@
     </view>
     <view class="note" wx:if="{{invalidCount}}">有 {{invalidCount}} 行无法识别</view>
     <view class="note" wx:if="{{fileName}}">{{fileName}}</view>
-    <xl-button label="{{batchLabel}}" bind:tap="startBatch" />
+    <xl-button class="shot-go" fill="{{true}}" label="{{batchLabel}}" bind:tap="startBatch" />
     <view class="note">上千个节目？<text class="link" bindtap="askService">找客服线下报价</text></view>
   </bottom-sheet>
   <view class="mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
-    <notice-card title="{{notice.title}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-batch.webp'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
+    <notice-card kicker="{{notice.kicker}}" title="{{notice.title}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-gem.webp'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
   </view>
   <privacy-popup forced="{{privacyShot}}" bind:change="onPrivacy" />
 </view>

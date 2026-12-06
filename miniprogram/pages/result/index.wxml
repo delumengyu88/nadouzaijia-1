@@ -40,7 +40,7 @@
     <block wx:for="{{visiblePrograms}}" wx:key="program_name">
       <block wx:if="{{item.open}}">
         <view class="hv-a hero-card">
-          <image class="hero-gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+          <image class="hero-gem" wx:if="{{sheet !== 'unlock'}}" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
           <view class="hv-top">
             <view class="hv-name">{{fmt.showTitle(item.program_title)}}</view>
             <view class="hv-total"><text class="hv-num">{{item.liveCount}}</text><text class="hv-label">个平台在架</text></view>
@@ -58,12 +58,12 @@
             </view>
             <view class="hero-go" data-name="{{item.program_name}}" bindtap="unlockProgram">解锁本节目</view>
           </view>
-          <view class="hero-bar" wx:elif="{{item.unlocked}}">
+          <view class="hero-bar" wx:elif="{{item.unlocked || item.paid}}">
             <view>
               <text class="hero-k">已解锁</text>
               <text class="hero-v">报告免费下载</text>
             </view>
-            <view class="hero-go" bindtap="download">下载报告</view>
+            <view class="hero-go" bindtap="download"><xl-icon name="download" size="sm" tone="brand" /><text>下载报告</text></view>
           </view>
         </view>
         <view class="sec-hd" wx:if="{{item.freeRows.length}}"><text class="t">APP · 免费</text></view>
@@ -83,6 +83,7 @@
           <view class="poster" wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
             <view class="poster-shot {{row.unlocked ? '' : 'locked'}}">
               <image src="{{row.shot || (row.unlocked ? '/assets/design/thumb-u.png' : '/assets/design/thumb-l1.png')}}" mode="aspectFill" />
+              <view class="poster-lock" wx:if="{{!row.unlocked}}"><xl-icon name="lock" size="sm" tone="onDark" /></view>
             </view>
             <view class="poster-name">{{row.unlocked || row.delisted ? row.name : row.rest}}</view>
             <view class="poster-meta">
@@ -93,10 +94,6 @@
           </view>
         </view>
       </block>
-      <view class="pg-mini" wx:else data-name="{{item.program_name}}" bindtap="toggleOpen">
-        <text class="menu-name">{{fmt.showTitle(item.program_title)}}</text>
-        <text class="chev">▾</text>
-      </view>
     </block>
     <view class="miss-line" wx:if="{{misses.length}}">未命中：<text wx:for="{{misses}}" wx:key="*this">{{fmt.book(item)}} </text><text class="link" bindtap="service">找客服人工查</text></view>
   </view>
@@ -105,7 +102,7 @@
 
 <block wx:if="{{phase === 'ready' && (!historical || mode === 'single')}}">
   <view class="hv-a hero-card" wx:if="{{mode === 'single'}}">
-    <image class="hero-gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+    <image class="hero-gem" wx:if="{{sheet !== 'unlock'}}" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
     <view class="hv-top">
       <view class="hv-name">{{fmt.showTitle(visiblePrograms[0].program_title)}}</view>
       <view class="hv-total"><text class="hv-num">{{listingTotal}}</text><text class="hv-label">个平台在架</text></view>

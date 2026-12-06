@@ -5,9 +5,9 @@
   height: 100vh;
   overflow: hidden;
   box-sizing: border-box;
-  background: var(--gradient-hero);
+  background: linear-gradient(180deg, var(--color-brand-deep) 0%, var(--color-brand-primary) 58%, var(--color-brand-soft) 100%);
 }
-.copy { position: relative; z-index: 1; padding: calc(var(--space-8) + var(--space-8) + var(--space-8) + var(--space-7) + var(--space-2)) var(--space-page-x) 0; }
+.copy { position: relative; z-index: 1; padding: calc(var(--space-8) + var(--space-8) + var(--space-8) + var(--space-7)) var(--space-page-x) 0; }
 .brand, .slogan, .sub { display: block; }
 .brand {
   color: var(--color-text-on-dark);
@@ -29,8 +29,8 @@
 }
 .runner {
   position: absolute;
-  right: 0;
+  right: -14%;
   bottom: 0;
-  width: 86%;
-  max-height: 50vh;
+  width: 112%;
+  max-height: 62vh;
 }

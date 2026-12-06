@@ -2,6 +2,7 @@
   "usingComponents": {
     "nav-bar": "/components/nav-bar/index",
     "list-row": "/components/list-row/index",
-    "xl-tag": "/components/tag/index"
+    "xl-tag": "/components/tag/index",
+    "xl-icon": "/components/icon/index"
   }
 }

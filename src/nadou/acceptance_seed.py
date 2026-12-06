@@ -62,6 +62,7 @@ def load(session: Session, now: datetime) -> None:
     if session.scalar(select(User.id).where(User.wechat_openid == PERSONAS["luming"])):
         _pin_personas(session)
         _ensure_claim_gift(session, now)
+        _ensure_notice(session)
         _ensure_source_line(session)
         return
     luming = _user(session, PERSONAS["luming"], "鹿鸣", now)
@@ -161,7 +162,7 @@ def load(session: Session, now: datetime) -> None:
         Announcement(
             id=str(uuid4()),
             title="示例公告",
-            body="验收公告：每个登录用户只弹一次，关掉后不再出现。",
+            body="本周新增 3 个平台的上架记录，检索结果里可以直接查看。如有疑问，请联系客服。",
             button_text="知道了",
             jump_label="了解详情",
             jump_path="/pages/member/index",
@@ -194,9 +195,19 @@ def _pin_personas(session: Session) -> None:
             user.public_no = number
 
 
+def _ensure_notice(session: Session) -> None:
+    row = session.scalar(select(Announcement).where(Announcement.title == "示例公告"))
+    body = "本周新增 3 个平台的上架记录，检索结果里可以直接查看。如有疑问，请联系客服。"
+    if row is not None and row.body != body:
+        row.body = body
+
+
 def _ensure_claim_gift(session: Session, now: datetime) -> None:
-    """一条待领红包，给截图里的领取页用。已有则不动。不改灵石余额。"""
-    if session.scalar(select(Gift.id).where(Gift.request_id == "acceptance-claim")):
+    """待领红包对齐设计是 5 灵石。已领过的不改，也不动余额。"""
+    gift = session.scalar(select(Gift).where(Gift.request_id == "acceptance-claim"))
+    if gift is not None:
+        if gift.status == "pending" and gift.beans != 5:
+            gift.beans = 5
         return
     luming = session.scalar(select(User).where(User.wechat_openid == PERSONAS["luming"]))
     lin = session.scalar(select(User).where(User.wechat_openid == PERSONAS["lin"]))
@@ -207,7 +218,7 @@ def _ensure_claim_gift(session: Session, now: datetime) -> None:
             id="gacceptanceclaim01",
             sender_id=luming.id,
             recipient_id=lin.id,
-            beans=1,
+            beans=5,
             status="pending",
             request_id="acceptance-claim",
             created_at=now,

@@ -1,4 +1,4 @@
-page { background: var(--color-bg-page); }
+page { background: linear-gradient(180deg, var(--color-brand-subtle) 0%, var(--color-bg-page) 36%, var(--color-bg-page) 100%); }
 .hero-card {
   position: relative;
   overflow: hidden;
@@ -13,11 +13,12 @@ page { background: var(--color-bg-page); }
 .hero-card .hv-num { color: var(--color-text-on-dark); background: none; font-style: normal; font-size: var(--font-size-number); padding: 0; }
 .hero-card .hv-label { color: var(--color-text-on-dark-secondary); font-size: var(--font-size-body); }
 .hero-card .hv-cells { border-top: 0; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); padding-top: 0; }
-.hero-card .hv-cell { flex: none; display: flex; align-items: center; gap: var(--space-1); background: var(--color-vip-subtle); border-radius: var(--radius-full); padding: var(--space-1) var(--space-3); }
+.hero-card .hv-cell { flex: none; display: flex; align-items: center; gap: var(--space-1); background: var(--color-bg-mask); border-radius: var(--radius-full); padding: var(--space-1) var(--space-3); }
 .hero-card .hv-cell + .hv-cell::before { display: none; }
-.hero-card .hv-n, .hero-card .hv-l { color: var(--color-brand-deep); font-size: var(--font-size-caption); font-style: normal; font-weight: var(--font-weight-bold); margin-top: 0; }
+.hero-card .hv-n, .hero-card .hv-l { color: var(--color-text-on-dark); font-size: var(--font-size-caption); font-style: normal; font-weight: var(--font-weight-bold); margin-top: 0; }
 .poster { width: 47%; box-sizing: border-box; background: var(--color-bg-surface); border-radius: var(--radius-md); padding: var(--space-2); box-shadow: var(--shadow-1); }
-.poster-shot { height: var(--size-illust-sm); border-radius: var(--radius-sm); overflow: hidden; background: var(--color-vip-deep); }
+.poster-shot { position: relative; height: var(--size-illust-lg); border-radius: var(--radius-sm); overflow: hidden; background: var(--color-vip-deep); }
+.poster-lock { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
 .poster-shot image { width: 100%; height: 100%; }
 .poster-shot.locked image { opacity: 0.35; }
 .poster-name { margin-top: var(--space-2); color: var(--color-text-primary); font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); }
@@ -31,7 +32,7 @@ page { background: var(--color-bg-page); }
 .hero-k, .hero-v { display: block; color: var(--color-text-on-dark); }
 .hero-k { font-size: var(--font-size-footnote); }
 .hero-v { font-size: var(--font-size-body); font-weight: var(--font-weight-bold); }
-.hero-go { background: var(--color-bg-surface); color: var(--color-brand-primary); border-radius: var(--radius-full); padding: var(--space-3) var(--space-4); font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); }
+.hero-go { display: flex; align-items: center; gap: var(--space-1); background: var(--color-bg-surface); color: var(--color-brand-primary); border-radius: var(--radius-full); padding: var(--space-3) var(--space-4); font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); }
 .grid { display: flex; flex-wrap: wrap; gap: var(--space-3); padding: 0 var(--space-page-x); }
 .cell { width: 46%; box-sizing: border-box; }
 .pair { display: flex; gap: var(--space-3); }
@@ -41,8 +42,8 @@ page { background: var(--color-bg-page); }
 .radio { width: var(--size-icon-sm); height: var(--size-icon-sm); border-radius: var(--radius-full); border: var(--size-border) solid var(--color-border-default); box-sizing: border-box; flex: none; }
 .radio.on { display: flex; align-items: center; justify-content: center; border-color: var(--color-brand-primary); background: var(--color-brand-primary); }
 .radio.on::after { content: ""; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-bg-surface); }
-.sheet-mask.float { align-items: center; justify-content: center; padding: var(--space-6); }
-.sheet-mask.float .sheet { width: var(--size-sheet); border-radius: var(--radius-lg); overflow: visible; }
+.sheet-mask.float { align-items: flex-end; justify-content: center; padding: 0 var(--space-4) calc(var(--space-8) + var(--space-8)); }
+.sheet-mask.float .sheet { width: calc(var(--size-sheet) + var(--space-7)); border-radius: var(--radius-lg); overflow: visible; }
 .sheet-gem { position: absolute; right: 0; top: calc(var(--size-illust-sm) * -1); width: var(--size-illust-md); height: var(--size-illust-md); pointer-events: none; }
 .qcard.plain { background: transparent; padding: 0; }
 .sheet-mask.float .btn { background: var(--gradient-button); box-shadow: none; border-radius: var(--radius-md); }

@@ -446,7 +446,7 @@ Page({
       return {
         key: item.program_name || String(i),
         name: view.showTitle(p.program_title || item.program_name),
-        sub: p.platform_count ? '命中 ' + p.platform_count + ' 个平台' : '',
+        sub: p.platform_count ? (p.platform_count + ' 个平台') : '',
         priceText: memberOk ? '1 次查看' : (item.beans || 1) + ' 灵石'
       }
     })

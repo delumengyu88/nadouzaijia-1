@@ -10,11 +10,12 @@ page { background: var(--color-brand-subtle); }
   align-items: center;
   justify-content: flex-start;
   gap: var(--space-3);
-  padding: var(--space-6) var(--space-page-x) var(--space-5);
+  padding: calc(var(--space-8) + var(--space-7)) var(--space-page-x) var(--space-5);
   background: linear-gradient(180deg, var(--color-brand-subtle) 0%, var(--color-bg-page) 46%, var(--color-bg-surface) 100%);
 }
 .close { align-self: flex-start; color: var(--color-text-primary); font-size: var(--font-size-title); padding: var(--space-2); }
-.mascot { width: calc(var(--size-illust-empty) + var(--size-illust-md)); height: calc(var(--size-illust-empty) + var(--size-illust-sm)); }
+.mascot { width: calc(var(--size-illust-empty) + var(--size-illust-lg)); height: calc(var(--size-illust-empty) + var(--size-illust-md)); margin-top: var(--space-5); }
+.login-go { display: block; width: 100%; margin-top: var(--space-6); }
 .brand { color: var(--color-brand-primary); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); }
 .slogan { color: var(--color-text-tertiary); font-size: var(--font-size-body); font-weight: var(--font-weight-regular); }
 .sub { color: var(--color-text-tertiary); font-size: var(--font-size-footnote); }
