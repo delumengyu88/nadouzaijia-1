@@ -17,7 +17,7 @@
 .title { color: var(--color-text-primary); font-size: var(--font-size-body); font-weight: var(--font-weight-bold); }
 .platform { color: var(--color-text-primary); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); }
 .meta { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
-.shot { width: 100%; border-radius: var(--radius-md); }
+.shot { width: 100%; min-height: var(--size-illust-empty); border-radius: var(--radius-md); }
 .tiers { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .tiers tier-option { width: 48%; }
 .sib { color: var(--color-text-primary); font-size: var(--font-size-footnote); }
