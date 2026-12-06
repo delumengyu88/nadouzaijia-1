@@ -6,7 +6,10 @@ var view = require('../../utils/view')
 
 Page({
   data: { statusBarHeight: 20, navHeight: 64, items: [], loaded: false },
-  onLoad: function () { this.setData(nav.layout()) },
+  onLoad: function (query) {
+    this.unlockedOnly = query && query.unlocked === '1'
+    this.setData(nav.layout())
+  },
   home: function () { wx.switchTab({ url: '/pages/home/index' }) },
   onShow: function () {
     if (!guard.ensure()) return
@@ -17,7 +20,7 @@ Page({
   },
   load: function () {
     var self = this
-    return api.searches(50, 0).then(function (body) {
+    return api.searches(50, 0, self.unlockedOnly ? 1 : 0).then(function (body) {
       self.setData({
         loaded: true,
         items: (body.items || []).map(function (item) {

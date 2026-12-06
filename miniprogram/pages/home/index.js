@@ -23,7 +23,7 @@ Page({
     capsuleStar: 168,
     keyword: '',
     updated: '数据定期更新',
-    recent: [],
+    unlocked: [],
     sheet: false,
     paste: '',
     recognized: 0,
@@ -84,22 +84,24 @@ Page({
       self.setData({ updated: line })
     }, function () {})
     if (!guard.loggedIn()) {
-      this.setData({ recent: [] })
+      this.setData({ unlocked: [] })
       return home
     }
-    var recent = api.searches(8, 0).then(function (body) {
+    var cards = api.unlockedPrograms(8, 0).then(function (body) {
       self.setData({
-        recent: (body.items || []).map(function (item) {
+        unlocked: (body.items || []).map(function (item) {
+          var day = String(item.unlocked_at || '').slice(0, 10)
           return {
             search_id: item.search_id,
-            label: (item.query_count || 0) > 1
-              ? '批量 · ' + item.query_count + ' 个节目'
-              : String((item.names || [])[0] || '检索').replace(/^《/, '').replace(/》$/, '')
+            program_name: item.program_name,
+            platform_count: item.platform_count || 0,
+            new_count: item.new_count || 0,
+            when: day ? day + ' 解锁' : ''
           }
         })
       })
     }, function () {})
-    return Promise.all([home, recent])
+    return Promise.all([home, cards])
   },
   onInput: function (e) {
     this.setData({ keyword: e.detail.value })
@@ -123,6 +125,16 @@ Page({
   },
   openHistory: function (e) {
     wx.navigateTo({ url: '/pages/result/index?id=' + e.currentTarget.dataset.id + '&history=1' })
+  },
+  openUnlocked: function () {
+    wx.navigateTo({ url: '/pages/searches/index?unlocked=1' })
+  },
+  openReport: function (e) {
+    var id = e.currentTarget.dataset.id
+    var name = e.currentTarget.dataset.name || ''
+    wx.navigateTo({
+      url: '/pages/result/index?id=' + id + '&history=1&program=' + encodeURIComponent(name)
+    })
   },
   openSheet: function () {
     this.setData({ sheet: true })

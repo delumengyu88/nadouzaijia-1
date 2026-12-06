@@ -7,7 +7,7 @@ var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var contact = require('../../utils/contact')
 
-// 3.9：获取来源 ¥199 一条，同平台 2 条起每条 ¥99；委托取证四档；都只能微信支付，灵石和会员次数不能抵。
+// 3.9：获取来源第 1 条 ¥199，第 2 条起每条 ¥99.5；委托取证四档；都只能微信支付。
 var DEFAULT_TIERS = [
   { id: 'w1', title: '一周内交付', hours: 168, amount_fen: 49900, default: false },
   { id: 'h48', title: '48 小时内交付', hours: 48, amount_fen: 99900, default: true },
@@ -41,7 +41,7 @@ Page({
     sourceLabel: '¥199 获取',
     evidenceLabel: '¥499 起',
     unitPrice: '¥199',
-    bulkPrice: '¥99',
+    bulkPrice: '¥99.5',
     bulkMin: 2,
     failFee: '¥200',
     tiers: [],
@@ -124,7 +124,7 @@ Page({
     if (!this.data.shot) return
     wx.previewImage({ urls: [this.data.shot] })
   },
-  // 同一次检索里、同一平台、已解锁的其他节目，可以一起买来源（同平台 2 条起每条 ¥99）
+  // 同一次检索里、同一平台、已解锁的其他节目，可以一起买来源（第 2 条起每条 ¥99.5）
   findSiblings: function () {
     var self = this
     if (!this.searchId || !this.row) return Promise.resolve([])

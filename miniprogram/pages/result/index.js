@@ -63,6 +63,7 @@ Page({
     this.names = []
     this.searchId = query.id || ''
     this.historical = query.history === '1'
+    this.focusProgram = query.program ? decodeURIComponent(query.program) : ''
     this.gemFen = 9900
     if (!guard.ensure()) return
     var self = this
@@ -141,7 +142,10 @@ Page({
       view.splitRows(p)
       if (open && open[p.program_name]) p.open = true
     })
-    if (historical && model.programs.length && !model.programs.some(function (p) { return p.open })) {
+    if (this.focusProgram) {
+      var focus = this.focusProgram
+      model.programs.forEach(function (p) { p.open = p.program_name === focus })
+    } else if (historical && model.programs.length && !model.programs.some(function (p) { return p.open })) {
       model.programs[0].open = true
     }
     this.model = model

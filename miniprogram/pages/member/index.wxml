@@ -35,7 +35,8 @@
 <view class="pad">
   <view class="note" style="background: #fff;">
     <view class="rule">查看和下载分开计次，同一报告在有效期内重复看不扣次数</view>
-    <view class="rule">升档立即生效，按新档全价付款；有效期从当天重算 30 天，剩余次数并入新档</view>
+    <view class="rule">升级按新档全价付款，原剩余天数和次数作废，从今天起算 30 天</view>
+    <view class="rule">已下架档位到期后不可续费，只能购买当前在售档位</view>
     <view class="rule">续同一档：次数叠加，到期日往后延 30 天</view>
     <view class="rule">不支持降档；不自动续费，到期前会提醒你</view>
   </view>

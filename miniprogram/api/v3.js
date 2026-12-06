@@ -32,8 +32,14 @@ function search(names) {
   return request('/api/v3/search', { names: names }, { method: 'POST' })
 }
 
-function searches(limit, offset) {
-  return request('/api/v3/searches', { limit: limit || 20, offset: offset || 0 })
+function searches(limit, offset, unlocked) {
+  var query = { limit: limit || 20, offset: offset || 0 }
+  if (unlocked) query.unlocked = 1
+  return request('/api/v3/searches', query)
+}
+
+function unlockedPrograms(limit, offset) {
+  return request('/api/v3/unlocked-programs', { limit: limit || 8, offset: offset || 0 })
 }
 
 function searchDetail(id) {
@@ -168,6 +174,7 @@ module.exports = {
   parseTitles: parseTitles,
   search: search,
   searches: searches,
+  unlockedPrograms: unlockedPrograms,
   searchDetail: searchDetail,
   unlockQuote: unlockQuote,
   unlock: unlock,

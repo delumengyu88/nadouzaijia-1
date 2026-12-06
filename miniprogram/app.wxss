@@ -1686,6 +1686,12 @@ button.btn {
 .home-logo { margin-top: 64rpx; right: 64rpx; width: 196rpx; height: 196rpx; font-size: 52rpx; border-radius: 56rpx; }
 .home-hi.v2 { right: 12rpx; margin-top: 16rpx; }
 .free-tag { display: inline-flex; align-items: center; height: 36rpx; padding: 0 12rpx; border-radius: 10rpx; background: #2F2F2F; color: #7AF5FE; font-size: 20rpx; font-weight: 800; margin-left: 10rpx; vertical-align: 4rpx; }
+.nm-row { display: flex; align-items: center; gap: 10rpx; min-width: 0; }
+.nm-row .pg-nm { flex: 1; min-width: 0; }
+.rpt { display: flex; align-items: center; gap: 12rpx; padding: 20rpx 0; border-bottom: 1rpx solid #F0EFED; }
+.rpt:last-child { border-bottom: 0; padding-bottom: 0; }
+.rpt .pg-ct { margin-top: 8rpx; }
+.rpt .free-tag { margin-left: 0; vertical-align: 0; }
 .status-on { color: #0A7F96; font-weight: 700; }
 .sec-hd { display: flex; align-items: baseline; justify-content: space-between; margin: 24rpx 32rpx 14rpx; }
 .sec-hd .t { font-size: 30rpx; font-weight: 800; }

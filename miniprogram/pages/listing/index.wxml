@@ -35,7 +35,7 @@
   <view class="sheet" catchtap="noop">
     <view class="sheet-close" bindtap="closeSheet">×</view>
     <view class="sheet-title">{{sheet === 'evidence' ? '委托取证' : '获取视频提供方来源'}}</view>
-    <view class="small mb" wx:if="{{sheet === 'source'}}">每条 {{unitPrice}}；同一平台 {{bulkMin}} 个节目起，每条 {{bulkPrice}}</view>
+    <view class="small mb" wx:if="{{sheet === 'source'}}">同一平台第 1 条 {{unitPrice}}，第 2 条起每条 {{bulkPrice}}</view>
     <view class="small mb" wx:if="{{sheet === 'evidence'}}">按交付时效选档</view>
     <view class="kv"><text class="k">节目</text><text>{{program}}</text></view>
     <view class="kv"><text class="k">平台</text><text>{{platform}}</text></view>

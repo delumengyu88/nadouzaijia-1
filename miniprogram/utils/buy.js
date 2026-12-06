@@ -1,5 +1,5 @@
 // 3.9 购买：灵石按个买（package_id = gem, qty），会员按档位买。
-// iOS 默认走虚拟支付（要先取 wx.login 的 code），安卓和电脑走微信支付 JSAPI。
+// 灵石和会员两端都走虚拟支付（要先取 wx.login 的 code）。来源和取证仍走微信支付。
 var api = require('../api/v3')
 var pay = require('./pay')
 
@@ -8,10 +8,18 @@ var channels = null
 function loadChannels() {
   if (channels) return Promise.resolve(channels)
   return api.packages().then(function (body) {
-    channels = body.channels || { recharge_channel: body.channel || 'jsapi' }
+    channels = body.channels || {
+      recharge_channel: 'xpay',
+      recharge_channel_ios: 'xpay',
+      recharge_channel_android: 'xpay'
+    }
     return channels
   }, function () {
-    return { recharge_channel: 'jsapi' }
+    return {
+      recharge_channel: 'xpay',
+      recharge_channel_ios: 'xpay',
+      recharge_channel_android: 'xpay'
+    }
   })
 }
 

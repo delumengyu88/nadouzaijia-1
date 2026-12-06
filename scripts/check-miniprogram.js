@@ -562,7 +562,7 @@ if (cluesJs.indexOf('exportClues') === -1 || cluesWxml.indexOf('下载报告') =
   fail('clue records must download the real export')
 }
 var paySrc = fs.readFileSync(path.join(root, 'utils/pay.js'), 'utf8')
-if (paySrc.indexOf('TODO(api): 已定规则是 iOS') === -1) fail('payment channel stub missing')
+if (paySrc.indexOf('两端都走虚拟支付') === -1) fail('gem and membership must use virtual pay on both phones')
 if (paySrc.indexOf('requestVirtualPayment') === -1 || paySrc.indexOf('requestPayment') === -1) {
   fail('pay client must follow wechat_pay and virtual_payment')
 }

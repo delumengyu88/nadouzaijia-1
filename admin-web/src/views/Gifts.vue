@@ -1,6 +1,7 @@
 <template>
   <div class="page">
     <div class="page-head"><h1>红包管理</h1><span class="sub">用户之间的送灵石记录：按对方 SENH ID 发，只有这个 ID 能领；24 小时没人领自动退回发送人。只能查看，不涉及现金。</span></div>
+    <div class="card" style="margin-bottom: 12px">待结算过期红包 {{ pending }} 个。这个数字长期不为 0，说明定时任务没有在跑。</div>
     <div class="card">
       <div class="filters">
         <t-input v-model="q" clearable placeholder="发送人或接收人的 SENH ID" style="width: 260px" @enter="search" />
@@ -49,6 +50,7 @@ const status = ref('');
 const page = ref(1);
 const size = ref(20);
 const total = ref(0);
+const pending = ref(0);
 const userOpen = ref(false);
 const userId = ref('');
 
@@ -60,6 +62,7 @@ async function load() {
     const r = await call('/gifts?' + qs({ limit: size.value, offset: (page.value - 1) * size.value, status: status.value || undefined, q: q.value.trim() || undefined }));
     rows.value = r.items;
     total.value = r.total;
+    pending.value = r.pending_expired || 0;
   } catch (e) { MessagePlugin.error(e.message); } finally { loading.value = false; }
 }
 onMounted(load);

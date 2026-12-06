@@ -28,12 +28,24 @@
     </view>
     <view class="small mt">{{updated}}</view>
   </view>
-  <view class="card" wx:if="{{recent.length}}">
-    <view class="menu-name">最近搜索</view>
-    <view class="recent" wx:if="{{recent.length}}">
-      <text wx:for="{{recent}}" wx:key="search_id" data-id="{{item.search_id}}" bindtap="openHistory">{{item.label}}</text>
+  <view class="card" wx:if="{{unlocked.length}}">
+    <view class="row sp">
+      <view class="menu-name">已解锁节目</view>
+      <view class="link" bindtap="openUnlocked">查看全部</view>
     </view>
-    <view class="small mt" wx:if="{{!recent.length}}">还没有检索记录</view>
+    <view class="rpt" wx:for="{{unlocked}}" wx:key="program_name" data-id="{{item.search_id}}" data-name="{{item.program_name}}" bindtap="openReport">
+      <view class="grow">
+        <view class="nm-row">
+          <view class="pg-nm">{{item.program_name}}</view>
+          <text class="free-tag" wx:if="{{item.new_count}}">+{{item.new_count}} 新增</text>
+        </view>
+        <view class="pg-ct">
+          <text class="chip">命中 {{item.platform_count}} 个平台</text>
+          <text class="small">{{item.when}}</text>
+        </view>
+      </view>
+      <text class="chev">›</text>
+    </view>
   </view>
   <view class="sheet-mask" wx:if="{{sheet}}" bindtap="closeSheet">
     <view class="sheet" catchtap="noop">
