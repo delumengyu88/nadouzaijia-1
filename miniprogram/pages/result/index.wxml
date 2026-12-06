@@ -256,17 +256,21 @@
   <view class="pay-go" bindtap="download">下载报告</view>
 </view>
 
-<view class="sheet-mask" wx:if="{{sheet === 'unlock'}}" bindtap="closeSheet">
+<view class="sheet-mask float" wx:if="{{sheet === 'unlock'}}" bindtap="closeSheet">
   <view class="sheet" catchtap="noop">
-    <view class="sheet-close" bindtap="closeSheet">×</view>
+    <image class="sheet-gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
     <view class="sheet-title">{{sheetTitle}}</view>
+    <view class="sheet-sub" wx:if="{{quoteItems.length === 1}}">
+      <text>{{quoteItems[0].name}}</text>
+      <text class="sheet-sub-n">{{quoteItems[0].sub}}</text>
+    </view>
     <view class="banner" wx:if="{{frozen}}" style="margin: 0 0 16rpx;" bindtap="service">
       <view>账户因退款冻结，请联系客服</view>
       <view class="banner-go">联系客服</view>
     </view>
-    <view class="small mb">{{sheetHint}}</view>
+    <view class="small mb" wx:if="{{!memberOk}}">{{sheetHint}}</view>
     <view class="qcard">
-      <view class="qrow" wx:for="{{quoteItems}}" wx:key="key">
+      <view class="qrow" wx:if="{{!memberOk}}" wx:for="{{quoteItems}}" wx:key="key">
         <view class="grow">
           <view class="strong">{{item.name}}</view>
           <view class="small" wx:if="{{item.sub}}">{{item.sub}}</view>
@@ -275,14 +279,14 @@
       </view>
       <view class="pair" wx:if="{{memberOk}}">
         <view class="choice {{payWith !== 'beans' ? 'on' : ''}}" data-with="member" bindtap="choosePay">
-          <text class="choice-h">会员次数</text>
+          <view class="choice-top"><text class="choice-h">会员次数</text><view class="radio {{payWith !== 'beans' ? 'on' : ''}}"></view></view>
           <text class="choice-k">将扣除</text>
           <text class="choice-n">{{need}} 次查看</text>
           <text class="choice-k">本期剩余查看 {{memberLeft}} 次</text>
           <text class="choice-k">确认后剩余 {{memberAfter}} 次</text>
         </view>
         <view class="choice {{payWith === 'beans' ? 'on' : ''}}" data-with="beans" bindtap="choosePay">
-          <text class="choice-h">灵石</text>
+          <view class="choice-top"><text class="choice-h">灵石</text><view class="radio {{payWith === 'beans' ? 'on' : ''}}"></view></view>
           <text class="choice-k">将扣除</text>
           <text class="choice-n">{{total}} 灵石</text>
           <text class="choice-k">当前余额 {{balance}} 灵石</text>
@@ -298,6 +302,7 @@
     </view>
     <view class="note" wx:if="{{quoteNote}}">{{quoteNote}}</view>
     <view class="btn {{busy || frozen ? 'dis' : ''}}" style="margin-top: 12rpx;" wx:if="{{memberOk}}" data-with="{{payWith || 'member'}}" bindtap="confirm">{{busy ? '处理中' : (payWith === 'beans' ? ('用 ' + total + ' 灵石解锁') : ('用 ' + need + ' 次会员查看'))}}</view>
+    <view class="sheet-cancel" wx:if="{{memberOk}}" bindtap="closeSheet">取消</view>
     <view class="agree" wx:if="{{shortfall && !memberOk}}" bindtap="toggleAgree">
       <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
       <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>

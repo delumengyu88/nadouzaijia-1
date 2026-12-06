@@ -46,23 +46,37 @@
       <xl-tag wx:if="{{item.badge}}" tone="new" label="{{item.badge}}" />
     </view>
   </view>
-  <bottom-sheet show="{{searchOn}}" title="检索节目" bind:close="closeSearch">
-    <search-bar state="focused" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:input="onInput" bind:confirm="go" />
+  <bottom-sheet show="{{searchOn}}" title="检索节目" showHandle="{{false}}" bind:close="closeSearch">
+    <view class="search-box">
+      <input class="search-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchOn}}" bindinput="onInput" bindconfirm="go" />
+      <view class="search-tools">
+        <text class="tool" bindtap="openSheet">粘贴批量</text>
+        <text class="tool" bindtap="pickFile">表格上传</text>
+      </view>
+    </view>
     <view class="recent" wx:if="{{recent.length}}">
-      <text class="note">最近搜索</text>
+      <view class="recent-hd">
+        <text class="note">最近搜索</text>
+        <text class="link" bindtap="clearRecent">清空</text>
+      </view>
       <view class="chips">
         <xl-chip wx:for="{{recent}}" wx:key="*this" label="{{item}}" data-name="{{item}}" bind:tap="useRecent" />
       </view>
     </view>
     <xl-button class="shot-go" label="免费查" bind:tap="go" />
   </bottom-sheet>
-  <bottom-sheet show="{{sheet}}" title="批量检索" bind:close="closeSheet">
+  <bottom-sheet show="{{sheet}}" title="批量检索" showHandle="{{false}}" bind:close="closeSheet">
     <textarea class="ta" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
-    <view class="note">已识别 {{recognized}} 个节目</view>
+    <view class="batch-foot">
+      <view class="note">已识别 <text class="count">{{recognized}}</text> 个节目</view>
+      <view class="tool">
+        <text bindtap="pickFile">表格上传</text>
+        <text> · </text>
+        <text bindtap="template">下载模板</text>
+      </view>
+    </view>
     <view class="note" wx:if="{{invalidCount}}">有 {{invalidCount}} 行无法识别</view>
     <view class="note" wx:if="{{fileName}}">{{fileName}}</view>
-    <text class="link" bindtap="pickFile">表格上传</text>
-    <text class="link" bindtap="template">下载模板</text>
     <xl-button label="{{batchLabel}}" bind:tap="startBatch" />
     <view class="note">上千个节目？<text class="link" bindtap="askService">找客服线下报价</text></view>
   </bottom-sheet>

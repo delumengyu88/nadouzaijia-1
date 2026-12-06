@@ -210,6 +210,9 @@ Page({
   closeSearch: function () {
     this.cover({ searchOn: false })
   },
+  clearRecent: function () {
+    this.setData({ recent: [] })
+  },
   go: function () {
     var name = (this.data.keyword || '').trim()
     if (!name) {
@@ -444,17 +447,27 @@ Page({
     }
     this.ackNotice()
     if (mode === 'search') {
-      this.cover({ searchOn: true, sheet: false, noticeOn: false, privacyShot: false })
+      this.cover({
+        searchOn: true,
+        sheet: false,
+        noticeOn: false,
+        privacyShot: false,
+        keyword: this.data.keyword || '小当家',
+        recent: this.data.recent && this.data.recent.length ? this.data.recent : ['小当家', '中华一番']
+      })
       return
     }
     if (mode === 'batch') {
+      var sample = '小当家\n中华小当家 第二季，中华一番\n神厨小福贵、不存在的片名'
+      var sampleCount = splitTitles(sample).length
       this.cover({
         sheet: true,
         searchOn: false,
         noticeOn: false,
         privacyShot: false,
-        paste: '小当家\n中华一番',
-        recognized: 2,
+        paste: sample,
+        recognized: sampleCount,
+        batchLabel: '检索 ' + sampleCount + ' 个节目',
         invalidCount: 0
       })
       return
