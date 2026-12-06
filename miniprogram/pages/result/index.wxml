@@ -42,7 +42,7 @@
 </view>
 
 <block wx:if="{{phase === 'ready' && historical}}">
-  <view class="hist-strip"><text class="strong">历史结果</text><text> · 检索于 {{searchedText}}，之后的新数据不在这里</text></view>
+  <view class="hist-strip"><text class="strong">历史结果</text><text> · 检索于 {{searchedText}} · 之后新增可补解锁</text></view>
   <view class="stack batch-list">
     <view class="pg" wx:for="{{visiblePrograms}}" wx:key="program_name">
       <view class="pg-hd">
@@ -67,14 +67,20 @@
         <view class="hit in-pg" wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
           <view class="shot"><image wx:if="{{row.shot}}" src="{{row.shot}}" mode="aspectFill" /></view>
           <view class="grow">
-            <view class="menu-name" wx:if="{{row.unlocked}}">{{row.name}}</view>
+            <view class="small" wx:if="{{row.delisted}}">{{row.name}}</view>
+            <view class="menu-name" wx:elif="{{row.unlocked}}">{{row.name}}</view>
             <view class="menu-name" wx:else><text class="mask">XXXX</text> {{row.rest}}</view>
-            <view class="small">{{row.unlocked ? (row.first ? '上架 ' + row.first : '') : '解锁后看完整平台名'}}</view>
+            <view class="small">{{row.delisted ? (row.first ? '上架 ' + row.first : '') : (row.unlocked ? (row.first ? '上架 ' + row.first : '') : '解锁后看完整平台名')}}</view>
           </view>
-          <text class="chev" wx:if="{{row.unlocked}}">›</text>
+          <text class="tag-off" wx:if="{{row.delisted}}">已下架</text>
+          <text class="chev" wx:elif="{{row.unlocked}}">›</text>
         </view>
       </view>
-      <view class="lock-foot" wx:if="{{!item.unlocked}}">
+      <view class="lock-foot" wx:if="{{item.new_count}}">
+        <view class="lock-note">这个节目之后新增 {{item.new_count}} 个平台</view>
+        <view class="lock-go" data-name="{{item.program_name}}" bindtap="unlockProgram">解锁新增</view>
+      </view>
+      <view class="lock-foot" wx:elif="{{!item.unlocked}}">
         <view class="lock-note">按这次检索解锁，不用重新搜</view>
         <view class="lock-go" data-name="{{item.program_name}}" bindtap="unlockProgram">解锁本节目</view>
       </view>
@@ -83,7 +89,7 @@
   </view>
   <view class="dock-space"></view>
   <view class="paybar">
-    <view class="pay-l"><text class="pay-sub">已解锁 {{unlockedCount}} 个节目</text><text class="pay-main">报告免费下载</text></view>
+    <view class="pay-l"><text class="pay-sub">已解锁 {{unlockedCount}} 个节目{{downloadCharge ? ' · 剩余下载 ' + downloadsLeft + ' 次' : ''}}</text><text class="pay-main">{{downloadCharge ? '首次下载扣 1 次' : '报告免费下载'}}</text></view>
     <view class="pay-go" bindtap="download">下载报告</view>
   </view>
 </block>
@@ -111,6 +117,12 @@
       </view>
     </view>
   </view>
+  <view class="card center" wx:if="{{guest}}" style="margin: 28rpx;">
+    <view class="h3">登录后查看明细</view>
+    <view class="small" style="margin-top: 16rpx;">解锁、下载、截图和平台名称需要先登录。登录后按同样的节目名重搜，并记到你的检索记录里。</view>
+    <view class="btn" style="margin-top: 24rpx;" bindtap="login">微信一键登录</view>
+  </view>
+  <block wx:if="{{!guest}}">
   <view class="banner" wx:if="{{mode === 'batch' && lockedCount}}">
     <view>还有 <text>{{lockedCount}}</text> 个节目未解锁</view>
     <view class="banner-go" bindtap="unlockAll">全部解锁</view>
@@ -134,18 +146,24 @@
         <view class="hit in-pg" wx:for="{{item.freeRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
           <view class="shot"><image wx:if="{{row.shot}}" src="{{row.shot}}" mode="aspectFill" /></view>
           <view class="grow">
-            <view class="menu-name">{{row.name}}</view>
-            <view class="small"><text class="status-on">在架</text></view>
+            <view class="small" wx:if="{{row.delisted}}">{{row.name}}</view>
+            <view class="menu-name" wx:else>{{row.name}}</view>
+            <view class="small" wx:if="{{row.delisted}}">{{row.first ? '上架 ' + row.first : ''}}</view>
+            <view class="small" wx:else><text class="status-on">在架</text></view>
           </view>
+          <text class="tag-off" wx:if="{{row.delisted}}">已下架</text>
         </view>
         <view class="sec-hd in-pg" wx:if="{{item.lockRows.length}}"><text class="t">IPTV / OTT / 有线</text><text class="small">{{item.unlocked ? '' : '解锁后看完整平台名'}}</text></view>
         <view class="hit in-pg" wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
           <view class="shot"><image wx:if="{{row.shot}}" src="{{row.shot}}" mode="aspectFill" /></view>
           <view class="grow">
-            <view class="menu-name" wx:if="{{row.unlocked}}">{{row.name}}</view>
+            <view class="small" wx:if="{{row.delisted}}">{{row.name}}</view>
+            <view class="menu-name" wx:elif="{{row.unlocked}}">{{row.name}}</view>
             <view class="menu-name" wx:else><text class="mask">XXXX</text> {{row.rest}}</view>
-            <view class="small"><text class="status-on">在架</text></view>
+            <view class="small" wx:if="{{row.delisted}}">{{row.first ? '上架 ' + row.first : ''}}</view>
+            <view class="small" wx:else><text class="status-on">在架</text></view>
           </view>
+          <text class="tag-off" wx:if="{{row.delisted}}">已下架</text>
         </view>
       </view>
       <view class="lock-foot" wx:if="{{!item.unlocked && item.open}}">
@@ -161,17 +179,23 @@
     <view class="hit" wx:for="{{freeRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
       <view class="shot"><image wx:if="{{item.shot}}" src="{{item.shot}}" mode="aspectFill" /></view>
       <view class="grow">
-        <view class="menu-name">{{item.name}}</view>
-        <view class="small"><text class="status-on">在架</text></view>
+        <view class="small" wx:if="{{item.delisted}}">{{item.name}}</view>
+        <view class="menu-name" wx:else>{{item.name}}</view>
+        <view class="small" wx:if="{{item.delisted}}">{{item.first ? '上架 ' + item.first : ''}}</view>
+        <view class="small" wx:else><text class="status-on">在架</text></view>
       </view>
+      <text class="tag-off" wx:if="{{item.delisted}}">已下架</text>
     </view>
     <view class="sec-hd" wx:if="{{lockRows.length}}"><text class="t">IPTV / OTT / 有线</text><text class="small">解锁后看完整平台名</text></view>
-    <view class="hit" wx:for="{{lockRows}}" wx:key="listing_id" bindtap="openUnlock">
+    <view class="hit" wx:for="{{lockRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openLockRow">
       <view class="shot"><image wx:if="{{item.shot}}" src="{{item.shot}}" mode="aspectFill" /></view>
       <view class="grow">
-        <view class="menu-name"><text class="mask">XXXX</text> {{item.rest}}</view>
-        <view class="small"><text class="status-on">在架</text></view>
+        <view class="small" wx:if="{{item.delisted}}">{{item.name}}</view>
+        <view class="menu-name" wx:else><text class="mask">XXXX</text> {{item.rest}}</view>
+        <view class="small" wx:if="{{item.delisted}}">{{item.first ? '上架 ' + item.first : ''}}</view>
+        <view class="small" wx:else><text class="status-on">在架</text></view>
       </view>
+      <text class="tag-off" wx:if="{{item.delisted}}">已下架</text>
     </view>
   </block>
   <block wx:if="{{mode === 'single' && unlockedSingle}}">
@@ -181,14 +205,18 @@
       <view class="hit" wx:for="{{g.rows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
         <view class="shot"><image wx:if="{{item.shot}}" src="{{item.shot}}" mode="aspectFill" /></view>
         <view class="grow">
-          <view class="menu-name">{{item.name}}</view>
-          <view class="small" wx:if="{{item.first}}">上架 {{item.first}} · 最近 {{item.last || item.first}}</view>
+          <view class="small" wx:if="{{item.delisted}}">{{item.name}}</view>
+          <view class="menu-name" wx:else>{{item.name}}</view>
+          <view class="small" wx:if="{{item.delisted && item.first}}">上架 {{item.first}}</view>
+          <view class="small" wx:elif="{{item.first && !item.delisted}}">上架 {{item.first}} · 最近 {{item.last || item.first}}</view>
         </view>
-        <text class="chev">›</text>
+        <text class="tag-off" wx:if="{{item.delisted}}">已下架</text>
+        <text class="chev" wx:else>›</text>
       </view>
     </block>
   </block>
   <view class="dock-space"></view>
+  </block>
 </block>
 </block>
 
@@ -200,7 +228,7 @@
   <view class="pay-go" bindtap="openUnlock">{{mode === 'single' ? '解锁本节目' : '解锁已选'}}</view>
 </view>
 <view class="paybar" wx:if="{{bar === 'download'}}">
-  <view class="pay-l"><text class="pay-sub">已解锁 {{unlockedCount}} 个节目</text><text class="pay-main">报告免费下载</text></view>
+  <view class="pay-l"><text class="pay-sub">已解锁 {{unlockedCount}} 个节目{{downloadCharge ? ' · 剩余下载 ' + downloadsLeft + ' 次' : ''}}</text><text class="pay-main">{{downloadCharge ? '首次下载扣 1 次' : '报告免费下载'}}</text></view>
   <view class="pay-go" bindtap="download">下载报告</view>
 </view>
 
@@ -208,6 +236,10 @@
   <view class="sheet" catchtap="noop">
     <view class="sheet-close" bindtap="closeSheet">×</view>
     <view class="sheet-title">{{sheetTitle}}</view>
+    <view class="banner" wx:if="{{frozen}}" style="margin: 0 0 16rpx;" bindtap="service">
+      <view>账户因退款冻结，请联系客服</view>
+      <view class="banner-go">联系客服</view>
+    </view>
     <view class="small mb">{{sheetHint}}</view>
     <view class="qcard">
       <view class="qrow" wx:for="{{quoteItems}}" wx:key="key">
@@ -230,11 +262,15 @@
       </block>
     </view>
     <view class="note" wx:if="{{quoteNote}}">{{quoteNote}}</view>
-    <view class="btn {{busy ? 'dis' : ''}}" style="margin-top: 12rpx;" wx:if="{{memberOk}}" data-with="member" bindtap="confirm">{{busy ? '处理中' : '用 ' + need + ' 次会员查看'}}</view>
-    <view class="btn lite" style="margin-top: 16rpx;" wx:if="{{memberOk && !shortfall}}" data-with="beans" bindtap="confirm">改用 {{total}} 灵石解锁（余额 {{balance}}）</view>
-    <view class="btn" style="margin-top: 12rpx;" wx:if="{{shortfall && !memberOk}}" bindtap="buyGem">微信支付 {{shortPrice}}，买 {{shortfall}} 灵石并解锁</view>
+    <view class="btn {{busy || frozen ? 'dis' : ''}}" style="margin-top: 12rpx;" wx:if="{{memberOk}}" data-with="member" bindtap="confirm">{{busy ? '处理中' : '用 ' + need + ' 次会员查看'}}</view>
+    <view class="btn lite {{frozen ? 'dis' : ''}}" style="margin-top: 16rpx;" wx:if="{{memberOk && !shortfall}}" data-with="beans" bindtap="confirm">改用 {{total}} 灵石解锁（余额 {{balance}}）</view>
+    <view class="agree" wx:if="{{shortfall && !memberOk}}" bindtap="toggleAgree">
+      <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
+      <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
+    </view>
+    <view class="btn {{frozen || !agreed ? 'dis' : ''}}" style="margin-top: 12rpx;" wx:if="{{shortfall && !memberOk}}" bindtap="buyGem">立即支付 {{shortPrice}}，买 {{shortfall}} 灵石并解锁</view>
     <view class="btn lite" style="margin-top: 16rpx;" wx:if="{{shortfall && !memberOk}}" bindtap="openMember">{{memberActive ? '升级会员' : '开通会员（' + memberFrom + ' 起）'}}</view>
-    <view class="btn {{busy ? 'dis' : ''}}" style="margin-top: 12rpx;" wx:if="{{!shortfall && !memberOk}}" data-with="beans" bindtap="confirm">{{busy ? '处理中' : '用 ' + total + ' 灵石解锁'}}</view>
+    <view class="btn {{busy || frozen ? 'dis' : ''}}" style="margin-top: 12rpx;" wx:if="{{!shortfall && !memberOk}}" data-with="beans" bindtap="confirm">{{busy ? '处理中' : '用 ' + total + ' 灵石解锁'}}</view>
   </view>
 </view>
 
@@ -248,7 +284,25 @@
       <view class="kv"><text class="k">当前余额</text><text class="strong">{{balance}} 灵石</text></view>
     </view>
     <view class="btn" style="margin-top: 12rpx;" wx:if="{{!shortfall}}" data-with="beans" bindtap="confirm">用 {{total}} 灵石解锁{{need > 1 ? '' : '本节目'}}</view>
-    <view class="btn" style="margin-top: 12rpx;" wx:else bindtap="buyGem">微信支付 {{shortPrice}}，买 {{shortfall}} 灵石并解锁</view>
+    <view class="agree" wx:if="{{shortfall}}" bindtap="toggleAgree">
+      <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
+      <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
+    </view>
+    <view class="btn {{!agreed ? 'dis' : ''}}" style="margin-top: 12rpx;" wx:else bindtap="buyGem">立即支付 {{shortPrice}}，买 {{shortfall}} 灵石并解锁</view>
     <view class="btn lite" style="margin-top: 16rpx;" bindtap="openMember">升级会员</view>
+  </view>
+</view>
+
+<view class="sheet-mask" wx:if="{{sheet === 'download'}}" bindtap="closeSheet">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-close" bindtap="closeSheet">×</view>
+    <view class="sheet-title">确认下载</view>
+    <view class="small mb">用会员次数解锁的检索报告，第一次下载扣 1 次下载次数，同一检索再下载不扣。</view>
+    <view class="qcard">
+      <view class="kv"><text class="k">将扣除</text><text class="strong">1 次下载</text></view>
+      <view class="kv"><text class="k">本期剩余下载</text><text class="strong">{{downloadsLeft}} 次</text></view>
+      <view class="kv"><text class="k">确认后剩余</text><text class="strong">{{downloadsAfter}} 次</text></view>
+    </view>
+    <view class="btn" style="margin-top: 12rpx;" bindtap="saveReport">确认并下载</view>
   </view>
 </view>

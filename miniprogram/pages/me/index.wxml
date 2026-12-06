@@ -15,6 +15,10 @@
       <image class="me-mascot" src="/assets/mascot.png" mode="aspectFit" />
     </view>
   </view>
+  <view class="banner" wx:if="{{frozen}}" bindtap="service">
+    <view>账户因退款冻结，请联系客服</view>
+    <view class="banner-go">联系客服</view>
+  </view>
   <view class="menu me-menu" wx:if="{{!guest}}">
     <view class="mem-row" bindtap="openMember">
       <view class="menu-ico"><image src="/assets/ico-me-gem.png" mode="aspectFit" /></view>

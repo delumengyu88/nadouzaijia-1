@@ -115,9 +115,17 @@ Page({
     this.run([name])
   },
   run: function (names) {
-    if (!guard.ensure()) return
     if (!names.length) {
       ui.tell('请输入节目名')
+      return
+    }
+    if (!guard.loggedIn()) {
+      if (names.length > 20) {
+        ui.tell('一次最多 20 个节目，请先登录后再批量检索')
+        return
+      }
+      try { wx.setStorageSync('nadou.pendingNames', names.slice(0, 20)) } catch (err) {}
+      wx.navigateTo({ url: '/pages/result/index?guest=1' })
       return
     }
     try { wx.setStorageSync('nadou.pendingNames', names.slice(0, 200)) } catch (err) {}
@@ -170,7 +178,6 @@ Page({
   },
   startBatch: function () {
     var self = this
-    if (!guard.ensure()) return
     if (self.data.parsed && self.data.parsed.length) {
       self.closeSheet()
       self.run(self.data.parsed)
@@ -179,6 +186,20 @@ Page({
     var text = (self.data.paste || '').trim()
     if (!text) {
       ui.tell('请粘贴节目名或上传文件')
+      return
+    }
+    if (!guard.loggedIn()) {
+      var titles = splitTitles(text)
+      if (!titles.length) {
+        ui.tell('没有识别到节目名')
+        return
+      }
+      if (titles.length > 20) {
+        ui.tell('一次最多 20 个节目，请先登录后再批量检索')
+        return
+      }
+      self.closeSheet()
+      self.run(titles)
       return
     }
     ui.loading(true)

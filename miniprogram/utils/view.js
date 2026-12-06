@@ -137,7 +137,22 @@ function decorateListing(listing, program) {
     platform_type: listing.platform_type || '',
     first: listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : '',
     last: listing.last_seen_on ? String(listing.last_seen_on).slice(0, 10) : '',
-    selected: false
+    selected: false,
+    delisted: false
+  }
+  if (listing.delisted) {
+    var shown = listing.platform_name || listing.platform_label || '已下架'
+    base.delisted = true
+    base.unlocked = false
+    base.name = shown
+    base.title = shown
+    base.rest = shown
+    base.app = (listing.group || '') === 'APP'
+    base.shot = ''
+    base.thumb_url = ''
+    base.missingShot = true
+    base.first = listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : ''
+    return base
   }
   if (!unlocked) {
     var blurUrl = String(listing.thumb_url || '')
@@ -243,6 +258,7 @@ function decorateProgram(program, query) {
     platform_count: program.platform_count || (program.listings || []).length,
     locked_count: lockedOf(program),
     lockedText: lockedText(program),
+    new_count: Number(program.new_count) || 0,
     selected: false,
     open: false,
     listings: (program.listings || []).map(function (row) {

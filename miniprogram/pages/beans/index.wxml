@@ -10,6 +10,7 @@
   <image class="bal-spark" src="/assets/spark.png" mode="aspectFit" />
   <view class="small">当前余额</view>
   <view><text class="bal-num">{{balanceText}}</text> 灵石</view>
+  <view class="small" wx:if="{{splitText}}" style="margin-top: 8rpx;">{{splitText}}</view>
   <view class="row" style="margin-top: 24rpx;">
     <button class="btn sm" style="width: 160rpx; background: #fff; color: #0A7F96; box-shadow: none;" bindtap="recharge">购买</button>
     <button class="btn sm" style="width: 180rpx; margin-left: 16rpx; background: #fff; color: #0A7F96; box-shadow: none;" bindtap="give">送灵石</button>

@@ -21,6 +21,8 @@ Page({
     statusBarHeight: 20,
     navHeight: 64,
     balance: 0,
+    recharge: 0,
+    frozen: false,
     toId: '',
     toName: '',
     idErr: '',
@@ -38,7 +40,8 @@ Page({
     var self = this
     api.me().then(function (me) {
       self.myName = me.display_name || ''
-      self.setData({ balance: me.balance || 0 })
+      var recharge = me.recharge_balance != null ? me.recharge_balance : (me.balance || 0)
+      self.setData({ balance: recharge, recharge: recharge, frozen: !!me.frozen })
     }, function () {})
     if (this.data.toId && !this.data.toName) this.lookup()
   },
@@ -70,9 +73,14 @@ Page({
   onAmount: function (e) {
     this.setData({ amount: String(e.detail.value || '').replace(/\D/g, ''), amountErr: '' })
   },
+  service: function () { wx.navigateTo({ url: '/pages/service/index' }) },
   make: function () {
     var self = this
     if (self.data.busy) return
+    if (self.data.frozen) {
+      ui.tell('账户因退款冻结，请联系客服')
+      return
+    }
     var n = Number(self.data.amount)
     if (!self.data.toName) {
       if (!self.data.idErr) self.setData({ idErr: '请先填对方的 SENH ID' })

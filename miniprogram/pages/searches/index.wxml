@@ -5,7 +5,11 @@
   </view>
 </view>
 <view style="height: {{navHeight}}px;"></view>
-<view class="small pad-x" wx:if="{{items.length}}">免费回看，结果停在当次检索的时间</view>
+<view class="small pad-x">免费回看；之后新增的平台可补解锁</view>
+<view class="filters">
+  <view class="filter {{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部</view>
+  <view class="filter {{filter === 'unlocked' ? 'on' : ''}}" data-filter="unlocked" bindtap="setFilter">已解锁</view>
+</view>
 <view class="empty-card" wx:if="{{!items.length && loaded}}">
   <image class="mascot sm" src="/assets/mascot.png" mode="aspectFit" />
   <view class="menu-name">还没有检索记录</view>
@@ -18,8 +22,9 @@
     <view class="small" wx:if="{{item.names}}">{{item.names}}</view>
     <view class="small">{{item.when}}</view>
     <view class="pg-ct">
-      <text class="chip">{{item.hitText}}</text>
-      <text class="chip ice" wx:if="{{item.unlockedText}}">{{item.unlockedText}}</text>
+      <text class="chip">命中 {{item.platforms}} 个平台</text>
+      <text class="chip dark" wx:if="{{item.unlockedText}}">{{item.unlockedText}}</text>
+      <text class="chip ice" wx:if="{{item.newText}}">{{item.newText}}</text>
     </view>
   </view>
   <text class="chev">›</text>

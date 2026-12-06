@@ -45,7 +45,7 @@ var GUEST_ROWS = [
 ]
 
 Page({
-  data: { statusBarHeight: 20, safeTop: 88, guest: false, name: '微信用户', uid: '', rows: [], member: memberCard(null) },
+  data: { statusBarHeight: 20, safeTop: 88, guest: false, frozen: false, name: '微信用户', uid: '', rows: [], member: memberCard(null) },
   onLoad: function () {
     this.setData(nav.layout())
   },
@@ -85,6 +85,10 @@ Page({
       var low = ''
       if (st && st.tiers && st.tiers.length) low = view.yuanLabel(st.tiers.reduce(function (m, t) { return Math.min(m, t.amount_fen) }, st.tiers[0].amount_fen))
       var gifts = ((all[5] && all[5].total) || 0) + ((all[6] && all[6].total) || 0)
+      var card = memberCard(st, low)
+      if (me.frozen) {
+        card = Object.assign({}, card, { action: '已冻结', frozen: true })
+      }
       var extras = [
         countOf(all[0], 1) + ' 次 ›',
         programCount(all[1]) + ' 个节目 ›',
@@ -96,7 +100,8 @@ Page({
       self.setData({
         name: me.display_name || self.data.name,
         uid: me.uid || self.data.uid,
-        member: memberCard(st, low),
+        frozen: !!me.frozen,
+        member: card,
         rows: GUEST_ROWS.map(function (r, i) { return Object.assign({}, r, { extra: extras[i] }) })
       })
     })
@@ -112,7 +117,14 @@ Page({
     })
   },
   openMember: function () {
+    if (this.data.frozen) {
+      ui.tell('账户因退款冻结，请联系客服')
+      return
+    }
     wx.navigateTo({ url: '/pages/member/index' })
+  },
+  service: function () {
+    wx.navigateTo({ url: '/pages/service/index' })
   },
   open: function (e) {
     var url = e.currentTarget.dataset.url

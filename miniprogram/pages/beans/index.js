@@ -25,6 +25,7 @@ Page({
     statusBarHeight: 20,
     navHeight: 64,
     balanceText: '--',
+    splitText: '',
     filter: 'all',
     items: [],
     shown: [],
@@ -70,6 +71,7 @@ Page({
       self.setData({
         items: items,
         balanceText: String(body.balance),
+        splitText: '充值 ' + (Number(body.recharge_balance) || 0) + ' · 赠送 ' + (Number(body.gift_balance) || 0),
         loaded: true,
         shown: items.filter(function (row) {
           if (filter === 'in') return row.side === 'in'

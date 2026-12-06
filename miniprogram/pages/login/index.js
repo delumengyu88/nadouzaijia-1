@@ -5,7 +5,8 @@ var ui = require('../../utils/ui')
 
 Page({
   data: { statusBarHeight: 20, headerTop: 88, agreed: false, loading: false },
-  onLoad: function () {
+  onLoad: function (query) {
+    this.next = (query && query.next) || ''
     this.setData(nav.layout())
   },
   onShow: function () {
@@ -18,6 +19,10 @@ Page({
     wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
   },
   finish: function () {
+    if (this.next === 'search') {
+      wx.redirectTo({ url: '/pages/result/index' })
+      return
+    }
     if (getCurrentPages().length > 1) wx.navigateBack()
     else wx.switchTab({ url: '/pages/home/index' })
   },

@@ -64,19 +64,24 @@ Page({
         headline = s === 'refunded' ? '取证失败 · 已退款' : '取证失败 · 退款中'
         steps = stepList(['已付款', '未取回', s === 'refunded' ? '已退款' : '退款中'], 2)
         note = r.fee
-          ? '没能取回证据。扣 ' + view.yuanLabel(r.fee) + '，其余 ' + view.yuanLabel(r.back) + (s === 'refunded' ? ' 已原路退回微信。' : ' 正在原路退回微信。')
-          : '没能取回证据，' + view.yuanLabel(r.back) + (s === 'refunded' ? ' 已全额原路退回微信。' : ' 正在全额原路退回微信。')
+          ? '平台已下架，无法完成录屏公证。扣 ' + view.yuanLabel(r.fee) + '，其余 ' + view.yuanLabel(r.back) + (s === 'refunded' ? ' 已原路退回微信。' : ' 正在原路退回微信。')
+          : '平台已下架，无法完成录屏公证。' + view.yuanLabel(r.back) + (s === 'refunded' ? ' 已全额原路退回微信。' : ' 正在全额原路退回微信。')
         infos.push({ k: '实付', v: paid })
         if (r.fee) infos.push({ k: '扣除', v: view.yuanLabel(r.fee) })
         infos.push({ k: '退回', v: view.yuanLabel(r.back) })
         if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
       } else {
-        headline = s === 'done' ? '已交付' : s === 'accepted' ? '取证中' : '待接单'
+        var diff = Number(order.refund_fen) || 0
+        headline = s === 'done' ? (diff ? '已交付 · 超时退差价' : '已交付') : s === 'accepted' ? '取证中' : '待接单'
         steps = stepList(['已付款', '取证中', '已交付'], s === 'done' ? 2 : s === 'accepted' ? 1 : 0)
-        // 不写预计交付时间（后端没有 ETA）
-        if (s !== 'done') note = '客服会通过企业微信联系你，交付物会放在这里'
+        if (s === 'done' && diff) note = '超时退回 ' + view.yuanLabel(diff) + '。一周档超时不退；本单按实际交付时效退差价。'
+        else if (s !== 'done') note = '客服会通过企业微信联系你，交付物会放在这里'
         if (order.tier_title) infos.push({ k: '时效', v: String(order.tier_title).replace('交付', '') })
         infos.push({ k: '实付', v: paid })
+        if (diff) {
+          infos.push({ k: '退回', v: view.yuanLabel(diff) })
+          if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
+        }
       }
     } else if (order.kind === 'source') {
       title = '来源详情'
@@ -92,8 +97,26 @@ Page({
     } else {
       title = text.isMember(order) ? '会员订单' : '灵石订单'
       kindLabel = text.kindText(order)
-      infos.push({ k: text.isMember(order) ? '档位' : '商品', v: text.title(order).replace(/^购买 /, '') })
-      infos.push({ k: '实付', v: paid })
+      if (text.isMember(order) && s === 'refunded') {
+        headline = '会员已撤销'
+        note = '会员已撤销，本单实付 ' + paid + ' 已原路退回。'
+        infos.push({ k: '商品', v: text.title(order).replace(/^购买 /, '') })
+        infos.push({ k: '实付', v: paid })
+        infos.push({ k: '退款', v: '会员已撤销 · ' + paid })
+        if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
+      } else if (!text.isMember(order) && Number(order.refunded_beans) > 0) {
+        var beans = Number(order.refunded_beans)
+        var back = view.yuanLabel(order.refunded_fen)
+        headline = '已退款：' + beans + ' 个灵石'
+        note = '已从充值账收回 ' + beans + ' 个灵石，退回金额 ' + back + '，原路退回。'
+        infos.push({ k: '商品', v: text.title(order).replace(/^购买 /, '') })
+        infos.push({ k: '实付', v: paid })
+        infos.push({ k: '已退款', v: beans + ' 个灵石 · ' + back })
+        if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
+      } else {
+        infos.push({ k: text.isMember(order) ? '档位' : '商品', v: text.title(order).replace(/^购买 /, '') })
+        infos.push({ k: '实付', v: paid })
+      }
     }
     if (order.created_at) infos.push({ k: '下单时间', v: view.dateTime(order.created_at) })
     infos.push({ k: '订单号', v: order.order_no })

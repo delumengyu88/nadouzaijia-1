@@ -25,7 +25,14 @@ Page({
     picked: '',
     paySub: '',
     payMain: '请选择档位',
-    paying: false
+    paying: false,
+    agreed: false,
+    frozen: false,
+    daysLeft: 0,
+    sheet: '',
+    upName: '',
+    upPrice: '',
+    upDays: 30
   },
   onLoad: function (query) {
     this.setData(nav.layout())
@@ -57,8 +64,14 @@ Page({
       }
       self.setData({
         current: current,
+        daysLeft: st && st.days_left != null ? st.days_left : 0,
         expiredText: st && st.expired ? '已过期' : ''
       })
+      if (!guest) {
+        api.me().then(function (me) {
+          self.setData({ frozen: !!(me && me.frozen) })
+        }, function () {})
+      }
       var pick = self.data.picked || self.want
       if (!pick) {
         // 默认选：当前档位的上一档；没有会员时选中间档
@@ -78,6 +91,7 @@ Page({
     var rows = list.map(function (t) {
       var lower = curFen >= 0 && t.amount_fen < curFen
       var same = current && t.id === current.id
+      var off = t.on_sale === false
       return {
         id: t.id,
         name: view.tierName(t.title),
@@ -86,8 +100,9 @@ Page({
         view: t.view_quota,
         down: t.download_quota,
         lower: lower,
-        state: lower ? 'dis' : (t.id === pick ? 'on' : ''),
-        tag: lower ? '不支持降档' : (same ? '当前' : ''),
+        off: off,
+        state: (lower || off) ? 'dis' : (t.id === pick ? 'on' : ''),
+        tag: off ? '已下架' : (lower ? '不支持降档' : (same ? '当前' : '')),
         tagTone: same ? 'dark' : ''
       }
     })
@@ -103,16 +118,14 @@ Page({
       var downs = t.download_quota
       var until = now + t.days * DAY
       var verb = '开通后'
-      if (current) {
+      if (current && chosen.id === current.id) {
         views += Number(current.view) || 0
         downs += Number(current.down) || 0
-        if (chosen.id === current.id) {
-          verb = '续费后'
-          var exp = Date.parse(this.state.expires_at)
-          if (exp) until = exp + t.days * DAY
-        } else {
-          verb = '升级后'
-        }
+        verb = '续费后'
+        var exp = Date.parse(this.state.expires_at)
+        if (exp) until = exp + t.days * DAY
+      } else if (current) {
+        verb = '升级后'
       }
       patch.paySub = verb + '查看 ' + views + ' 次 · 下载 ' + downs + ' 次'
       patch.payMain = chosen.name + ' ' + chosen.price + ' · 至 ' + day(until)
@@ -122,17 +135,55 @@ Page({
   choose: function (e) {
     var id = e.currentTarget.dataset.id
     var row = this.data.tiers.filter(function (r) { return r.id === id })[0]
+    if (row && row.off) {
+      ui.tell('已下架档位到期后不可续费')
+      return
+    }
     if (row && row.lower) {
       ui.tell('不支持降档，可以续费当前档位或升级')
       return
     }
     this.render(id)
   },
+  toggleAgree: function () {
+    this.setData({ agreed: !this.data.agreed })
+  },
+  openDoc: function (e) {
+    wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
+  },
+  closeSheet: function () {
+    this.setData({ sheet: '' })
+  },
+  noop: function () {},
   pay: function () {
     var self = this
     if (self.data.paying || !self.data.picked) return
+    if (self.data.frozen) {
+      ui.tell('账户因退款冻结，请联系客服')
+      return
+    }
+    if (!self.data.agreed) {
+      ui.tell('请先阅读并同意协议')
+      return
+    }
     if (!guard.ensure()) return
-    self.setData({ paying: true })
+    var current = self.data.current
+    if (current && self.data.picked !== current.id) {
+      var row = self.data.tiers.filter(function (r) { return r.id === self.data.picked })[0]
+      self.setData({
+        sheet: 'upgrade',
+        upName: row ? row.name : '',
+        upPrice: row ? row.price : '',
+        upDays: row ? row.days : 30
+      })
+      return
+    }
+    self.doPay()
+  },
+  doPay: function () {
+    var self = this
+    if (self.data.paying || !self.data.picked) return
+    self.setData({ paying: true, sheet: '' })
     buy.member(self.data.picked).then(function (done) {
       self.setData({ paying: false })
       ui.tell(done.arrived ? '会员已生效' : '支付结果确认中，请稍后查看')
@@ -147,5 +198,6 @@ Page({
       ui.fail(error)
     })
   },
+  service: function () { wx.navigateTo({ url: '/pages/service/index' }) },
   back: function () { nav.back('/pages/shop/index') }
 })

@@ -26,7 +26,10 @@ function create(tab) {
       qtyPrice: '¥99',
       selectedTitle: '1 灵石 · ¥99',
       tiers: [],
-      paying: false
+      paying: false,
+      agreed: false,
+      frozen: false,
+      splitText: ''
     },
     onLoad: function (query) {
       var box = nav.layout()
@@ -57,7 +60,13 @@ function create(tab) {
       }, ui.fail)
       if (guest) return packs
       var balance = api.beans(1).then(function (body) {
-        self.setData({ balanceText: String(body.balance) })
+        var recharge = Number(body.recharge_balance)
+        var gift = Number(body.gift_balance)
+        self.setData({
+          balanceText: String(body.balance),
+          frozen: !!body.frozen,
+          splitText: isFinite(recharge) && isFinite(gift) ? ('充值 ' + recharge + ' · 赠送 ' + gift) : ''
+        })
       }, function () {})
       return Promise.all([packs, balance])
     },
@@ -94,9 +103,26 @@ function create(tab) {
       wx.navigateTo({ url: '/pages/member/index' + (id ? '?tier=' + id : '') })
     },
     back: function () { nav.back('/pages/shop/index') },
+    toggleAgree: function () {
+      this.setData({ agreed: !this.data.agreed })
+    },
+    openDoc: function (e) {
+      wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
+    },
+    service: function () {
+      wx.navigateTo({ url: '/pages/service/index' })
+    },
     pay: function () {
       var self = this
       if (self.data.paying) return
+      if (self.data.frozen) {
+        ui.tell('账户因退款冻结，请联系客服')
+        return
+      }
+      if (!self.data.agreed) {
+        ui.tell('请先阅读并同意协议')
+        return
+      }
       if (!guard.ensure()) return
       var qty = self.data.qty
       self.setData({ paying: true })

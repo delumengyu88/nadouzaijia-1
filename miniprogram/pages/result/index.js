@@ -29,6 +29,12 @@ Page({
     lockedCount: 0,
     unlockedCount: 0,
     searchedText: '',
+    guest: false,
+    agreed: false,
+    frozen: false,
+    downloadCharge: false,
+    downloadsLeft: 0,
+    downloadsAfter: 0,
     emptyTitle: '',
     loadingTitle: '',
     programTotal: 0,
@@ -65,6 +71,11 @@ Page({
     this.historical = query.history === '1'
     this.focusProgram = query.program ? decodeURIComponent(query.program) : ''
     this.gemFen = 9900
+    this.guestMode = query.guest === '1'
+    if (this.guestMode) {
+      this.loadPending()
+      return
+    }
     if (!guard.ensure()) return
     var self = this
     api.pricing().then(function (body) {
@@ -105,7 +116,26 @@ Page({
       title: '搜索结果',
       loadingTitle: names.length === 1 ? view.book(names[0]) : (names.length + ' 个节目')
     })
-    api.search(names).then(function (body) {
+    var job = self.guestMode ? api.guestSearch(names).then(function (body) {
+      var programs = (body.programs || []).map(function (p) {
+        return {
+          program_name: p.program_name,
+          program_title: p.program_name,
+          match: 'exact',
+          unlocked: false,
+          platform_count: p.platform_count,
+          group_counts: p.group_counts || {},
+          listings: [],
+          locked_count: p.platform_count
+        }
+      })
+      return {
+        guest: true,
+        platform_count: body.platform_count,
+        results: [{ query: names[0] || '', hit: programs.length > 0, programs: programs }]
+      }
+    }) : api.search(names)
+    job.then(function (body) {
       self.searchId = body.search_id || ''
       self.historical = false
       self.show(body, false)
@@ -155,11 +185,14 @@ Page({
       mode: model.single ? 'single' : 'batch',
       historical: historical,
       searchedText: stamp(body.searched_at),
+      guest: !!body.guest,
+      downloadCharge: !!body.download_charge,
+      downloadsLeft: Number(body.downloads_left) || 0,
       title: historical ? '历史结果' : (model.empty ? '搜索结果' : '搜索结果'),
       misses: model.misses,
       programTotal: model.programs.length + model.misses.length,
       hitPrograms: model.programs.length,
-      listingTotal: model.listingTotal,
+      listingTotal: body.guest ? (Number(body.platform_count) || model.listingTotal) : model.listingTotal,
       shownCounts: view.shownCounts(model.programs.map(function (p) { return p.group_counts })),
       emptyTitle: names.length === 1 ? view.book(names[0]) : (names.length ? '这 ' + names.length + ' 个节目' : '结果')
     })
@@ -192,6 +225,10 @@ Page({
           { t: 'IPTV / OTT / 有线', n: first.lockRows.length, rows: first.lockRows }
         ].filter(function (g) { return g.n })
       }
+    }
+    if (this.guestMode || this.data.guest) {
+      this.setData(patch)
+      return
     }
     if (!this.data.historical) {
       if (single && first && !first.unlocked) {
@@ -269,6 +306,17 @@ Page({
     this.publish()
     this.openUnlock()
   },
+  openLockRow: function (e) {
+    var id = e.currentTarget.dataset.id
+    var delisted = false
+    ;(this.model.programs || []).forEach(function (program) {
+      program.listings.forEach(function (row) {
+        if (row.listing_id === id && row.delisted) delisted = true
+      })
+    })
+    if (delisted) return
+    this.openUnlock()
+  },
   openRow: function (e) {
     var id = e.currentTarget.dataset.id
     if (!id || !this.model) return
@@ -309,6 +357,7 @@ Page({
     })
   },
   renderQuote: function (quote, names) {
+    var self = this
     var counts = {}
     ;(this.model.programs || []).forEach(function (p) { counts[p.program_name] = p })
     var need = Number(quote.member_views_need) || (quote.items || []).length || 1
@@ -330,7 +379,17 @@ Page({
       return
     }
     var note = ''
-    if ((quote.already_unlocked || []).length) note = '已解锁、不再扣：' + quote.already_unlocked.map(view.book).join('、')
+    if (names.length === 1) {
+      var prog = counts[names[0]] || {}
+      var opened = (prog.listings || []).filter(function (row) { return row.unlocked }).length
+      var added = prog.new_count || (prog.listings || []).filter(function (row) {
+        return !row.unlocked && !row.delisted
+      }).length
+      if (opened && added) note = '已解锁的 ' + opened + ' 个平台不再收费，新增 ' + added + ' 个平台解锁 1 次'
+    }
+    if (!note && (quote.already_unlocked || []).length) {
+      note = '已解锁、不再扣：' + quote.already_unlocked.map(view.book).join('、')
+    }
     var total = Number(quote.total) || 0
     var shortfall = Number(quote.shortfall) || 0
     this.expected = quote.total
@@ -366,6 +425,9 @@ Page({
       this.loadMemberLine()
     }
     this.setData(patch)
+    api.me().then(function (me) {
+      self.setData({ frozen: !!(me && me.frozen) })
+    }, function () {})
   },
   loadMemberLine: function () {
     var self = this
@@ -391,6 +453,14 @@ Page({
   buyGem: function () {
     var self = this
     if (self.data.busy) return
+    if (self.data.frozen) {
+      ui.tell('账户因退款冻结，请联系客服')
+      return
+    }
+    if (!self.data.agreed) {
+      ui.tell('请先阅读并同意协议')
+      return
+    }
     var qty = self.data.shortfall || 1
     self.setData({ busy: true })
     buy.gems(qty).then(function (done) {
@@ -411,6 +481,10 @@ Page({
   confirmWith: function (payWith) {
     var self = this
     if (self.data.busy) return
+    if (self.data.frozen) {
+      ui.tell('账户因退款冻结，请联系客服')
+      return
+    }
     if (!self.quoteRequest) self.quoteRequest = api.requestId()
     var rid = self.quoteRequest
     self.setData({ busy: true })
@@ -434,13 +508,35 @@ Page({
   },
   download: function () {
     if (!this.searchId) return
+    if (this.data.downloadCharge) {
+      var left = Number(this.data.downloadsLeft) || 0
+      this.setData({ sheet: 'download', downloadsAfter: Math.max(0, left - 1) })
+      return
+    }
+    this.saveReport()
+  },
+  saveReport: function () {
+    var self = this
+    if (!this.searchId) return
+    self.setData({ sheet: '' })
     ui.loading(true)
     media.openDoc('/api/v3/searches/' + this.searchId + '/export', 'xlsx').then(function () {
       ui.loading(false)
+      if (self.data.downloadCharge && self.searchId) self.reload()
     }, function (error) {
       ui.loading(false)
       ui.fail(error)
     })
+  },
+  toggleAgree: function () {
+    this.setData({ agreed: !this.data.agreed })
+  },
+  openDoc: function (e) {
+    wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
+  },
+  login: function () {
+    try { wx.setStorageSync('nadou.pendingNames', this.names || []) } catch (err) {}
+    wx.navigateTo({ url: '/pages/login/index?next=search' })
   },
   again: function () {
     try { wx.setStorageSync('nadou.homeDraft', (this.names || []).join('\n')) } catch (err) {}

@@ -26,7 +26,8 @@
 <view class="pk {{item.state}}" wx:for="{{tiers}}" wx:key="id" data-id="{{item.id}}" bindtap="choose">
   <view>
     <view class="tag-row"><text class="pk-num">{{item.name}}</text><text class="chip {{item.tagTone}}" wx:if="{{item.tag}}">{{item.tag}}</text></view>
-    <view class="small">{{item.days}} 天 · 查看 {{item.view}} 次 · 下载 {{item.down}} 次</view>
+    <view class="small" wx:if="{{item.off}}">已下架档位到期后不可续费</view>
+    <view class="small" wx:else>{{item.days}} 天 · 查看 {{item.view}} 次 · 下载 {{item.down}} 次</view>
   </view>
   <view class="row">
     <view class="chip line">{{item.price}}</view>
@@ -42,10 +43,33 @@
   </view>
 </view>
 <view class="dock-space"></view>
+<view class="banner" wx:if="{{frozen}}" bindtap="service" style="position: fixed; left: 28rpx; right: 28rpx; bottom: calc(22px + env(safe-area-inset-bottom) + 250rpx); z-index: 30; margin: 0;">
+  <view>账户因退款冻结，请联系客服</view>
+  <view class="banner-go">联系客服</view>
+</view>
+<view class="agree" style="position: fixed; left: 28rpx; right: 28rpx; bottom: calc(22px + env(safe-area-inset-bottom) + 140rpx); z-index: 30; margin-top: 0;" bindtap="toggleAgree">
+  <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
+  <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
+</view>
 <view class="paybar">
   <view class="pay-l">
     <text class="pay-sub">{{paySub}}</text>
     <text class="pay-main">{{payMain}}</text>
   </view>
-  <view class="pay-go {{paying || !picked ? 'dis' : ''}}" bindtap="pay">{{paying ? '支付中' : '微信支付'}}</view>
+  <view class="pay-go {{paying || !picked || frozen || !agreed ? 'dis' : ''}}" bindtap="pay">{{paying ? '支付中' : '立即支付'}}</view>
+</view>
+<view class="sheet-mask" wx:if="{{sheet === 'upgrade'}}" bindtap="closeSheet">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet-close" bindtap="closeSheet">×</view>
+    <view class="sheet-title">确认升级</view>
+    <view class="small mb">升级按新档全价付款，点确认后再付款。</view>
+    <view class="qcard">
+      <view class="kv"><text class="k">当前档位</text><text class="strong">{{current.name}}会员</text></view>
+      <view class="kv"><text class="k">原剩余</text><text class="strong">{{daysLeft}} 天、查看 {{current.view}} 次、下载 {{current.down}} 次</text></view>
+      <view class="small" style="padding: 0 0 12rpx; color: #6B6B6B;">原{{current.name}}会员剩余 {{daysLeft}} 天、查看 {{current.view}} 次、下载 {{current.down}} 次将作废，{{upName}}会员从今天起算 {{upDays}} 天。</view>
+      <view class="kv"><text class="k">升级为</text><text class="strong">{{upName}}会员 · {{upDays}} 天</text></view>
+      <view class="kv"><text class="k">应付</text><text class="strong">{{upPrice}}</text></view>
+    </view>
+    <view class="btn" style="margin-top: 12rpx;" bindtap="doPay">确认并付款</view>
+  </view>
 </view>

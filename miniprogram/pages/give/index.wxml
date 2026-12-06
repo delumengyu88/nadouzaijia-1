@@ -5,10 +5,15 @@
   </view>
 </view>
 <view style="height: {{navHeight}}px;"></view>
+<view class="banner" wx:if="{{frozen}}" bindtap="service">
+  <view>账户因退款冻结，请联系客服</view>
+  <view class="banner-go">联系客服</view>
+</view>
 <view class="bal">
   <image class="bal-star" src="/assets/star.png" mode="aspectFit" />
   <image class="bal-spark" src="/assets/spark.png" mode="aspectFit" />
-  <view class="small">可送余额</view>
+  <view class="small">可送：{{recharge}} 个</view>
+  <view class="small">（只能用充值灵石）</view>
   <view><text class="bal-num">{{balance}}</text> 灵石</view>
   <image class="bal-gem" src="/assets/gem-lg.png" mode="aspectFit" />
 </view>
@@ -24,7 +29,7 @@
   </view>
   <view class="note ice" style="margin: 0 28rpx;">只有这个 ID 能领。24 小时没领，灵石自动退回给你。</view>
   <view class="pad" style="margin-top: 32rpx;">
-    <view class="btn {{busy ? 'dis' : ''}}" bindtap="make">{{busy ? '生成中' : '生成红包，发给对方'}}</view>
+    <view class="btn {{busy || frozen ? 'dis' : ''}}" bindtap="make">{{busy ? '生成中' : '生成红包，发给对方'}}</view>
   </view>
 </block>
 <block wx:else>

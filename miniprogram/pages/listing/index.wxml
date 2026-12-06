@@ -40,7 +40,7 @@
     <view class="kv"><text class="k">节目</text><text>{{program}}</text></view>
     <view class="kv"><text class="k">平台</text><text>{{platform}}</text></view>
     <block wx:if="{{sheet === 'source' && siblings.length}}">
-      <view class="small mt">同一平台的其他节目（本次检索已解锁），一起买每条 {{bulkPrice}}</view>
+      <view class="small mt">同一平台第 1 条 {{unitPrice}}，第 2 条起每条 {{bulkPrice}}</view>
       <view class="tier {{item.on ? 'on' : ''}}" wx:for="{{siblings}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="pickSibling">
         <view class="ck {{item.on ? 'on' : ''}}">{{item.on ? '✓' : ''}}</view>
         <view class="grow"><view class="strong">{{item.title}}</view></view>
@@ -56,6 +56,10 @@
     </block>
     <include src="../contact-fields.wxml" />
     <view class="kv" wx:if="{{sheet === 'source'}}"><text class="k">合计{{lineCount > 1 ? '（' + lineCount + ' 条）' : ''}}</text><text class="qtotal">{{totalText}}</text></view>
-    <button class="btn" style="margin-top: 16rpx;" bindtap="confirm" loading="{{busy}}" disabled="{{busy}}">微信支付 {{sheet === 'evidence' ? evidencePrice : totalText}}</button>
+    <view class="agree" bindtap="toggleAgree">
+      <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
+      <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
+    </view>
+    <button class="btn {{agreed ? '' : 'dis'}}" style="margin-top: 16rpx;" bindtap="confirm" loading="{{busy}}" disabled="{{busy || !agreed}}">微信支付 {{sheet === 'evidence' ? evidencePrice : totalText}}</button>
   </view>
 </view>

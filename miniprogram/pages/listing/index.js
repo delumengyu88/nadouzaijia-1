@@ -48,6 +48,7 @@ Page({
     siblings: [],
     lineCount: 1,
     sheet: '',
+    agreed: false,
     evidencePrice: '',
     totalText: '',
     busy: false,
@@ -222,9 +223,19 @@ Page({
     patch[key + 'Err'] = ''
     this.setData(patch)
   },
+  toggleAgree: function () {
+    this.setData({ agreed: !this.data.agreed })
+  },
+  openDoc: function (e) {
+    wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
+  },
   confirm: function () {
     var self = this
     if (self.data.busy) return
+    if (!self.data.agreed) {
+      ui.tell('请先阅读并同意协议')
+      return
+    }
     var kind = self.data.sheet
     var checked = contact.validate({ phone: self.data.phone, wechat: self.data.wechat, note: '' })
     if (!checked.ok) {

@@ -5,10 +5,10 @@ var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 
 Page({
-  data: { statusBarHeight: 20, navHeight: 64, items: [], loaded: false },
+  data: { statusBarHeight: 20, navHeight: 64, items: [], loaded: false, filter: 'all' },
   onLoad: function (query) {
-    this.unlockedOnly = query && query.unlocked === '1'
-    this.setData(nav.layout())
+    var unlocked = query && query.unlocked === '1'
+    this.setData(Object.assign(nav.layout(), { filter: unlocked ? 'unlocked' : 'all' }))
   },
   home: function () { wx.switchTab({ url: '/pages/home/index' }) },
   onShow: function () {
@@ -20,7 +20,7 @@ Page({
   },
   load: function () {
     var self = this
-    return api.searches(50, 0, self.unlockedOnly ? 1 : 0).then(function (body) {
+    return api.searches(50, 0, self.data.filter === 'unlocked' ? 1 : 0).then(function (body) {
       self.setData({
         loaded: true,
         items: (body.items || []).map(function (item) {
@@ -33,8 +33,9 @@ Page({
             label: count > 1 ? ('批量检索 · ' + count + ' 个节目') : view.book((item.names || [])[0] || '检索'),
             names: count > 1 ? (item.names || []).slice(0, 3).join('、') + (count > 3 ? ' 等' : '') : '',
             when: view.dateTime(item.searched_at) || view.monthDay(item.searched_at),
-            hitText: count > 1 ? '命中 ' + (item.hit_programs || 0) + ' 个' : (item.hit_programs ? '已命中' : '未命中'),
-            unlockedText: unlockedText
+            platforms: item.platform_count || 0,
+            unlockedText: unlockedText,
+            newText: item.new_count ? ('+' + item.new_count + ' 新增') : ''
           }
         })
       })
@@ -42,6 +43,12 @@ Page({
       self.setData({ loaded: true })
       ui.fail(error)
     })
+  },
+  setFilter: function (e) {
+    var filter = e.currentTarget.dataset.filter
+    if (filter === this.data.filter) return
+    this.setData({ filter: filter })
+    this.load()
   },
   open: function (e) {
     wx.navigateTo({ url: '/pages/result/index?id=' + e.currentTarget.dataset.id + '&history=1' })

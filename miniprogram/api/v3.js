@@ -28,8 +28,28 @@ function parseTitles(body, contentType) {
   })
 }
 
+function deviceId() {
+  var id = ''
+  try { id = wx.getStorageSync('nadou.deviceId') || '' } catch (err) { id = '' }
+  if (!id || String(id).length < 8) {
+    id = ('d' + Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9]/g, '')
+    if (id.length < 8) id = (id + 'devdevice1').slice(0, 16)
+    id = id.slice(0, 32)
+    try { wx.setStorageSync('nadou.deviceId', id) } catch (err) {}
+  }
+  return id
+}
+
 function search(names) {
   return request('/api/v3/search', { names: names }, { method: 'POST' })
+}
+
+function guestSearch(names) {
+  return request('/api/v3/search/guest', { names: names }, {
+    method: 'POST',
+    public: true,
+    header: { 'X-Device-Id': deviceId() }
+  })
 }
 
 function searches(limit, offset, unlocked) {
@@ -173,6 +193,7 @@ module.exports = {
   pricing: pricing,
   parseTitles: parseTitles,
   search: search,
+  guestSearch: guestSearch,
   searches: searches,
   unlockedPrograms: unlockedPrograms,
   searchDetail: searchDetail,

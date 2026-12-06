@@ -588,9 +588,10 @@ var joined = app.pages.join('\n')
 if (joined.indexOf('pages/member/index') === -1) fail('membership page must be registered')
 if (joined.indexOf('pages/invite/') !== -1) fail('invite pages must stay unregistered')
 var memberPage = fs.readFileSync(path.join(root, 'pages/member/index.wxml'), 'utf8')
-if (memberPage.indexOf('微信支付') === -1 || memberPage.indexOf('不自动续费') === -1 || memberPage.indexOf('到期日往后延 30 天') === -1) {
+if (memberPage.indexOf('立即支付') === -1 || memberPage.indexOf('不自动续费') === -1 || memberPage.indexOf('到期日往后延 30 天') === -1) {
   fail('member page must sell a paid 30-day tier without auto-renew')
 }
+if (memberPage.indexOf('已下架档位到期后不可续费') === -1) fail('member page must show delisted tiers cannot be renewed')
 var resultPage = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
 if (resultPage.indexOf('开通会员') === -1) fail('result page must offer 开通会员')
 
@@ -601,7 +602,7 @@ var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
 var login = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8')
 if (login.indexOf('微信一键登录') === -1 || login.indexOf('用户协议') === -1) fail('login copy')
 var shop = fs.readFileSync(path.join(root, 'pages/shop/body.wxml'), 'utf8')
-if (shop.indexOf('微信支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
+if (shop.indexOf('立即支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
 if (shop.indexOf('豆') !== -1 || shop.indexOf('申请退还') !== -1 || shop.indexOf('不过期') !== -1) {
   fail('shop must sell 灵石 and must not offer an unused-gem refund')
 }
@@ -615,6 +616,8 @@ walk(root, []).forEach(function (file) {
 })
 var listing = fs.readFileSync(path.join(root, 'pages/listing/index.wxml'), 'utf8')
 if (listing.indexOf('视频提供方来源') === -1 || listing.indexOf('委托取证') === -1) fail('listing copy')
+if (listing.indexOf('微信支付') === -1) fail('source and evidence stay on WeChat Pay')
+if (listing.indexOf('第 2 条起每条') === -1) fail('source sheet must price the first row and later rows separately')
 
 var screenCss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
 var dockRule = screenCss.match(/\.dock-space\s*\{[^}]*\}/)
