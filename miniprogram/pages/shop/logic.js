@@ -8,7 +8,7 @@ var buy = require('../../utils/buy')
 // 灵石铺：1 灵石 ¥99 按个买，三档会员（点进会员页买）。游客可以看价格，付款时才登录。
 function tierRows(list) {
   return (list || []).map(function (t) {
-    return { id: t.id, name: t.title, price: view.yuanLabel(t.amount_fen), days: t.days, view: t.view_quota, down: t.download_quota }
+    return { id: t.id, name: view.tierName(t.title), price: view.yuanLabel(t.amount_fen), days: t.days, view: t.view_quota, down: t.download_quota }
   })
 }
 

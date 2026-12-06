@@ -13,6 +13,11 @@ function yuanLabel(fen) {
   return '¥' + yuan(fen)
 }
 
+// 档位名统一去掉结尾的「会员」：后台可能填「标准」也可能填「标准会员」，页面里自己再拼「会员」，避免出现「标准会员会员」。
+function tierName(title) {
+  return String(title || '').replace(/\s*会员\s*$/, '')
+}
+
 function monthDay(value) {
   var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''))
   if (!m) return ''
@@ -416,6 +421,7 @@ function ledgerSide(kind) {
 }
 
 module.exports = {
+  tierName: tierName,
   yuan: yuan,
   yuanLabel: yuanLabel,
   monthDay: monthDay,

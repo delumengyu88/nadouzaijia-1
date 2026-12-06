@@ -25,7 +25,7 @@ function programCount(body) {
 function memberCard(st, fromPrice) {
   if (st && st.active) {
     return {
-      title: (st.tier_title || '') + '会员',
+      title: view.tierName(st.tier_title) + '会员',
       sub: '剩余查看 ' + st.views_left + ' · 下载 ' + st.downloads_left + ' · ' + view.dateTime(st.expires_at).slice(0, 10) + ' 到期',
       remind: !!st.remind,
       action: '续费'

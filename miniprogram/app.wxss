@@ -1775,3 +1775,5 @@ button.btn {
 .faq { padding: 18rpx 0; border-top: 1rpx solid #F0EFED; text-align: left; }
 .faq:first-of-type { border-top: 0; }
 .faq-q { font-size: 28rpx; font-weight: 700; color: #2F2F2F; margin-bottom: 6rpx; }
+.bal .row > button { margin-left: 0; margin-right: 0; }
+.qtotal.qrow { display: flex; align-items: center; }

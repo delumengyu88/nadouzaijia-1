@@ -367,7 +367,7 @@ Page({
     var self = this
     api.member().then(function (state) {
       if (!state || !state.active) return
-      var line = (state.tier_title || '') + '会员 · ' + view.dateTime(state.expires_at).slice(0, 10) + ' 到期'
+      var line = view.tierName(state.tier_title) + '会员 · ' + view.dateTime(state.expires_at).slice(0, 10) + ' 到期'
       self.memberLine = line
       self.setData({ 'quota.member': line })
     }, function () {})

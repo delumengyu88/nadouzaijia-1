@@ -76,7 +76,7 @@ function names(order) {
 function title(order) {
   if (isMember(order)) {
     var item = (order.items || [])[0] || {}
-    return (order.title || item.title || '') + '会员 · ' + (item.days || 30) + ' 天'
+    return view.tierName(order.title || item.title || '') + '会员 · ' + (item.days || 30) + ' 天'
   }
   if (order.kind === 'recharge') return '购买 ' + (order.qty || order.beans || 1) + ' 灵石'
   var n = names(order)

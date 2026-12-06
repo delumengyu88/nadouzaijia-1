@@ -49,7 +49,7 @@ Page({
       if (st && st.active) {
         current = {
           id: st.tier_id,
-          name: st.tier_title || '',
+          name: view.tierName(st.tier_title),
           expire: view.dateTime(st.expires_at).slice(0, 10),
           view: st.views_left,
           down: st.downloads_left
@@ -80,7 +80,7 @@ Page({
       var same = current && t.id === current.id
       return {
         id: t.id,
-        name: t.title,
+        name: view.tierName(t.title),
         price: view.yuanLabel(t.amount_fen),
         days: t.days,
         view: t.view_quota,

@@ -223,7 +223,7 @@
         <view class="kv"><text class="k">确认后剩余</text><text class="strong">{{memberAfter}} 次</text></view>
       </block>
       <block wx:else>
-        <view class="kv qsplit"><text class="k">合计消耗</text><text class="qtotal">{{totalText}}<text class="gem-dot"><image src="/assets/gem-lg.png" mode="aspectFit" /></text></text></view>
+        <view class="kv qsplit"><text class="k">合计消耗</text><view class="qtotal qrow"><text>{{totalText}}</text><view class="gem-dot"><image src="/assets/gem-lg.png" mode="aspectFit" /></view></view></view>
         <view class="kv"><text class="k">当前余额</text><text class="strong">{{balance}} 灵石</text></view>
         <view class="kv" wx:if="{{!shortfall}}"><text class="k">支付后余额</text><text class="strong">{{after}} 灵石</text></view>
         <view class="kv" wx:if="{{shortfall}}"><text class="k">还差</text><text class="chip pink">{{shortfall}} 灵石</text></view>
