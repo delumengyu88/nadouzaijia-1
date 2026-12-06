@@ -2,12 +2,14 @@ var session = require('../../api/session')
 var state = require('../../api/state')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
+var dev = require('../../utils/dev-only')
 
 Page({
-  data: { statusBarHeight: 20, headerTop: 88, agreed: false, loading: false },
+  data: { statusBarHeight: 20, headerTop: 88, agreed: false, loading: false, develop: false },
   onLoad: function (query) {
     this.next = (query && query.next) || ''
     this.setData(nav.layout())
+    this.setData({ develop: dev.isDevelop() })
   },
   onShow: function () {
     if (state.token()) this.finish()
@@ -44,6 +46,15 @@ Page({
     }, function (error) {
       self.setData({ loading: false })
       ui.fail(error)
+    })
+  },
+  acceptance: function (e) {
+    var self = this
+    var code = e.currentTarget.dataset.code
+    session.acceptanceLogin(code).then(function () {
+      self.finish()
+    }, function () {
+      ui.tell('测试登录没有打开')
     })
   }
 })

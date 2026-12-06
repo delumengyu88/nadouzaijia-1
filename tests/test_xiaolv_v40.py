@@ -4,6 +4,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 
 from nadou.config import get_settings
 from nadou.v3.errors import V3Error
@@ -269,6 +270,65 @@ def test_batch_search_runs_in_process_and_notifies_once(env, monkeypatch):  # no
     assert env.client.post(f"/api/v3/search/jobs/{job_id}/notified", headers=headers).json()["ok"]
     quiet = env.client.get("/api/v3/search/jobs?unnotified=1", headers=headers).json()
     assert all(item["job_id"] != job_id for item in quiet["items"])
+
+
+def test_acceptance_seed_refuses_until_the_switch_is_on(session, clock, monkeypatch):
+    from nadou.acceptance_seed import load, run
+    from nadou.models import User
+
+    assert run() == 2
+    monkeypatch.setenv("NADOU_ACCEPTANCE", "1")
+    monkeypatch.setenv("APP_ENV", "production")
+    get_settings.cache_clear()
+    try:
+        assert run() == 2
+    finally:
+        get_settings.cache_clear()
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("NADOU_ACCEPTANCE_ADMIN_PASSWORD", "acceptance-admin-pass")
+    monkeypatch.setenv("NADOU_ACCEPTANCE_STAFF_PASSWORD", "acceptance-staff-pass")
+    get_settings.cache_clear()
+    try:
+        load(session, clock)
+        session.commit()
+    finally:
+        get_settings.cache_clear()
+    user = session.scalar(select(User).where(User.wechat_openid == "acceptance-openid-luming"))
+    assert user is not None and user.display_name == "鹿鸣"
+    secret = session.scalar(select(Listing).where(Listing.platform_raw == "iqiyi-ott-new"))
+    assert secret is not None and secret.platform_type == "OTT"
+
+
+def test_acceptance_recharge_settles_without_wechat(env, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("NADOU_ACCEPTANCE", "1")
+    monkeypatch.setenv("APP_ENV", "local")
+    get_settings.cache_clear()
+    try:
+        _, headers = env.user("openid-v40-acc-pay")
+        created = env.client.post(
+            "/api/v3/recharge/orders",
+            headers=headers,
+            json={
+                "package_id": "gem",
+                "request_id": "req-acc-gem-0001",
+                "client_os": "android",
+                "qty": 1,
+            },
+        )
+        assert created.status_code == 200, created.text
+        assert created.json()["acceptance_settle"] is True
+        order_no = created.json()["order"]["order_no"]
+        assert created.json()["order"]["status"] == "unpaid"
+        paid = env.client.post(
+            "/api/v3/pay/acceptance-settle", headers=headers, json={"order_no": order_no}
+        )
+        assert paid.status_code == 200, paid.text
+        assert paid.json()["order"]["status"] == "paid"
+        beans = env.client.get("/api/v3/beans", headers=headers).json()
+        assert beans["balance"] == 1
+    finally:
+        monkeypatch.delenv("NADOU_ACCEPTANCE", raising=False)
+        get_settings.cache_clear()
 
 
 def test_batch_search_rejects_a_third_active_job(env):  # noqa: F811

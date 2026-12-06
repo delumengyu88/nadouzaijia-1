@@ -5,6 +5,7 @@ __pycache__/
 .mypy_cache/
 *.pyc
 .env
+.env.acceptance
 # Merchant private keys and WeChat Pay certificates. Never commit.
 *.pem
 *.key
@@ -41,3 +42,7 @@ build/
 
 # Admin web build output (built inside the Docker image)
 /src/nadou/static/admin/next/
+
+# Visual gate installs and outputs stay local.
+/tools/visual-gate/node_modules/
+/tools/visual-gate/artifacts/

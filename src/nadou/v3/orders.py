@@ -245,6 +245,12 @@ class Orders:
         self, order: V3Order, description: str, code: str | None, xpay_product_id: str | None
     ) -> dict:
         """Create the order row and the channel's client payload."""
+        from nadou.acceptance import enabled
+
+        if enabled():
+            self.session.add(order)
+            self.session.flush()
+            return {"acceptance_settle": True}
         if order.channel == "jsapi":
             config = pay.pay_config()
             if not self.user.wechat_openid:

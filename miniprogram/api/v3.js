@@ -186,6 +186,10 @@ function sync(no) {
   return request('/api/v3/orders/' + no + '/sync', {}, { method: 'POST' })
 }
 
+function acceptanceSettle(orderNo) {
+  return request('/api/v3/pay/acceptance-settle', { order_no: orderNo }, { method: 'POST' })
+}
+
 module.exports = {
   requestId: requestId,
   home: home,
@@ -219,5 +223,6 @@ module.exports = {
   evidenceOrder: evidenceOrder,
   orders: orders,
   order: order,
-  sync: sync
+  sync: sync,
+  acceptanceSettle: acceptanceSettle
 }
