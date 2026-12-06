@@ -44,9 +44,7 @@ def _seen_map(session: Session, user_id: str) -> dict[str, datetime]:
     return {row.program_name: row.seen_at for row in rows}
 
 
-def _unseen_counts(
-    session: Session, now: datetime, cutoffs: dict[str, datetime]
-) -> dict[str, int]:
+def _unseen_counts(session: Session, now: datetime, cutoffs: dict[str, datetime]) -> dict[str, int]:
     if not cutoffs:
         return {}
     data = ConfigStore.get(session, "data")
@@ -246,9 +244,7 @@ def annotate_search(session: Session, user_id: str, now: datetime, body: dict) -
     ]
     found = {}
     if ids:
-        found = {
-            row.id: row for row in session.scalars(select(Listing).where(Listing.id.in_(ids)))
-        }
+        found = {row.id: row for row in session.scalars(select(Listing).where(Listing.id.in_(ids)))}
     for block in body.get("results") or []:
         for program in block.get("programs") or []:
             name = program.get("program_name")

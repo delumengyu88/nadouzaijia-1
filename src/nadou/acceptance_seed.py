@@ -172,9 +172,7 @@ def load(session: Session, now: datetime) -> None:
 
 def _ids(session: Session, program: str, before: datetime) -> list[str]:
     rows = session.scalars(
-        select(Listing.id).where(
-            Listing.program_name == program, Listing.publish_at <= before
-        )
+        select(Listing.id).where(Listing.program_name == program, Listing.publish_at <= before)
     )
     return list(rows)
 

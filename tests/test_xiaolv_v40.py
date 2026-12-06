@@ -220,9 +220,7 @@ def test_new_non_app_platforms_stay_masked_until_paid_again(env):  # noqa: F811
     )
     env.session.add(app)
     env.session.commit()
-    page = env.client.get(
-        "/api/v3/unlocked-programs?limit=20&with_listings=1", headers=headers
-    )
+    page = env.client.get("/api/v3/unlocked-programs?limit=20&with_listings=1", headers=headers)
     assert page.status_code == 200, page.text
     assert "秘密平台甲" not in page.text
     item = next(row for row in page.json()["items"] if row["program_name"] == "狂飙")

@@ -237,9 +237,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
     ):
         user = viewer(authorization, session)
         ttl = ConfigStore.get(session, "data")["signed_url_ttl"]
-        body = announcements.current_for(
-            session, clock(), user.id if user else None, ttl
-        )
+        body = announcements.current_for(session, clock(), user.id if user else None, ttl)
         return JSONResponse(body, headers=NO_STORE)
 
     @app.post("/api/v3/announcements/{announcement_id}/seen")
