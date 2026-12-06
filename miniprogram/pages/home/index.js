@@ -45,7 +45,8 @@ Page({
     jobBar: '',
     jobMessage: '',
     jobId: '',
-    jobSearchId: ''
+    jobSearchId: '',
+    recent: []
   },
   onShow: function () {
     nav.syncTab(this, 2)
@@ -186,6 +187,25 @@ Page({
   },
   openSearch: function () {
     this.cover({ searchOn: true })
+    this.loadRecent()
+  },
+  loadRecent: function () {
+    var self = this
+    if (!guard.loggedIn()) return
+    api.searches(8, 0, 0).then(function (body) {
+      var recent = []
+      ;(body.items || []).forEach(function (item) {
+        var names = item.names || []
+        if (names.length === 1 && names[0] && recent.indexOf(names[0]) < 0) recent.push(names[0])
+      })
+      self.setData({ recent: recent.slice(0, 4) })
+    }, function () {})
+  },
+  useRecent: function (e) {
+    var name = e.currentTarget.dataset.name || ''
+    if (!name) return
+    this.setData({ keyword: name })
+    this.go()
   },
   closeSearch: function () {
     this.cover({ searchOn: false })
@@ -384,7 +404,7 @@ Page({
       })
       if (running) self._jobTimer = setTimeout(function () { self.watchJobs() }, 2000)
       if (done) {
-        if (self.data.noticeOn) self._pendingJob = done
+        if (self.data.noticeOn || (self._shotQuiet && self._shotMode !== 'toast')) self._pendingJob = done
         else self.showJob(done)
       } else if (failed) {
         if (self.data.noticeOn) self._pendingJob = failed
@@ -404,6 +424,7 @@ Page({
     })
   },
   prepareShot: function (mode) {
+    this._shotMode = mode
     this._shotQuiet = mode !== 'notice'
     if (mode === 'notice') {
       this._pendingJob = null
@@ -438,7 +459,8 @@ Page({
       })
       return
     }
-    this.cover({ searchOn: false, sheet: false, noticeOn: false, privacyShot: false })
+    this._shotMode = mode
+    this.cover({ searchOn: false, sheet: false, noticeOn: false, privacyShot: false, jobBar: mode === 'toast' ? this.data.jobBar : '' })
     if (mode === 'toast') this.watchJobs()
   },
   ackNotice: function () {

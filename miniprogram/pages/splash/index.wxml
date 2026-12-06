@@ -1,4 +1,4 @@
-<view class="splash">
+<view class="splash" style="padding-top: {{top}}px;">
   <view class="copy">
     <text class="brand">小律飞刀</text>
     <text class="slogan">侵权线索，</text>

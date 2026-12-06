@@ -98,8 +98,31 @@ function pageUrl(state) {
   return url + (url.includes('?') ? '&' : '?') + extra.join('&')
 }
 
+async function goTo(mini, url) {
+  let last = '没有打开'
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await mini.evaluate(function (target) {
+        wx.reLaunch({ url: target })
+      }, url)
+      await sleep(700 + attempt * 400)
+      const page = await mini.currentPage()
+      if (page && (!page.path || url.indexOf(page.path) !== -1 || url.indexOf(String(page.path).replace(/^\//, '')) !== -1)) {
+        return page
+      }
+      if (page) return page
+      last = 'currentPage 为空'
+    } catch (err) {
+      last = err && err.message ? err.message : String(err)
+      console.error('打开重试', attempt, url, last)
+      await sleep(1000)
+    }
+  }
+  throw new Error('打不开 ' + url + '：' + last)
+}
+
 async function openPage(mini, state) {
-  return mini.reLaunch(pageUrl(state))
+  return goTo(mini, pageUrl(state))
 }
 
 function wsEndpoint() {
@@ -162,22 +185,26 @@ async function invoke(mini, method, arg) {
   }
 }
 
+async function logout(mini) {
+  const page = await goTo(mini, '/pages/me/index')
+  await page.waitFor(400)
+  const button = await page.$('.shot-logout')
+  if (button) await button.tap()
+  else await invoke(mini, 'clearTestSession')
+  try { await mini.callWxMethod('removeStorageSync', 'nadou.session.v1') } catch (err) {}
+  await sleep(400)
+}
+
 async function ensurePersona(mini, persona, current) {
-  if (!persona || persona === '-') return current
   const code = PERSONA[persona]
-  if (code === undefined) return current
-  if (!code) {
-    if (current === '') return current
-    const page = await mini.reLaunch('/pages/me/index')
-    await page.waitFor(500)
-    const button = await page.$('.shot-logout')
-    if (button) await button.tap()
-    else await invoke(mini, 'clearTestSession')
-    await sleep(500)
+  const guest = !persona || persona === '-' || persona === '游客' || code === ''
+  if (guest) {
+    if (current !== '') await logout(mini)
     return ''
   }
+  if (code === undefined) return current
   if (current === code) return current
-  const page = await mini.reLaunch('/pages/login/index')
+  const page = await goTo(mini, '/pages/login/index')
   await page.waitFor(500)
   const button = await page.$('.shot-' + code)
   if (button) await button.tap()
@@ -193,19 +220,19 @@ async function primeStorage(mini, state) {
 
 async function discoverListing(mini) {
   await mini.callWxMethod('setStorageSync', 'nadou.searchesFilter', 'unlocked')
-  const page = await mini.reLaunch('/pages/searches/index')
+  const page = await goTo(mini, '/pages/searches/index')
   await page.waitFor(1200)
   const id = await invoke(mini, 'firstListingId')
   if (!id) throw new Error('没有找到可截图的线索详情，请确认鹿鸣已解锁节目')
-  return mini.reLaunch('/pages/listing/index?id=' + id)
+  return goTo(mini, '/pages/listing/index?id=' + id)
 }
 
 async function discoverHistory(mini) {
-  const page = await mini.reLaunch('/pages/searches/index')
+  const page = await goTo(mini, '/pages/searches/index')
   await page.waitFor(1200)
   const id = await invoke(mini, 'firstSearchId')
   if (!id) throw new Error('没有检索记录，历史结果页无法打开')
-  return mini.reLaunch('/pages/result/index?id=' + id + '&history=1')
+  return goTo(mini, '/pages/result/index?id=' + id + '&history=1')
 }
 
 function cropFrame(img) {
@@ -276,7 +303,14 @@ function normalizeFile(file, state) {
   const raw = img.width + 'x' + img.height
   img = cropFrame(img)
   if (img.width !== 750) img = scaleWidth(img, 750)
-  if (state && state.height && Math.abs(img.height - state.height) <= 4) img = padHeight(img, state.height)
+  if (state && state.height && !state.long && img.height > state.height + 4) {
+    const PNG = require('pngjs').PNG
+    const cut = new PNG({ width: img.width, height: state.height })
+    img.data.copy(cut.data, 0, 0, state.height * img.width * 4)
+    img = cut
+  } else if (state && state.height && Math.abs(img.height - state.height) <= 4) {
+    img = padHeight(img, state.height)
+  }
   fs.writeFileSync(file, PNG.sync.write(img))
   console.log('norm', raw, '->', img.width + 'x' + img.height)
 }
@@ -390,7 +424,7 @@ async function main() {
     : states
   const opened = await openMini(automator)
   const mini = opened.mini
-  let persona = null
+  let persona = 'unknown'
   try {
     const system = await mini.systemInfo()
     reportDevice(system)

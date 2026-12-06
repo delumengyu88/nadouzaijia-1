@@ -55,7 +55,8 @@
         <view class="hit in-pg" wx:for="{{item.freeRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
           <view class="shot"><image wx:if="{{row.shot}}" src="{{row.shot}}" mode="aspectFill" /></view>
           <view class="grow"><view class="menu-name">{{row.name}}</view><view class="small" wx:if="{{row.first}}">上架 {{row.first}}</view></view>
-          <text class="chev" wx:if="{{row.unlocked}}">›</text>
+          <xl-tag wx:if="{{row.is_new && !row.delisted}}" tone="new" label="新增" />
+          <text class="chev" wx:else>›</text>
         </view>
         <view class="sec-hd in-pg" wx:if="{{item.lockRows.length}}"><text class="t">IPTV / OTT / 有线</text></view>
         <view class="hit in-pg" wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">

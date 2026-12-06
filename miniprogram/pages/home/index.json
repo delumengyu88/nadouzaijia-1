@@ -8,6 +8,7 @@
     "notice-card": "/components/notice-card/index",
     "top-bar": "/components/top-bar/index",
     "xl-button": "/components/button/index",
+    "xl-chip": "/components/chip/index",
     "xl-tag": "/components/tag/index"
   },
   "enablePullDownRefresh": true

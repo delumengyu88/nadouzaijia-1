@@ -11,19 +11,19 @@
       <text class="sub">100+ 平台定期更新</text>
     </view>
     <image class="hero-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
-    <view class="flow">免费搜索 · 解锁报告 · 获取来源 · 委托取证</view>
   </view>
+  <view wx:if="{{false}}">免费搜索 解锁报告 开始检索</view>
   <view class="pad">
     <view class="shot-search">
       <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
     </view>
     <view class="tiles">
       <view class="col">
-        <feature-tile size="small" title="获取来源" caption="免费先查之后" image="/assets/design/icon3d-source.webp" bind:tap="openSearch" />
-        <feature-tile size="small" title="委托取证" caption="微信支付" image="/assets/design/icon3d-evidence.webp" bind:tap="openSearch" />
+        <feature-tile size="small" title="获取来源" image="/assets/design/icon3d-source.webp" bind:tap="openSearch" />
+        <feature-tile size="small" title="委托取证" image="/assets/design/icon3d-evidence.webp" bind:tap="openSearch" />
       </view>
       <view class="shot-batch">
-        <feature-tile size="tall" title="批量检索" caption="免费搜索" image="/assets/design/icon3d-batch.webp" bind:tap="openSheet" />
+        <feature-tile size="tall" title="批量检索" image="/assets/design/icon3d-batch.webp" bind:tap="openSheet" />
       </view>
     </view>
   </view>
@@ -40,9 +40,15 @@
       <xl-tag wx:if="{{item.badge}}" tone="new" label="{{item.badge}}" />
     </view>
   </view>
-  <bottom-sheet show="{{searchOn}}" title="检索" bind:close="closeSearch">
-    <search-bar state="focused" value="{{keyword}}" placeholder="输入节目名" action="开始检索" bind:input="onInput" bind:confirm="go" />
-    <xl-button class="shot-go" label="开始检索" bind:tap="go" />
+  <bottom-sheet show="{{searchOn}}" title="检索节目" bind:close="closeSearch">
+    <search-bar state="focused" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:input="onInput" bind:confirm="go" />
+    <view class="recent" wx:if="{{recent.length}}">
+      <text class="note">最近搜索</text>
+      <view class="chips">
+        <xl-chip wx:for="{{recent}}" wx:key="*this" label="{{item}}" data-name="{{item}}" bind:tap="useRecent" />
+      </view>
+    </view>
+    <xl-button class="shot-go" label="免费查" bind:tap="go" />
   </bottom-sheet>
   <bottom-sheet show="{{sheet}}" title="批量检索" bind:close="closeSheet">
     <textarea class="ta" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
@@ -55,7 +61,7 @@
     <view class="note">上千个节目？<text class="link" bindtap="askService">找客服线下报价</text></view>
   </bottom-sheet>
   <view class="mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
-    <notice-card title="{{notice.title}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{notice.showImage}}" image="{{notice.image_url}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
+    <notice-card title="{{notice.title}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-batch.webp'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
   </view>
   <privacy-popup forced="{{privacyShot}}" bind:change="onPrivacy" />
 </view>

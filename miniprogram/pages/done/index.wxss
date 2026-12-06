@@ -1,1 +1,73 @@
-page { background: transparent; }
+@import "../../styles/tokens.wxss";
+
+.done {
+  min-height: 100vh;
+  box-sizing: border-box;
+  background: var(--gradient-hero);
+  padding: 0 var(--space-page-x) calc(var(--size-tabbar) + env(safe-area-inset-bottom));
+}
+.runner {
+  display: block;
+  width: var(--size-illust-empty);
+  height: var(--size-illust-empty);
+  margin: var(--space-4) auto var(--space-4);
+}
+.card {
+  background: var(--color-bg-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
+  padding: var(--space-6) var(--space-5);
+}
+.ok {
+  width: var(--size-button-height-sm);
+  height: var(--size-button-height-sm);
+  margin: 0 auto var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-success-subtle);
+  color: var(--color-success-default);
+  text-align: center;
+  line-height: var(--size-button-height-sm);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-bold);
+}
+.h {
+  display: block;
+  text-align: center;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-title-lg);
+  font-weight: var(--font-weight-bold);
+}
+.lead {
+  display: block;
+  margin-top: var(--space-2);
+  text-align: center;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-footnote);
+}
+.line {
+  height: var(--size-border-hairline);
+  margin: var(--space-5) 0 var(--space-3);
+  background: var(--color-border-default);
+}
+.kv { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; }
+.k { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
+.v { color: var(--color-text-primary); font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); }
+.bar {
+  position: fixed;
+  left: var(--space-page-x);
+  right: var(--space-page-x);
+  bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+  display: flex;
+  gap: var(--space-3);
+}
+.ghost, .main {
+  flex: 1;
+  height: var(--size-button-height);
+  line-height: var(--size-button-height);
+  text-align: center;
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-bold);
+}
+.ghost { background: var(--color-bg-surface); color: var(--color-text-primary); }
+.main { background: var(--color-brand-primary); color: var(--color-text-on-dark); }

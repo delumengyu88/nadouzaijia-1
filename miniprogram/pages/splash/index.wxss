@@ -1,15 +1,14 @@
 @import "../../styles/tokens.wxss";
 
 .splash {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  position: relative;
+  height: 100vh;
+  overflow: hidden;
   box-sizing: border-box;
-  padding: var(--space-7) 0 0;
   background: var(--gradient-hero);
 }
-.copy { padding: 0 var(--space-page-x); }
+.copy { position: relative; z-index: 1; padding: 0 var(--space-page-x); }
+.brand, .slogan, .sub { display: block; }
 .brand {
   color: var(--color-text-on-dark);
   font-size: var(--font-size-title-lg);
@@ -27,4 +26,10 @@
   color: var(--color-text-on-dark-secondary);
   font-size: var(--font-size-footnote);
 }
-.runner { width: 100%; margin-top: var(--space-6); }
+.runner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 78%;
+  max-height: 52vh;
+}

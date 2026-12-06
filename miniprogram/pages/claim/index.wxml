@@ -1,25 +1,19 @@
-<nav-bar type="secondary" title="领取" bind:back="back" bind:home="home" />
-<view class="done-page">
-  <view class="ghost">GIFT</view>
-  <image class="deco-star" style="left: 36rpx; top: 280rpx;" src="/assets/star.png" mode="aspectFit" />
-  <image class="deco-spark" style="right: 48rpx; top: 220rpx;" src="/assets/spark.png" mode="aspectFit" />
-  <block wx:if="{{ready}}">
-    <image class="claim-gem bob {{off ? 'off' : ''}}" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
-    <view class="sub" style="margin-top: 24rpx;">{{from}}送你的灵石红包</view>
-    <view class="h1" style="margin-top: 8rpx;"><text class="mark {{off ? 'off' : ''}}">{{amount}} 灵石</text></view>
-    <view class="h2" style="margin-top: 24rpx;">{{headline}}</view>
-    <view class="small mt">{{note}}</view>
-    <view style="width: 100%; height: 160rpx; padding-bottom: calc(34px + env(safe-area-inset-bottom)); box-sizing: content-box;"></view>
-    <view class="done-bar claim-safe">
-      <view class="btn lite" wx:if="{{secondary}}" bindtap="second">{{secondary}}</view>
-      <button class="btn main" wx:if="{{shareAgain}}" open-type="share">{{primary}}</button>
-      <view class="btn main {{busy ? 'dis' : ''}}" wx:else bindtap="primary">{{busy ? '领取中' : primary}}</view>
-    </view>
-  </block>
-  <block wx:elif="{{error}}">
-    <image class="claim-gem off" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
-    <view class="h2" style="margin-top: 24rpx;">{{error}}</view>
-    <view style="width: 100%; height: 160rpx; padding-bottom: calc(34px + env(safe-area-inset-bottom)); box-sizing: content-box;"></view>
-    <view class="done-bar claim-safe"><view class="btn main" bindtap="home">返回首页</view></view>
-  </block>
+<nav-bar type="dark" title="" bind:back="back" bind:home="home" />
+<view class="claim">
+  <image class="runner" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+  <view class="card" wx:if="{{ready}}">
+    <text class="from">{{from}}送你的灵石红包</text>
+    <text class="amount">{{amount}} 灵石</text>
+    <text class="note">{{note}}</text>
+    <text class="headline" wx:if="{{headline && headline !== '这是给你的红包'}}">{{headline}}</text>
+  </view>
+  <view class="card" wx:elif="{{error}}">
+    <text class="headline">{{error}}</text>
+  </view>
+  <view class="bar">
+    <view class="ghost" wx:if="{{secondary}}" bindtap="second">{{secondary}}</view>
+    <button class="main share" wx:if="{{shareAgain}}" open-type="share">{{primary}}</button>
+    <view class="main" wx:elif="{{ready}}" bindtap="primary">{{busy ? '领取中' : primary}}</view>
+    <view class="main" wx:else bindtap="home">返回首页</view>
+  </view>
 </view>

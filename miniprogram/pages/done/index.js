@@ -19,7 +19,7 @@ Page({
     box.orderNo = query.no || ''
     box.kind = query.kind || 'source'
     box.support = contact.presentSupport(contact.readSupport())
-    box.lead = box.kind === 'evidence' ? '客服会通过企业微信联系你' : '查到后会通知你，结果在订单里看'
+    box.lead = box.kind === 'evidence' ? '客服会通过企业微信联系你' : '查到后通知你'
     this.setData(box)
     var self = this
     if (box.orderNo) {

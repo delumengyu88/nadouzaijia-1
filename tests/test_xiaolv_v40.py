@@ -329,6 +329,61 @@ def test_acceptance_recharge_settles_without_wechat(env, monkeypatch):  # noqa: 
         get_settings.cache_clear()
 
 
+def test_acceptance_seed_search_marks_the_new_app_row(env, monkeypatch):  # noqa: F811
+    """验收种子里，解锁之后新上的腾讯视频 APP 在检索详情里 is_new 为真，已读之后标签仍在。"""
+    from nadou.acceptance_seed import load
+
+    monkeypatch.setenv("NADOU_ACCEPTANCE", "1")
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("NADOU_ACCEPTANCE_ADMIN_PASSWORD", "acceptance-admin-pass")
+    monkeypatch.setenv("NADOU_ACCEPTANCE_STAFF_PASSWORD", "acceptance-staff-pass")
+    get_settings.cache_clear()
+    try:
+        load(env.session, env.clock.now)
+        env.session.commit()
+        logged = env.client.post("/api/v1/auth/acceptance-login", json={"code": "luming"})
+        assert logged.status_code == 200, logged.text
+        headers = {"Authorization": "Bearer " + logged.json()["token"]}
+        page = env.client.get("/api/v3/unlocked-programs?limit=20&with_listings=1", headers=headers)
+        assert page.status_code == 200, page.text
+        item = next(row for row in page.json()["items"] if row["program_name"] == "小当家")
+        named = [
+            row
+            for row in item["listings"]
+            if row.get("is_new") and row.get("platform_name") == "腾讯视频APP"
+        ]
+        assert named, item["listings"]
+        detail = env.client.get(f"/api/v3/searches/{item['search_id']}", headers=headers)
+        assert detail.status_code == 200, detail.text
+        listings = [
+            row
+            for block in detail.json()["results"]
+            for program in block["programs"]
+            if program.get("program_name") == "小当家"
+            for row in program.get("listings") or []
+        ]
+        flagged = [
+            row
+            for row in listings
+            if row.get("is_new") and row.get("platform_name") == "腾讯视频APP"
+        ]
+        assert flagged, listings
+        seen = env.client.post(f"/api/v3/searches/{item['search_id']}/seen", headers=headers)
+        assert seen.status_code == 200, seen.text
+        again = env.client.get(f"/api/v3/searches/{item['search_id']}", headers=headers).json()
+        still = [
+            row
+            for block in again["results"]
+            for program in block["programs"]
+            if program.get("program_name") == "小当家"
+            for row in program.get("listings") or []
+            if row.get("is_new") and row.get("platform_name") == "腾讯视频APP"
+        ]
+        assert still, again
+    finally:
+        get_settings.cache_clear()
+
+
 def test_batch_search_rejects_a_third_active_job(env):  # noqa: F811
     user, headers = env.user("openid-v40-busy")
     now = env.clock.now

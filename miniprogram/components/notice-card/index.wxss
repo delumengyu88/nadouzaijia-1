@@ -1,7 +1,7 @@
 @import "../../styles/token-host.wxss";
 
-.card{width:var(--size-sheet);background:var(--color-bg-surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-3);padding:var(--space-6);box-sizing:border-box;display:flex;flex-direction:column;gap:var(--space-3);}
-.art{width:var(--size-illust-md);height:var(--size-illust-md);align-self:center;}
+.card{position:relative;width:var(--size-sheet);background:var(--color-bg-surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-3);padding:var(--space-6);box-sizing:border-box;display:flex;flex-direction:column;gap:var(--space-3);}
+.art{position:absolute;right:var(--space-4);top:calc(var(--size-illust-md) * -1);width:var(--size-illust-lg);height:var(--size-illust-lg);}
 .art.ph{display:flex;align-items:center;justify-content:center;background:var(--color-brand-subtle);border-radius:var(--radius-md);}
 .title{font-size:var(--font-size-title-lg);font-weight:var(--font-weight-bold);color:var(--color-text-primary);}
 .body{font-size:var(--font-size-body);color:var(--color-text-secondary);line-height:var(--font-line-height-body);}

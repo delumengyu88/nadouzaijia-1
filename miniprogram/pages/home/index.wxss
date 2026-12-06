@@ -3,9 +3,11 @@
 .hero {
   position: relative;
   background: var(--gradient-hero);
-  padding: var(--space-6) var(--space-page-x) var(--space-7);
+  padding: var(--space-4) var(--space-page-x) var(--space-5);
   overflow: hidden;
 }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.recent { display: flex; flex-direction: column; gap: var(--space-2); }
 .hero-mascot {
   position: absolute;
   right: 0;
@@ -32,17 +34,12 @@
   color: var(--color-text-on-dark-secondary);
   font-size: var(--font-size-footnote);
 }
-.flow {
-  margin-top: var(--space-3);
-  color: var(--color-text-on-dark-secondary);
-  font-size: var(--font-size-footnote);
-}
-.pad { padding: var(--space-page-x); display: flex; flex-direction: column; gap: var(--space-4); }
-.tiles { display: flex; gap: var(--space-4); }
-.col { flex: 1; display: flex; flex-direction: column; gap: var(--space-4); }
+.pad { padding: var(--space-3) var(--space-page-x); display: flex; flex-direction: column; gap: var(--space-3); }
+.tiles { display: flex; gap: var(--space-3); }
+.col { flex: 1; display: flex; flex-direction: column; gap: var(--space-3); }
 .card {
-  margin: 0 var(--space-page-x) var(--space-4);
-  padding: var(--space-5);
+  margin: 0 var(--space-page-x) var(--space-3);
+  padding: var(--space-4);
   background: var(--color-bg-surface);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-1);

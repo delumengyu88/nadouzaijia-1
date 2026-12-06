@@ -8,6 +8,6 @@
 .title{font-size:var(--font-size-title);font-weight:var(--font-weight-bold);color:var(--color-text-primary);}
 .caption{display:block;margin-top:var(--space-2);font-size:var(--font-size-footnote);color:var(--color-text-tertiary);}
 .art{position:absolute;right:var(--space-3);bottom:var(--space-3);}
-.pic{position:absolute;right:0;bottom:0;width:var(--size-illust-sm);height:var(--size-illust-sm);}
-.size-tall .pic{width:var(--size-illust-lg);height:var(--size-illust-empty);}
+.pic{position:absolute;right:var(--space-2);bottom:var(--space-2);width:var(--size-illust-md);height:var(--size-illust-md);}
+.size-tall .pic{width:var(--size-illust-empty);height:var(--size-illust-empty);}
 .state-disabled .title{color:var(--color-text-placeholder);}

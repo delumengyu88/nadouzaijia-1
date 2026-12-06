@@ -1,30 +1,18 @@
-<nav-bar type="secondary" title="已提交" bind:back="back" bind:home="home" />
-<view class="done-page">
-  <view class="ghost">DONE</view>
-  <image class="deco-star" style="left: 36rpx; top: 280rpx;" src="/assets/star.png" mode="aspectFit" />
-  <image class="deco-spark" style="right: 48rpx; top: 220rpx;" src="/assets/spark.png" mode="aspectFit" />
-  <image class="deco-star" style="right: 24rpx; top: 420rpx; width: 44rpx; height: 44rpx;" src="/assets/star.png" mode="aspectFit" />
-  <image class="mascot bob" style="margin-top: 180rpx;" src="/assets/design/mascot-front.webp" mode="aspectFit" />
-  <view class="h1" style="margin-top: 16rpx;"><text class="mark">已提交</text></view>
-  <view class="sub mt">{{lead}}</view>
-  <view class="done-info" wx:if="{{rows.length}}">
-    <view class="kv" wx:for="{{rows}}" wx:key="k"><text class="k">{{item.k}}</text><text class="strong">{{item.v}}</text></view>
-  </view>
-  <view class="support-card" wx:if="{{support.ready}}">
-    <image wx:if="{{support.qr}}" class="support-qr" src="{{support.qr}}" mode="aspectFit" show-menu-by-longpress="{{true}}" />
-    <view class="small" wx:if="{{support.qrNote}}">{{support.qrNote}}</view>
-    <button wx:if="{{support.showContact}}" class="btn main support-contact" open-type="contact">联系客服</button>
-    <view wx:elif="{{support.chat}}" class="btn main support-contact" bindtap="openKf">联系客服</view>
-    <view class="small" wx:if="{{support.workHours}}">{{support.workHours}}</view>
-    <view class="small" wx:if="{{support.replyNote}}">{{support.replyNote}}</view>
-    <view class="support-faq" wx:for="{{support.faq}}" wx:key="q">
-      <view class="support-q">{{item.q}}</view>
-      <view class="small" wx:if="{{item.a}}">{{item.a}}</view>
+<nav-bar type="dark" title="" bind:back="back" bind:home="home" />
+<view class="done">
+  <image class="runner" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+  <view class="card">
+    <view class="ok">✓</view>
+    <text class="h">已提交</text>
+    <text class="lead">{{lead}}</text>
+    <view class="line"></view>
+    <view class="kv" wx:for="{{rows}}" wx:key="k">
+      <text class="k">{{item.k}}</text>
+      <text class="v">{{item.v}}</text>
     </view>
   </view>
-  <view wx:if="{{support.ready}}" style="width: 100%; height: 160rpx; padding-bottom: calc(34px + env(safe-area-inset-bottom)); box-sizing: content-box;"></view>
-  <view class="done-bar">
-    <view class="btn lite" bindtap="home">返回首页</view>
-    <view class="btn main" bindtap="records">查看订单</view>
+  <view class="bar">
+    <view class="ghost" bindtap="home">返回首页</view>
+    <view class="main" bindtap="records">查看订单</view>
   </view>
 </view>
