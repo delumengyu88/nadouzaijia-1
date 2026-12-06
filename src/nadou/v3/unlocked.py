@@ -222,7 +222,7 @@ def annotate_search(session: Session, user_id: str, now: datetime, body: dict) -
             ProgramUnlock.program_name.in_(names),
             ProgramUnlock.search_id != "",
         )
-        .order_by(ProgramUnlock.created_at.desc())
+        .order_by(ProgramUnlock.created_at.asc())
     ):
         unlocks.setdefault(row.program_name, row.created_at)
     ids = [

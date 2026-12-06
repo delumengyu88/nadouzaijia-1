@@ -20,20 +20,26 @@ Page({
     box.kind = query.kind || 'source'
     box.support = contact.presentSupport(contact.readSupport())
     box.lead = box.kind === 'evidence' ? '客服会通过企业微信联系你' : '查到后通知你'
+    box.rows = [
+      { k: '平台', v: '' },
+      { k: '实付', v: '' },
+      { k: '订单号', v: box.orderNo }
+    ]
     this.setData(box)
     var self = this
     if (box.orderNo) {
       api.order(box.orderNo).then(function (order) {
-        var rows = []
         var n = text.names(order)
-        if (order.kind === 'evidence' && order.tier_title) rows.push({ k: '时效', v: order.tier_title })
-        else if (n.platforms.length) rows.push({ k: '平台', v: n.platforms.join('、') })
-        rows.push({ k: '实付', v: view.yuanLabel(order.amount_fen) })
-        rows.push({ k: '订单号', v: order.order_no })
-        self.setData({ rows: rows })
-      }, function () {
-        self.setData({ rows: [{ k: '订单号', v: box.orderNo }] })
-      })
+        var platform = n.platforms.join('、') || order.program_name || ''
+        if (order.kind === 'evidence' && order.tier_title) platform = order.tier_title
+        self.setData({
+          rows: [
+            { k: '平台', v: platform },
+            { k: '实付', v: view.yuanLabel(order.amount_fen) },
+            { k: '订单号', v: order.order_no }
+          ]
+        })
+      }, function () {})
     }
   },
   home: function () { nav.home() },

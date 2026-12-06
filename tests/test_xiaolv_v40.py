@@ -368,6 +368,28 @@ def test_acceptance_seed_search_marks_the_new_app_row(env, monkeypatch):  # noqa
             if row.get("is_new") and row.get("platform_name") == "腾讯视频APP"
         ]
         assert flagged, listings
+        from nadou.v3.models import ProgramUnlock
+
+        env.clock.advance(timedelta(days=1))
+        env.session.add(
+            ProgramUnlock(
+                user_id=logged.json()["user"]["id"],
+                program_name="小当家",
+                search_id="acceptance-later-unlock",
+                created_at=env.clock.now,
+            )
+        )
+        env.session.commit()
+        later = env.client.get(f"/api/v3/searches/{item['search_id']}", headers=headers).json()
+        still_new = [
+            row
+            for block in later["results"]
+            for program in block["programs"]
+            if program.get("program_name") == "小当家"
+            for row in program.get("listings") or []
+            if row.get("is_new") and row.get("platform_name") == "腾讯视频APP"
+        ]
+        assert still_new, later
         seen = env.client.post(f"/api/v3/searches/{item['search_id']}/seen", headers=headers)
         assert seen.status_code == 200, seen.text
         again = env.client.get(f"/api/v3/searches/{item['search_id']}", headers=headers).json()

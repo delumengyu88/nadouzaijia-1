@@ -11,14 +11,15 @@
 .brand, .slogan, .sub { display: block; }
 .brand {
   color: var(--color-text-on-dark);
-  font-size: var(--font-size-title-lg);
+  font-size: var(--font-size-display);
   font-weight: var(--font-weight-bold);
 }
 .slogan {
-  margin-top: var(--space-5);
+  margin-top: var(--space-4);
   color: var(--color-text-on-dark);
-  font-size: var(--font-size-title-lg);
+  font-size: var(--font-size-number);
   font-weight: var(--font-weight-bold);
+  line-height: var(--font-line-height-tight);
 }
 .slogan.line { margin-top: 0; }
 .sub {
@@ -30,6 +31,6 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 78%;
-  max-height: 52vh;
+  width: 92%;
+  max-height: 64vh;
 }

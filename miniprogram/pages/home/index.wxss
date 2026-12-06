@@ -11,10 +11,11 @@
 .hero-mascot {
   position: absolute;
   right: 0;
-  top: var(--space-4);
-  width: var(--size-illust-empty);
-  height: var(--size-illust-empty);
+  top: 0;
+  width: 52%;
+  height: 28vh;
 }
+.hero-search { margin-top: var(--space-5); }
 .copy { position: relative; }
 .brand {
   color: var(--color-text-on-dark);

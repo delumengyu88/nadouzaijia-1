@@ -219,11 +219,21 @@ async function primeStorage(mini, state) {
 }
 
 async function discoverListing(mini) {
+  const fixed = await goTo(mini, '/pages/listing/index?id=acc-bj-cable')
+  let missing = 'wait'
+  for (let i = 0; i < 6 && missing === 'wait'; i++) {
+    await fixed.waitFor(400)
+    missing = await invoke(mini, 'shotMissing')
+  }
+  if (!missing) return fixed
   await mini.callWxMethod('setStorageSync', 'nadou.searchesFilter', 'unlocked')
   const page = await goTo(mini, '/pages/searches/index')
-  await page.waitFor(1200)
-  const id = await invoke(mini, 'firstListingId')
-  if (!id) throw new Error('没有找到可截图的线索详情，请确认鹿鸣已解锁节目')
+  let id = ''
+  for (let i = 0; i < 8 && !id; i++) {
+    await page.waitFor(500)
+    id = await invoke(mini, 'firstListingId')
+  }
+  if (!id) throw new Error('没有找到可截图的线索详情。新验收库用 acc-bj-cable，旧库请先打开线索页已解锁再截。')
   return goTo(mini, '/pages/listing/index?id=' + id)
 }
 
@@ -297,10 +307,20 @@ function padHeight(img, height) {
   return out
 }
 
+function cropPathBar(img) {
+  const strip = Math.min(32, Math.floor(img.height * 0.045))
+  if (strip < 8) return img
+  const PNG = require('pngjs').PNG
+  const out = new PNG({ width: img.width, height: img.height - strip })
+  img.data.copy(out.data, 0, 0, out.height * img.width * 4)
+  return out
+}
+
 function normalizeFile(file, state) {
   const PNG = require('pngjs').PNG
   let img = PNG.sync.read(fs.readFileSync(file))
   const raw = img.width + 'x' + img.height
+  img = cropPathBar(img)
   img = cropFrame(img)
   if (img.width !== 750) img = scaleWidth(img, 750)
   if (state && state.height && !state.long && img.height > state.height + 4) {

@@ -62,6 +62,7 @@ def load(session: Session, now: datetime) -> None:
     if session.scalar(select(User.id).where(User.wechat_openid == PERSONAS["luming"])):
         _pin_personas(session)
         _ensure_claim_gift(session, now)
+        _ensure_source_line(session)
         return
     luming = _user(session, PERSONAS["luming"], "鹿鸣", now)
     fresh = _user(session, PERSONAS["fresh"], "新用户", now + timedelta(seconds=1))
@@ -75,7 +76,7 @@ def load(session: Session, now: datetime) -> None:
     fresh_at = now - timedelta(hours=1)
     _listing(session, "小当家", "腾讯视频APP", "APP", "tx-app", old, old)
     _listing(session, "小当家", "广东移动IPTV", "IPTV", "gd-iptv", old, old)
-    _listing(session, "小当家", "北京歌华有线", "有线", "bj-cable", old, old)
+    _listing(session, "小当家", "北京歌华有线", "有线", "bj-cable", old, old, "acc-bj-cable")
     app_new = _listing(session, "小当家", "腾讯视频APP", "APP", "tx-app-new", fresh_at, fresh_at)
     ott_new = _listing(
         session, "小当家", "银河奇异果OTT", "OTT", "iqiyi-ott-new", fresh_at, fresh_at
@@ -175,6 +176,13 @@ def load(session: Session, now: datetime) -> None:
     _ensure_claim_gift(session, now)
 
 
+def _ensure_source_line(session: Session) -> None:
+    order = session.get(V3Order, "ACC-SRC-1")
+    if order is None or order.items:
+        return
+    order.items = [{"program_name": "小当家", "platform_name": "北京歌华有线"}]
+
+
 def _pin_personas(session: Session) -> None:
     """固定验收号，赠送页可以用 SENH10003 打开林禾。不覆盖别人已经占用的号。"""
     for key, number in (("luming", 10001), ("fresh", 10002), ("lin", 10003)):
@@ -269,9 +277,10 @@ def _listing(
     raw: str,
     seen: datetime,
     publish_at: datetime,
+    fixed_id: str | None = None,
 ) -> Listing:
     row = Listing(
-        id=str(uuid4()),
+        id=fixed_id or str(uuid4()),
         program_name=program,
         program_title=program,
         platform_raw=raw,
@@ -310,6 +319,8 @@ def _orders(session: Session, user_id: str, now: datetime) -> None:
         elif no == "ACC-MB-1":
             items = [{"kind": "pass", "tier_id": "standard", "title": "标准会员", "days": 30}]
             package_id = "member"
+        elif no == "ACC-SRC-1":
+            items = [{"program_name": "小当家", "platform_name": "北京歌华有线"}]
         elif no == "ACC-UN-1":
             items = [{"program_name": "小当家"}]
             beans = 1

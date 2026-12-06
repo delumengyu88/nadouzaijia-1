@@ -1,19 +1,21 @@
-<nav-bar type="dark" title="" bind:back="back" bind:home="home" />
-<view class="claim">
+<view class="stage">
+  <view class="wash"><view class="wash-fade"></view></view>
+  <nav-bar type="plain" title="" bind:back="back" bind:home="home" />
   <image class="runner" src="/assets/design/mascot-run.webp" mode="aspectFit" />
   <view class="card" wx:if="{{ready}}">
     <text class="from">{{from}}送你的灵石红包</text>
-    <text class="amount">{{amount}} 灵石</text>
-    <text class="note">{{note}}</text>
-    <text class="headline" wx:if="{{headline && headline !== '这是给你的红包'}}">{{headline}}</text>
+    <view class="sum">
+      <text class="num">{{amount}}</text>
+      <text class="unit">灵石</text>
+    </view>
+    <view class="until">
+      <xl-icon name="clock" size="sm" tone="placeholder" />
+      <text>{{note}}</text>
+    </view>
   </view>
   <view class="card" wx:elif="{{error}}">
-    <text class="headline">{{error}}</text>
+    <text class="from">{{error}}</text>
   </view>
-  <view class="bar">
-    <view class="ghost" wx:if="{{secondary}}" bindtap="second">{{secondary}}</view>
-    <button class="main share" wx:if="{{shareAgain}}" open-type="share">{{primary}}</button>
-    <view class="main" wx:elif="{{ready}}" bindtap="primary">{{busy ? '领取中' : primary}}</view>
-    <view class="main" wx:else bindtap="home">返回首页</view>
-  </view>
+  <view class="claim-go" wx:if="{{ready}}" bindtap="primary">{{busy ? '领取中' : (primary || '领取')}}</view>
+  <view class="claim-go" wx:elif="{{error}}" bindtap="home">返回首页</view>
 </view>

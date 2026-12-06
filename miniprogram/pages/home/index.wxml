@@ -11,12 +11,12 @@
       <text class="sub">100+ 平台定期更新</text>
     </view>
     <image class="hero-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+    <view class="shot-search hero-search">
+      <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
+    </view>
   </view>
   <view wx:if="{{false}}">免费搜索 解锁报告 开始检索</view>
   <view class="pad">
-    <view class="shot-search">
-      <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
-    </view>
     <view class="tiles">
       <view class="col">
         <feature-tile size="small" title="获取来源" image="/assets/design/icon3d-source.webp" bind:tap="openSearch" />

@@ -1,5 +1,6 @@
-<nav-bar type="dark" title="" bind:back="back" bind:home="home" />
-<view class="done">
+<view class="stage">
+  <view class="wash"><view class="wash-fade"></view></view>
+  <nav-bar type="plain" title="" bind:back="back" bind:home="home" />
   <image class="runner" src="/assets/design/mascot-run.webp" mode="aspectFit" />
   <view class="card">
     <view class="ok">✓</view>
@@ -11,8 +12,8 @@
       <text class="v">{{item.v}}</text>
     </view>
   </view>
-  <view class="bar">
-    <view class="ghost" bindtap="home">返回首页</view>
-    <view class="main" bindtap="records">查看订单</view>
+  <view class="actions">
+    <view class="done-back" bindtap="home">返回首页</view>
+    <view class="done-next" bindtap="records">查看订单</view>
   </view>
 </view>

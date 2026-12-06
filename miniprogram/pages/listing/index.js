@@ -65,6 +65,11 @@ Page({
     sourceOrder: false,
     evidenceOrder: false
   },
+  shotMissing: function () {
+    if (this.data.ready) return ''
+    if (this.data.error) return 'missing'
+    return 'wait'
+  },
   onLoad: function (query) {
     this.setData(nav.layout())
     this.id = query.id || ''

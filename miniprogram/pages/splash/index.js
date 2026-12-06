@@ -4,7 +4,7 @@ Page({
   data: { top: 64 },
   onLoad: function () {
     var info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
-    var top = (info.statusBarHeight || 47) + 28
+    var top = (info.statusBarHeight || 47) + 72
     this.setData({ top: top })
     var self = this
     this._timer = setTimeout(function () {

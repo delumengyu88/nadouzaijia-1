@@ -1,22 +1,42 @@
 @import "../../styles/tokens.wxss";
 
-.done {
+.stage {
+  position: relative;
   min-height: 100vh;
   box-sizing: border-box;
+  background: var(--color-bg-page);
+  padding: 0 var(--space-page-x) calc(var(--space-7) + env(safe-area-inset-bottom));
+}
+.wash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 42vh;
   background: var(--gradient-hero);
-  padding: 0 var(--space-page-x) calc(var(--size-tabbar) + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.wash-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 36%;
+  background: var(--gradient-hero-fade);
 }
 .runner {
+  position: relative;
   display: block;
-  width: var(--size-illust-empty);
-  height: var(--size-illust-empty);
-  margin: var(--space-4) auto var(--space-4);
+  width: 60%;
+  height: 28vh;
+  margin: var(--space-3) auto var(--space-4);
 }
 .card {
+  position: relative;
   background: var(--color-bg-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-2);
-  padding: var(--space-6) var(--space-5);
+  padding: var(--space-6) var(--space-5) var(--space-4);
 }
 .ok {
   width: var(--size-button-height-sm);
@@ -52,22 +72,29 @@
 .kv { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; }
 .k { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
 .v { color: var(--color-text-primary); font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); }
-.bar {
-  position: fixed;
-  left: var(--space-page-x);
-  right: var(--space-page-x);
-  bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+.actions {
   display: flex;
   gap: var(--space-3);
+  margin-top: var(--space-6);
 }
-.ghost, .main {
+.done-back, .done-next {
   flex: 1;
+  min-width: 0;
   height: var(--size-button-height);
   line-height: var(--size-button-height);
   text-align: center;
   border-radius: var(--radius-full);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-bold);
+  white-space: nowrap;
 }
-.ghost { background: var(--color-bg-surface); color: var(--color-text-primary); }
-.main { background: var(--color-brand-primary); color: var(--color-text-on-dark); }
+.done-back {
+  background: var(--color-bg-surface);
+  color: var(--color-brand-primary);
+  border: var(--size-border) solid var(--color-brand-primary);
+  box-sizing: border-box;
+}
+.done-next {
+  background: var(--color-brand-primary);
+  color: var(--color-text-on-dark);
+}
