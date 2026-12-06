@@ -3,9 +3,12 @@
     <div class="page-head"><h1>工作台</h1><span class="sub">今天要处理的事。数字每次打开页面时刷新。</span>
       <span style="flex: 1" /><t-button variant="outline" :loading="loading" @click="load">刷新</t-button></div>
 
-    <t-alert v-for="a in h.pay_anomalies || []" :key="a.order_no" theme="error" class="mb">
+    <t-alert v-for="a in h.pay_anomalies || []" :key="a.order_no + (a.action || '')" theme="error" class="mb">
       <template #message>
-        订单 <span class="mono">{{ a.order_no }}</span> 已关闭，却在 {{ time(a.created_at) }} 收到微信支付成功通知（{{ yuan(a.amount_fen) }}）。没有给用户入账，请到微信支付商户平台原路退款，退款后点「已处理」。
+        <template v-if="a.action === 'merchant_refund_frozen'">订单 <span class="mono">{{ a.order_no }}</span> 在微信侧直接退款，回收不足，用户账户已冻结。</template>
+        <template v-else-if="a.action === 'merchant_refund_source'">来源订单 <span class="mono">{{ a.order_no }}</span> 在商户后台被退款。来源不退款，需要人工处理。</template>
+        <template v-else-if="a.action === 'merchant_refund_clawback'">订单 <span class="mono">{{ a.order_no }}</span> 商户后台直接退款，已自动回收灵石或会员。</template>
+        <template v-else>订单 <span class="mono">{{ a.order_no }}</span> 已关闭，却在 {{ time(a.created_at) }} 收到微信支付成功通知（{{ yuan(a.amount_fen) }}）。没有给用户入账，请到微信支付商户平台原路退款，退款后点「已处理」。</template>
       </template>
       <template #operation><t-button size="small" theme="danger" @click="resolve(a)">已处理</t-button></template>
     </t-alert>

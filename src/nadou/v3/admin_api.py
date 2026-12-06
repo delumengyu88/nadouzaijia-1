@@ -23,7 +23,9 @@ from nadou.admin.shanghai import ShanghaiDay
 from nadou.models import AuditLog, StaffAccount, User
 from nadou.v3 import data_overview
 from nadou.v3.bean_refund import apply as apply_bean_refund
+from nadou.v3.bean_refund import apply_order as apply_order_refund
 from nadou.v3.bean_refund import preview as preview_bean_refund
+from nadou.v3.bean_refund import preview_order as preview_order_refund
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.evidence_timeout import expiring as evidence_expiring
@@ -121,6 +123,7 @@ class AdjustIn(BaseModel):
     delta: int = Field(ge=-10000, le=10000)
     note: str = Field(min_length=2, max_length=200)
     request_id: str = Field(min_length=8, max_length=64)
+    book: str = Field(default="recharge", pattern="^(recharge|gift)$")
 
 
 class BeanRefundIn(BaseModel):
@@ -149,16 +152,27 @@ def open_anomalies(session: Session) -> list[dict]:
     resolved = {r.object_id for r in rows if r.action == "resolve"}
     out = []
     for r in rows:
-        if r.action != "paid_after_close" or r.object_id in resolved:
+        if (
+            r.action
+            not in (
+                "paid_after_close",
+                "merchant_refund_clawback",
+                "merchant_refund_frozen",
+                "merchant_refund_source",
+            )
+            or r.object_id in resolved
+        ):
             continue
         after = r.after_json or {}
         out.append(
             {
                 "order_no": r.object_id,
+                "action": r.action,
                 "kind": after.get("kind"),
                 "user_id": after.get("user_id"),
                 "transaction_id": after.get("transaction_id"),
                 "amount_fen": after.get("amount_fen"),
+                "balance": after.get("balance"),
                 "created_at": iso(r.created_at),
             }
         )
@@ -672,7 +686,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
 
     @app.get(f"{PREFIX}/orders")
     def orders(
-        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge|report)$"),
+        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge)$"),
         status: str | None = None,
         q: str | None = None,
         channel: str | None = Query(None, pattern="^(beans|jsapi|xpay)$"),
@@ -709,7 +723,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     @app.get(f"{PREFIX}/orders/export")
     def export_orders(
         request: Request,
-        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge|report)$"),
+        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge)$"),
         status: str | None = None,
         q: str | None = None,
         channel: str | None = Query(None, pattern="^(beans|jsapi|xpay)$"),
@@ -1129,7 +1143,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             "ban_type": user.ban_type,
             "ban_until": iso(user.ban_until),
             "ban_reason": user.ban_reason,
-            "balance": book.balance(user_id),
+            **book.split(user_id),
             "ledger": [ledger_view(r) for r in book.ledger(user_id, 100)],
             "orders": [masked_order(order_view(o, staff=True)) for o in orders],
         }
@@ -1164,12 +1178,15 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             raise V3Error(422, "zero", "调整数不能为 0")
         book = BeanBook(session, clock())
         before = book.balance(user_id)
+        # A frozen account can still be adjusted, including further down. A healthy one cannot.
         row = book.apply(
             user_id,
             payload.delta,
             "adjust",
             f"adjust:{payload.request_id}",
             note=f"{account.username}: {payload.note}",
+            bucket=payload.book,
+            allow_negative=book.split(user_id)["frozen"],
         )
         audit(session, account, request).write(
             "v3_beans",
@@ -1231,6 +1248,111 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             },
         )
         return result
+
+    @app.get(f"{PREFIX}/orders/{{order_no}}/recharge-refund")
+    def order_recharge_refund_preview(
+        order_no: str,
+        beans: int | None = Query(default=None, ge=1, le=100000),
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        order = order_or_404(session, order_no)
+        return preview_order_refund(session, order, beans, clock())
+
+    @app.post(f"{PREFIX}/orders/{{order_no}}/recharge-refund")
+    def order_recharge_refund(
+        order_no: str,
+        payload: BeanRefundIn,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        order = order_or_404(session, order_no)
+        result = apply_order_refund(
+            session,
+            order,
+            payload.beans,
+            payload.expected_fen,
+            payload.confirm,
+            payload.request_id,
+            payload.note,
+            clock(),
+            account.username,
+        )
+        audit(session, account, request).write(
+            "v3_order",
+            order.order_no,
+            "recharge_refund",
+            None,
+            {"beans": payload.beans, "amount_fen": payload.expected_fen, "note": payload.note},
+        )
+        return result
+
+    @app.get(f"{PREFIX}/orders/{{order_no}}/member-refund")
+    def order_member_refund_preview(
+        order_no: str,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.v3.members import member_refund_preview
+
+        order = order_or_404(session, order_no)
+        return member_refund_preview(session, order, clock())
+
+    @app.post(f"{PREFIX}/orders/{{order_no}}/member-refund")
+    def order_member_refund(
+        order_no: str,
+        payload: CloseIn,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.v3.bean_refund import _call_wechat
+        from nadou.v3.members import member_refund_preview, revoke_purchase
+
+        if not payload.confirm:
+            raise V3Error(422, "confirm_required", "请二次确认后退款")
+        order = order_or_404(session, order_no)
+        quoted = member_refund_preview(session, order, clock())
+        if not quoted["refundable"]:
+            raise V3Error(409, "not_refundable", quoted["reason"] or "不可退")
+        note = revoke_purchase(session, order, clock())
+        refund_no = f"RM{order.order_no}"[:32]
+        state = _call_wechat(session, order, refund_no, int(order.amount_fen), "退会员")
+        snap = dict(order.price_snapshot or {})
+        snap["refund_fen"] = int(order.amount_fen)
+        snap["refund_state"] = "refunded" if state == "done" else "pending_wechat"
+        order.price_snapshot = snap
+        order.refund_no = refund_no
+        order.refund_reason = (payload.reason or "退会员")[:200]
+        order.refund_requested_at = clock()
+        if state == "done":
+            order.status = "refunded"
+            order.refunded_at = clock()
+        order.updated_at = clock()
+        audit(session, account, request).write(
+            "v3_order",
+            order.order_no,
+            "member_refund",
+            None,
+            {"amount_fen": order.amount_fen, "note": note, "state": state},
+        )
+        return {**quoted, "note": note, "refund_state": snap["refund_state"]}
+
+    @app.post(f"{PREFIX}/support/restore-faq")
+    def restore_faq(
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.v3.policy import SUPPORT_DEFAULTS
+
+        before = ConfigStore.get(session, "support")
+        after = ConfigStore.put(
+            session, "support", {"faq": SUPPORT_DEFAULTS["faq"]}, clock(), account.username
+        )
+        audit(session, account, request).write("v3_config", "support", "restore_faq", before, after)
+        return {"value": after}
 
     # ------------------------------------------------------------ 数据说明 & 客服设置
 

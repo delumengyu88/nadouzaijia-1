@@ -12,11 +12,14 @@
               <t-link v-if="phone" theme="primary" hover="color" class="gap" @click="cpPhone">复制</t-link></div>
             <div v-if="u.banned" class="danger small">已封禁：{{ u.ban_type === 'permanent' ? '永久' : '至 ' + time(u.ban_until) }}；原因 {{ u.ban_reason || '—' }}</div>
           </div>
-          <div class="bal"><span class="muted small">灵石余额</span><b>{{ u.balance }}</b></div>
+          <div class="bal">
+            <span class="muted small">灵石余额</span><b>{{ u.balance }}</b>
+            <div class="muted small">充值 {{ u.recharge_balance || 0 }} · 赠送 {{ u.gift_balance || 0 }}</div>
+            <t-tag v-if="u.frozen" theme="danger" variant="light" size="small">账户因退款冻结</t-tag>
+          </div>
         </div>
         <div v-if="admin" class="acts">
           <t-button size="small" theme="primary" variant="outline" @click="openAdjust">调整灵石余额</t-button>
-          <t-button size="small" variant="outline" @click="openRefund">退灵石退款</t-button>
           <t-button v-if="!u.banned" size="small" theme="danger" variant="outline" @click="openBan">封禁</t-button>
           <t-button v-else size="small" variant="outline" @click="unban">解除封禁</t-button>
         </div>
@@ -45,6 +48,7 @@
     <t-dialog v-model:visible="adj.open" :header="adj.step === 1 ? '调整灵石余额' : '确认调整'" :confirm-btn="{ content: adj.step === 1 ? '下一步' : '确认调整', loading: adj.saving }" @confirm="adjustNext" @cancel="adj.open = false">
       <template v-if="adj.step === 1">
         <t-form label-align="top">
+          <t-form-item label="账户"><t-radio-group v-model="adj.book"><t-radio value="recharge">充值</t-radio><t-radio value="gift">赠送</t-radio></t-radio-group></t-form-item>
           <t-form-item label="方向"><t-radio-group v-model="adj.dir"><t-radio value="1">增加</t-radio><t-radio value="-1">扣减</t-radio></t-radio-group></t-form-item>
           <t-form-item label="灵石数" help="单次最多 10000 灵石"><t-input-number v-model="adj.n" :min="1" :max="10000" theme="normal" /></t-form-item>
           <t-form-item label="原因"><t-select v-model="adj.reason" :options="REASONS" /></t-form-item>
@@ -164,9 +168,9 @@ async function unban() {
 const cpId = () => copy(u.value.id, () => MessagePlugin.success('用户 ID 已复制'));
 const cpUid = () => copy(u.value.uid, () => MessagePlugin.success('SENH ID 已复制'));
 
-const adj = reactive({ open: false, step: 1, dir: '1', n: 1, reason: '补偿：服务问题', extra: '', saving: false });
+const adj = reactive({ open: false, step: 1, dir: '1', n: 1, book: 'recharge', reason: '补偿：服务问题', extra: '', saving: false });
 const reasonText = computed(() => adj.reason + (adj.extra.trim() ? '：' + adj.extra.trim() : ''));
-const openAdjust = () => Object.assign(adj, { open: true, step: 1, dir: '1', n: 1, reason: '补偿：服务问题', extra: '' });
+const openAdjust = () => Object.assign(adj, { open: true, step: 1, dir: '1', n: 1, book: 'recharge', reason: '补偿：服务问题', extra: '' });
 async function adjustNext() {
   if (adj.step === 1) {
     if (!adj.n || adj.n < 1) return MessagePlugin.warning('请填写灵石数');
@@ -177,7 +181,7 @@ async function adjustNext() {
   }
   adj.saving = true;
   try {
-    await call(`/users/${u.value.id}/adjust`, { method: 'POST', json: { delta: Number(adj.dir) * adj.n, note: reasonText.value, request_id: crypto.randomUUID() } });
+    await call(`/users/${u.value.id}/adjust`, { method: 'POST', json: { delta: Number(adj.dir) * adj.n, note: reasonText.value, request_id: crypto.randomUUID(), book: adj.book || 'recharge' } });
     MessagePlugin.success('灵石余额已调整');
     adj.open = false;
     await load();

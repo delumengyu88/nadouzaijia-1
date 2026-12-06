@@ -768,6 +768,80 @@ def test_orderless_recharge_is_not_refundable(env, gateway, pay_keys):  # noqa: 
     assert left.status_code == 422 and left.json()["refundable"] == 0
 
 
+def test_unused_member_refunds_within_24_hours(env, gateway, pay_keys):  # noqa: F811
+    user, headers = env.user()
+    order = _buy_member(env, pay_keys, headers, "basic", "req-mref-1", "tx-mref-1", 29900)
+    preview = env.client.get(
+        f"/api/v1/admin/v3/orders/{order['order_no']}/member-refund", headers=env.admin
+    ).json()
+    assert preview["refundable"] is True and preview["amount_fen"] == 29900
+    done = env.client.post(
+        f"/api/v1/admin/v3/orders/{order['order_no']}/member-refund",
+        headers=env.admin,
+        json={"confirm": True, "reason": "没用过"},
+    )
+    assert done.status_code == 200, done.text
+    assert gateway.refunds[-1]["refund_fen"] == 29900
+    assert _member(env, headers)["active"] is False
+
+
+def test_used_member_is_not_refundable(env, gateway, pay_keys):  # noqa: F811
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    order = _buy_member(env, pay_keys, headers, "basic", "req-mref-2", "tx-mref-2", 29900)
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    assert _unlock(env, headers, ["狂飙"], sid, "req-mref-u").json()["paid_with"] == "member"
+    preview = env.client.get(
+        f"/api/v1/admin/v3/orders/{order['order_no']}/member-refund", headers=env.admin
+    ).json()
+    assert preview["refundable"] is False
+    denied = env.client.post(
+        f"/api/v1/admin/v3/orders/{order['order_no']}/member-refund",
+        headers=env.admin,
+        json={"confirm": True, "reason": "想退"},
+    )
+    assert denied.status_code == 409
+
+
+def test_wechat_console_refund_claws_beans_and_freezes(env, gateway, pay_keys):  # noqa: F811
+    from nadou.v3.orders import clawback_external_refund
+
+    _ingest(env.session, env.clock.now, env.store)
+    _force_jsapi(env, recharge=True)
+    user, headers = env.user()
+    created = env.client.post(
+        "/api/v3/recharge/orders",
+        json={"package_id": "gem", "qty": 2, "request_id": "req-claw-1", "client_os": "android"},
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    order = created.json()["order"]
+    fen = order["amount_fen"]
+    paid = transaction(
+        order["order_no"], amount={"total": fen, "payer_total": fen, "currency": "CNY"}
+    )
+    assert _notify(env, pay_keys, paid).status_code == 204
+    spent = env.client.post(
+        f"/api/v1/admin/v3/users/{user.id}/adjust",
+        headers=env.admin,
+        json={"delta": -1, "note": "先花一个", "request_id": uuid4().hex},
+    )
+    assert spent.status_code == 200, spent.text
+    row = env.session.get(V3Order, order["order_no"])
+    clawback_external_refund(env.session, row, "console-r1", fen, env.clock.now)
+    env.session.commit()
+    me = env.client.get("/api/v3/me", headers=headers).json()
+    assert me["balance"] == -1 and me["frozen"] is True
+    assert clawback_external_refund(env.session, row, "console-r1", fen, env.clock.now) == "already"
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    blocked = env.client.post(
+        "/api/v3/unlock",
+        json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-claw-u1"},
+        headers=headers,
+    )
+    assert blocked.status_code == 403 and blocked.json()["code"] == "account_frozen"
+
+
 # ---------------------------------------------------------------- migration
 
 
@@ -825,5 +899,64 @@ def test_migration_0038_upgrades_and_downgrades(tmp_path, monkeypatch):
         assert "public_no" not in {c["name"] for c in inspect(eng).get_columns("users")}
         eng.dispose()
         command.upgrade(config, "20261205_0038")
+    finally:
+        get_settings.cache_clear()
+
+
+def test_migration_0039_round_trips(tmp_path, monkeypatch):
+    """Upgrade, downgrade, upgrade again. Existing balance is copied into the recharge book."""
+    from nadou.config import get_settings
+    from nadou.db import Base
+
+    root = Path(__file__).resolve().parents[1]
+    url = f"sqlite:///{tmp_path / 'm39.db'}"
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(
+            "INSERT INTO users (id, created_at) VALUES ('u1', '2026-01-01 00:00:00')"
+        )
+        conn.exec_driver_sql("DROP TABLE IF EXISTS v3_rate_hits")
+        conn.exec_driver_sql("ALTER TABLE v3_bean_accounts DROP COLUMN recharge_balance")
+        conn.exec_driver_sql("ALTER TABLE v3_bean_accounts DROP COLUMN gift_balance")
+        conn.exec_driver_sql("ALTER TABLE v3_bean_ledger DROP COLUMN recharge_delta")
+        conn.exec_driver_sql("ALTER TABLE v3_bean_ledger DROP COLUMN gift_delta")
+        conn.exec_driver_sql(
+            "INSERT INTO v3_bean_accounts (user_id, balance, updated_at) "
+            "VALUES ('u1', 7, '2026-01-01 00:00:00')"
+        )
+    engine.dispose()
+    monkeypatch.setenv("DATABASE_URL", url)
+    get_settings.cache_clear()
+    config = Config(str(root / "alembic.ini"))
+    config.set_main_option("script_location", str(root / "alembic"))
+    try:
+        command.stamp(config, "20261205_0038")
+        command.upgrade(config, "20261206_0039")
+        eng = create_engine(url)
+        cols = {c["name"] for c in inspect(eng).get_columns("v3_bean_accounts")}
+        assert {"recharge_balance", "gift_balance"} <= cols
+        assert "v3_rate_hits" in set(inspect(eng).get_table_names())
+        with eng.connect() as conn:
+            row = conn.exec_driver_sql(
+                "SELECT balance, recharge_balance, gift_balance FROM v3_bean_accounts"
+            ).one()
+        assert tuple(row) == (7, 7, 0)
+        eng.dispose()
+        command.downgrade(config, "20261205_0038")
+        eng = create_engine(url)
+        cols = {c["name"] for c in inspect(eng).get_columns("v3_bean_accounts")}
+        assert "recharge_balance" not in cols and "v3_rate_hits" not in set(
+            inspect(eng).get_table_names()
+        )
+        eng.dispose()
+        command.upgrade(config, "20261206_0039")
+        eng = create_engine(url)
+        with eng.connect() as conn:
+            row = conn.exec_driver_sql(
+                "SELECT balance, recharge_balance, gift_balance FROM v3_bean_accounts"
+            ).one()
+        assert tuple(row) == (7, 7, 0)
+        eng.dispose()
     finally:
         get_settings.cache_clear()

@@ -925,16 +925,96 @@ def sync_refund(session: Session, order: V3Order, now: datetime) -> None:
     session.flush()
 
 
+def _known_refund_nos(order: V3Order) -> set[str]:
+    snap = order.price_snapshot or {}
+    known = {order.refund_no} if order.refund_no else set()
+    for part in snap.get("refund_parts") or []:
+        if isinstance(part, dict) and part.get("refund_no"):
+            known.add(part["refund_no"])
+    return known
+
+
+def clawback_external_refund(
+    session: Session, order: V3Order, refund_id: str, fen: int, now: datetime
+) -> str:
+    """A refund started in the WeChat console, not by us. Take back what was granted.
+
+    Beans may go negative. A negative balance freezes unlocks, gifts and downloads.
+    Source orders are not refundable, so they are only flagged for a person to look at.
+    """
+    refund_id = (refund_id or "")[:64] or f"ext-{order.order_no}"
+    snap = dict(order.price_snapshot or {})
+    seen = list(snap.get("external_refunds") or [])
+    if refund_id in seen:
+        return "already"
+    book = BeanBook(session, now)
+    kind = "merchant_refund_clawback"
+    if order.package_id == "member" or (order.items or [{}])[0].get("kind") == "pass":
+        members.revoke_purchase(session, order, now)
+    elif order.kind == "recharge" and order.beans > 0 and order.amount_fen > 0:
+        unit = max(1, int(order.amount_fen) // int(order.beans))
+        beans = max(1, int(round(fen / unit))) if fen else int(order.beans)
+        beans = min(beans, int(order.beans))
+        book.apply(
+            order.user_id,
+            -beans,
+            "refund",
+            f"external-refund:{refund_id}",
+            order_no=order.order_no,
+            note="商户后台直接退款，收回充值灵石",
+            bucket="recharge",
+            allow_negative=True,
+        )
+        if book.balance(order.user_id) < 0:
+            kind = "merchant_refund_frozen"
+    elif order.kind == "source":
+        kind = "merchant_refund_source"
+    else:
+        kind = "merchant_refund_clawback"
+    seen.append(refund_id)
+    snap["external_refunds"] = seen
+    order.price_snapshot = snap
+    order.refund_reason = order.refund_reason or "商户后台直接退款"
+    order.refunded_at = order.refunded_at or now
+    order.updated_at = now
+    if order.status in ("paid", "pending", "accepted", "refunding") and order.kind != "source":
+        order.status = "refunded"
+    AuditWriter(session, now, None, None).write(
+        PAY_ANOMALY,
+        order.order_no,
+        kind,
+        {"status": order.status},
+        {
+            "order_no": order.order_no,
+            "kind": order.kind,
+            "user_id": order.user_id,
+            "amount_fen": fen,
+            "refund_id": refund_id,
+            "balance": book.balance(order.user_id),
+        },
+    )
+    session.flush()
+    return kind
+
+
 def handle_refund_notify(session: Session, body: bytes, headers, now: datetime) -> None:
     config = pay.pay_config()
     data = pay.decrypt_notify(config, body, headers, now)
     if data.get("mchid") != config.mchid:
         raise V3Error(400, "pay_mismatch", "商户号不符")
     order = session.get(V3Order, data.get("out_trade_no") or "")
-    if order is None or order.refund_no != data.get("out_refund_no"):
+    if order is None:
         raise not_found("退款单")
     order = lock_order(session, order.order_no) or order
-    _apply_refund_status(order, data, now)
+    incoming = str(data.get("out_refund_no") or "")
+    if incoming and incoming in _known_refund_nos(order):
+        _apply_refund_status(order, data, now)
+    else:
+        amount = data.get("amount") if isinstance(data.get("amount"), dict) else {}
+        fen = int(amount.get("refund") or data.get("refund") or order.amount_fen)
+        clawback_external_refund(
+            session, order, incoming or str(data.get("refund_id") or ""), fen, now
+        )
     session.flush()
 
 
@@ -1017,17 +1097,30 @@ def handle_xpay_event(session: Session, event: dict, now: datetime) -> bool:
             raise HTTPException(409, "支付状态待核实")
         order.delivery_confirmed = True
         return True
-    # xpay_refund_notify: only evidence orders are refundable.
     if event.get("RetCode") != 0:
         return True
-    expected = int((order.price_snapshot or {}).get("refund_fen") or order.amount_fen)
-    if remote.get("left_fee") != order.amount_fen - expected or event.get("RefundFee") != expected:
-        raise HTTPException(409, "退款金额待核实")
-    if order.status in ("pending", "accepted", "refunding"):
-        order.status = "refunded"
-        order.refunded_at = now
-        order.refund_no = order.refund_no or str(event.get("MchRefundId"))[:64]
-        order.wx_refund_id = str(event.get("WxRefundId") or "")[:64] or None
-        order.refund_reason = order.refund_reason or "微信虚拟支付整单退款"
-        order.updated_at = now
+    refund_id = str(event.get("MchRefundId") or event.get("WxRefundId") or "")
+    fee = event.get("RefundFee")
+    fen = int(fee) if type(fee) is int else int(order.amount_fen)
+    if refund_id and refund_id in _known_refund_nos(order):
+        if order.status in ("pending", "accepted", "refunding", "paid"):
+            order.status = "refunded"
+            order.refunded_at = order.refunded_at or now
+            order.wx_refund_id = str(event.get("WxRefundId") or "")[:64] or order.wx_refund_id
+            order.updated_at = now
+        return True
+    # Started in the WeChat console. Evidence keeps the old full-refund check.
+    if order.kind == "evidence" and not order.refund_no:
+        expected = int((order.price_snapshot or {}).get("refund_fen") or order.amount_fen)
+        if remote.get("left_fee") != order.amount_fen - expected or fen != expected:
+            raise HTTPException(409, "退款金额待核实")
+        if order.status in ("pending", "accepted", "refunding"):
+            order.status = "refunded"
+            order.refunded_at = now
+            order.refund_no = refund_id[:64] or None
+            order.wx_refund_id = str(event.get("WxRefundId") or "")[:64] or None
+            order.refund_reason = order.refund_reason or "微信虚拟支付整单退款"
+            order.updated_at = now
+        return True
+    clawback_external_refund(session, order, refund_id, fen, now)
     return True

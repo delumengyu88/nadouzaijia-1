@@ -618,6 +618,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         """线索记录整单下载 / 单个节目下载 (xlsx). Only unlocked platforms, no image links."""
+        BeanBook(session, clock()).ensure_open(user.id)
         items, _ = clue_items(session, user, Images(None, 0), None, 0)
         if program_name:
             items = [i for i in items if i["program_name"] == program_name]

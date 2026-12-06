@@ -52,7 +52,7 @@
         <view class="grow"><view class="strong">{{item.name}}</view></view>
         <text class="tier-price">{{item.price}}</text>
       </view>
-      <view class="note mt">取证失败扣 {{failFee}}，其余原路退回。</view>
+      <view class="note mt">取证失败（平台已下架、无法完成录屏公证）扣 {{failFee}}，其余原路退回；超时按实际交付时效退差价，超过 168 小时按一周档算，一周档不退。</view>
     </block>
     <include src="../contact-fields.wxml" />
     <view class="kv" wx:if="{{sheet === 'source'}}"><text class="k">合计{{lineCount > 1 ? '（' + lineCount + ' 条）' : ''}}</text><text class="qtotal">{{totalText}}</text></view>

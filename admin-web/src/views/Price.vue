@@ -24,14 +24,14 @@
               <div class="ctl"><num v-model="d.unlock_beans" :ro="!admin" :min="1" :width="100" /><span class="unit">灵石 / 节目</span></div>
             </div>
             <div class="field">
-              <div class="label">虚拟支付道具编号<span class="hint">苹果手机走虚拟支付时必填：在微信后台建一个单价等于灵石单价的道具</span></div>
+              <div class="label">虚拟支付道具编号<span class="hint">灵石和会员：苹果、安卓都走虚拟支付。同一个编号两端通用</span></div>
               <div class="ctl"><text-input v-model="d.gem_xpay_product_id" :ro="!admin" /></div>
             </div>
           </div>
         </div>
 
         <div class="card">
-          <h2>会员档位 <span class="muted small">30 天按次计：查看、下载分开扣。升档次数合并、有效期从当天重算；同档续费次数叠加、到期日顺延；不能降档；不自动续费</span></h2>
+          <h2>会员档位 <span class="muted small">30 天按次计。升级按新档全价，原剩余天数和次数作废，从当天起算 30 天。同档续费次数叠加、到期日往后延。已下架档位不可续费。不自动续费</span></h2>
           <t-table row-key="id" :data="d.member_tiers" :columns="tierCols" size="medium" table-layout="fixed">
             <template #id="{ row }"><b>{{ row.id }}</b></template>
             <template #title="{ row }"><text-input v-model="row.title" :ro="!admin" :width="110" /></template>
@@ -61,7 +61,7 @@
               <div class="ctl"><yuan-input v-model="d.source_unit_fen" :ro="!admin" /><span class="unit">元 / 条</span></div>
             </div>
             <div class="field">
-              <div class="label">同平台多条<span class="hint">一笔订单里同一平台达到起点时，这些记录每条按这个价</span></div>
+              <div class="label">同平台第 2 条起<span class="hint">第 1 条按上面的单价，从第 2 条起每条按这个价，可以填 99.5</span></div>
               <div class="ctl">
                 <yuan-input v-model="d.source_bulk_fen" :ro="!admin" /><span class="unit">元 / 条，起点</span>
                 <num v-model="d.source_bulk_min" :ro="!admin" :min="2" :width="80" /><span class="unit">条</span>
@@ -71,7 +71,7 @@
         </div>
 
         <div class="card">
-          <h2>委托取证 <span class="muted small">只走微信支付；按交付时效分档，用户单选。取证失败扣下面的金额，其余原路退回</span></h2>
+          <h2>委托取证 <span class="muted small">只走微信支付。失败只指平台已下架、无法完成录屏公证，扣下面的金额，其余原路退回。超时按实际档退差价，超过 168 小时按一周档，一周档不退</span></h2>
           <t-table row-key="id" :data="d.evidence_tiers" :columns="evCols" size="medium" table-layout="fixed">
             <template #id="{ row }"><b>{{ row.id }}</b></template>
             <template #title="{ row }"><text-input v-model="row.title" :ro="!admin" :width="150" /></template>
@@ -99,7 +99,7 @@
                 <div class="ctl"><pick v-model="d[k]" :options="RECHARGE_CHANNELS" :ro="!admin" /></div>
               </div>
             </div>
-            <p class="muted small">苹果手机按微信规定只能用虚拟支付买灵石和会员。查看来源、委托取证固定走微信支付。</p>
+            <p class="muted small">灵石和会员：苹果、安卓都走虚拟支付，同一个道具编号两端通用。查看来源、委托取证暂时维持微信支付。</p>
           </t-collapse-panel>
         </t-collapse>
       </div>

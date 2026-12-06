@@ -129,6 +129,93 @@ def grant(session: Session, user_id: str, item: dict, order_no: str, now: dateti
     return p
 
 
+def _aware(value: datetime, now: datetime) -> datetime:
+    if value.tzinfo is None and now.tzinfo is not None:
+        return value.replace(tzinfo=now.tzinfo)
+    if value.tzinfo is not None and now.tzinfo is None:
+        return value.replace(tzinfo=None)
+    return value
+
+
+def is_member_order(order) -> bool:
+    if order.kind != "recharge" or order.package_id != "member":
+        return False
+    item = (order.items or [{}])[0]
+    return item.get("kind") == "pass" or bool(item.get("tier_id"))
+
+
+def used_since(session: Session, user_id: str, since: datetime) -> bool:
+    """A search alone does not count. Only a member view or download does."""
+    return (
+        session.scalar(
+            select(MemberUse.id)
+            .where(MemberUse.user_id == user_id, MemberUse.created_at >= since)
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def member_refund_preview(session: Session, order, now: datetime) -> dict:
+    """Unused membership, paid less than 24 hours ago, can be refunded in full."""
+    if not is_member_order(order) or order.status != "paid" or order.paid_at is None:
+        return {"refundable": False, "reason": "这张订单不是可退的会员订单", "amount_fen": 0}
+    paid_at = _aware(order.paid_at, now)
+    if now - paid_at > timedelta(hours=24):
+        return {"refundable": False, "reason": "超过 24 小时，不可退", "amount_fen": 0}
+    if used_since(session, order.user_id, paid_at):
+        return {"refundable": False, "reason": "用过会员次数，不可退", "amount_fen": 0}
+    prior = (order.price_snapshot or {}).get("prior_member") or None
+    return {
+        "refundable": True,
+        "reason": None,
+        "amount_fen": int(order.amount_fen),
+        "tier_title": (order.items or [{}])[0].get("title"),
+        "prior_member": prior,
+        "deadline": iso(paid_at + timedelta(hours=24)),
+    }
+
+
+def revoke_purchase(session: Session, order, now: datetime) -> str:
+    """End the pass this order created. An upgrade or renewal restores the previous pass."""
+    snap = dict(order.price_snapshot or {})
+    if snap.get("member_revoked"):
+        return "这次购买的会员已经撤销"
+    current = session.scalar(
+        select(AccessPass)
+        .where(AccessPass.user_id == order.user_id, AccessPass.order_no == order.order_no)
+        .order_by(AccessPass.id.desc())
+        .limit(1)
+    )
+    if current is not None and current.expires_at > now:
+        current.expires_at = now
+    note = "已撤销这次购买的会员"
+    prior = snap.get("prior_member") or None
+    if isinstance(prior, dict) and prior.get("tier_id") and prior.get("expires_at"):
+        expires = datetime.fromisoformat(prior["expires_at"])
+        expires = _aware(expires, now)
+        if expires > now:
+            session.add(
+                AccessPass(
+                    user_id=order.user_id,
+                    starts_at=now,
+                    expires_at=expires,
+                    order_no=None,
+                    source="refund",
+                    created_at=now,
+                    tier_id=prior["tier_id"],
+                    tier_title=prior.get("tier_title"),
+                    view_quota=int(prior.get("views_left") or 0),
+                    download_quota=int(prior.get("downloads_left") or 0),
+                )
+            )
+            note = "已恢复到升级前的档位和次数"
+    snap["member_revoked"] = True
+    order.price_snapshot = snap
+    session.flush()
+    return note
+
+
 def unlock_search(
     session: Session,
     user_id: str,
