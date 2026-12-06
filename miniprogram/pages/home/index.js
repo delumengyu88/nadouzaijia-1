@@ -57,7 +57,7 @@ Page({
       try { wx.setStorageSync('nadou.memberRemind', today) } catch (err) {}
       wx.showModal({
         title: '会员即将到期',
-        content: state.remind_reason === 'quota' ? '你的会员查看次数快用完了，可以升级档位，剩余次数会合并。' : '你的会员还剩 ' + state.days_left + ' 天到期。会员不会自动续费，同档续费到期日顺延 30 天。',
+        content: state.remind_reason === 'quota' ? '你的会员查看次数快用完了，可以升级档位，剩余次数会合并。' : '你的会员还剩 ' + state.days_left + ' 天到期。会员不会自动续费，同档续费到期日往后延 30 天。',
         confirmText: '去续费',
         cancelText: '稍后',
         success: function (res) { if (res.confirm) wx.navigateTo({ url: '/pages/member/index' }) }

@@ -90,7 +90,7 @@ function recharge(packageId, requestIdValue, code, clientOs, qty) {
 }
 
 function memberOrder(tierId, requestIdValue, code, clientOs) {
-  // 会员三档，30 天，按次查看和下载；同档续费顺延，升级从当天重算，不能降档。
+  // 会员三档，30 天，按次查看和下载；同档续费到期日往后延 30 天，升级从当天重算，不能降档。
   var body = { tier_id: tierId, request_id: requestIdValue || requestId() }
   if (code) body.code = code
   if (clientOs) body.client_os = clientOs

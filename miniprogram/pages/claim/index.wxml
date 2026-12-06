@@ -8,6 +8,7 @@
     <view class="h1" style="margin-top: 8rpx;"><text class="mark {{off ? 'off' : ''}}">{{amount}} 灵石</text></view>
     <view class="h2" style="margin-top: 24rpx;">{{headline}}</view>
     <view class="small mt">{{note}}</view>
+    <view style="width: 100%; height: 160rpx; padding-bottom: calc(34px + env(safe-area-inset-bottom)); box-sizing: content-box;"></view>
     <view class="done-bar">
       <view class="btn lite" wx:if="{{secondary}}" bindtap="second">{{secondary}}</view>
       <button class="btn main" wx:if="{{shareAgain}}" open-type="share">{{primary}}</button>
@@ -17,6 +18,7 @@
   <block wx:elif="{{error}}">
     <image class="claim-gem off" src="/assets/gem-lg.png" mode="aspectFit" />
     <view class="h2" style="margin-top: 24rpx;">{{error}}</view>
+    <view style="width: 100%; height: 160rpx; padding-bottom: calc(34px + env(safe-area-inset-bottom)); box-sizing: content-box;"></view>
     <view class="done-bar"><view class="btn main" bindtap="home">返回首页</view></view>
   </block>
 </view>

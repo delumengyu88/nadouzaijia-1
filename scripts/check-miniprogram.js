@@ -80,7 +80,7 @@ function quad(rel) {
   })
 }
 app.pages.forEach(quad)
-if ((app.tabBar.list || []).map(function (item) { return item.text }).join('/') !== '找线索/豆铺/我的') {
+if ((app.tabBar.list || []).map(function (item) { return item.text }).join('/') !== '找线索/灵石铺/我的') {
   fail('tab bar texts changed')
 }
 app.tabBar.list.forEach(function (item) {
@@ -155,6 +155,7 @@ var textAt = tabWxml.indexOf('<text')
 if (imageAt < 0 || textAt < 0 || imageAt > textAt) fail('tab icon must be above the label in wxml')
 if (tabWxml.indexOf('mode="aspectFit"') < 0) fail('tab icon must use aspectFit so the asset is not cropped')
 var tabJs = fs.readFileSync(path.join(root, 'custom-tab-bar/index.js'), 'utf8')
+if (tabJs.indexOf('灵石铺') === -1 || tabJs.indexOf('豆铺') !== -1) fail('custom tab bar must say 灵石铺')
 var iconSpecs = []
 var iconSpecRe = /icon(?:On)?:\s*'([^']+)'/g
 var iconSpec
@@ -548,15 +549,25 @@ var v3 = fs.readFileSync(path.join(root, 'api/v3.js'), 'utf8')
 ;['/api/v3/search', '/api/v3/unlock', '/api/v3/source/orders', '/api/v3/evidence/orders', '/api/v3/beans', '/api/v3/recharge/orders', 'search_id', 'client_os'].forEach(function (needle) {
   if (v3.indexOf(needle) === -1) fail('v3 client missing ' + needle)
 })
-if (v3.indexOf('TODO(api): 未使用的豆') === -1) fail('bean refund must stay a marked stub')
-if (v3.indexOf('TODO(api): 线索记录整单下载') === -1) fail('clue export must stay a marked stub')
+if (v3.indexOf('TODO(api): 未使用的豆') !== -1 || v3.indexOf('requestBeanRefund') !== -1) {
+  fail('unused gem refund must stay out of the v3 client')
+}
+if (v3.indexOf('/api/v3/clues/export') === -1 || v3.indexOf('function exportClues') === -1) {
+  fail('clue export must call /api/v3/clues/export')
+}
+if (v3.indexOf('TODO(api): 线索记录整单下载') !== -1) fail('clue export must not stay a stub')
+var cluesJs = fs.readFileSync(path.join(root, 'pages/clues/index.js'), 'utf8')
+var cluesWxml = fs.readFileSync(path.join(root, 'pages/clues/index.wxml'), 'utf8')
+if (cluesJs.indexOf('exportClues') === -1 || cluesWxml.indexOf('下载报告') === -1) {
+  fail('clue records must download the real export')
+}
 var paySrc = fs.readFileSync(path.join(root, 'utils/pay.js'), 'utf8')
 if (paySrc.indexOf('TODO(api): 已定规则是 iOS') === -1) fail('payment channel stub missing')
 if (paySrc.indexOf('requestVirtualPayment') === -1 || paySrc.indexOf('requestPayment') === -1) {
   fail('pay client must follow wechat_pay and virtual_payment')
 }
 
-var removed = ['会员中心', '邀请码', '开通会员', '输入邀请码']
+var removed = ['会员中心', '邀请码', '输入邀请码']
 walk(root, []).forEach(function (file) {
   var ext = path.extname(file)
   if (['.wxml', '.js', '.wxss'].indexOf(ext) === -1) return
@@ -574,16 +585,34 @@ var joined = app.pages.join('\n')
 ;['pages/home/index', 'pages/shop/index', 'pages/me/index', 'pages/login/index', 'pages/result/index', 'pages/listing/index', 'pages/beans/index', 'pages/service/index'].forEach(function (rel) {
   if (joined.indexOf(rel) === -1) fail('missing page ' + rel)
 })
-if (joined.indexOf('pages/member/') !== -1 || joined.indexOf('pages/invite/') !== -1) fail('membership pages still registered')
+if (joined.indexOf('pages/member/index') === -1) fail('membership page must be registered')
+if (joined.indexOf('pages/invite/') !== -1) fail('invite pages must stay unregistered')
+var memberPage = fs.readFileSync(path.join(root, 'pages/member/index.wxml'), 'utf8')
+if (memberPage.indexOf('微信支付') === -1 || memberPage.indexOf('不自动续费') === -1 || memberPage.indexOf('到期日往后延 30 天') === -1) {
+  fail('member page must sell a paid 30-day tier without auto-renew')
+}
+var resultPage = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
+if (resultPage.indexOf('开通会员') === -1) fail('result page must offer 开通会员')
 
 var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
-;['侵权线索', '免费先查', '免费搜索', '解锁线索', '获取来源', '委托取证', '开始检索'].forEach(function (word) {
+;['侵权线索', '免费先查', '免费搜索', '解锁报告', '获取来源', '委托取证', '开始检索'].forEach(function (word) {
   if (home.indexOf(word) === -1) fail('home missing ' + word)
 })
 var login = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8')
 if (login.indexOf('微信一键登录') === -1 || login.indexOf('用户协议') === -1) fail('login copy')
 var shop = fs.readFileSync(path.join(root, 'pages/shop/body.wxml'), 'utf8')
-if (shop.indexOf('微信支付') === -1 || shop.indexOf('豆不过期') === -1) fail('shop copy')
+if (shop.indexOf('微信支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
+if (shop.indexOf('豆') !== -1 || shop.indexOf('申请退还') !== -1 || shop.indexOf('不过期') !== -1) {
+  fail('shop must sell 灵石 and must not offer an unused-gem refund')
+}
+walk(root, []).forEach(function (file) {
+  var ext = path.extname(file)
+  if (ext !== '.wxml' && ext !== '.js') return
+  var body = fs.readFileSync(file, 'utf8')
+  if (body.indexOf('申请退还') !== -1 || body.indexOf('未使用的豆') !== -1 || body.indexOf('未使用的灵石') !== -1) {
+    fail('unused gem refund copy in ' + path.relative(root, file))
+  }
+})
 var listing = fs.readFileSync(path.join(root, 'pages/listing/index.wxml'), 'utf8')
 if (listing.indexOf('视频提供方来源') === -1 || listing.indexOf('委托取证') === -1) fail('listing copy')
 

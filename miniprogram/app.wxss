@@ -1732,7 +1732,7 @@ button.btn {
 .hv-b-grid { display: flex; flex-wrap: wrap; margin-top: 24rpx; background: rgba(255, 255, 255, 0.72); border-radius: 28rpx; padding: 8rpx 0; }
 .hv-b-cell { width: 33.333%; box-sizing: border-box; display: flex; align-items: baseline; justify-content: space-between; padding: 14rpx 28rpx; position: relative; }
 .hv-b-cell::before { content: ""; position: absolute; left: 0; top: 18rpx; bottom: 18rpx; width: 1px; background: rgba(47, 47, 47, 0.08); }
-.hv-b-cell:nth-child(3n + 1)::before { display: none; }
+.hv-b-cell.row-start::before { display: none; }
 .hv-b-l { font-size: 24rpx; color: #6B6B6B; font-weight: 600; }
 .hv-b-n { font-size: 36rpx; font-weight: 800; font-style: italic; }
 /* 头部 C：比例条 + 图例 */
