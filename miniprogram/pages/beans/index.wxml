@@ -15,7 +15,7 @@
     <button class="btn sm" style="width: 160rpx; background: #fff; color: #0A7F96; box-shadow: none;" bindtap="recharge">购买</button>
     <button class="btn sm" style="width: 180rpx; margin-left: 16rpx; background: #fff; color: #0A7F96; box-shadow: none;" bindtap="give">送灵石</button>
   </view>
-  <image class="bal-gem" src="/assets/gem-lg.png" mode="aspectFit" />
+  <image class="bal-gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
 </view>
 <view class="filters">
   <view class="filter {{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部</view>

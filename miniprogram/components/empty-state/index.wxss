@@ -2,6 +2,7 @@
 
 .box{display:flex;flex-direction:column;align-items:center;gap:var(--space-3);padding:var(--space-7) var(--space-page-x);background:var(--color-bg-page);}
 .art{width:var(--size-illust-empty);height:var(--size-illust-empty);border-radius:var(--radius-md);background:var(--color-brand-subtle);display:flex;align-items:center;justify-content:center;}
+.pic{width:var(--size-illust-empty);height:var(--size-illust-empty);}
 .title{font-size:var(--font-size-title);font-weight:var(--font-weight-bold);color:var(--color-text-primary);}
 .cap{font-size:var(--font-size-footnote);color:var(--color-text-tertiary);text-align:center;}
 .sk{width:var(--size-card);height:var(--space-2);border-radius:var(--radius-full);background:var(--color-bg-fill);}

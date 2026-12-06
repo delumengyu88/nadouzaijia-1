@@ -114,10 +114,11 @@ Page({
         unlocked: (body.items || []).slice(0, 2).map(function (item) {
           var day = String(item.unlocked_at || '').slice(0, 10)
           var unseen = Number(item.new_unseen) || 0
+          var total = (Number(item.platform_count) || 0) + (Number(item.new_count) || 0)
           return {
             search_id: item.search_id,
             program_name: item.program_name,
-            platform_count: item.platform_count || 0,
+            platform_count: total || item.platform_count || 0,
             badge: unseen ? ('+' + unseen + ' 新增') : '',
             when: day ? day + ' 解锁' : ''
           }

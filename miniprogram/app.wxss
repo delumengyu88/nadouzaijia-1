@@ -1493,6 +1493,11 @@ button.btn {
   flex: 1.3;
 }
 
+.claim-safe {
+  position: fixed;
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+}
+
 .support-card {
   align-self: stretch;
   margin: 28rpx 48rpx 0;

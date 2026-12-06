@@ -1,20 +1,32 @@
 @import "../../styles/tokens.wxss";
 
 .hero {
+  position: relative;
   background: var(--gradient-hero);
-  padding: var(--space-6) var(--space-page-x) var(--space-6);
+  padding: var(--space-6) var(--space-page-x) var(--space-7);
+  overflow: hidden;
 }
+.hero-mascot {
+  position: absolute;
+  right: 0;
+  top: var(--space-4);
+  width: var(--size-illust-empty);
+  height: var(--size-illust-empty);
+}
+.copy { position: relative; }
 .brand {
   color: var(--color-text-on-dark);
   font-size: var(--font-size-title-lg);
   font-weight: var(--font-weight-bold);
 }
 .slogan {
+  display: block;
   margin-top: var(--space-3);
   color: var(--color-text-on-dark);
-  font-size: var(--font-size-title);
+  font-size: var(--font-size-title-lg);
   font-weight: var(--font-weight-bold);
 }
+.slogan.line { margin-top: 0; }
 .sub {
   margin-top: var(--space-2);
   color: var(--color-text-on-dark-secondary);

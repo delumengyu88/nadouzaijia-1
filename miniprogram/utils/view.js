@@ -137,6 +137,7 @@ function decorateListing(listing, program) {
     platform_type: listing.platform_type || '',
     first: listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : '',
     last: listing.last_seen_on ? String(listing.last_seen_on).slice(0, 10) : '',
+    is_new: !!listing.is_new,
     selected: false,
     delisted: false
   }

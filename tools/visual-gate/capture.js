@@ -146,6 +146,22 @@ async function openMini(automator) {
   return { mini: await automator.launch({ cliPath: cli, projectPath: project }), external: false, child: null }
 }
 
+async function invoke(mini, method, arg) {
+  try {
+    return await mini.evaluate(function (name, value) {
+      var pages = getCurrentPages()
+      var page = pages[pages.length - 1]
+      var fn = page && page[name]
+      if (typeof fn !== 'function') return ''
+      var result = fn.call(page, value)
+      return result == null ? '1' : String(result)
+    }, method, arg == null ? '' : arg)
+  } catch (err) {
+    console.error(method, err && err.message ? err.message : err)
+    return ''
+  }
+}
+
 async function ensurePersona(mini, persona, current) {
   if (!persona || persona === '-') return current
   const code = PERSONA[persona]
@@ -153,15 +169,19 @@ async function ensurePersona(mini, persona, current) {
   if (!code) {
     if (current === '') return current
     const page = await mini.reLaunch('/pages/me/index')
-    await page.waitFor(400)
-    try { await page.callMethod('clearTestSession') } catch (err) {}
-    await sleep(400)
+    await page.waitFor(500)
+    const button = await page.$('.shot-logout')
+    if (button) await button.tap()
+    else await invoke(mini, 'clearTestSession')
+    await sleep(500)
     return ''
   }
   if (current === code) return current
   const page = await mini.reLaunch('/pages/login/index')
   await page.waitFor(500)
-  await page.callMethod('acceptPersona', code)
+  const button = await page.$('.shot-' + code)
+  if (button) await button.tap()
+  else await invoke(mini, 'acceptPersona', code)
   await sleep(900)
   return code
 }
@@ -175,13 +195,95 @@ async function discoverListing(mini) {
   await mini.callWxMethod('setStorageSync', 'nadou.searchesFilter', 'unlocked')
   const page = await mini.reLaunch('/pages/searches/index')
   await page.waitFor(1200)
-  const id = await page.callMethod('firstListingId')
+  const id = await invoke(mini, 'firstListingId')
   if (!id) throw new Error('没有找到可截图的线索详情，请确认鹿鸣已解锁节目')
   return mini.reLaunch('/pages/listing/index?id=' + id)
 }
 
+async function discoverHistory(mini) {
+  const page = await mini.reLaunch('/pages/searches/index')
+  await page.waitFor(1200)
+  const id = await invoke(mini, 'firstSearchId')
+  if (!id) throw new Error('没有检索记录，历史结果页无法打开')
+  return mini.reLaunch('/pages/result/index?id=' + id + '&history=1')
+}
+
+function cropFrame(img) {
+  const w = img.width
+  const h = img.height
+  const at = (x, y) => {
+    const i = (y * w + x) * 4
+    return (img.data[i] << 16) | (img.data[i + 1] << 8) | img.data[i + 2]
+  }
+  const edge = at(1, 1)
+  const mid = at(Math.floor(w / 2), Math.floor(h / 2))
+  if (edge === mid) return img
+  let top = 0
+  let left = 0
+  let right = w - 1
+  let bottom = h - 1
+  while (top < h / 6 && at(Math.floor(w / 2), top) === edge) top += 1
+  while (bottom > h * 5 / 6 && at(Math.floor(w / 2), bottom) === edge) bottom -= 1
+  while (left < w / 6 && at(left, Math.floor(h / 2)) === edge) left += 1
+  while (right > w * 5 / 6 && at(right, Math.floor(h / 2)) === edge) right -= 1
+  if (top < 8 && left < 8 && h - 1 - bottom < 8 && w - 1 - right < 8) return img
+  const PNG = require('pngjs').PNG
+  const width = Math.max(1, right - left + 1)
+  const height = Math.max(1, bottom - top + 1)
+  const out = new PNG({ width, height })
+  for (let y = 0; y < height; y++) {
+    const si = ((top + y) * w + left) * 4
+    const di = y * width * 4
+    img.data.copy(out.data, di, si, si + width * 4)
+  }
+  return out
+}
+
+function scaleWidth(img, width) {
+  const PNG = require('pngjs').PNG
+  const height = Math.max(1, Math.round(img.height * width / img.width))
+  const dst = new PNG({ width, height })
+  for (let y = 0; y < height; y++) {
+    const sy = Math.min(img.height - 1, Math.floor(y * img.height / height))
+    for (let x = 0; x < width; x++) {
+      const sx = Math.min(img.width - 1, Math.floor(x * img.width / width))
+      const si = (sy * img.width + sx) * 4
+      const di = (y * width + x) * 4
+      dst.data[di] = img.data[si]
+      dst.data[di + 1] = img.data[si + 1]
+      dst.data[di + 2] = img.data[si + 2]
+      dst.data[di + 3] = 255
+    }
+  }
+  return dst
+}
+
+function padHeight(img, height) {
+  if (img.height === height) return img
+  const PNG = require('pngjs').PNG
+  const out = new PNG({ width: img.width, height })
+  for (let i = 0; i < out.data.length; i += 4) {
+    out.data[i] = out.data[i + 1] = out.data[i + 2] = out.data[i + 3] = 255
+  }
+  const copyH = Math.min(img.height, height)
+  img.data.copy(out.data, 0, 0, copyH * img.width * 4)
+  return out
+}
+
+function normalizeFile(file, state) {
+  const PNG = require('pngjs').PNG
+  let img = PNG.sync.read(fs.readFileSync(file))
+  const raw = img.width + 'x' + img.height
+  img = cropFrame(img)
+  if (img.width !== 750) img = scaleWidth(img, 750)
+  if (state && state.height && Math.abs(img.height - state.height) <= 4) img = padHeight(img, state.height)
+  fs.writeFileSync(file, PNG.sync.write(img))
+  console.log('norm', raw, '->', img.width + 'x' + img.height)
+}
+
 async function oneShot(mini, file) {
-  await mini.screenshot({ path: file })
+  const raw = await mini.screenshot()
+  fs.writeFileSync(file, decodeShot(raw))
 }
 
 async function captureLong(mini, page, state, file) {
@@ -223,18 +325,27 @@ async function captureState(mini, state, file) {
   await primeStorage(mini, state)
   let page
   if (state.discover === 'listing') page = await discoverListing(mini)
+  else if (state.discover === 'history') page = await discoverHistory(mini)
   else page = await openPage(mini, state)
   await page.waitFor(state.settle || 500)
   if (state.prepare) {
-    try { await page.callMethod('prepareShot', state.prepare) } catch (err) {}
-    await sleep(300)
+    const called = await invoke(mini, 'prepareShot', state.prepare)
+    if (!called) {
+      const sel = state.prepare === 'search' ? '.shot-search' : state.prepare === 'batch' ? '.shot-batch' : ''
+      if (sel) {
+        const el = await page.$(sel)
+        if (el) await el.tap()
+      }
+    }
+    await sleep(400)
   }
   if (state.editPhone) {
-    try { await page.callMethod('onPhoneEdit') } catch (err) {}
+    await invoke(mini, 'onPhoneEdit')
     await sleep(300)
   }
   if (state.long || state.only) await captureLong(mini, page, state, file)
   else await oneShot(mini, file)
+  normalizeFile(file, state)
 }
 
 function reportDevice(system) {

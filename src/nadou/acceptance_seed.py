@@ -60,6 +60,7 @@ def load(session: Session, now: datetime) -> None:
     _staff(session, "验收管理员", admin_password, "admin", now)
     _staff(session, "验收客服", staff_password, "support", now)
     if session.scalar(select(User.id).where(User.wechat_openid == PERSONAS["luming"])):
+        _pin_personas(session)
         _ensure_claim_gift(session, now)
         return
     luming = _user(session, PERSONAS["luming"], "鹿鸣", now)
@@ -135,7 +136,7 @@ def load(session: Session, now: datetime) -> None:
             created_at=old,
         )
     )
-    # The two rows published after the unlock are the +N. Touch them so the ids exist.
+    # 这两条发布在解锁之后，所以是新增。不写已读时间，否则「新增」标签会被清掉。
     assert app_new and ott_new
     session.add(
         SearchJob(
@@ -170,7 +171,19 @@ def load(session: Session, now: datetime) -> None:
             created_at=now,
         )
     )
+    _pin_personas(session)
     _ensure_claim_gift(session, now)
+
+
+def _pin_personas(session: Session) -> None:
+    """固定验收号，赠送页可以用 SENH10003 打开林禾。不覆盖别人已经占用的号。"""
+    for key, number in (("luming", 10001), ("fresh", 10002), ("lin", 10003)):
+        user = session.scalar(select(User).where(User.wechat_openid == PERSONAS[key]))
+        if user is None:
+            continue
+        owner = session.scalar(select(User).where(User.public_no == number))
+        if owner is None or owner.id == user.id:
+            user.public_no = number
 
 
 def _ensure_claim_gift(session: Session, now: datetime) -> None:

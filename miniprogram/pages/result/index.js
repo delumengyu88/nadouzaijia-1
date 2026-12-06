@@ -243,6 +243,9 @@ Page({
     this.markSeen(model)
     this.consumeUnlock()
   },
+  prepareShot: function (mode) {
+    if (mode === 'unlock') this.openUnlock()
+  },
   markSeen: function (model) {
     if (this._seenPosted || !this.searchId) return
     var opened = (model.programs || []).some(function (program) { return program.unlocked })

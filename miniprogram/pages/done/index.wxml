@@ -4,7 +4,7 @@
   <image class="deco-star" style="left: 36rpx; top: 280rpx;" src="/assets/star.png" mode="aspectFit" />
   <image class="deco-spark" style="right: 48rpx; top: 220rpx;" src="/assets/spark.png" mode="aspectFit" />
   <image class="deco-star" style="right: 24rpx; top: 420rpx; width: 44rpx; height: 44rpx;" src="/assets/star.png" mode="aspectFit" />
-  <image class="mascot bob" style="margin-top: 180rpx;" src="/assets/mascot.png" mode="aspectFit" />
+  <image class="mascot bob" style="margin-top: 180rpx;" src="/assets/design/mascot-front.webp" mode="aspectFit" />
   <view class="h1" style="margin-top: 16rpx;"><text class="mark">已提交</text></view>
   <view class="sub mt">{{lead}}</view>
   <view class="done-info" wx:if="{{rows.length}}">

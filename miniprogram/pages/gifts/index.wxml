@@ -10,7 +10,7 @@
   <view class="filter {{box === 'received' ? 'on' : ''}}" data-box="received" bindtap="setBox">收到</view>
 </view>
 <view class="empty-card" wx:if="{{loaded && !items.length}}">
-  <image class="mascot sm" src="/assets/mascot.png" mode="aspectFit" />
+  <image class="mascot sm" src="/assets/design/mascot-front.webp" mode="aspectFit" />
   <view class="menu-name">{{box === 'sent' ? '还没有送出过红包' : '还没有收到红包'}}</view>
   <view class="small mt">按 SENH ID 送灵石，只有对方能领，24 小时没领自动退回</view>
   <view class="btn sm-w" wx:if="{{box === 'sent'}}" bindtap="give">去送灵石</view>

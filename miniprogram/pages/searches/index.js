@@ -106,11 +106,7 @@ Page({
           program_name: view.book(item.program_name),
           rawName: item.program_name,
           hitCount: rows.length,
-          unlockedCount: Math.max(0, rows.length - unseen),
-          newCount: unseen,
-          summary: unseen
-            ? ('已解锁 ' + Math.max(0, rows.length - unseen) + '，新增 ' + unseen)
-            : ('命中 ' + rows.length + ' 个平台'),
+          summary: '命中 ' + rows.length + ' 个平台',
           when: day ? day + ' 解锁' : '',
           badge: unseen ? ('+' + unseen + ' 新增') : '',
           rows: rows,
@@ -176,6 +172,16 @@ Page({
       ui.loading(false)
       ui.fail(error)
     })
+  },
+  firstSearchId: function () {
+    var days = this.data.days || []
+    for (var i = 0; i < days.length; i++) {
+      var rows = days[i].rows || []
+      if (rows[0] && rows[0].search_id) return rows[0].search_id
+    }
+    var groups = this.data.groups || []
+    if (groups[0] && groups[0].search_id) return groups[0].search_id
+    return ''
   },
   firstListingId: function () {
     var groups = this.data.groups || []

@@ -162,7 +162,7 @@ def page(
         }
         if with_listings and searcher is not None and access is not None:
             item["listings"] = _listings_for(
-                session, searcher, access, row, cutoffs[row.program_name]
+                session, searcher, access, row, row.created_at
             )
         items.append(item)
     return {"total": len(chosen), "new_total": sum(unseen.values()), "items": items}
@@ -207,7 +207,7 @@ def badge(session: Session, user_id: str, now: datetime) -> dict:
 
 
 def annotate_search(session: Session, user_id: str, now: datetime, body: dict) -> dict:
-    """Mark listings published after the user last opened the report. Locked rows stay masked."""
+    """Mark listings published after the unlock. Opening the report does not clear the tag."""
     names = [
         program.get("program_name")
         for block in body.get("results") or []
@@ -216,14 +216,6 @@ def annotate_search(session: Session, user_id: str, now: datetime, body: dict) -
     ]
     if not names:
         return body
-    seen = {
-        row.program_name: row.seen_at
-        for row in session.scalars(
-            select(ProgramSeen).where(
-                ProgramSeen.user_id == user_id, ProgramSeen.program_name.in_(names)
-            )
-        )
-    }
     unlocks: dict[str, datetime] = {}
     for row in session.scalars(
         select(ProgramUnlock)
@@ -248,7 +240,7 @@ def annotate_search(session: Session, user_id: str, now: datetime, body: dict) -
     for block in body.get("results") or []:
         for program in block.get("programs") or []:
             name = program.get("program_name")
-            cutoff = seen.get(name) or unlocks.get(name)
+            cutoff = unlocks.get(name)
             for item in program.get("listings") or []:
                 row = found.get(item.get("listing_id"))
                 fresh = bool(

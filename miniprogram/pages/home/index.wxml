@@ -4,19 +4,27 @@
     <top-bar tone="{{jobBar}}" message="{{jobMessage}}" action="查看" showAction="{{jobBar === 'success'}}" bind:action="openJob" bind:close="closeJob" />
   </view>
   <view class="hero">
-    <text class="brand">小律飞刀</text>
-    <view class="slogan">侵权线索，免费先查</view>
-    <view class="sub">100+ 平台定期更新</view>
+    <view class="copy">
+      <text class="brand">小律飞刀</text>
+      <text class="slogan">侵权线索，</text>
+      <text class="slogan line">免费先查</text>
+      <text class="sub">100+ 平台定期更新</text>
+    </view>
+    <image class="hero-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
     <view class="flow">免费搜索 · 解锁报告 · 获取来源 · 委托取证</view>
   </view>
   <view class="pad">
-    <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="开始检索" bind:focus="openSearch" bind:confirm="go" />
+    <view class="shot-search">
+      <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
+    </view>
     <view class="tiles">
       <view class="col">
-        <feature-tile size="small" title="获取来源" caption="免费先查之后" icon="file" bind:tap="openSearch" />
-        <feature-tile size="small" title="委托取证" caption="微信支付" icon="shield" bind:tap="openSearch" />
+        <feature-tile size="small" title="获取来源" caption="免费先查之后" image="/assets/design/icon3d-source.webp" bind:tap="openSearch" />
+        <feature-tile size="small" title="委托取证" caption="微信支付" image="/assets/design/icon3d-evidence.webp" bind:tap="openSearch" />
       </view>
-      <feature-tile size="tall" title="批量检索" caption="免费搜索" icon="zoom" bind:tap="openSheet" />
+      <view class="shot-batch">
+        <feature-tile size="tall" title="批量检索" caption="免费搜索" image="/assets/design/icon3d-batch.webp" bind:tap="openSheet" />
+      </view>
     </view>
   </view>
   <view class="card" wx:if="{{unlocked.length}}">
@@ -34,7 +42,7 @@
   </view>
   <bottom-sheet show="{{searchOn}}" title="检索" bind:close="closeSearch">
     <search-bar state="focused" value="{{keyword}}" placeholder="输入节目名" action="开始检索" bind:input="onInput" bind:confirm="go" />
-    <xl-button label="开始检索" bind:tap="go" />
+    <xl-button class="shot-go" label="开始检索" bind:tap="go" />
   </bottom-sheet>
   <bottom-sheet show="{{sheet}}" title="批量检索" bind:close="closeSheet">
     <textarea class="ta" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />

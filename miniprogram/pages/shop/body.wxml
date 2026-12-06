@@ -14,7 +14,7 @@
     <button class="btn ice sm" style="width: 160rpx;" bindtap="openLedger">明细</button>
     <button class="btn sm" style="width: 180rpx; margin-left: 16rpx; background: #fff; color: #0A7F96; box-shadow: none;" bindtap="openGive">送灵石</button>
   </view>
-  <image class="bal-gem" src="/assets/gem-lg.png" mode="aspectFit" />
+  <image class="bal-gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
 </view>
 <view class="sec-hd"><text class="t">灵石</text><text class="small">1 灵石 = {{gemPrice}}，解锁 1 个节目</text></view>
 <view class="pk on">

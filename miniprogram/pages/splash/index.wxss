@@ -1,33 +1,30 @@
 @import "../../styles/tokens.wxss";
 
 .splash {
-  min-height: 100%;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: var(--space-7) var(--space-page-x);
+  justify-content: space-between;
+  box-sizing: border-box;
+  padding: var(--space-7) 0 0;
   background: var(--gradient-hero);
 }
+.copy { padding: 0 var(--space-page-x); }
 .brand {
   color: var(--color-text-on-dark);
   font-size: var(--font-size-title-lg);
   font-weight: var(--font-weight-bold);
 }
 .slogan {
-  margin-top: var(--space-4);
+  margin-top: var(--space-5);
   color: var(--color-text-on-dark);
-  font-size: var(--font-size-title);
+  font-size: var(--font-size-title-lg);
   font-weight: var(--font-weight-bold);
 }
-.slogan.line { margin-top: var(--space-1); }
+.slogan.line { margin-top: 0; }
 .sub {
-  margin-top: var(--space-3);
+  margin-top: var(--space-4);
   color: var(--color-text-on-dark-secondary);
   font-size: var(--font-size-footnote);
 }
-.mascot {
-  width: var(--size-illust-lg);
-  height: var(--size-illust-lg);
-  margin-top: var(--space-7);
-  align-self: flex-end;
-}
+.runner { width: 100%; margin-top: var(--space-6); }

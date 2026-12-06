@@ -4,7 +4,8 @@ Component({
     state: { type: String, value: 'default' },
     title: { type: String, value: '获取来源' },
     caption: { type: String, value: '' },
-    icon: { type: String, value: 'file' }
+    icon: { type: String, value: 'file' },
+    image: { type: String, value: '' }
   },
   methods: { onTap: function () { if (this.data.state !== 'disabled') this.triggerEvent('tap') } }
 })

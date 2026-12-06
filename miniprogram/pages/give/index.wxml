@@ -15,7 +15,7 @@
   <view class="small">可送：{{recharge}} 个</view>
   <view class="small">（只能用充值灵石）</view>
   <view><text class="bal-num">{{balance}}</text> 灵石</view>
-  <image class="bal-gem" src="/assets/gem-lg.png" mode="aspectFit" />
+  <image class="bal-gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
 </view>
 <block wx:if="{{!made}}">
   <view class="card">
