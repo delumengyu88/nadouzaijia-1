@@ -49,8 +49,12 @@ Page({
     })
   },
   acceptance: function (e) {
+    if (!dev.isDevelop()) return
+    this.acceptPersona(e.currentTarget.dataset.code)
+  },
+  acceptPersona: function (code) {
+    if (!dev.isDevelop()) return
     var self = this
-    var code = e.currentTarget.dataset.code
     session.acceptanceLogin(code).then(function () {
       self.finish()
     }, function () {

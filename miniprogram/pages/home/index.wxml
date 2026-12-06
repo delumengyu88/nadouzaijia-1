@@ -1,6 +1,6 @@
 <view class="tab-page">
   <nav-bar type="tab" title="" />
-  <view class="job" wx:if="{{jobBar}}">
+  <view class="job" wx:if="{{jobBar && !noticeOn}}">
     <top-bar tone="{{jobBar}}" message="{{jobMessage}}" action="查看" showAction="{{jobBar === 'success'}}" bind:action="openJob" bind:close="closeJob" />
   </view>
   <view class="hero">
@@ -49,5 +49,5 @@
   <view class="mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
     <notice-card title="{{notice.title}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{notice.showImage}}" image="{{notice.image_url}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
   </view>
-  <privacy-popup bind:change="onPrivacy" />
+  <privacy-popup forced="{{privacyShot}}" bind:change="onPrivacy" />
 </view>

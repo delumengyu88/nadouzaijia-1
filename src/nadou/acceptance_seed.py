@@ -19,6 +19,7 @@ from nadou.models import Announcement, User
 from nadou.v3.beans import BeanBook
 from nadou.v3.models import (
     AccessPass,
+    Gift,
     Listing,
     MemberUse,
     ProgramUnlock,
@@ -59,6 +60,7 @@ def load(session: Session, now: datetime) -> None:
     _staff(session, "验收管理员", admin_password, "admin", now)
     _staff(session, "验收客服", staff_password, "support", now)
     if session.scalar(select(User.id).where(User.wechat_openid == PERSONAS["luming"])):
+        _ensure_claim_gift(session, now)
         return
     luming = _user(session, PERSONAS["luming"], "鹿鸣", now)
     fresh = _user(session, PERSONAS["fresh"], "新用户", now + timedelta(seconds=1))
@@ -166,6 +168,30 @@ def load(session: Session, now: datetime) -> None:
             frequency="once",
             online=True,
             created_at=now,
+        )
+    )
+    _ensure_claim_gift(session, now)
+
+
+def _ensure_claim_gift(session: Session, now: datetime) -> None:
+    """一条待领红包，给截图里的领取页用。已有则不动。不改灵石余额。"""
+    if session.scalar(select(Gift.id).where(Gift.request_id == "acceptance-claim")):
+        return
+    luming = session.scalar(select(User).where(User.wechat_openid == PERSONAS["luming"]))
+    lin = session.scalar(select(User).where(User.wechat_openid == PERSONAS["lin"]))
+    if luming is None or lin is None:
+        return
+    session.add(
+        Gift(
+            id="gacceptanceclaim01",
+            sender_id=luming.id,
+            recipient_id=lin.id,
+            beans=1,
+            status="pending",
+            request_id="acceptance-claim",
+            created_at=now,
+            expires_at=now + timedelta(hours=20),
+            updated_at=now,
         )
     )
 

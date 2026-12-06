@@ -3,6 +3,8 @@
 .opt{display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;padding:var(--space-4);border-radius:var(--radius-md);background:var(--color-bg-surface);border:var(--size-border-hairline) solid var(--color-border-default);}
 .state-selected{background:var(--color-brand-subtle);border:var(--size-border) solid var(--color-brand-primary);}
 .state-disabled{background:var(--color-bg-fill);color:var(--color-text-placeholder);}
+.main{display:flex;flex-direction:column;gap:var(--space-1);min-width:0;flex:1;}
 .name{font-size:var(--font-size-footnote);color:var(--color-text-secondary);}
+.cap{font-size:var(--font-size-caption);color:var(--color-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .price{font-size:var(--font-size-title-sm);font-weight:var(--font-weight-bold);color:var(--color-text-primary);}
 .state-selected .price{color:var(--color-brand-primary);}

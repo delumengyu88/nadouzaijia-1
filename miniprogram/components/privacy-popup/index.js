@@ -1,5 +1,12 @@
 var privacy = require('../../utils/privacy')
 Component({
+  properties: {
+    forced: {
+      type: Boolean,
+      value: false,
+      observer: function (on) { if (on) this.setData({ show: true }) }
+    }
+  },
   data: { show: false },
   lifetimes: {
     attached: function () {

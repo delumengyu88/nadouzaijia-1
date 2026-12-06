@@ -1,6 +1,7 @@
 {
   "usingComponents": {
     "nav-bar": "/components/nav-bar/index",
-    "list-row": "/components/list-row/index"
+    "list-row": "/components/list-row/index",
+    "xl-tag": "/components/tag/index"
   }
 }

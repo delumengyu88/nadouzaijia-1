@@ -22,7 +22,7 @@
           <text class="title">{{item.program_name}}</text>
           <xl-tag wx:if="{{item.badge}}" tone="new" label="{{item.badge}}" />
         </view>
-        <text class="meta">命中 {{item.platform_count}} 个平台 · {{item.when}}</text>
+        <text class="meta">{{item.summary}}{{item.when ? ' · ' + item.when : ''}}</text>
         <text class="link" data-name="{{item.rawName}}" bindtap="download">下载报告</text>
         <list-row wx:for="{{item.shown}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.state}}" platform="{{row.platform}}" date="{{row.date}}" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" data-name="{{item.rawName}}" bind:tap="openRow" bind:paywall="openPay" />
         <text class="link" wx:if="{{item.more}}" data-key="{{item.key}}" bindtap="toggle">展开全部 {{item.total}} 个平台</text>

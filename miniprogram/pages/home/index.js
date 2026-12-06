@@ -23,7 +23,7 @@ function splitTitles(text) {
 }
 
 function overlayOf(data) {
-  return !!(data.sheet || data.searchOn || data.noticeOn || data.privacyOn)
+  return !!(data.sheet || data.searchOn || data.noticeOn || data.privacyOn || data.privacyShot)
 }
 
 Page({
@@ -41,6 +41,7 @@ Page({
     notice: null,
     noticeOn: false,
     privacyOn: false,
+    privacyShot: false,
     jobBar: '',
     jobMessage: '',
     jobId: '',
@@ -127,6 +128,7 @@ Page({
   },
   loadNotice: function () {
     var self = this
+    if (this._shotQuiet) return
     api.announcementCurrent().then(function (body) {
       var row = body && body.announcement
       if (!row || !row.id) {
@@ -155,12 +157,18 @@ Page({
     }, function () {})
   },
   closeNotice: function () {
+    var self = this
     var row = this.data.notice || {}
     if (row.id && guard.loggedIn()) api.announcementSeen(row.id).then(function () {}, function () {})
     else if (row.id) {
       try { wx.setStorageSync('nadou.annSeen', row.id) } catch (err) {}
     }
     this.cover({ noticeOn: false })
+    if (this._pendingJob) {
+      var job = this._pendingJob
+      this._pendingJob = null
+      this.showJob(job)
+    }
   },
   openNoticeLink: function () {
     var path = (this.data.notice && this.data.notice.jump_path) || ''
@@ -375,22 +383,73 @@ Page({
       })
       if (running) self._jobTimer = setTimeout(function () { self.watchJobs() }, 2000)
       if (done) {
-        self.setData({
-          jobBar: 'success',
-          jobId: done.job_id,
-          jobSearchId: done.search_id || '',
-          jobMessage: '批量检索已完成'
-        })
+        if (self.data.noticeOn) self._pendingJob = done
+        else self.showJob(done)
       } else if (failed) {
-        self.setData({
-          jobBar: 'error',
-          jobId: failed.job_id,
-          jobSearchId: '',
-          jobMessage: (failed.error && failed.error.message) || '批量检索没有完成'
-        })
+        if (self.data.noticeOn) self._pendingJob = failed
+        else self.showJob(failed)
       } else if (!running) {
         self.setData({ jobBar: '', jobId: '', jobSearchId: '' })
       }
+    }, function () {})
+  },
+  showJob: function (job) {
+    var failed = job.status === 'failed'
+    this.setData({
+      jobBar: failed ? 'error' : 'success',
+      jobId: job.job_id,
+      jobSearchId: job.search_id || '',
+      jobMessage: failed ? ((job.error && job.error.message) || '批量检索没有完成') : '批量检索已完成'
+    })
+  },
+  prepareShot: function (mode) {
+    this._shotQuiet = mode !== 'notice'
+    if (mode === 'notice') {
+      this._pendingJob = null
+      this.cover({
+        noticeOn: true,
+        searchOn: false,
+        sheet: false,
+        privacyShot: false,
+        jobBar: '',
+        notice: this.data.notice || { title: '示例公告', body: '验收公告', button_text: '知道了', showLink: false, showImage: false }
+      })
+      return
+    }
+    if (mode === 'privacy') {
+      this.cover({ privacyShot: true, noticeOn: false, searchOn: false, sheet: false, jobBar: '' })
+      return
+    }
+    this.ackNotice()
+    if (mode === 'search') {
+      this.cover({ searchOn: true, sheet: false, noticeOn: false, privacyShot: false })
+      return
+    }
+    if (mode === 'batch') {
+      this.cover({
+        sheet: true,
+        searchOn: false,
+        noticeOn: false,
+        privacyShot: false,
+        paste: '小当家\n中华一番',
+        recognized: 2,
+        invalidCount: 0
+      })
+      return
+    }
+    this.cover({ searchOn: false, sheet: false, noticeOn: false, privacyShot: false })
+    if (mode === 'toast') this.watchJobs()
+  },
+  ackNotice: function () {
+    var self = this
+    api.announcementCurrent().then(function (body) {
+      var row = body && body.announcement
+      if (!row || !row.id) return
+      if (guard.loggedIn()) api.announcementSeen(row.id).then(function () {}, function () {})
+      else {
+        try { wx.setStorageSync('nadou.annSeen', row.id) } catch (err) {}
+      }
+      if (self._shotQuiet) self.cover({ noticeOn: false })
     }, function () {})
   },
   openJob: function () {

@@ -17,7 +17,8 @@
   "long": true,
   "height": 1747,
   "steps": [],
-  "settle": 400
+  "settle": 400,
+  "prepare": "quiet"
  },
  {
   "frame": "pages_home_index__search-sheet",
@@ -27,7 +28,8 @@
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400
+  "settle": 400,
+  "prepare": "search"
  },
  {
   "frame": "pages_home_index__batch-sheet-filled",
@@ -37,17 +39,19 @@
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400
+  "settle": 400,
+  "prepare": "batch"
  },
  {
   "frame": "components_privacy-popup__default",
-  "route": "components/privacy-popup",
+  "route": "pages/home/index",
   "state": "default",
   "persona": "-",
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400
+  "settle": 400,
+  "prepare": "privacy"
  },
  {
   "frame": "pages_login_index__default",
@@ -97,7 +101,13 @@
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400
+  "settle": 1500,
+  "storage": {
+   "key": "nadou.pendingNames",
+   "value": [
+    "没有这部剧abc"
+   ]
+  }
  },
  {
   "frame": "pages_listing_index__default",
@@ -107,7 +117,8 @@
   "long": true,
   "height": 1850,
   "steps": [],
-  "settle": 400
+  "settle": 800,
+  "discover": "listing"
  },
  {
   "frame": "pages_done_index__source-submitted",
@@ -171,13 +182,13 @@
  },
  {
   "frame": "pages_claim_index__pending-recipient",
-  "route": "pages/claim/index",
+  "route": "pages/claim/index?id=gacceptanceclaim01",
   "state": "pending-recipient",
   "persona": "O",
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400
+  "settle": 800
  },
  {
   "frame": "pages_gifts_index__received",
@@ -287,7 +298,8 @@
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400
+  "settle": 400,
+  "prepare": "notice"
  },
  {
   "frame": "pages_home_index__batch-done-toast",
@@ -297,6 +309,20 @@
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400
+  "settle": 400,
+  "prepare": "toast"
+ },
+ {
+  "frame": "pages_listing_index__phone-editing",
+  "route": "pages/listing/index",
+  "state": "phone-editing",
+  "persona": "A",
+  "discover": "listing",
+  "editPhone": true,
+  "gate": false,
+  "long": true,
+  "height": 1850,
+  "steps": [],
+  "settle": 800
  }
 ]

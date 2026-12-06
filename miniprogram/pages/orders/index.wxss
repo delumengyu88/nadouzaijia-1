@@ -1,7 +1,8 @@
 @import "../../styles/tokens.wxss";
 
 .pad { padding: var(--space-4) var(--space-page-x); display: flex; flex-direction: column; gap: var(--space-4); }
-.filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.filters { width: 100%; height: var(--size-button-height-sm); white-space: nowrap; }
+.filter-row { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2); height: var(--size-button-height-sm); }
 .card {
   background: var(--color-bg-surface);
   border-radius: var(--radius-md);

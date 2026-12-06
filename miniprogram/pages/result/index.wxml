@@ -146,7 +146,8 @@
             <view class="small" wx:if="{{row.delisted}}">{{row.first ? '上架 ' + row.first : ''}}</view>
             <view class="small" wx:else><text class="status-on">在架</text></view>
           </view>
-          <text class="tag-off" wx:if="{{row.delisted}}">已下架</text>
+          <xl-tag wx:if="{{row.is_new && !row.delisted}}" tone="new" label="新增" />
+          <text class="tag-off" wx:elif="{{row.delisted}}">已下架</text>
         </view>
         <view class="sec-hd in-pg" wx:if="{{item.lockRows.length}}"><text class="t">IPTV / OTT / 有线</text><text class="small">{{item.unlocked ? '' : '解锁后看完整平台名'}}</text></view>
         <view class="hit in-pg" wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
@@ -180,7 +181,8 @@
         <view class="small" wx:if="{{item.delisted}}">{{item.first ? '上架 ' + item.first : ''}}</view>
         <view class="small" wx:else><text class="status-on">在架</text></view>
       </view>
-      <text class="tag-off" wx:if="{{item.delisted}}">已下架</text>
+      <xl-tag wx:if="{{item.is_new && !item.delisted}}" tone="new" label="新增" />
+      <text class="tag-off" wx:elif="{{item.delisted}}">已下架</text>
     </view>
     <view class="sec-hd" wx:if="{{lockRows.length}}"><text class="t">IPTV / OTT / 有线</text><text class="small">解锁后看完整平台名</text></view>
     <view class="hit" wx:for="{{lockRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openLockRow">
@@ -207,7 +209,8 @@
           <view class="small" wx:if="{{item.delisted && item.first}}">上架 {{item.first}}</view>
           <view class="small" wx:elif="{{item.first && !item.delisted}}">上架 {{item.first}} · 最近 {{item.last || item.first}}</view>
         </view>
-        <text class="tag-off" wx:if="{{item.delisted}}">已下架</text>
+        <xl-tag wx:if="{{item.is_new && !item.delisted}}" tone="new" label="新增" />
+        <text class="tag-off" wx:elif="{{item.delisted}}">已下架</text>
         <text class="chev" wx:else>›</text>
       </view>
     </block>

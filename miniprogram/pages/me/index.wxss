@@ -17,5 +17,6 @@
 .link { color: var(--color-brand-primary); }
 .renew { color: var(--color-brand-primary); font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); }
 .list { background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); overflow: hidden; }
+.logout { text-align: center; color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
 .docs { display: flex; justify-content: center; align-items: center; gap: var(--space-2); font-size: var(--font-size-footnote); }
 .dot { color: var(--color-text-placeholder); }

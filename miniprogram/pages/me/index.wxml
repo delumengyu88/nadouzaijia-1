@@ -20,6 +20,7 @@
     <view class="list">
       <list-row wx:for="{{rows}}" wx:key="url" type="nav" title="{{item.name}}" meta="{{item.desc}}" showValue="{{!!item.extra}}" value="{{item.extra}}" data-url="{{item.url}}" bind:tap="open" />
     </view>
+    <view class="logout" wx:if="{{develop && !guest}}" bindtap="logout">退出测试身份</view>
     <view class="docs">
       <text class="link" bindtap="doc" data-id="user">用户协议</text>
       <text class="dot"> · </text>

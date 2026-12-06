@@ -5,9 +5,7 @@
   <view class="banner-go">联系客服</view>
 </view>
 <view wx:for="{{tiers}}" wx:key="id">
-  <tier-option name="{{item.name}}" price="{{item.price}}" state="{{item.state === 'on' ? 'selected' : (item.state === 'dis' ? 'disabled' : 'default')}}" data-id="{{item.id}}" bind:tap="choose" />
-  <view class="small" wx:if="{{item.off}}">已下架档位到期后不可续费</view>
-  <view class="small" wx:else>{{item.days}} 天 · 查看 {{item.view}} 次 · 下载 {{item.down}} 次</view>
+  <tier-option name="{{item.name}}" price="{{item.price}}" caption="{{item.off ? '已下架档位到期后不可续费' : (item.days + ' 天 · 查看 ' + item.view + ' 次 · 下载 ' + item.down + ' 次')}}" state="{{item.state === 'on' ? 'selected' : (item.state === 'dis' ? 'disabled' : 'default')}}" data-id="{{item.id}}" bind:tap="choose" />
 </view>
 <view class="pad">
   <view class="note" style="background: #fff;">

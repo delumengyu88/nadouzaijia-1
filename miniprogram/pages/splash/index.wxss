@@ -19,6 +19,7 @@
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-bold);
 }
+.slogan.line { margin-top: var(--space-1); }
 .sub {
   margin-top: var(--space-3);
   color: var(--color-text-on-dark-secondary);

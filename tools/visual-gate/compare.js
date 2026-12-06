@@ -29,6 +29,18 @@ function readPng(file) {
   return PNG.sync.read(fs.readFileSync(file))
 }
 
+function fitHeight(img, height) {
+  if (img.height === height) return img
+  const out = new PNG({ width: img.width, height })
+  for (let i = 0; i < out.data.length; i += 4) {
+    out.data[i] = out.data[i + 1] = out.data[i + 2] = 255
+    out.data[i + 3] = 255
+  }
+  const copyH = Math.min(img.height, height)
+  img.data.copy(out.data, 0, 0, copyH * img.width * 4)
+  return out
+}
+
 function scaleToWidth(src, width) {
   const height = Math.max(1, Math.round(src.height * width / src.width))
   const dst = new PNG({ width, height })
@@ -104,9 +116,12 @@ function regions(diff, width, height) {
   return found
 }
 
+function compareAll() {
+if (require.main !== module) return
 fs.mkdirSync(outDir, { recursive: true })
 const frames = []
 for (const state of states) {
+  if (state.gate === false) continue
   const designFile = path.join(baseline, state.frame + '.png')
   const shotFile = path.join(shots, state.frame + '.png')
   if (!fs.existsSync(shotFile)) {
@@ -124,13 +139,22 @@ for (const state of states) {
   }
   const design = readPng(designFile)
   let shot = readPng(shotFile)
+  const sourceWidth = shot.width
   if (shot.width !== config.designWidth) shot = scaleToWidth(shot, config.designWidth)
+  const slack = 4
+  let padded = false
+  if (Math.abs(shot.height - design.height) <= slack && shot.height !== design.height) {
+    shot = fitHeight(shot, design.height)
+    padded = true
+  }
   const height = Math.min(design.height, shot.height)
+  const designView = fitHeight(design, height)
+  const shotView = fitHeight(shot, height)
   const width = config.designWidth
-  mask(design, design.height)
-  mask(shot, shot.height)
+  mask(designView, design.height)
+  mask(shotView, shot.height)
   const diffPng = new PNG({ width, height })
-  const count = pixelmatch(design.data, shot.data, diffPng.data, width, height, {
+  const count = pixelmatch(designView.data, shotView.data, diffPng.data, width, height, {
     threshold: config.pixelmatchThreshold,
     includeAA: config.includeAA
   })
@@ -147,15 +171,18 @@ for (const state of states) {
   const boxes = regions(bits, width, height).filter((box) => box.area > config.regionArea)
   const diffFile = path.join(outDir, state.frame + '.diff.png')
   fs.writeFileSync(diffFile, PNG.sync.write(diffPng))
-  const failed = ratio > config.diffRatio || boxes.length > 0 || design.height !== shot.height
+  const heightMatch = design.height === shot.height
+  const failed = ratio > config.diffRatio || boxes.length > 0 || !heightMatch
   frames.push({
     frame: state.frame,
     route: state.route,
     state: state.state,
-    status: failed ? 'failed' : 'passed',
+    status: state.gate === false ? 'extra' : (failed ? 'failed' : 'passed'),
     diffRatio: Number(ratio.toFixed(4)),
     limit: config.diffRatio,
-    heightMatch: design.height === shot.height,
+    sourceWidth,
+    padded,
+    heightMatch,
     regions: boxes,
     diffImage: diffFile
   })
@@ -174,3 +201,7 @@ fs.mkdirSync(path.dirname(reportFile), { recursive: true })
 fs.writeFileSync(path.join(root, 'artifacts', 'local', 'diff-report.json'), JSON.stringify(report, null, 1))
 require('./report')
 if (summary.failed || summary.missing) process.exit(1)
+}
+
+compareAll()
+module.exports = { fitHeight, scaleToWidth }

@@ -16,3 +16,5 @@
 .sub { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
 .agree { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-1); color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
 .link { color: var(--color-brand-primary); }
+.tests { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2); }
+.test-label { width: 100%; text-align: center; color: var(--color-text-placeholder); font-size: var(--font-size-caption); }

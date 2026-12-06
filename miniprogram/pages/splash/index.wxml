@@ -1,6 +1,7 @@
 <view class="splash">
   <text class="brand">小律飞刀</text>
-  <text class="slogan">侵权线索，免费先查</text>
+  <text class="slogan">侵权线索，</text>
+  <text class="slogan line">免费先查</text>
   <text class="sub">100+ 平台在架记录定期更新</text>
   <image class="mascot" src="/assets/mascot.png" mode="aspectFit" />
 </view>

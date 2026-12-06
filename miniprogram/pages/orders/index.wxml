@@ -1,9 +1,11 @@
 <view class="tab-page">
   <nav-bar type="tab" title="订单" />
   <view class="pad">
-    <view class="filters">
-      <xl-chip wx:for="{{kinds}}" wx:key="id" label="{{item.name}}" state="{{kind === item.id ? 'selected' : 'default'}}" data-kind="{{item.id}}" bind:tap="setKind" />
-    </view>
+    <scroll-view class="filters" scroll-x="true" enhanced show-scrollbar="{{false}}">
+      <view class="filter-row">
+        <xl-chip wx:for="{{kinds}}" wx:key="id" label="{{item.name}}" state="{{kind === item.id ? 'selected' : 'default'}}" data-kind="{{item.id}}" bind:tap="setKind" />
+      </view>
+    </scroll-view>
     <empty-state wx:if="{{loaded && !items.length}}" type="empty" title="还没有订单" caption="解锁、来源、取证、会员和灵石的订单都在这里" action="去搜索" bind:action="goSearch" />
     <view class="card" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
       <view class="row">

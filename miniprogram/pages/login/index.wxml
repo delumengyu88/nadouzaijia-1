@@ -5,6 +5,12 @@
   <text class="sub">100+ 平台在架记录定期更新</text>
   <xl-button label="{{loading ? '登录中' : '微信一键登录'}}" state="{{loading ? 'loading' : 'default'}}" loadingLabel="登录中" showIcon="{{true}}" icon="wechat" bind:tap="submit" />
   <xl-button type="outline" label="暂不登录" bind:tap="skip" />
+  <view class="tests" wx:if="{{develop}}">
+    <text class="test-label">测试身份</text>
+    <xl-button type="outline" size="small" label="鹿鸣" data-code="luming" bind:tap="acceptance" />
+    <xl-button type="outline" size="small" label="新用户" data-code="fresh" bind:tap="acceptance" />
+    <xl-button type="outline" size="small" label="林禾" data-code="lin" bind:tap="acceptance" />
+  </view>
   <view class="agree" bindtap="toggle">
     <xl-icon name="{{agreed ? 'check' : 'close'}}" size="sm" tone="{{agreed ? 'brand' : 'placeholder'}}" />
     <text>我已阅读并同意</text>

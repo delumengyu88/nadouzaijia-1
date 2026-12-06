@@ -1,9 +1,11 @@
 var api = require('../../api/v3')
-var state = require('../../api/state')
+var sessionState = require('../../api/state')
+var state = sessionState
 var guard = require('../../utils/guard')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
+var dev = require('../../utils/dev-only')
 
 function countOf(body, limit) {
   if (!body) return '0'
@@ -42,13 +44,14 @@ var ROWS = [
 ]
 
 Page({
-  data: { statusBarHeight: 20, safeTop: 88, guest: false, frozen: false, name: '微信用户', uid: '', rows: [], member: memberCard(null) },
+  data: { statusBarHeight: 20, safeTop: 88, guest: false, frozen: false, develop: false, name: '微信用户', uid: '', rows: [], member: memberCard(null) },
   onLoad: function () {
     this.setData(nav.layout())
   },
   onShow: function () {
     this.setData(nav.layout())
     nav.syncTab(this, 4)
+    this.setData({ develop: dev.isDevelop() })
     this.paintDot()
     if (!guard.loggedIn()) {
       this.setData({
@@ -139,6 +142,14 @@ Page({
       return
     }
     wx.navigateTo({ url: url })
+  },
+  logout: function () {
+    this.clearTestSession()
+  },
+  clearTestSession: function () {
+    if (!dev.isDevelop()) return
+    sessionState.clearSession()
+    wx.reLaunch({ url: '/pages/login/index' })
   },
   doc: function (e) {
     wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
