@@ -1,9 +1,9 @@
 <view class="tab-page">
   <nav-bar type="tab" title="" />
-  <view class="job" wx:if="{{jobBar && !noticeOn}}">
-    <top-bar tone="{{jobBar}}" message="{{jobMessage}}" action="查看" showAction="{{jobBar === 'success'}}" bind:action="openJob" bind:close="closeJob" />
-  </view>
   <view class="hero">
+    <view class="job" wx:if="{{jobBar && !noticeOn}}">
+      <top-bar tone="{{jobBar}}" message="{{jobMessage}}" action="去查看" showAction="{{jobBar === 'success'}}" bind:action="openJob" bind:close="closeJob" />
+    </view>
     <view class="copy">
       <view class="copy-text">
         <text class="brand">小律飞刀</text>

@@ -1,12 +1,20 @@
 <nav-bar type="secondary" title="线索详情" bind:back="back" bind:home="home" />
 <view class="pad" wx:if="{{ready}}">
   <view class="card">
-    <text class="platform">{{platform}}</text>
-    <text class="title">{{program}}</text>
-    <text class="meta" wx:if="{{firstSeen}}">首次 {{firstSeen}} · 最近 {{lastSeen || firstSeen}}</text>
+    <view class="name-row">
+      <text class="platform">{{platform}}</text>
+      <view class="tags">
+        <text class="tag" wx:if="{{kind}}">{{kind}}</text>
+        <text class="tag on" wx:if="{{online}}">在架</text>
+      </view>
+    </view>
+    <view class="subrow">
+      <text class="title">{{program}}</text>
+      <text class="meta" wx:if="{{firstSeen}}">首次 {{firstSeen}}  最近 {{lastSeen || firstSeen}}</text>
+    </view>
     <image wx:if="{{shot}}" class="shot" src="{{shot}}" mode="widthFix" bindtap="preview" />
     <image wx:else class="shot" src="/assets/design/shot-tv.png" mode="aspectFill" />
-    <text class="meta">{{shotHint}}</text>
+    <text class="meta" wx:if="{{!shot}}">{{shotHint}}</text>
   </view>
   <service-card type="source" title="获取来源" price="{{unitPrice}}" rule="{{'视频提供方来源。微信支付，第 2 条起每条。' + sourceRule}}">
     <view class="sib" wx:for="{{siblings}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="pickSibling">

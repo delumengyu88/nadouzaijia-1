@@ -147,6 +147,8 @@ Page({
         error: '',
         program: view.showTitle(row.program_title || row.program_name || ''),
         platform: row.platform_name || '',
+        kind: row.platform_type || row.group || '',
+        online: !row.delisted,
         firstSeen: (row.first_seen_on || '').slice(0, 10),
         lastSeen: (row.last_seen_on || '').slice(0, 10),
         shotLoading: !!row.image_url,
