@@ -139,7 +139,9 @@ function decorateListing(listing, program) {
     last: listing.last_seen_on ? String(listing.last_seen_on).slice(0, 10) : '',
     is_new: !!listing.is_new,
     selected: false,
-    delisted: false
+    delisted: false,
+    typeLabel: listing.platform_type || (listing.group || (listing.platform_type === 'APP' ? 'APP' : '其他')),
+    shelf: ''
   }
   if (listing.delisted) {
     var shown = listing.platform_name || listing.platform_label || '已下架'
@@ -169,6 +171,7 @@ function decorateListing(listing, program) {
     base.shot = ''
     base.thumb_url = blurUrl
     base.missingShot = !blurUrl
+    base.shelf = periodText(listing, false)
     base.platform_key = listing.listing_id
     return base
   }

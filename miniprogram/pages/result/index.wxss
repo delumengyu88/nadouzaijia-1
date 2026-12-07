@@ -6,11 +6,17 @@
 .cats text { padding: var(--space-1) var(--space-3); border-radius: var(--radius-full); background: var(--color-bg-glass); color: var(--color-text-on-dark); font-size: var(--font-size-footnote); }
 .cats.dark text { background: var(--color-bg-fill); color: var(--color-text-secondary); }
 .pay { margin-top: var(--space-4); align-items: center; }
-.hf-sec, .hf-card, .hf-grid, .hf-lcard, .miss, .banner, .guest, .batch-sum { position: relative; z-index: 1; }
-.tile { background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); padding: var(--space-3); }
-.thumb { position: relative; height: 160rpx; border-radius: var(--radius-sm); overflow: hidden; background: var(--color-bg-fill); }
-.thumb image { width: 100%; height: 100%; }
-.lock { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; background: var(--color-bg-mask); }
+.hf-sec, .hf-card, .hf-lcard, .miss, .banner, .guest, .batch-sum, .plat-open, .plat-lock { position: relative; z-index: 1; }
+.plat-open, .plat-lock { display: flex; align-items: center; gap: var(--space-3); }
+.plat-open { margin-top: var(--space-3); padding: var(--space-4); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); }
+.plat-card { padding: var(--space-2) var(--space-4); }
+.plat-lock { padding: var(--space-3) 0; }
+.plat-lock + .plat-lock { border-top: var(--size-border-hairline) solid var(--color-border-default); }
+.plat-lock.pay { margin-top: var(--space-3); padding: var(--space-4); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); }
+.plat-thumb { width: 176rpx; height: 112rpx; border-radius: var(--radius-sm); overflow: hidden; flex: none; background: var(--color-bg-fill); }
+.plat-name { display: block; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.plat-mask { display: block; font-size: var(--font-size-body); color: var(--color-text-primary); filter: blur(8rpx); }
+.plat-type { font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
 .miss { margin-top: var(--space-4); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .banner, .guest, .batch-sum { margin-top: var(--space-3); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 .banner { flex-direction: row; justify-content: space-between; align-items: center; }

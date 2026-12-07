@@ -1,12 +1,12 @@
 @import "../../styles/hifi-page.wxss";
 
-.info, .shot-card, .shot-note, .contact, .agree { position: relative; z-index: 1; }
-.info { padding: var(--space-4) var(--space-5); }
-.dates { white-space: nowrap; flex: none; }
-.shot-card { margin-top: var(--space-3); width: 100%; background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); overflow: hidden; }
+.info, .contact, .agree { position: relative; z-index: 1; }
+.info { padding: var(--space-4) var(--space-5) var(--space-5); }
+.plat { display: block; margin-top: var(--space-2); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: var(--font-line-height-tight); }
+.date-row { margin-top: var(--space-3); }
+.shot-frame { margin-top: var(--space-4); border-radius: var(--radius-md); overflow: hidden; }
 .shot-pic { width: 100%; display: block; }
-.shot-hold { height: 390rpx; display: flex; align-items: center; justify-content: center; background: var(--color-bg-page); color: var(--color-text-placeholder); font-size: var(--font-size-body); }
-.zoom { position: absolute; right: var(--space-3); bottom: var(--space-3); width: var(--size-button-height-sm); height: var(--size-button-height-sm); border-radius: var(--radius-full); background: var(--color-bg-surface); box-shadow: var(--shadow-2); display: flex; align-items: center; justify-content: center; }
+.shot-hold { margin-top: var(--space-4); height: 390rpx; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-md); background: var(--color-bg-page); color: var(--color-text-placeholder); font-size: var(--font-size-body); }
 .shot-note { display: block; margin-top: var(--space-3); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .tiers { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .tiers > tier-option { width: calc((100% - var(--space-2)) / 2); box-sizing: border-box; }

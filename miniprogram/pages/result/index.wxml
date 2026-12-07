@@ -44,25 +44,48 @@
             </vip-card>
           </view>
           <view class="hf-sec" wx:if="{{item.freeRows.length}}"><text class="h">APP · 免费</text></view>
-          <view class="hf-card" wx:if="{{item.freeRows.length}}">
-            <list-row wx:for="{{item.freeRows}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.is_new && !row.delisted ? 'new' : 'default'}}" platform="{{row.name}}" date="{{row.delisted ? '已下架' : '在架'}}" image="{{row.shot || '/assets/design/thumb-app.png'}}" data-id="{{row.listing_id}}" bind:tap="openRow" />
+          <view class="plat-open" wx:for="{{item.freeRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
+            <image class="plat-thumb" src="{{row.shot || '/assets/design/thumb-app.png'}}" mode="aspectFill" />
+            <view class="hf-g">
+              <text class="plat-name">{{row.name}}</text>
+              <text class="hf-foot" wx:if="{{row.first}}">上架日期 {{row.first}}</text>
+              <view class="hf-row hf-gap2 hf-mt2">
+                <xl-tag size="sm" label="{{row.matchText || '精准匹配'}}" />
+                <text class="hf-foot">{{row.program_title}}</text>
+                <xl-tag wx:if="{{row.is_new && !row.delisted}}" size="sm" tone="new" label="新增" />
+              </view>
+            </view>
+            <xl-icon name="right" size="sm" tone="placeholder" />
           </view>
           <view class="hf-sec" wx:if="{{item.lockRows.length}}">
             <text class="h">其他平台</text>
             <text class="hf-foot" wx:if="{{!(item.unlocked || item.paid)}}">解锁后看完整平台名</text>
           </view>
-          <view class="hf-grid" wx:if="{{item.lockRows.length}}">
-            <view class="hf-cell tile" wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
-              <view class="thumb {{row.unlocked ? '' : 'locked'}}">
-                <image src="{{row.shot || (row.unlocked ? '/assets/design/thumb-u.png' : '/assets/design/thumb-l1.png')}}" mode="aspectFill" />
-                <view class="lock" wx:if="{{!row.unlocked}}"><xl-icon name="lock" size="sm" tone="onDark" /></view>
-              </view>
-              <text class="hf-sm hf-ell">{{row.unlocked || row.delisted ? row.name : row.rest}}</text>
-              <view class="hf-row hf-sp hf-mt2">
-                <xl-tag size="sm" tone="success" label="在架" />
-                <text class="hf-foot" wx:if="{{row.unlocked && row.first}}">上架 {{row.first}}</text>
-                <text class="hf-link" wx:elif="{{!row.unlocked}}">补差价查看</text>
-              </view>
+          <view class="hf-card plat-card" wx:if="{{item.lockRows.length}}">
+            <view class="plat-lock" wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
+              <block wx:if="{{row.unlocked || row.delisted}}">
+                <image class="plat-thumb" src="{{row.shot || '/assets/design/thumb-u.png'}}" mode="aspectFill" />
+                <view class="hf-g">
+                  <text class="plat-name">{{row.name}}</text>
+                  <text class="hf-foot" wx:if="{{row.first}}">上架日期 {{row.first}}</text>
+                  <view class="hf-row hf-gap2 hf-mt2">
+                    <xl-tag size="sm" label="{{row.matchText || '精准匹配'}}" />
+                    <text class="hf-foot">{{row.program_title}}</text>
+                  </view>
+                </view>
+                <xl-icon name="right" size="sm" tone="placeholder" />
+              </block>
+              <block wx:else>
+                <image class="plat-thumb" src="{{row.shot || '/assets/design/thumb-l1.png'}}" mode="aspectFill" />
+                <view class="hf-g">
+                  <text class="plat-mask">{{row.rest || row.typeLabel}}</text>
+                  <view class="hf-row hf-gap2">
+                    <text class="plat-type">{{row.typeLabel}}</text>
+                    <text class="hf-foot" wx:if="{{row.shelf}}">{{row.shelf}}</text>
+                    <text class="hf-link" wx:if="{{row.is_new}}">补差价查看</text>
+                  </view>
+                </view>
+              </block>
             </view>
           </view>
         </block>
@@ -127,9 +150,45 @@
               <text data-name="{{item.program_name}}" bindtap="toggleOpen">{{item.open ? '▴' : '▾'}}</text>
             </view>
             <block wx:if="{{item.open}}">
-              <list-row wx:for="{{item.freeRows}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.is_new && !row.delisted ? 'new' : 'default'}}" platform="{{row.name}}" date="{{row.delisted ? '已下架' : '在架'}}" image="{{row.shot || ''}}" data-id="{{row.listing_id}}" bind:tap="openRow" />
-              <list-row wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.unlocked ? 'default' : 'paywall'}}" platform="{{row.unlocked || row.delisted ? row.name : row.rest}}" date="{{row.delisted ? '已下架' : '在架'}}" image="{{row.shot || ''}}" data-id="{{row.listing_id}}" bind:tap="openRow" bind:paywall="openRow" />
-              <list-row wx:for="{{item.fresh}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.state}}" platform="{{row.platform}}" date="{{row.date}}" data-id="{{row.listing_id}}" data-name="{{item.program_name}}" bind:tap="openRow" bind:paywall="unlockProgram" />
+              <view class="plat-open" wx:for="{{item.freeRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
+                <image class="plat-thumb" src="{{row.shot || '/assets/design/thumb-app.png'}}" mode="aspectFill" />
+                <view class="hf-g">
+                  <text class="plat-name">{{row.name}}</text>
+                  <text class="hf-foot" wx:if="{{row.first}}">上架日期 {{row.first}}</text>
+                  <view class="hf-row hf-gap2 hf-mt2">
+                    <xl-tag size="sm" label="{{row.matchText || '精准匹配'}}" />
+                    <text class="hf-foot">{{row.program_title}}</text>
+                  </view>
+                </view>
+                <xl-icon name="right" size="sm" tone="placeholder" />
+              </view>
+              <view class="hf-card plat-card" wx:if="{{item.lockRows.length}}">
+                <view class="plat-lock" wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openLockRow">
+                  <image class="plat-thumb" src="{{row.shot || '/assets/design/thumb-l1.png'}}" mode="aspectFill" />
+                  <view class="hf-g">
+                    <text class="plat-mask">{{row.rest || row.typeLabel}}</text>
+                    <view class="hf-row hf-gap2">
+                      <text class="plat-type">{{row.typeLabel}}</text>
+                      <text class="hf-foot" wx:if="{{row.shelf}}">{{row.shelf}}</text>
+                    </view>
+                  </view>
+                </view>
+              </view>
+              <view class="plat-lock pay" wx:for="{{item.fresh}}" wx:for-item="row" wx:if="{{row.state === 'paywall'}}" wx:key="listing_id" data-name="{{item.program_name}}" bindtap="unlockProgram">
+                <image class="plat-thumb" src="/assets/design/thumb-l1.png" mode="aspectFill" />
+                <view class="hf-g">
+                  <text class="plat-mask">{{row.platform}}</text>
+                  <text class="hf-link">补差价查看</text>
+                </view>
+              </view>
+              <view class="plat-open" wx:for="{{item.fresh}}" wx:for-item="row" wx:if="{{row.state !== 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
+                <image class="plat-thumb" src="/assets/design/thumb-app.png" mode="aspectFill" />
+                <view class="hf-g">
+                  <text class="plat-name">{{row.platform}}</text>
+                  <view class="hf-row hf-gap2 hf-mt2"><xl-tag size="sm" tone="new" label="新增" /></view>
+                </view>
+                <xl-icon name="right" size="sm" tone="placeholder" />
+              </view>
               <view class="hf-row hf-sp" wx:if="{{!item.unlocked}}">
                 <text class="hf-foot">解锁后看完整平台名、截图、链接和报告</text>
                 <text class="hf-link" data-name="{{item.program_name}}" bindtap="unlockProgram">解锁本节目</text>
@@ -139,45 +198,62 @@
           <view class="miss" wx:if="{{misses.length}}">未命中：<text wx:for="{{misses}}" wx:key="*this">{{fmt.book(item)}} </text><text class="hf-link" bindtap="service">找客服人工查</text></view>
         </view>
 
-        <block wx:if="{{mode === 'single' && !unlockedSingle}}">
+        <block wx:if="{{mode === 'single'}}">
           <view class="hf-sec" wx:if="{{freeRows.length}}"><text class="h">APP · 免费</text></view>
-          <view class="hf-card" wx:if="{{freeRows.length}}">
-            <list-row wx:for="{{freeRows}}" wx:key="listing_id" type="platform" state="{{item.is_new && !item.delisted ? 'new' : 'default'}}" platform="{{item.name}}" date="{{item.delisted ? '已下架' : '在架'}}" image="{{item.shot || '/assets/design/thumb-app.png'}}" data-id="{{item.listing_id}}" bind:tap="openRow" />
-          </view>
-          <view class="hf-sec" wx:if="{{lockRows.length}}"><text class="h">其他平台</text><text class="hf-foot">解锁后看完整平台名</text></view>
-          <view class="hf-grid" wx:if="{{lockRows.length}}">
-            <view class="hf-cell tile" wx:for="{{lockRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openLockRow">
-              <view class="thumb locked">
-                <image src="{{item.shot || '/assets/design/thumb-l1.png'}}" mode="aspectFill" />
-                <view class="lock"><xl-icon name="lock" size="sm" tone="onDark" /></view>
-              </view>
-              <text class="hf-sm hf-ell">{{item.delisted ? item.name : item.rest}}</text>
-              <xl-tag size="sm" tone="success" label="在架" />
-            </view>
-          </view>
-          <list-row wx:for="{{freshRows}}" wx:key="listing_id" type="platform" state="{{item.state}}" platform="{{item.platform}}" date="{{item.date}}" data-id="{{item.listing_id}}" data-name="{{item.program_name}}" bind:tap="openRow" bind:paywall="unlockProgram" />
-        </block>
-        <block wx:if="{{mode === 'single' && unlockedSingle}}">
-          <view class="hf-sec" wx:if="{{freeRows.length}}"><text class="h">APP · 免费</text></view>
-          <view class="hf-card" wx:if="{{freeRows.length}}">
-            <list-row wx:for="{{freeRows}}" wx:key="listing_id" type="platform" state="{{item.is_new && !item.delisted ? 'new' : 'default'}}" platform="{{item.name}}" date="在架" image="{{item.shot || '/assets/design/thumb-app.png'}}" data-id="{{item.listing_id}}" bind:tap="openRow" />
-          </view>
-          <view class="hf-sec" wx:if="{{lockRows.length}}"><text class="h">其他平台</text></view>
-          <view class="hf-grid" wx:if="{{lockRows.length}}">
-            <view class="hf-cell tile" wx:for="{{lockRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
-              <view class="thumb {{item.unlocked ? '' : 'locked'}}">
-                <image src="{{item.shot || '/assets/design/thumb-u.png'}}" mode="aspectFill" />
-                <view class="lock" wx:if="{{!item.unlocked}}"><xl-icon name="lock" size="sm" tone="onDark" /></view>
-              </view>
-              <text class="hf-sm hf-ell">{{item.unlocked ? item.name : item.rest}}</text>
-              <view class="hf-row hf-sp hf-mt2">
-                <xl-tag size="sm" tone="success" label="在架" />
-                <text class="hf-foot" wx:if="{{item.unlocked && item.first}}">上架 {{item.first}}</text>
-                <text class="hf-link" wx:elif="{{!item.unlocked}}">补差价查看</text>
+          <view class="plat-open" wx:for="{{freeRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
+            <image class="plat-thumb" src="{{item.shot || '/assets/design/thumb-app.png'}}" mode="aspectFill" />
+            <view class="hf-g">
+              <text class="plat-name">{{item.name}}</text>
+              <text class="hf-foot" wx:if="{{item.first}}">上架日期 {{item.first}}</text>
+              <view class="hf-row hf-gap2 hf-mt2">
+                <xl-tag size="sm" label="{{item.matchText || '精准匹配'}}" />
+                <text class="hf-foot">{{item.program_title}}</text>
+                <xl-tag wx:if="{{item.is_new && !item.delisted}}" size="sm" tone="new" label="新增" />
               </view>
             </view>
+            <xl-icon name="right" size="sm" tone="placeholder" />
           </view>
-          <list-row wx:for="{{freshRows}}" wx:key="listing_id" type="platform" state="{{item.state}}" platform="{{item.platform}}" date="{{item.date}}" data-id="{{item.listing_id}}" data-name="{{item.program_name}}" bind:tap="openRow" bind:paywall="unlockProgram" />
+          <view class="hf-sec" wx:if="{{lockRows.length}}"><text class="h">其他平台</text><text class="hf-foot" wx:if="{{!unlockedSingle}}">解锁后看完整平台名</text></view>
+          <view class="plat-open" wx:for="{{lockRows}}" wx:if="{{item.unlocked || item.delisted}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
+            <image class="plat-thumb" src="{{item.shot || '/assets/design/thumb-u.png'}}" mode="aspectFill" />
+            <view class="hf-g">
+              <text class="plat-name">{{item.name}}</text>
+              <text class="hf-foot" wx:if="{{item.first}}">上架日期 {{item.first}}</text>
+              <view class="hf-row hf-gap2 hf-mt2">
+                <xl-tag size="sm" label="{{item.matchText || '精准匹配'}}" />
+                <text class="hf-foot">{{item.program_title}}</text>
+              </view>
+            </view>
+            <xl-icon name="right" size="sm" tone="placeholder" />
+          </view>
+          <view class="hf-card plat-card" wx:if="{{lockRows.length && !unlockedSingle}}">
+            <view class="plat-lock" wx:for="{{lockRows}}" wx:if="{{!item.unlocked && !item.delisted}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openLockRow">
+              <image class="plat-thumb" src="{{item.shot || '/assets/design/thumb-l1.png'}}" mode="aspectFill" />
+              <view class="hf-g">
+                <text class="plat-mask">{{item.rest || item.typeLabel}}</text>
+                <view class="hf-row hf-gap2">
+                  <text class="plat-type">{{item.typeLabel}}</text>
+                  <text class="hf-foot" wx:if="{{item.shelf}}">{{item.shelf}}</text>
+                  <text class="hf-link" wx:if="{{item.is_new}}">补差价查看</text>
+                </view>
+              </view>
+            </view>
+          </view>
+          <view class="plat-lock pay" wx:for="{{freshRows}}" wx:if="{{item.state === 'paywall'}}" wx:key="listing_id" data-name="{{item.program_name}}" bindtap="unlockProgram">
+            <image class="plat-thumb" src="/assets/design/thumb-l1.png" mode="aspectFill" />
+            <view class="hf-g">
+              <text class="plat-mask">{{item.platform}}</text>
+              <text class="hf-link">补差价查看</text>
+            </view>
+          </view>
+          <view class="plat-open" wx:for="{{freshRows}}" wx:if="{{item.state !== 'paywall'}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
+            <image class="plat-thumb" src="/assets/design/thumb-app.png" mode="aspectFill" />
+            <view class="hf-g">
+              <text class="plat-name">{{item.platform}}</text>
+              <view class="hf-row hf-gap2 hf-mt2"><xl-tag size="sm" tone="new" label="新增" /></view>
+            </view>
+            <xl-icon name="right" size="sm" tone="placeholder" />
+          </view>
         </block>
       </block>
     </block>

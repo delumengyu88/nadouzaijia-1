@@ -149,6 +149,7 @@ Page({
         ready: true,
         error: '',
         program: view.showTitle(row.program_title || row.program_name || ''),
+        programPlain: row.program_title || row.program_name || '',
         platform: row.platform_name || '',
         kind: row.platform_type || row.group || '',
         online: !row.delisted,

@@ -3,27 +3,26 @@
   <view class="hf-wash"></view>
   <view class="hf-stack">
     <view class="hf-card info">
-      <view class="hf-row hf-sp hf-gap3">
-        <text class="hf-title">{{platform}}</text>
-        <view class="hf-row hf-gap2">
-          <xl-tag wx:if="{{kind}}" size="sm" label="{{kind}}" />
-          <xl-tag wx:if="{{online}}" size="sm" tone="success" label="在架" />
-        </view>
+      <view class="hf-row hf-sp">
+        <text class="hf-foot">{{programPlain || program}}</text>
+        <xl-tag size="sm" label="{{fuzzy ? '模糊匹配' : '精准匹配'}}" />
       </view>
-      <view class="hf-row hf-sp hf-mt2">
-        <text class="hf-copy">{{program}}</text>
-        <text class="hf-foot dates" wx:if="{{firstSeen}}">首次 {{firstSeen}}　最近 {{lastSeen || firstSeen}}</text>
+      <text class="plat">{{platform}}</text>
+      <view class="hf-row hf-sp date-row" wx:if="{{firstSeen}}">
+        <text class="hf-foot">首次上架</text>
+        <xl-tag size="sm" label="{{firstSeen}}" />
       </view>
-    </view>
-    <view class="shot-card">
-      <block wx:if="{{shotState === 'ready' && shot}}">
-        <image class="shot-pic" src="{{shot}}" mode="widthFix" binderror="onShotError" bindtap="preview" />
-        <view class="zoom" catchtap="preview"><xl-icon name="zoom" size="sm" tone="brand" /></view>
-      </block>
+      <view class="hf-row hf-sp date-row" wx:if="{{lastSeen || firstSeen}}">
+        <text class="hf-foot">最近上架</text>
+        <xl-tag size="sm" label="{{lastSeen || firstSeen}}" />
+      </view>
+      <view class="shot-frame" wx:if="{{shotState === 'ready' && shot}}" bindtap="preview">
+        <image class="shot-pic" src="{{shot}}" mode="widthFix" binderror="onShotError" />
+      </view>
       <view wx:elif="{{shotState === 'loading'}}" class="shot-hold">截图加载中</view>
       <view wx:else class="shot-hold">暂无截图</view>
+      <text class="shot-note" bindtap="preview">{{shotState === 'ready' ? '截图原图 · 点开可放大' : shotHint}}</text>
     </view>
-    <text class="shot-note" wx:if="{{shotState !== 'ready'}}">{{shotHint}}</text>
     <service-card type="source" title="获取来源" price="{{unitPrice}}" rule="{{'视频提供方来源。微信支付，第 2 条起每条。' + sourceRule}}">
       <view class="sib" wx:for="{{siblings}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="pickSibling">
         <view class="tick {{item.on ? 'on' : ''}}"></view>
