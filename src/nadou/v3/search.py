@@ -50,7 +50,7 @@ def visible(now: datetime, require_frame: bool = False):
 
 
 def listing_free(data: dict, platform_type: str | None, platform_name: str | None = None) -> bool:
-    """免费由 qualifies_as_free 决定：名单精确相等，类型条件看 FREE_REQUIRES_APP。
+    """免费由 qualifies_as_free 决定：名单精确相等，类型条件看每个名字自己的规则。
 
     ``non_app_mode=free`` 仍表示全部直接展示。
     """
