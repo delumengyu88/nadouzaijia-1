@@ -16,20 +16,18 @@ Page({
     payMain: '请选择档位',
     payUntil: '',
     paying: false,
-    agreed: false,
     frozen: false,
     daysLeft: 0,
-    sheet: '',
-    upName: '',
-    upPrice: '',
-    upDays: 30
+    payPage: 'member',
+    paySheet: { show: false, rows: [] }
   },
   onLoad: function (query) {
     this.setData(nav.layout())
     this.want = (query && query.tier) || ''
   },
   onShow: function () {
-    this.load()
+    var self = this
+    this.load().then(function () { memberPay.resume(self) }, function () {})
   },
   load: function () {
     var self = this
@@ -57,20 +55,34 @@ Page({
     })
   },
   choose: function (e) {
-    memberPay.select(this, e.currentTarget.dataset.id)
-  },
-  toggleAgree: function () {
-    this.setData({ agreed: !this.data.agreed })
+    memberPay.openMember(this, e.currentTarget.dataset.id)
   },
   openDoc: function (e) {
-    wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
+    var id = (e.detail && e.detail.id) || (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id)
+    if (!id) return
+    wx.navigateTo({ url: '/pages/legal-doc/index?id=' + id })
   },
   closeSheet: function () {
-    this.setData({ sheet: '' })
+    this.setData({ paySheet: { show: false, rows: [] } })
   },
-  noop: function () {},
-  pay: function () { memberPay.pay(this) },
-  doPay: function () { memberPay.settle(this) },
+  confirmSheet: function () { memberPay.settle(this) },
+  prepareShot: function (which) {
+    var tiers = this.data.tiers || []
+    var current = this.data.current
+    var id = ''
+    if (which === 'renew' && current) id = current.id
+    if (which === 'upgrade') {
+      tiers.forEach(function (row) {
+        if (!id && current && row.id !== current.id && row.state !== 'dis') id = row.id
+      })
+    }
+    if (which === 'std' || !id) {
+      tiers.forEach(function (row) { if (row.name === '标准') id = row.id })
+      if (!id && tiers[1]) id = tiers[1].id
+    }
+    if (id) memberPay.openMember(this, id)
+    return id ? '1' : ''
+  },
   service: function () { wx.navigateTo({ url: '/pages/service/index' }) },
   back: function () { nav.back('/pages/shop/index') },
   home: function () { nav.home() }

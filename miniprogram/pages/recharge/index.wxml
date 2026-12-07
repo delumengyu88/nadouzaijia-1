@@ -17,21 +17,11 @@
         <text class="hf-copy">小计</text>
         <text class="hf-price">{{qtyPrice}}</text>
       </view>
+      <view class="hf-mt4">
+        <xl-button fill="{{true}}" label="{{qtyPrice}} 立即支付" state="{{paying ? 'disabled' : 'default'}}" bind:tap="openGem" />
+      </view>
     </view>
     <view class="hf-foot">当前余额 {{balanceText}} 灵石</view>
-    <view class="agree" bindtap="toggleAgree">
-      <view class="tick {{agreed ? 'on' : ''}}"></view>
-      <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
-    </view>
   </view>
-  <view class="dock-space"></view>
-  <view class="paybar">
-    <view class="hf-g">
-      <text class="hf-foot">已选</text>
-      <text class="hf-sm">{{selectedTitle}}</text>
-    </view>
-    <view class="go">
-      <xl-button fill="{{true}}" label="{{paying ? '支付中' : '立即支付'}}" state="{{paying || frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="pay" />
-    </view>
-  </view>
+  <pay-sheet show="{{paySheet.show}}" title="{{paySheet.title}}" icon="{{paySheet.icon}}" name="{{paySheet.name}}" sub="{{paySheet.sub}}" rows="{{paySheet.rows}}" note="{{paySheet.note}}" total="{{paySheet.total}}" paying="{{paying}}" bind:close="closeSheet" bind:confirm="confirmSheet" bind:doc="openDoc" />
 </view>

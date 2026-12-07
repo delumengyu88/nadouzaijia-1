@@ -19,16 +19,23 @@
     </vip-card>
   </view>
   <view class="hf-sec"><text class="h">灵石</text></view>
-  <view class="hf-card pad-m gem-row">
-    <view class="ico"><xl-icon name="gem" tone="vipText" /></view>
-    <view class="col">
-      <text class="line">灵石</text>
-      <text class="sub">1 灵石 = {{gemPrice}} · 解锁 1 个节目</text>
+  <view class="hf-card pad-m gem-card">
+    <view class="gem-row">
+      <view class="ico"><xl-icon name="gem" tone="vipText" /></view>
+      <view class="col">
+        <text class="line">灵石</text>
+        <text class="sub">1 灵石 = {{gemPrice}} · 解锁 1 个节目</text>
+      </view>
     </view>
-    <view class="stepper">
-      <text class="s {{qty <= 1 ? 'dis' : ''}}" bindtap="minus">−</text>
-      <text class="n">{{qty}}</text>
-      <text class="s" bindtap="plus">+</text>
+    <view class="gem-buy">
+      <view class="stepper">
+        <text class="s {{qty <= 1 ? 'dis' : ''}}" bindtap="minus">−</text>
+        <text class="n">{{qty}}</text>
+        <text class="s" bindtap="plus">+</text>
+      </view>
+      <view class="buy-go">
+        <xl-button size="small" fill="{{true}}" label="{{qtyPrice}} 立即支付" state="{{paying ? 'disabled' : 'default'}}" bind:tap="openGem" />
+      </view>
     </view>
   </view>
   <view class="hf-sec" wx:if="{{tab && tiers.length}}">
@@ -36,35 +43,14 @@
     <text class="a">30 天 · 按次查看和下载</text>
   </view>
   <view class="hf-card list" wx:if="{{tab}}">
-    <view class="tier" wx:for="{{tiers}}" wx:key="id" data-id="{{item.id}}" bindtap="openMember">
+    <view class="tier-row {{item.state === 'dis' ? 'dis' : ''}}" wx:for="{{tiers}}" wx:key="id">
       <view class="ico"><xl-icon name="star" tone="vipText" /></view>
       <view class="col">
-        <text class="line">{{item.name}}</text>
-        <text class="sub">{{item.days}} 天 · 查看 {{item.view}} 次 · 下载 {{item.down}} 次</text>
+        <view class="line">{{item.name}}<text wx:if="{{item.tag === '当前'}}" class="tagc">当前</text></view>
+        <text class="sub">查看 {{item.view}} 次 · 下载 {{item.down}} 次</text>
       </view>
-      <view class="price" data-id="{{item.id}}" catchtap="openMember">{{item.price}}</view>
+      <view class="price {{item.state === 'dis' ? 'dis' : ''}}" data-id="{{item.id}}" catchtap="openMember">{{item.action}}</view>
     </view>
   </view>
-  <view class="agree" bindtap="toggleAgree">
-    <view class="tick {{agreed ? 'on' : ''}}"></view>
-    <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
-  </view>
-  <view class="dock-space shop-end {{tab ? 'tab' : ''}}"></view>
-  <view class="paybar gem-bar {{tab ? 'above-tab' : ''}}">
-    <view class="hf-g">
-      <text class="hf-foot">已选</text>
-      <text class="pick">{{selectedTitle}}</text>
-    </view>
-    <view class="go">
-      <xl-button label="{{paying ? '支付中' : '微信支付'}}" state="{{paying || frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="pay" />
-    </view>
-  </view>
-  <bottom-sheet wx:if="{{tab}}" show="{{sheet === 'upgrade'}}" title="确认升级" showHandle="{{false}}" bind:close="closeSheet">
-    <text class="hf-copy">升级按新档全价付款。原剩余天数和次数作废。</text>
-    <view class="hf-kv"><text class="k">当前</text><text class="v">{{current.name}}</text></view>
-    <view class="hf-kv"><text class="k">剩余</text><text class="v">{{daysLeft}} 天</text></view>
-    <view class="hf-kv"><text class="k">升级为</text><text class="v">{{upName}} · {{upDays}} 天</text></view>
-    <view class="hf-kv"><text class="k">应付</text><text class="v">{{upPrice}}</text></view>
-    <view class="hf-mt4"><xl-button fill="{{true}}" label="确认并付款" bind:tap="doPay" /></view>
-  </bottom-sheet>
+  <pay-sheet show="{{paySheet.show}}" title="{{paySheet.title}}" icon="{{paySheet.icon}}" name="{{paySheet.name}}" sub="{{paySheet.sub}}" rows="{{paySheet.rows}}" note="{{paySheet.note}}" total="{{paySheet.total}}" paying="{{paying}}" bind:close="closeSheet" bind:confirm="confirmSheet" bind:doc="openDoc" />
 </view>

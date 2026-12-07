@@ -4,5 +4,5 @@
     <view class="name-row"><text class="name">{{name}}</text><text wx:if="{{tag}}" class="badge">{{tag}}</text></view>
     <text wx:if="{{caption}}" class="cap">{{caption}}</text>
   </view>
-  <text class="price">{{price}}</text>
+  <text class="price {{chip ? 'chip' : ''}}">{{price}}</text>
 </view>

@@ -589,8 +589,11 @@ var joined = app.pages.join('\n')
 if (joined.indexOf('pages/member/index') === -1) fail('membership page must be registered')
 if (joined.indexOf('pages/invite/') !== -1) fail('invite pages must stay unregistered')
 var memberPage = fs.readFileSync(path.join(root, 'pages/member/index.wxml'), 'utf8')
-if (memberPage.indexOf('立即支付') === -1 || memberPage.indexOf('不自动续费') === -1 || memberPage.indexOf('到期日往后延 30 天') === -1) {
+if (memberPage.indexOf('不自动续费') === -1 || memberPage.indexOf('到期日往后延 30 天') === -1) {
   fail('member page must sell a paid 30-day tier without auto-renew')
+}
+if (memberPage.indexOf('paybar') !== -1 || memberPage.indexOf('mark="radio"') !== -1) {
+  fail('member page must not keep the floating pay bar or tier radios')
 }
 if (memberPage.indexOf('已下架档位到期后不可续费') === -1) fail('member page must show delisted tiers cannot be renewed')
 var resultPage = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
@@ -613,7 +616,17 @@ var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
 var login = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8')
 if (login.indexOf('微信一键登录') === -1 || login.indexOf('用户协议') === -1) fail('login copy')
 var shop = fs.readFileSync(path.join(root, 'pages/shop/body.wxml'), 'utf8')
-if (shop.indexOf('微信支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
+if (shop.indexOf('立即支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
+if (shop.indexOf('paybar') !== -1 || shop.indexOf('class="tier"') !== -1) fail('shop must not keep the floating pay bar or the old tier class')
+;['pages/shop/body.wxml', 'pages/member/index.wxml', 'pages/recharge/index.wxml'].forEach(function (rel) {
+  var body = fs.readFileSync(path.join(root, rel), 'utf8')
+  if (body.indexOf('pay-sheet') === -1) fail(rel + ' must confirm payment in pay-sheet')
+  if (body.indexOf('我已阅读并同意') !== -1) fail(rel + ' must not keep the agree checkbox')
+})
+var paySheet = fs.readFileSync(path.join(root, 'components/pay-sheet/index.wxml'), 'utf8')
+if (paySheet.indexOf('立即支付') === -1 || paySheet.indexOf('支付即表示同意') === -1) {
+  fail('pay sheet must explain agreement and confirm with 立即支付')
+}
 if (shop.indexOf('豆') !== -1 || shop.indexOf('申请退还') !== -1 || shop.indexOf('不过期') !== -1) {
   fail('shop must sell 灵石 and must not offer an unused-gem refund')
 }

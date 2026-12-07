@@ -4,7 +4,7 @@
     "vip-card": "/components/vip-card/index",
     "xl-button": "/components/button/index",
     "xl-icon": "/components/icon/index",
-    "bottom-sheet": "/components/bottom-sheet/index"
+    "pay-sheet": "/components/pay-sheet/index"
   },
   "enablePullDownRefresh": true
 }

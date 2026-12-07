@@ -1,0 +1,9 @@
+{
+  "component": true,
+  "styleIsolation": "isolated",
+  "usingComponents": {
+    "bottom-sheet": "/components/bottom-sheet/index",
+    "xl-button": "/components/button/index",
+    "xl-icon": "/components/icon/index"
+  }
+}
