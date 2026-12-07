@@ -4,7 +4,7 @@
   创建时立刻从发送人余额扣（ledger ``gift_send``），生成一张只给对方的分享卡片。
 * 领取：只有指定的 SENH ID 能领（ledger ``gift``）；别人打开看到「不是发给你的」。
 * 退回：24 小时没人领，灵石退回发送人（ledger ``gift_back``）。读取时顺手结算，
-  另有 ``python -m nadou.v3.gifts sweep`` 给定时任务批量退回。
+  另有 ``python -m nadou.v3.gifts sweep`` 给每天 03:00（Asia/Shanghai）的定时任务批量退回。
 * 没有现金、不走任何支付通道；灵石不能提现。
 """
 
@@ -320,7 +320,7 @@ def staff_page(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``python -m nadou.v3.gifts sweep``：把过期未领的红包退回发送人（可放进定时任务）。"""
+    """``python -m nadou.v3.gifts sweep``：把过期未领的红包退回发送人（每天 03:00，Asia/Shanghai）。"""
     import sys
     from datetime import UTC
 

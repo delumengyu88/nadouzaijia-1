@@ -1,8 +1,8 @@
 [Unit]
-Description=nadou v3 refund unclaimed gifts every 10 minutes
+Description=nadou v3 refund unclaimed gifts daily at 03:00 Asia/Shanghai
 
 [Timer]
-OnCalendar=*:0/10
+OnCalendar=*-*-* 03:00:00 Asia/Shanghai
 Persistent=true
 
 [Install]
