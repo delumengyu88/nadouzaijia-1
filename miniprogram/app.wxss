@@ -1,5 +1,7 @@
 @import "./styles/tokens.wxss";
 
+custom-tab-bar { z-index: 10; }
+
 page {
   background: #F1F0EF;
   color: #2F2F2F;

@@ -1,6 +1,7 @@
 @import "../../styles/token-host.wxss";
 
-.mask{position:fixed;left:0;right:0;top:0;bottom:0;background:var(--color-bg-mask);display:flex;align-items:flex-end;z-index:1000;}
+/* 挂到页面根，盖住 custom-tab-bar（z-index 10）和检索 FAB。首页检索/批量、灵石铺确认升级都走这里。我的、线索、订单没有半层。 */
+.mask{position:fixed;left:0;right:0;top:0;bottom:0;background:var(--color-bg-mask);display:flex;align-items:flex-end;z-index:10000;}
 .sheet{width:var(--size-card-full);background:var(--color-bg-surface);border-radius:var(--radius-lg) var(--radius-lg) 0 0;box-shadow:var(--shadow-3);padding:var(--space-4) var(--space-page-x) calc(var(--space-7) + env(safe-area-inset-bottom));box-sizing:border-box;}
 .handle{width:var(--size-sheet-handle-width);height:var(--size-sheet-handle-height);border-radius:var(--radius-full);background:var(--color-border-default);margin:0 auto var(--space-4);}
 .head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);}

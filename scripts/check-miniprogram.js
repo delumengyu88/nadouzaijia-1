@@ -206,7 +206,7 @@ var WXML_TAGS = {
   'cover-view': 1, 'cover-image': 1, 'rich-text': 1, slot: 1, template: 1,
   wxs: 1, import: 1, include: 1, camera: 1, map: 1, 'web-view': 1, audio: 1,
   'swiper': 1, 'swiper-item': 1, 'movable-view': 1, 'movable-area': 1,
-  'official-account': 1, 'open-data': 1, ad: 1, page: 1
+  'official-account': 1, 'open-data': 1, ad: 1, page: 1, 'root-portal': 1
 }
 var VOID_TAGS = { input: 1, image: 1, import: 1, include: 1, progress: 1, checkbox: 1, radio: 1, slider: 1, switch: 1, camera: 1, icon: 1, wxs: 1 }
 

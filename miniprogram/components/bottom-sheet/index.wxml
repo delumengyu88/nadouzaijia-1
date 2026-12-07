@@ -1,3 +1,4 @@
+<root-portal enable="{{show}}">
 <view wx:if="{{show}}" class="token-host mask" catchtouchmove="noop" bindtap="close">
   <view class="sheet" catchtap="noop">
     <view class="handle" wx:if="{{showHandle}}"></view>
@@ -10,3 +11,4 @@
     <slot />
   </view>
 </view>
+</root-portal>
