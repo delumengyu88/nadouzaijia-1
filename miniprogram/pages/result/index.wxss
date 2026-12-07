@@ -6,6 +6,7 @@
 .cats text { padding: var(--space-1) var(--space-3); border-radius: var(--radius-full); background: var(--color-bg-glass); color: var(--color-text-on-dark); font-size: var(--font-size-footnote); }
 .cats.dark text { background: var(--color-bg-fill); color: var(--color-text-secondary); }
 .pay { margin-top: var(--space-4); align-items: center; }
+.pay-only { margin-top: var(--space-4); }
 .hf-sec, .hf-card, .hf-lcard, .miss, .banner, .guest, .batch-sum, .plat-open, .plat-lock { position: relative; z-index: 1; }
 .plat-open, .plat-lock { display: flex; align-items: center; gap: var(--space-3); }
 .plat-open { margin-top: var(--space-3); padding: var(--space-4); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); }
