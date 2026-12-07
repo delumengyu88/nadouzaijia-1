@@ -1,6 +1,4 @@
-<view class="tab-page hf-page">
-  <view class="hf-wash vip me-wash"></view>
-  <view class="glow"></view>
+<view class="tab-page hf-page me-page">
   <nav-bar type="tab" title="" />
   <view class="hf-stack">
     <view class="who">

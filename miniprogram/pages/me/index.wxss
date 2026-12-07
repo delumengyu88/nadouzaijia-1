@@ -1,7 +1,6 @@
 @import "../../styles/hifi-page.wxss";
 
-.me-wash { position: absolute; top: 0; left: 0; right: 0; height: 760rpx; pointer-events: none; }
-.glow { position: absolute; left: 420rpx; top: 60rpx; width: 460rpx; height: 460rpx; border-radius: var(--radius-full); background: radial-gradient(circle, var(--color-vip-subtle) 0%, transparent 70%); z-index: 0; }
+.me-page { background: linear-gradient(180deg, var(--color-vip-subtle) 0, var(--color-bg-page) 760rpx); }
 .who { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--space-4); margin-top: var(--space-3); }
 .avatar { width: calc(var(--size-button-height) + var(--space-4)); height: calc(var(--size-button-height) + var(--space-4)); border-radius: var(--radius-full); background: var(--gradient-button); color: var(--color-text-on-dark); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); display: flex; align-items: center; justify-content: center; flex: none; border: calc(var(--size-border) + var(--size-border)) solid var(--color-bg-surface); box-shadow: var(--shadow-2); box-sizing: border-box; }
 .copy { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--size-tag); padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--color-bg-fill); color: var(--color-text-tertiary); font-size: var(--font-size-caption); }

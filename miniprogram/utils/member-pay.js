@@ -65,6 +65,7 @@ function render(page, pick) {
   if (!chosen) {
     patch.paySub = ''
     patch.payMain = '请选择档位'
+    patch.payUntil = ''
   } else {
     var now = Date.now()
     var t = list.filter(function (x) { return x.id === chosen.id })[0]
@@ -82,7 +83,8 @@ function render(page, pick) {
       verb = '升级后'
     }
     patch.paySub = verb + '查看 ' + views + ' 次 · 下载 ' + downs + ' 次'
-    patch.payMain = chosen.name + ' ' + chosen.price + ' · 至 ' + day(until)
+    patch.payMain = chosen.name + ' ' + chosen.price
+    patch.payUntil = '至 ' + day(until)
   }
   page.setData(patch)
   return !!chosen

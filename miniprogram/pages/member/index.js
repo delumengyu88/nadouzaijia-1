@@ -14,6 +14,7 @@ Page({
     picked: '',
     paySub: '',
     payMain: '请选择档位',
+    payUntil: '',
     paying: false,
     agreed: false,
     frozen: false,

@@ -14,8 +14,8 @@
 .unit { margin-left: var(--space-1); font-size: var(--font-size-footnote); color: var(--color-text-on-dark-secondary); }
 .when { display: block; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); color: var(--color-text-on-dark); white-space: nowrap; }
 .lab { display: block; margin-top: var(--space-1); font-size: var(--font-size-footnote); color: var(--color-text-on-dark-secondary); white-space: nowrap; }
-.pay-sub, .pay-main { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pay-main { margin-top: var(--space-1); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.pay-main { display: block; white-space: nowrap; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: var(--font-line-height-tight); }
+.pay-until { display: block; margin-top: var(--space-1); white-space: nowrap; font-size: var(--font-size-footnote); color: var(--color-text-tertiary); line-height: var(--font-line-height-tight); }
 .tiers { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-4); }
 .rules { margin-top: var(--space-4); }
 .banner { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-warning-subtle); color: var(--color-warning-default); font-size: var(--font-size-footnote); }

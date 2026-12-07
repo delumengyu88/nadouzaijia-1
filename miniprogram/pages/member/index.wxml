@@ -47,8 +47,8 @@
   <view class="dock-space"></view>
   <view class="paybar rowbar">
     <view class="hf-g">
-      <text class="hf-foot pay-sub">{{paySub}}</text>
       <text class="pay-main">{{payMain}}</text>
+      <text class="pay-until" wx:if="{{payUntil}}">{{payUntil}}</text>
     </view>
     <view class="go">
       <xl-button label="{{paying ? '支付中' : '立即支付'}}" state="{{paying || !picked || frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="pay" />
