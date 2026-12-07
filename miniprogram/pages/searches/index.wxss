@@ -8,6 +8,6 @@
 .plat-open, .plat-lock { display: flex; align-items: center; gap: var(--space-3); }
 .plat-open { margin-top: var(--space-3); padding: var(--space-4); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); }
 .plat-lock { padding: var(--space-3) 0; }
-.plat-thumb { width: 176rpx; height: 112rpx; border-radius: var(--radius-sm); overflow: hidden; flex: none; background: var(--color-bg-fill); }
+.plat-thumb { width: 176rpx; height: 112rpx; border-radius: var(--radius-sm); overflow: hidden; flex: none; background: var(--color-bg-fill); display: flex; align-items: center; justify-content: center; }
 .plat-name { display: block; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
 .plat-mask { display: block; font-size: var(--font-size-body); color: var(--color-text-primary); filter: blur(8rpx); }

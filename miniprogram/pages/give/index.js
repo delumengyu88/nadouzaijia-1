@@ -81,7 +81,7 @@ Page({
   service: function () { wx.navigateTo({ url: '/pages/service/index' }) },
   make: function () {
     var self = this
-    if (self.data.busy) return
+    if (self.data.busy || self.data.made) return
     if (self.data.frozen) {
       ui.tell('账户因退款冻结，请联系客服')
       return
@@ -99,16 +99,18 @@ Page({
       self.setData({ amountErr: '余额不够，当前 ' + self.data.balance + ' 灵石' })
       return
     }
+    self.setData({ busy: true })
     wx.showModal({
       title: '确认送灵石',
       content: '送给 ' + self.data.toId + '（' + self.data.toName + '）' + n + ' 灵石。24 小时没领会自动退回。',
       confirmText: '确认',
       success: function (res) {
-        if (!res.confirm) return
+        if (!res.confirm || self.data.made) {
+          self.setData({ busy: false })
+          return
+        }
         if (!self.giftRequest) self.giftRequest = api.requestId()
-        self.setData({ busy: true })
         api.sendGift(self.data.toId, n, self.giftRequest).then(function (body) {
-          self.giftRequest = ''
           var gift = body.gift || {}
           gift.expiresText = stamp(gift.expires_at)
           self.gift = gift
@@ -119,7 +121,8 @@ Page({
           self.setData({ busy: false })
           ui.fail(error)
         })
-      }
+      },
+      fail: function () { self.setData({ busy: false }) }
     })
   },
   records: function () {

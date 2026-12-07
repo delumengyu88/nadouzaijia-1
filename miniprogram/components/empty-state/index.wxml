@@ -1,8 +1,8 @@
 <view class="token-host box">
   <view wx:if="{{type === 'empty' || type === 'no-result'}}" class="stage">
     <view class="halo"></view>
-    <image wx:if="{{type === 'no-result'}}" class="mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
-    <image class="pic" src="/assets/design/icon3d-empty.webp" mode="aspectFit" />
+    <image wx:if="{{type === 'no-result'}}" class="mascot" src="/assets/design/mascot-run.png" mode="aspectFit" webp="{{true}}" />
+    <image class="pic" src="/assets/design/icon3d-empty.png" mode="aspectFit" webp="{{true}}" />
   </view>
   <view wx:else class="art"><xl-icon name="{{type === 'error' ? 'close' : 'clock'}}" size="lg" tone="{{type === 'error' ? 'danger' : 'brand'}}" /></view>
   <text class="title">{{title}}</text>

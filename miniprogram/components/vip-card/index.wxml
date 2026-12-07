@@ -15,5 +15,5 @@
       </block>
     </block>
   </view>
-  <image wx:if="{{image}}" class="gem" src="{{image}}" mode="aspectFit" />
+  <image wx:if="{{image}}" class="gem" src="{{image}}" mode="aspectFit" webp="{{true}}" />
 </view>

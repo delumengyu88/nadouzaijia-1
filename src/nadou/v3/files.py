@@ -101,7 +101,10 @@ def search_report(result: dict, meta: str | None = None) -> bytes:
             continue
         for p in programs:
             for x in p["listings"]:
-                if p["unlocked"]:
+                row_open = x.get("unlocked")
+                if row_open is None:
+                    row_open = bool(p.get("unlocked"))
+                if row_open:
                     ws.append(
                         [
                             q["query"],

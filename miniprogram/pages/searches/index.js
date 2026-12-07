@@ -1,5 +1,6 @@
 var api = require('../../api/v3')
 var guard = require('../../utils/guard')
+var media = require('../../utils/media')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
@@ -31,7 +32,8 @@ function rowView(row) {
     state: 'default',
     platform: unlocked ? (row.platform_name || '') : (row.platform_label || row.platform_type || ''),
     date: unlocked ? date : '',
-    image: ''
+    remote: view.listingShotUrl(row),
+    shot: ''
   }
 }
 
@@ -125,10 +127,43 @@ Page({
         groups: groups,
         unlockedCount: String((body && body.total) || groups.length || '')
       })
+      self.fillThumbs(groups)
     }, function (error) {
       self.setData({ loaded: true })
       ui.fail(error)
     })
+  },
+  fillThumbs: function (groups) {
+    var self = this
+    var jobs = []
+    groups.forEach(function (group) {
+      ;(group.rows || []).forEach(function (row) {
+        if (row.remote && !row.shot) jobs.push(row)
+      })
+    })
+    var cursor = 0
+    var timer = null
+    function flush() {
+      if (timer) return
+      timer = setTimeout(function () {
+        timer = null
+        self.setData({ groups: groups })
+      }, 120)
+    }
+    function next() {
+      if (cursor >= jobs.length) return
+      var row = jobs[cursor++]
+      media.download(row.remote).then(function (path) {
+        if (path) {
+          row.shot = path
+          flush()
+        }
+        next()
+      }, next)
+    }
+    next()
+    next()
+    next()
   },
   setFilter: function (e) {
     var filter = e.currentTarget.dataset.filter

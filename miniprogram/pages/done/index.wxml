@@ -2,7 +2,7 @@
   <view class="hero"></view>
   <view class="fade"></view>
   <nav-bar type="dark" title="" bind:back="back" bind:home="home" />
-  <image class="runner" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+  <image class="runner" src="/assets/design/mascot-run.png" mode="aspectFit" webp="{{true}}" />
   <view class="card">
     <view class="ok"><xl-icon name="check" size="lg" tone="success" /></view>
     <text class="h">已提交</text>

@@ -31,7 +31,7 @@
       <view class="notice"><xl-icon name="clock" size="sm" tone="warning" /><text>只有这个 ID 能领。24 小时没领，灵石自动退回给你。</text></view>
     </view>
     <view class="go dock">
-      <xl-button fill="{{true}}" showIcon="{{true}}" icon="gift" label="{{busy ? '生成中' : '生成红包，发给对方'}}" state="{{busy || frozen ? 'disabled' : 'default'}}" bind:tap="make" />
+      <xl-button fill="{{true}}" showIcon="{{true}}" icon="gift" label="生成红包，发给对方" loadingLabel="生成中" state="{{made ? 'disabled' : (frozen ? 'disabled' : (busy ? 'loading' : 'default'))}}" bind:tap="make" />
     </view>
   </view>
   <view class="hf-stack" wx:else>
@@ -41,8 +41,9 @@
       <text class="hf-foot">{{made.expiresText}} 前没领自动退回</text>
     </view>
     <view class="go">
-      <button class="share" open-type="share">发给对方</button>
+      <xl-button fill="{{true}}" openType="share" label="发给对方" />
       <view class="hf-mt3"><xl-button type="outline" fill="{{true}}" label="查看红包记录" bind:tap="records" /></view>
     </view>
   </view>
+  <privacy-popup />
 </view>

@@ -35,19 +35,33 @@ function markFresh(model, body) {
           state: 'new',
           platform: row.platform_name || row.name,
           date: row.first || '新增',
+          shot: row.shot || '',
           program_name: program.program_name
         })
       } else if (!row.unlocked) {
         program.fresh.push({
           listing_id: row.listing_id,
           state: 'paywall',
-          platform: row.platform_label || row.rest || row.platform_type || '',
+          platform: row.visible || row.platform_label || row.rest || row.platform_type || '',
+          cover: !!row.cover,
+          blocks: row.blocks || [],
           date: '',
+          shot: row.shot || '',
           program_name: program.program_name
         })
       }
     })
   })
+}
+
+function programFresh(page, listingId) {
+  var found = []
+  ;(((page.model && page.model.programs) || [])).forEach(function (program) {
+    ;(program.fresh || []).forEach(function (item) {
+      if (item.listing_id === listingId) found.push(item)
+    })
+  })
+  return found
 }
 
 function stamp(iso) {
@@ -224,15 +238,9 @@ Page({
     var model = view.presentSearch(body, { historical: historical, searchId: this.searchId })
     model.programs.forEach(function (p) {
       view.splitRows(p)
-      var localThumbs = ['/assets/design/thumb-l1.png', '/assets/design/thumb-l2.png', '/assets/design/thumb-l3.png', '/assets/design/thumb-l4.png']
-      ;(p.lockRows || []).forEach(function (row, i) {
-        if (!row.unlocked) row.shot = localThumbs[i % localThumbs.length]
-        else if (!row.shot) row.shot = '/assets/design/thumb-u.png'
-      })
       var kept = []
       var seenName = {}
       ;(p.freeRows || []).forEach(function (row) {
-        if (!row.shot) row.shot = '/assets/design/thumb-app.png'
         var key = row.name || row.listing_id
         var prev = seenName[key]
         if (!prev) {
@@ -333,7 +341,7 @@ Page({
       patch.freshRows = first.fresh || []
       if (first.unlocked) {
         patch.groups = [
-          { t: 'APP · 免费', n: first.freeRows.length, rows: first.freeRows },
+          { t: '免费平台', n: first.freeRows.length, rows: first.freeRows },
           { t: '其他平台', n: first.lockRows.length, rows: first.lockRows }
         ].filter(function (g) { return g.n })
       }
@@ -379,6 +387,7 @@ Page({
       media.download(view.shotSource(row)).then(function (path) {
         if (path) {
           row.shot = path
+          ;(programFresh(self, row.listing_id) || []).forEach(function (item) { item.shot = path })
           flush()
         }
         next()
@@ -417,6 +426,10 @@ Page({
     })
     this.publish()
     this.openUnlock()
+  },
+  openTile: function (e) {
+    if (Number(e.currentTarget.dataset.open)) this.openRow(e)
+    else this.openLockRow(e)
   },
   openLockRow: function (e) {
     var id = e.currentTarget.dataset.id

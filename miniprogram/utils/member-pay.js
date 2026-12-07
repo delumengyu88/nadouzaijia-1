@@ -57,7 +57,8 @@ function render(page, pick) {
       off: off,
       state: (lower || off) ? 'dis' : (t.id === pick ? 'on' : ''),
       tag: off ? '已下架' : (lower ? '不支持降档' : (same ? '当前' : '')),
-      tagTone: same ? 'dark' : ''
+      tagTone: same ? 'dark' : '',
+      action: (!lower && !off && current) ? ((same ? '续费 ' : '升级 ') + view.yuanLabel(t.amount_fen)) : view.yuanLabel(t.amount_fen)
     }
   })
   var chosen = rows.filter(function (r) { return r.id === pick && !r.lower && !r.off })[0]
@@ -103,35 +104,110 @@ function select(page, tierId) {
   return render(page, tierId)
 }
 
-function pay(page) {
-  if (page.data.paying || !page.data.picked) return
+function remember(page, payload) {
+  try { wx.setStorageSync('nadou.pendingPay', payload) } catch (err) {}
+}
+
+function openMember(page, tierId) {
+  if (page.data.paying) return
   if (page.data.frozen) {
     ui.tell('账户因退款冻结，请联系客服')
     return
   }
-  if (!page.data.agreed) {
-    ui.tell('请先阅读并同意协议')
+  if (!guard.loggedIn()) {
+    remember(page, { page: page.data.payPage || 'member', kind: 'member', id: tierId })
+    guard.ensure()
     return
   }
-  if (!guard.ensure()) return
+  if (!select(page, tierId)) return
+  page.setData({ paySheet: memberSheet(page) })
+}
+
+function resume(page) {
+  var raw = null
+  try { raw = wx.getStorageSync('nadou.pendingPay') || null } catch (err) { raw = null }
+  if (!raw || raw.page !== (page.data.payPage || 'member')) return
+  if (!guard.loggedIn()) return
+  try { wx.removeStorageSync('nadou.pendingPay') } catch (err) {}
+  if (page.data.frozen) {
+    ui.tell('账户因退款冻结，请联系客服')
+    return
+  }
+  if (raw.kind === 'gem') {
+    if (raw.qty) page.setData({ qty: Number(raw.qty) || 1 })
+    if (page.price) page.price()
+    if (page.openGemSheet) page.openGemSheet()
+    return
+  }
+  if (raw.kind === 'member' && raw.id) openMember(page, raw.id)
+}
+
+function closedSheet() {
+  return {
+    show: false,
+    kind: '',
+    title: '',
+    icon: '',
+    name: '',
+    sub: '',
+    rows: [],
+    note: '',
+    total: ''
+  }
+}
+
+function memberSheet(page) {
+  var chosen = (page.data.tiers || []).filter(function (row) { return row.id === page.data.picked })[0]
+  if (!chosen) return closedSheet()
+  var tier = (page.list || []).filter(function (row) { return row.id === chosen.id })[0] || {}
   var current = page.data.current
-  if (current && page.data.picked !== current.id) {
-    var row = page.data.tiers.filter(function (r) { return r.id === page.data.picked })[0]
-    page.setData({
-      sheet: 'upgrade',
-      upName: row ? row.name : '',
-      upPrice: row ? row.price : '',
-      upDays: row ? row.days : 30
-    })
-    return
+  var sub = (tier.days || chosen.days) + ' 天 · 查看 ' + chosen.view + ' 次 · 下载 ' + chosen.down + ' 次'
+  var until = String(page.data.payUntil || '').replace(/^至\s*/, '')
+  var after = String(page.data.paySub || '').replace(/^(开通后|续费后|升级后)/, '')
+  var title = '开通会员'
+  var rows = [
+    { k: '有效期', v: (tier.days || chosen.days) + ' 天，至 ' + until },
+    { k: '支付方式', v: '微信支付' }
+  ]
+  var note = ''
+  if (current && chosen.id === current.id) {
+    title = '续费会员'
+    rows = [
+      { k: '当前剩余', v: '查看 ' + current.view + ' 次 · 下载 ' + current.down + ' 次' },
+      { k: '续费后', v: after },
+      { k: '新到期日', v: until }
+    ]
+  } else if (current) {
+    title = '确认升级'
+    note = '升级按新档全价付款，原剩余天数和次数作废。'
+    rows = [
+      { k: '当前档位', v: current.name + '会员 · 剩 ' + (page.data.daysLeft || 0) + ' 天' },
+      { k: '升级后', v: after },
+      { k: '到期日', v: until }
+    ]
   }
-  settle(page)
+  return {
+    show: true,
+    kind: 'member',
+    title: title,
+    icon: 'star',
+    name: chosen.name + '会员',
+    sub: sub,
+    rows: rows,
+    note: note,
+    total: chosen.price
+  }
+}
+
+function pay(page) {
+  if (!page.data.picked) return
+  openMember(page, page.data.picked)
 }
 
 function settle(page) {
   if (page.data.paying || !page.data.picked) return
   var tierId = page.data.picked
-  page.setData({ paying: true, sheet: '' })
+  page.setData({ paying: true, paySheet: closedSheet() })
   buy.member(tierId).then(function (done) {
     page.setData({ paying: false })
     ui.tell(done.arrived ? '会员已生效' : '支付结果确认中，请稍后查看')
@@ -153,5 +229,8 @@ module.exports = {
   render: render,
   select: select,
   pay: pay,
-  settle: settle
+  settle: settle,
+  openMember: openMember,
+  resume: resume,
+  closedSheet: closedSheet
 }

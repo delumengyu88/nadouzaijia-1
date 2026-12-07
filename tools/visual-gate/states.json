@@ -87,8 +87,41 @@
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400,
-  "discover": "history"
+  "settle": 1500,
+  "query": {
+   "id": "acceptance-result-paywall",
+   "history": "1"
+  }
+ },
+ {
+  "frame": "pages_result_index__single-open",
+  "route": "pages/result/index",
+  "state": "single-open",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 1500,
+  "query": {
+   "id": "acceptance-result-open",
+   "history": "1"
+  }
+ },
+ {
+  "frame": "pages_result_index__app-only",
+  "route": "pages/result/index",
+  "state": "app-only",
+  "persona": "B",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 1500,
+  "storage": {
+   "key": "nadou.pendingNames",
+   "value": [
+    "纯应用样例"
+   ]
+  }
  },
  {
   "frame": "pages_result_index__unlock-sheet-member",
@@ -98,8 +131,11 @@
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400,
-  "discover": "history",
+  "settle": 1500,
+  "query": {
+   "id": "acceptance-result-paywall",
+   "history": "1"
+  },
   "prepare": "unlock"
  },
  {
@@ -144,6 +180,16 @@
   }
  },
  {
+  "frame": "pages_member_index__guest",
+  "route": "pages/member/index",
+  "state": "guest",
+  "persona": "游客",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800
+ },
+ {
   "frame": "pages_member_index__none-pick",
   "route": "pages/member/index",
   "state": "none-pick",
@@ -151,7 +197,104 @@
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400
+  "settle": 800
+ },
+ {
+  "frame": "pages_member_index__fresh-sheet",
+  "route": "pages/member/index",
+  "state": "fresh-sheet",
+  "persona": "B",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800,
+  "prepare": "std"
+ },
+ {
+  "frame": "pages_member_index__member",
+  "route": "pages/member/index",
+  "state": "member",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800
+ },
+ {
+  "frame": "pages_member_index__member-renew",
+  "route": "pages/member/index",
+  "state": "member-renew",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800,
+  "prepare": "renew"
+ },
+ {
+  "frame": "pages_member_index__member-up",
+  "route": "pages/member/index",
+  "state": "member-up",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800,
+  "prepare": "upgrade"
+ },
+ {
+  "frame": "pages_shop_index__guest",
+  "route": "pages/shop/index",
+  "state": "guest",
+  "persona": "游客",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800
+ },
+ {
+  "frame": "pages_shop_index__fresh",
+  "route": "pages/shop/index",
+  "state": "fresh",
+  "persona": "B",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800
+ },
+ {
+  "frame": "pages_shop_index__fresh-qty2",
+  "route": "pages/shop/index",
+  "state": "fresh-qty2",
+  "persona": "B",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800,
+  "query": { "qty": "2" }
+ },
+ {
+  "frame": "pages_shop_index__fresh-sheet-std",
+  "route": "pages/shop/index",
+  "state": "fresh-sheet-std",
+  "persona": "B",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800,
+  "prepare": "std"
+ },
+ {
+  "frame": "pages_shop_index__fresh-sheet-gem2",
+  "route": "pages/shop/index",
+  "state": "fresh-sheet-gem2",
+  "persona": "B",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800,
+  "query": { "qty": "2" },
+  "prepare": "gem"
  },
  {
   "frame": "pages_shop_index__default",
@@ -161,7 +304,29 @@
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400
+  "settle": 800
+ },
+ {
+  "frame": "pages_shop_index__member-renew",
+  "route": "pages/shop/index",
+  "state": "member-renew",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800,
+  "prepare": "renew"
+ },
+ {
+  "frame": "pages_shop_index__member-up",
+  "route": "pages/shop/index",
+  "state": "member-up",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800,
+  "prepare": "upgrade"
  },
  {
   "frame": "pages_recharge_index__default",

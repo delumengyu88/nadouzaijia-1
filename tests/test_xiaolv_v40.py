@@ -230,7 +230,7 @@ def test_new_non_app_platforms_stay_masked_until_paid_again(env):  # noqa: F811
     locked = [row for row in new_rows if not row.get("unlocked")]
     opened = [row for row in new_rows if row.get("unlocked")]
     assert locked and all("platform_name" not in row for row in locked)
-    assert any(row.get("platform_name") == "腾讯视频APP" for row in opened)
+    assert not any(row.get("platform_name") == "腾讯视频APP" for row in opened)
     badge = env.client.get("/api/v3/unlocked-programs/badge", headers=headers).json()
     assert badge["has_new"] is True and badge["new_total"] >= 2
     seen = env.client.post(f"/api/v3/searches/{sid}/seen", headers=headers)
@@ -350,7 +350,7 @@ def test_acceptance_seed_search_marks_the_new_app_row(env, monkeypatch):  # noqa
         named = [
             row
             for row in item["listings"]
-            if row.get("is_new") and row.get("platform_name") == "腾讯视频APP"
+            if row.get("is_new") and row.get("platform_type") == "APP"
         ]
         assert named, item["listings"]
         detail = env.client.get(f"/api/v3/searches/{item['search_id']}", headers=headers)
@@ -363,9 +363,7 @@ def test_acceptance_seed_search_marks_the_new_app_row(env, monkeypatch):  # noqa
             for row in program.get("listings") or []
         ]
         flagged = [
-            row
-            for row in listings
-            if row.get("is_new") and row.get("platform_name") == "腾讯视频APP"
+            row for row in listings if row.get("is_new") and row.get("platform_type") == "APP"
         ]
         assert flagged, listings
         from nadou.v3.models import ProgramUnlock
@@ -387,7 +385,7 @@ def test_acceptance_seed_search_marks_the_new_app_row(env, monkeypatch):  # noqa
             for program in block["programs"]
             if program.get("program_name") == "小当家"
             for row in program.get("listings") or []
-            if row.get("is_new") and row.get("platform_name") == "腾讯视频APP"
+            if row.get("is_new") and row.get("platform_type") == "APP"
         ]
         assert still_new, later
         seen = env.client.post(f"/api/v3/searches/{item['search_id']}/seen", headers=headers)
@@ -399,9 +397,42 @@ def test_acceptance_seed_search_marks_the_new_app_row(env, monkeypatch):  # noqa
             for program in block["programs"]
             if program.get("program_name") == "小当家"
             for row in program.get("listings") or []
-            if row.get("is_new") and row.get("platform_name") == "腾讯视频APP"
+            if row.get("is_new") and row.get("platform_type") == "APP"
         ]
         assert still, again
+        opened = env.client.get("/api/v3/searches/acceptance-result-open", headers=headers)
+        assert opened.status_code == 200, opened.text
+        open_program = opened.json()["results"][0]["programs"][0]
+        assert open_program["program_name"] == "中华一番" and open_program["unlocked"]
+        assert open_program["listings"]
+        assert all(row.get("unlocked") for row in open_program["listings"])
+        pay = env.client.get("/api/v3/searches/acceptance-result-paywall", headers=headers)
+        assert pay.status_code == 200, pay.text
+        pay_rows = pay.json()["results"][0]["programs"][0]["listings"]
+        topup = [row for row in pay_rows if row.get("is_new") and not row.get("unlocked")]
+        assert any(row.get("platform_type") != "APP" for row in topup)
+        assert any(row.get("platform_type") == "APP" for row in topup)
+        fresh = env.client.post("/api/v1/auth/acceptance-login", json={"code": "fresh"})
+        assert fresh.status_code == 200, fresh.text
+        fresh_headers = {"Authorization": "Bearer " + fresh.json()["token"]}
+        only_app = env.client.post(
+            "/api/v3/search", headers=fresh_headers, json={"names": ["纯应用样例"]}
+        )
+        assert only_app.status_code == 200, only_app.text
+        app_program = only_app.json()["results"][0]["programs"][0]
+        assert app_program["listings"]
+        assert all(not row.get("unlocked") for row in app_program["listings"])
+        locked = env.client.post(
+            "/api/v3/search", headers=fresh_headers, json={"names": ["小当家"]}
+        )
+        assert locked.status_code == 200, locked.text
+        locked_rows = locked.json()["results"][0]["programs"][0]["listings"]
+        assert any(
+            row.get("platform_type") == "APP" and not row.get("unlocked") for row in locked_rows
+        )
+        assert any(
+            row.get("platform_type") != "APP" and not row.get("unlocked") for row in locked_rows
+        )
     finally:
         get_settings.cache_clear()
 

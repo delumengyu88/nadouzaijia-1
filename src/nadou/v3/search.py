@@ -1,7 +1,7 @@
 """Search, result masking, history and program unlock.
 
 Masking rule (2026-11-28, 3.9): a locked listing carries only ``listing_id``,
-``platform_label`` ("XXXX有线", "XXXX 移动 IPTV", "XXXX 厂商应用"), ``platform_type``, ``group``
+``platform_label`` ("██移动", "XXXX有线"), ``platform_type``, ``group``
 (the result-page category), ``carrier`` (联通/移动/电信 or ""), ``period`` and a blurred
 ``thumb_url``. Province, platform name, network and dates are not in the payload at all.
 ``locked_listing`` is the only place that builds that dict; tests assert its exact key set.
@@ -21,10 +21,11 @@ from nadou.text import RecordAge
 from nadou.v3.beans import BeanBook, Insufficient
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
+from nadou.v3.free_platforms import qualifies_as_free
 from nadou.v3.matching import compact, core, fold, masked_label, match_kind
 from nadou.v3.models import AccessPass, Listing, ProgramUnlock, SearchRecord, V3Order
 from nadou.v3.placeholder import PLACEHOLDER_BLUR_PATH
-from nadou.v3.policy import ConfigStore, Policy, app_excluded
+from nadou.v3.policy import ConfigStore, Policy
 
 MAX_NAMES = 200
 LOCKED_KEYS = frozenset(
@@ -49,23 +50,13 @@ def visible(now: datetime, require_frame: bool = False):
 
 
 def listing_free(data: dict, platform_type: str | None, platform_name: str | None = None) -> bool:
-    """Display rule (2026-12-05): APP platforms are shown in full without payment.
+    """免费由 qualifies_as_free 决定：名单精确相等，类型条件看每个名字自己的规则。
 
-    ``platform_type`` is the listing's current type, i.e. what the workbench
-    「已归类平台」 shows; a reclassification rewrites it, so the next search follows.
-    Non-APP rows depend on ``non_app_mode``: ``paid`` (locked until paid), ``hidden``
-    (not returned at all) or ``free``.
-
-    3.9: APP rows whose platform name hits ``app_exclude`` (手机厂商应用：OPPO / vivo / 华为)
-    are not free; they are shown in the paid group as 「厂商应用」.
+    ``non_app_mode=free`` 仍表示全部直接展示。
     """
     if data.get("non_app_mode") == "free":
         return True
-    return (
-        bool(data.get("app_free", True))
-        and platform_type == "APP"
-        and not app_excluded(data, platform_name)
-    )
+    return qualifies_as_free(platform_type, platform_name)
 
 
 def carrier_of(platform_name: str | None) -> str:
@@ -77,11 +68,12 @@ def carrier_of(platform_name: str | None) -> str:
 
 
 def group_of(data: dict, platform_type: str | None, platform_name: str | None) -> str:
-    """Result-page category: APP → 联通/移动/电信 (by name) → 有线 → OTT → 其他.
+    """Result-page category. Group APP only when the row qualifies as free.
 
-    Vendor apps (app_exclude) count as 其他. IPTV/小程序/待分类 without a carrier are 其他.
+    Anything else is 其他, unless it is 有线, OTT, or a carrier.
     """
-    if platform_type == "APP" and not app_excluded(data, platform_name):
+    del data
+    if qualifies_as_free(platform_type, platform_name):
         return "APP"
     carrier = carrier_of(platform_name)
     if carrier:
@@ -149,17 +141,31 @@ class Images:
         return PLACEHOLDER_BLUR_PATH if variant == "blur" else None
 
 
+def masked_platform_name(platform_name: str | None, platform_type: str | None) -> str:
+    """Locked display name. The real place name is never returned.
+
+    A name containing 联通 / 移动 / 电信 keeps that word and everything after it.
+    Each character before it becomes one block, so 新疆 is two and 黑龙江 is three.
+    A name that already starts with the carrier has no blocks.
+    Anything else stays the old full mask (XXXX + type).
+    """
+    name = platform_name or ""
+    at = -1
+    for word in CARRIERS:
+        found = name.find(word)
+        if found >= 0 and (at < 0 or found < at):
+            at = found
+    if at < 0:
+        return masked_label(platform_type)
+    if at == 0:
+        return name
+    return ("█" * at) + name[at:]
+
+
 def locked_label(data: dict, listing: Listing) -> str:
-    """XXXX + type; the carrier word stays visible; vendor apps read 「XXXX 厂商应用」."""
-    if listing.platform_type == "APP" and app_excluded(data, listing.platform_name):
-        return "XXXX 厂商应用"
-    label = masked_label(listing.platform_type)
-    carrier = carrier_of(listing.platform_name)
-    if carrier:
-        return label.replace(
-            "XXXX", f"XXXX {carrier}" + ("" if label.startswith("XXXX ") else " "), 1
-        )
-    return label
+    """Masked name only. Callers must not add platform_name to a locked row."""
+    del data
+    return masked_platform_name(listing.platform_name, listing.platform_type)
 
 
 def locked_listing(

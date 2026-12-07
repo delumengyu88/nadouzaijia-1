@@ -5,6 +5,6 @@
     "tier-option": "/components/tier-option/index",
     "xl-button": "/components/button/index",
     "xl-tag": "/components/tag/index",
-    "bottom-sheet": "/components/bottom-sheet/index"
+    "pay-sheet": "/components/pay-sheet/index"
   }
 }

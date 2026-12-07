@@ -10,7 +10,7 @@
     <view class="hf-slogan hf-on">侵权线索，</view>
     <view class="hf-slogan hf-on">免费先查</view>
     <view class="hf-sub hf-on2">100+ 平台定期更新</view>
-    <image class="hf-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+    <image class="hf-mascot" src="/assets/design/mascot-run.png" mode="aspectFit" webp="{{true}}" />
     <view class="hf-search shot-search" wx:if="{{!(noticeOn || privacyShot)}}">
       <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
     </view>
@@ -22,8 +22,8 @@
   </view>
   <view wx:if="{{false}}">免费搜索 解锁报告 开始检索</view>
   <view class="hf-tiles">
-    <feature-tile fluid="{{true}}" size="small" tone="tile" title="获取来源" mark="source" image="/assets/design/icon3d-source.webp" bind:tap="openOrders" />
-    <feature-tile fluid="{{true}}" size="small" tone="vip" title="委托取证" mark="evidence" image="/assets/design/icon3d-evidence.webp" bind:tap="openOrders" />
+    <feature-tile fluid="{{true}}" size="small" tone="tile" title="获取来源" mark="source" image="/assets/design/icon3d-source.png" bind:tap="openOrders" />
+    <feature-tile fluid="{{true}}" size="small" tone="vip" title="委托取证" mark="evidence" image="/assets/design/icon3d-evidence.png" bind:tap="openOrders" />
   </view>
   <view class="hf-ulock hf-card" wx:if="{{unlocked.length}}">
     <view class="hf-row hf-sp">
@@ -85,7 +85,7 @@
     <view class="hf-foot hf-center hf-mt4">上千个节目？<text class="hf-link" bindtap="askService">找客服线下报价</text></view>
   </bottom-sheet>
   <view class="hf-mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
-    <notice-card kicker="{{notice.kicker || ''}}" title="{{notice.title || ''}}" title2="{{notice.title2 || ''}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-batch.webp'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
+    <notice-card kicker="{{notice.kicker || ''}}" title="{{notice.title || ''}}" title2="{{notice.title2 || ''}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-batch.png'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
   </view>
   <privacy-popup forced="{{privacyShot}}" bind:change="onPrivacy" />
 </view>

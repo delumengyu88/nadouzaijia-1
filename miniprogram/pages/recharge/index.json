@@ -2,7 +2,7 @@
   "usingComponents": {
     "nav-bar": "/components/nav-bar/index",
     "xl-button": "/components/button/index",
-    "bottom-sheet": "/components/bottom-sheet/index",
+    "pay-sheet": "/components/pay-sheet/index",
     "vip-card": "/components/vip-card/index",
     "xl-icon": "/components/icon/index"
   },

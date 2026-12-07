@@ -108,6 +108,62 @@ function matchText(match) {
   return match === 'fuzzy' ? '模糊匹配' : '精准匹配'
 }
 
+var BIG_CARRIERS = { '电信': 1, '联通': 1, '移动': 1 }
+
+function shelfShort(day) {
+  var matched = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day || ''))
+  return matched ? '上架 ' + matched[2] + '-' + matched[3] : ''
+}
+
+function blockCount(label) {
+  var i = 0
+  while (label.charAt(i) === '█') i++
+  return i
+}
+
+// 未解锁：每个遮挡字一块灰条，运营商词和后面的字、类型保持清晰。整段 XXXX 仍只露类型。
+function lockedVisible(listing) {
+  var label = String((listing && listing.platform_label) || '')
+  var type = String((listing && listing.platform_type) || '').trim()
+  var blocks = blockCount(label)
+  if (blocks) {
+    var rest = label.slice(blocks)
+    if (type && rest.indexOf(type) < 0) rest = rest ? rest + ' ' + type : type
+    return rest
+  }
+  if (label.indexOf('XXXX') < 0 && label) {
+    if (type && label.indexOf(type) < 0) return label + ' ' + type
+    return label
+  }
+  if (label.indexOf('厂商应用') !== -1) return '厂商应用'
+  if (type === '待分类' || (label.indexOf('平台') !== -1 && type !== 'IPTV' && type !== 'OTT' && type !== '有线' && type !== '小程序')) {
+    type = '平台'
+  }
+  var carrier = String((listing && listing.carrier) || '')
+  if (!BIG_CARRIERS[carrier]) {
+    carrier = ''
+    ;['电信', '联通', '移动'].forEach(function (word) {
+      if (!carrier && label.indexOf(word) !== -1) carrier = word
+    })
+  }
+  if (carrier && type) return carrier + ' ' + type
+  return type || carrier || '平台'
+}
+
+function lockedBlocks(listing) {
+  var n = blockCount(String((listing && listing.platform_label) || ''))
+  var out = []
+  var i
+  for (i = 0; i < n; i++) out.push(i)
+  return out
+}
+
+function lockedCover(listing) {
+  var label = String((listing && listing.platform_label) || '')
+  if (blockCount(label) || label.indexOf('XXXX') >= 0) return true
+  return false
+}
+
 function periodText(listing, unlocked) {
   if (unlocked) {
     var day = listing.last_seen_on || listing.first_seen_on || ''
@@ -132,7 +188,7 @@ function decorateListing(listing, program) {
     matchText: matchText(program.match),
     // 3.9：不再显示「近 X 个月上架」；分组按 APP / 其他（IPTV、OTT、有线）
     group: listing.group || (listing.platform_type === 'APP' ? 'APP' : '其他'),
-    app: (listing.group || (listing.platform_type === 'APP' ? 'APP' : '')) === 'APP',
+    app: listing.group === 'APP',
     carrier: listing.carrier || '',
     platform_type: listing.platform_type || '',
     first: listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : '',
@@ -141,7 +197,12 @@ function decorateListing(listing, program) {
     selected: false,
     delisted: false,
     typeLabel: listing.platform_type || (listing.group || (listing.platform_type === 'APP' ? 'APP' : '其他')),
-    shelf: ''
+    shelf: '',
+    visible: '',
+    dateText: '',
+    paywall: false,
+    blocks: [],
+    cover: false
   }
   if (listing.delisted) {
     var shown = listing.platform_name || listing.platform_label || '已下架'
@@ -154,24 +215,29 @@ function decorateListing(listing, program) {
     base.shot = ''
     base.thumb_url = ''
     base.missingShot = true
+    base.visible = shown
     base.first = listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : ''
+    base.dateText = shelfShort(base.first)
     return base
   }
   if (!unlocked) {
     var blurUrl = String(listing.thumb_url || '')
     if (isPlaceholderShot(blurUrl) || isClearShot(blurUrl)) blurUrl = ''
     base.fakeName = fakeName(listing.listing_id)
-    // 遮挡名：「XXXX 移动 IPTV」「XXXX 厂商应用」，XXXX 单独加样式
-    base.rest = String(listing.platform_label || ('XXXX ' + (listing.platform_type || ''))).replace('XXXX', '').trim()
+    base.visible = lockedVisible(listing)
+    base.rest = base.visible
+    base.blocks = lockedBlocks(listing)
+    base.cover = lockedCover(listing)
     base.name = ''
-    base.app = false
-    base.masked = false
+    base.masked = true
     base.mask = ''
     base.title = ''
     base.shot = ''
     base.thumb_url = blurUrl
     base.missingShot = !blurUrl
-    base.shelf = periodText(listing, false)
+    base.shelf = ''
+    base.dateText = ''
+    base.paywall = !!program.unlocked
     base.platform_key = listing.listing_id
     return base
   }
@@ -186,6 +252,8 @@ function decorateListing(listing, program) {
   base.platform_key = listing.platform_raw || listing.platform_name || listing.listing_id
   base.image_url = clear
   base.shot = ''
+  base.visible = name
+  base.dateText = shelfShort(base.first)
   base.missingShot = !clear
   base.frame_pending = listing.frame_status === 'frame_pending' || !clear
   return base
@@ -195,6 +263,17 @@ function shotSource(row) {
   if (!row) return ''
   if (row.unlocked) return row.image_url || ''
   return row.thumb_url || ''
+}
+
+// 列表用的截图地址。免费或已解锁用清晰图，未解锁用鉴权模糊图。没有图或只是占位图时返回空。
+function listingShotUrl(listing) {
+  if (!listing) return ''
+  var unlocked = !!listing.unlocked
+  var url = unlocked ? String(listing.image_url || '') : String(listing.thumb_url || '')
+  if (isPlaceholderShot(url)) return ''
+  if (unlocked && isBlurShot(url)) return ''
+  if (!unlocked && isClearShot(url)) return ''
+  return url
 }
 
 function lockedOf(program) {
@@ -461,6 +540,8 @@ module.exports = {
   showTitle: showTitle,
   programTitle: programTitle,
   shotSource: shotSource,
+  listingShotUrl: listingShotUrl,
+  lockedVisible: lockedVisible,
   decorateListing: decorateListing,
   dateTime: dateTime,
   fileSize: fileSize,

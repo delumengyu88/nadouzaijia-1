@@ -7,7 +7,13 @@ Component({
     caption: { type: String, value: '' },
     tone: { type: String, value: 'brand' },
     mark: { type: String, value: '' },
-    layout: { type: String, value: '' }
+    layout: { type: String, value: '' },
+    chip: { type: Boolean, value: false }
   },
-  methods: { onTap: function () { if (this.data.state !== 'disabled') this.triggerEvent('tap') } }
+  methods: {
+    onTap: function () {
+      if (this.data.state === 'disabled' && !this.data.chip) return
+      this.triggerEvent('tap')
+    }
+  }
 })

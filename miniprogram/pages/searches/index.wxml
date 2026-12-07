@@ -34,7 +34,8 @@
           <text class="when" wx:if="{{item.when}}">{{item.when}}</text>
         </view>
         <view class="plat-open" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state !== 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
-          <image class="plat-thumb" src="{{row.image || '/assets/design/thumb-u.png'}}" mode="aspectFill" />
+          <image wx:if="{{row.shot}}" class="plat-thumb" src="{{row.shot}}" mode="aspectFill" />
+          <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
           <view class="hf-g">
             <text class="plat-name">{{row.platform}}</text>
             <text class="hf-foot" wx:if="{{row.date}}">上架日期 {{row.date}}</text>
@@ -46,7 +47,8 @@
           <xl-icon name="right" size="sm" tone="placeholder" />
         </view>
         <view class="plat-lock" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state === 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" data-name="{{item.rawName}}" bindtap="openPay">
-          <image class="plat-thumb" src="/assets/design/thumb-l1.png" mode="aspectFill" />
+          <image wx:if="{{row.shot}}" class="plat-thumb" src="{{row.shot}}" mode="aspectFill" />
+          <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
           <view class="hf-g">
             <text class="plat-mask">{{row.platform}}</text>
             <text class="hf-link">补差价查看</text>

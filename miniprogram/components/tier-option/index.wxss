@@ -13,6 +13,8 @@
 .badge{flex:none;font-size:var(--font-size-caption);color:var(--color-vip-text);background:var(--color-vip-subtle);border-radius:var(--radius-sm);padding:0 var(--space-2);white-space:nowrap;}
 .cap{font-size:var(--font-size-caption);color:var(--color-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .price{font-size:var(--font-size-title-sm);font-weight:var(--font-weight-bold);color:var(--color-text-primary);}
+.price.chip{flex:none;height:var(--size-button-height-sm);padding:0 var(--space-4);border-radius:var(--radius-md);background:var(--color-vip-subtle);color:var(--color-vip-base);font-size:var(--font-size-body);font-weight:var(--font-weight-bold);display:flex;align-items:center;white-space:nowrap;}
+.state-disabled .price.chip{background:var(--color-bg-fill);color:var(--color-text-placeholder);}
 .state-selected .price{color:var(--color-brand-primary);}
 .layout-inline{flex-direction:row;align-items:center;min-height:80rpx;padding:0 var(--space-4);gap:var(--space-2);box-shadow:none;border-color:var(--color-border-default);}
 .layout-inline .main{flex-direction:row;align-items:center;}

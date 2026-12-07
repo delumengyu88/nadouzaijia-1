@@ -330,7 +330,7 @@ def test_locked_results_carry_only_type_and_no_real_names(env):
         assert word not in raw
     for row in program["listings"]:
         assert set(row) == LOCKED_KEYS | {"unlocked"} and row["unlocked"] is False
-        assert row["platform_label"].startswith("XXXX")
+        assert row["platform_label"].startswith(("XXXX", "██"))
         assert "period" not in row
     assert body["results"][1]["hit"] is False
     assert (

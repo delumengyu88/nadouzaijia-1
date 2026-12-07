@@ -1,6 +1,6 @@
 <view wx:if="{{show}}" class="token-host mask tone-{{tone}}" catchtouchmove="noop" bindtap="close">
   <view class="panel tone-{{tone}}" catchtap="noop">
-    <image wx:if="{{image}}" class="gem" src="{{image}}" mode="aspectFit" />
+    <image wx:if="{{image}}" class="gem" src="{{image}}" mode="aspectFit" webp="{{true}}" />
     <text wx:if="{{title}}" class="title">{{title}}</text>
     <text wx:if="{{state === 'error'}}" class="err">没有完成，请重试</text>
     <view wx:if="{{state === 'loading'}}" class="sk"></view>

@@ -1,7 +1,9 @@
 @import "../../styles/hifi-page.wxss";
 
-.gem { position: absolute; left: 290rpx; top: 228rpx; width: 170rpx; height: 170rpx; z-index: 2; }
-.glass { position: relative; z-index: 1; margin-top: calc(var(--space-8) + var(--space-8) + var(--space-6)); background: var(--color-bg-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); padding: var(--space-8) var(--space-5) var(--space-6); }
+.hf-page { padding-bottom: env(safe-area-inset-bottom); }
+
+.glass { position: relative; z-index: 1; margin-top: var(--space-4); background: var(--color-bg-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); padding: var(--space-5) var(--space-5) var(--space-6); }
+.gem { display: block; width: var(--size-illust-md); height: var(--size-illust-md); margin-left: auto; }
 .hf-center { align-items: center; }
 .stepper { display: flex; align-items: center; gap: var(--space-8); margin-top: var(--space-6); }
 .s { width: 88rpx; height: 88rpx; border-radius: var(--radius-full); background: var(--color-brand-subtle); color: var(--color-brand-primary); display: flex; align-items: center; justify-content: center; font-size: var(--font-size-title-lg); }

@@ -46,4 +46,5 @@
     <view class="hf-center hf-foot" wx:if="{{showService}}">有疑问？<text class="hf-link" bindtap="service">联系客服</text></view>
   </view>
   <view class="hf-safe"></view>
+  <privacy-popup />
 </view>

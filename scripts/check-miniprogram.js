@@ -489,6 +489,9 @@ if (!openRow.unlocked || openRow.rest !== '湖南联通' || openRow.image_url.in
 var bare = view.decorateListing({ listing_id: 'c', platform_name: '陕西移动', thumb_url: '/api/v3/listings/c/image?variant=blur' }, { unlocked: true, program_name: '甲' })
 if (!bare.missingShot || bare.image_url || view.shotSource(bare)) fail('unlocked row without a clear shot stays empty')
 if (view.shotSource(lockedRow).indexOf('variant=blur') === -1) fail('locked shot source is the blur thumb')
+if (view.listingShotUrl(openRow).indexOf('variant=shot') === -1) fail('list shot for an open row is the clear image')
+if (view.listingShotUrl(lockedRow).indexOf('variant=blur') === -1) fail('list shot for a locked row is the blur thumb')
+if (view.listingShotUrl({ unlocked: true, image_url: '' })) fail('list shot stays empty when the row has no image')
 var held = view.decorateListing({
   listing_id: 'h', platform_type: '有线', platform_label: 'XXXX有线',
   thumb_url: '/api/v3/media/placeholder-blur',
@@ -589,12 +592,31 @@ var joined = app.pages.join('\n')
 if (joined.indexOf('pages/member/index') === -1) fail('membership page must be registered')
 if (joined.indexOf('pages/invite/') !== -1) fail('invite pages must stay unregistered')
 var memberPage = fs.readFileSync(path.join(root, 'pages/member/index.wxml'), 'utf8')
-if (memberPage.indexOf('立即支付') === -1 || memberPage.indexOf('不自动续费') === -1 || memberPage.indexOf('到期日往后延 30 天') === -1) {
+if (memberPage.indexOf('不自动续费') === -1 || memberPage.indexOf('到期日往后延 30 天') === -1) {
   fail('member page must sell a paid 30-day tier without auto-renew')
+}
+if (memberPage.indexOf('paybar') !== -1 || memberPage.indexOf('mark="radio"') !== -1) {
+  fail('member page must not keep the floating pay bar or tier radios')
 }
 if (memberPage.indexOf('已下架档位到期后不可续费') === -1) fail('member page must show delisted tiers cannot be renewed')
 var resultPage = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
 if (resultPage.indexOf('开通会员') === -1) fail('result page must offer 开通会员')
+var singleStart = resultPage.indexOf('<!-- result-single-start -->')
+var singleEnd = resultPage.indexOf('<!-- result-single-end -->')
+if (singleStart < 0 || singleEnd < singleStart) fail('result single block markers missing')
+var singleBlock = resultPage.slice(singleStart, singleEnd)
+if (singleBlock.indexOf('/assets/design/thumb') !== -1) {
+  fail('locked result cards must use the backend blur thumb, not a local placeholder')
+}
+;['pages/result/index.wxml', 'pages/result/index.js', 'pages/searches/index.wxml', 'pages/searches/index.js'].forEach(function (rel) {
+  var body = fs.readFileSync(path.join(root, rel), 'utf8')
+  if (body.indexOf('/assets/design/thumb') !== -1) {
+    fail(rel + ' must not use a local screenshot placeholder on real listings')
+  }
+})
+if (/filter\s*:\s*blur/.test(singleBlock)) fail('result single block must not blur platform names')
+var resultWxss = fs.readFileSync(path.join(root, 'pages/result/index.wxss'), 'utf8')
+if (/filter\s*:\s*blur/.test(resultWxss)) fail('result page must not blur a platform name with filter')
 
 var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
 ;['侵权线索', '免费先查', '免费搜索', '解锁报告', '获取来源', '委托取证', '开始检索'].forEach(function (word) {
@@ -603,7 +625,17 @@ var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
 var login = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8')
 if (login.indexOf('微信一键登录') === -1 || login.indexOf('用户协议') === -1) fail('login copy')
 var shop = fs.readFileSync(path.join(root, 'pages/shop/body.wxml'), 'utf8')
-if (shop.indexOf('微信支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
+if (shop.indexOf('立即支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
+if (shop.indexOf('paybar') !== -1 || shop.indexOf('class="tier"') !== -1) fail('shop must not keep the floating pay bar or the old tier class')
+;['pages/shop/body.wxml', 'pages/member/index.wxml', 'pages/recharge/index.wxml'].forEach(function (rel) {
+  var body = fs.readFileSync(path.join(root, rel), 'utf8')
+  if (body.indexOf('pay-sheet') === -1) fail(rel + ' must confirm payment in pay-sheet')
+  if (body.indexOf('我已阅读并同意') !== -1) fail(rel + ' must not keep the agree checkbox')
+})
+var paySheet = fs.readFileSync(path.join(root, 'components/pay-sheet/index.wxml'), 'utf8')
+if (paySheet.indexOf('立即支付') === -1 || paySheet.indexOf('支付即表示同意') === -1) {
+  fail('pay sheet must explain agreement and confirm with 立即支付')
+}
 if (shop.indexOf('豆') !== -1 || shop.indexOf('申请退还') !== -1 || shop.indexOf('不过期') !== -1) {
   fail('shop must sell 灵石 and must not offer an unused-gem refund')
 }
@@ -625,6 +657,41 @@ var viewUtil = require(path.join(root, 'utils/view.js'))
 if (!viewUtil.canUnlock({ unlocked: true, new_count: 2, listings: [] })) {
   fail('an unlocked program with new platforms must still be selectable')
 }
+var maskedIptv = viewUtil.decorateListing({
+  listing_id: 'mask-iptv',
+  unlocked: false,
+  platform_label: '██电信超清',
+  platform_type: 'IPTV',
+  carrier: '电信',
+  group: '电信',
+  thumb_url: '/api/v3/listings/mask-iptv/image?variant=blur'
+}, { program_name: '测', program_title: '测', unlocked: true })
+if (maskedIptv.visible !== '电信超清 IPTV' || maskedIptv.blocks.length !== 2) {
+  fail('locked carrier name keeps the tail and one block per place character: ' + maskedIptv.visible)
+}
+if (JSON.stringify(maskedIptv).indexOf('广东') !== -1) fail('locked row must not keep the place name')
+if (!maskedIptv.paywall) fail('a new non-APP row on an unlocked program is 补差价')
+if (maskedIptv.dateText) fail('locked row must not carry a listing date')
+if (String(maskedIptv.thumb_url).indexOf('/assets/') !== -1) fail('locked thumb must stay on the backend url')
+var maskedOtt = viewUtil.decorateListing({
+  listing_id: 'mask-ott',
+  unlocked: false,
+  platform_label: 'XXXX OTT',
+  platform_type: 'OTT',
+  carrier: '广电',
+  group: 'OTT'
+}, { program_name: '测', program_title: '测', unlocked: false })
+if (maskedOtt.visible !== 'OTT') fail('a non-carrier operator must show only the type: ' + maskedOtt.visible)
+if (maskedOtt.paywall) fail('a locked program is not a top-up row')
+var maskedVendor = viewUtil.decorateListing({
+  listing_id: 'mask-vendor',
+  unlocked: false,
+  platform_label: 'XXXX 厂商应用',
+  platform_type: 'APP',
+  carrier: '',
+  group: '其他'
+}, { program_name: '测', program_title: '测', unlocked: false })
+if (maskedVendor.visible !== '厂商应用') fail('vendor apps stay 厂商应用: ' + maskedVendor.visible)
 walk(root, []).forEach(function (file) {
   var ext = path.extname(file)
   if (ext !== '.wxml' && ext !== '.js') return
@@ -653,6 +720,28 @@ walk(root, []).forEach(function (file) {
   if (path.extname(file) !== '.wxml') return
   var body = fs.readFileSync(file, 'utf8')
   var rel = path.relative(root, file)
+  var tags = body.match(/<image\b[\s\S]*?>/g) || []
+  tags.forEach(function (tag) {
+    if (tag.indexOf('.webp') !== -1 && !/\bwebp=/.test(tag)) {
+      fail(rel + ' image of a .webp must set webp')
+    }
+  })
+  if (body.indexOf('/assets/') !== -1 && body.indexOf('.webp') !== -1) {
+    fail(rel + ' must not use a package .webp; local images have to be png')
+  }
+})
+walk(root, []).forEach(function (file) {
+  if (path.extname(file) !== '.js') return
+  var body = fs.readFileSync(file, 'utf8')
+  var rel = path.relative(root, file)
+  if (body.indexOf('/assets/') !== -1 && body.indexOf('.webp') !== -1) {
+    fail(rel + ' must not use a package .webp; local images have to be png')
+  }
+})
+walk(root, []).forEach(function (file) {
+  if (path.extname(file) !== '.wxml') return
+  var body = fs.readFileSync(file, 'utf8')
+  var rel = path.relative(root, file)
   if (/\bpaybar\b/.test(body) && body.indexOf('dock-space') === -1) {
     fail('fixed paybar needs dock-space in ' + rel)
   }
@@ -660,6 +749,33 @@ walk(root, []).forEach(function (file) {
     fail('done bar needs a safe-area spacer in ' + rel)
   }
 })
+
+function wxssClasses(css) {
+  var names = {}
+  var stripped = css
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/@import[^;]*;/g, '')
+    .replace(/url\([^)]*\)/g, '')
+  var re = /\.([A-Za-z_][\w-]*)/g
+  var match
+  while ((match = re.exec(stripped))) names[match[1]] = 1
+  return names
+}
+var globalClasses = wxssClasses(screenCss)
+var clashes = []
+walk(root, []).forEach(function (file) {
+  var rel = path.relative(root, file)
+  if (path.extname(file) !== '.wxss') return
+  if (rel.indexOf('pages' + path.sep) !== 0 && rel.indexOf('components' + path.sep) !== 0) return
+  var local = wxssClasses(fs.readFileSync(file, 'utf8'))
+  Object.keys(local).sort().forEach(function (name) {
+    if (globalClasses[name]) clashes.push(rel + ' .' + name)
+  })
+})
+if (clashes.length) {
+  console.log('warning: page/component class names also defined in app.wxss (' + clashes.length + ')')
+  clashes.forEach(function (line) { console.log('  ' + line) })
+}
 
 if (failed) process.exit(1)
 console.log('miniprogram check ok')
