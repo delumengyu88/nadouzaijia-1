@@ -2,7 +2,7 @@
   <view class="hero"></view>
   <view class="fade"></view>
   <nav-bar type="dark" title="" bind:back="back" bind:home="home" />
-  <image class="runner" src="/assets/design/mascot-run.webp" mode="aspectFit" webp="{{true}}" />
+  <image class="runner" src="/assets/design/mascot-run.png" mode="aspectFit" webp="{{true}}" />
   <view class="card" wx:if="{{ready}}">
     <text class="from">{{from}}送你的灵石红包</text>
     <view class="sum">

@@ -2,7 +2,7 @@
   <view class="hf-wash vip"></view>
   <view class="banner" wx:if="{{frozen}}" bindtap="service">账户因退款冻结，请联系客服</view>
   <view class="balance" wx:if="{{tab}}">
-    <vip-card plain image="/assets/design/icon3d-gem.webp">
+    <vip-card plain image="/assets/design/icon3d-gem.png">
       <text class="hf-foot hf-on2">当前余额</text>
       <view class="hf-row hf-gap2 hf-mt2" wx:if="{{!guest}}">
         <text class="hf-num hf-on">{{balanceText}}</text>

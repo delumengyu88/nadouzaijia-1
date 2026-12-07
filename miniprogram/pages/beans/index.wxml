@@ -2,7 +2,7 @@
   <view class="hf-wash vip"></view>
   <nav-bar type="plain" title="我的灵石" bind:back="back" bind:home="home" />
   <view class="balance">
-    <vip-card plain image="/assets/design/icon3d-gem.webp">
+    <vip-card plain image="/assets/design/icon3d-gem.png">
       <text class="hf-foot hf-on2">当前余额</text>
       <view class="hf-row hf-gap2 hf-mt2">
         <text class="hf-num hf-on">{{balanceText}}</text>
@@ -21,7 +21,7 @@
       <text class="{{filter === 'out' ? 'on' : ''}}" data-filter="out" bindtap="setFilter">消费</text>
     </view>
     <view class="empty" wx:if="{{loaded && !shown.length}}">
-      <image class="empty-pic" src="/assets/design/icon3d-empty.webp" mode="aspectFit" webp="{{true}}" />
+      <image class="empty-pic" src="/assets/design/icon3d-empty.png" mode="aspectFit" webp="{{true}}" />
       <text>还没有明细</text>
     </view>
     <view class="li" wx:for="{{shown}}" wx:key="id">

@@ -465,7 +465,7 @@ Page({
           link_text: '了解详情 ›',
           showLink: true,
           button_text: '知道了',
-          image_url: '/assets/design/icon3d-batch.webp'
+          image_url: '/assets/design/icon3d-batch.png'
         }
       })
       return

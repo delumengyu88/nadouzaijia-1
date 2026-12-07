@@ -723,6 +723,17 @@ walk(root, []).forEach(function (file) {
       fail(rel + ' image of a .webp must set webp')
     }
   })
+  if (body.indexOf('/assets/') !== -1 && body.indexOf('.webp') !== -1) {
+    fail(rel + ' must not use a package .webp; local images have to be png')
+  }
+})
+walk(root, []).forEach(function (file) {
+  if (path.extname(file) !== '.js') return
+  var body = fs.readFileSync(file, 'utf8')
+  var rel = path.relative(root, file)
+  if (body.indexOf('/assets/') !== -1 && body.indexOf('.webp') !== -1) {
+    fail(rel + ' must not use a package .webp; local images have to be png')
+  }
 })
 walk(root, []).forEach(function (file) {
   if (path.extname(file) !== '.wxml') return

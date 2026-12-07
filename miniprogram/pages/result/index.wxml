@@ -17,7 +17,7 @@
       <block wx:for="{{visiblePrograms}}" wx:key="program_name">
         <block wx:if="{{item.open}}">
           <view class="sum">
-            <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" webp="{{true}}" />
+            <image class="gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
             <vip-card plain>
               <text class="hf-lg hf-on">{{fmt.showTitle(item.program_title)}}</text>
               <view class="hf-row hf-gap2 hf-mt3">
@@ -90,7 +90,7 @@
 
     <block wx:if="{{!historical || mode === 'single'}}">
       <view class="sum" wx:if="{{mode === 'single'}}">
-        <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" webp="{{true}}" />
+        <image class="gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
         <vip-card plain>
           <text class="hf-lg hf-on">{{fmt.showTitle(visiblePrograms[0].program_title)}}</text>
           <view class="hf-row hf-gap2 hf-mt3">
@@ -264,7 +264,7 @@
   <view class="go"><xl-button fill="{{true}}" label="下载报告" bind:tap="download" /></view>
 </view>
 
-<dialog show="{{sheet === 'unlock'}}" tone="vip" title="确认解锁" image="/assets/design/icon3d-gem.webp" bind:close="closeSheet">
+<dialog show="{{sheet === 'unlock'}}" tone="vip" title="确认解锁" image="/assets/design/icon3d-gem.png" bind:close="closeSheet">
   <view class="hf-row hf-gap2 hf-mt3" wx:if="{{quoteItems.length === 1}}">
     <text class="hf-sm">{{quoteItems[0].name}}</text>
     <xl-tag size="sm" tone="vip" label="{{quoteItems[0].sub}}" />
