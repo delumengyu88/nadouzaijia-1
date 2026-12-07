@@ -3,7 +3,8 @@
     "nav-bar": "/components/nav-bar/index",
     "vip-card": "/components/vip-card/index",
     "xl-button": "/components/button/index",
-    "xl-icon": "/components/icon/index"
+    "xl-icon": "/components/icon/index",
+    "bottom-sheet": "/components/bottom-sheet/index"
   },
   "enablePullDownRefresh": true
 }

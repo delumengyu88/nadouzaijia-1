@@ -4,14 +4,9 @@ var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var buy = require('../../utils/buy')
+var memberPay = require('../../utils/member-pay')
 
-// 灵石铺：1 灵石 ¥99 按个买，三档会员（点进会员页买）。游客可以看价格，付款时才登录。
-function tierRows(list) {
-  return (list || []).map(function (t) {
-    return { id: t.id, name: view.tierName(t.title), price: view.yuanLabel(t.amount_fen), days: t.days, view: t.view_quota, down: t.download_quota }
-  })
-}
-
+// 灵石铺：灵石按个买。会员档在本页直接付款，规则与会员页同一套。
 function create(tab) {
   return {
     data: {
@@ -29,7 +24,14 @@ function create(tab) {
       paying: false,
       agreed: false,
       frozen: false,
-      splitText: ''
+      splitText: '',
+      current: null,
+      picked: '',
+      sheet: '',
+      upName: '',
+      upPrice: '',
+      upDays: 30,
+      daysLeft: 0
     },
     onLoad: function (query) {
       var box = nav.layout()
@@ -54,14 +56,20 @@ function create(tab) {
       this.setData({ guest: guest })
       var packs = api.packages().then(function (body) {
         if (body.gem_fen) self.gemFen = body.gem_fen
+        self.packTiers = body.member_tiers || []
         self.setData({
           gemPrice: view.yuanLabel(self.gemFen),
-          maxQty: body.gem_max_qty || 99,
-          tiers: tierRows(body.member_tiers)
+          maxQty: body.gem_max_qty || 99
         })
         self.price()
+        return body
       }, ui.fail)
-      if (guest) return packs
+      var member = guest ? Promise.resolve(null) : api.member().then(null, function () { return null })
+      var ready = Promise.all([packs, member]).then(function (got) {
+        memberPay.mount(self, got[1], (got[0] && got[0].member_tiers) || self.packTiers || [])
+        memberPay.render(self, self.data.picked)
+      })
+      if (guest) return ready
       var balance = api.beans(1).then(function (body) {
         var recharge = Number(body.recharge_balance)
         var gift = Number(body.gift_balance)
@@ -71,7 +79,7 @@ function create(tab) {
           splitText: isFinite(recharge) && isFinite(gift) ? ('充值 ' + recharge + ' · 赠送 ' + gift) : ''
         })
       }, function () {})
-      return Promise.all([packs, balance])
+      return Promise.all([ready, balance])
     },
     price: function () {
       var qty = this.data.qty
@@ -103,8 +111,13 @@ function create(tab) {
     },
     openMember: function (e) {
       var id = e && e.currentTarget && e.currentTarget.dataset.id
-      wx.navigateTo({ url: '/pages/member/index' + (id ? '?tier=' + id : '') })
+      if (!guard.ensure()) return
+      if (!memberPay.select(this, id)) return
+      memberPay.pay(this)
     },
+    closeSheet: function () { this.setData({ sheet: '' }) },
+    doPay: function () { memberPay.settle(this) },
+    noop: function () {},
     paintDot: function () {
       var self = this
       if (!guard.loggedIn()) { nav.setDot(self, false); return }

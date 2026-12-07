@@ -15,7 +15,7 @@
     </view>
   </view>
   <view class="hf-dock">
-    <xl-button type="outline" fill="{{true}}" label="返回首页" bind:tap="home" />
-    <xl-button fill="{{true}}" label="查看订单" bind:tap="records" />
+    <view><xl-button type="outline" fill="{{true}}" label="返回首页" bind:tap="home" /></view>
+    <view><xl-button fill="{{true}}" label="查看订单" bind:tap="records" /></view>
   </view>
 </view>

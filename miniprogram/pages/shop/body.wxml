@@ -22,7 +22,7 @@
   <view class="hf-card pad-m gem-row">
     <view class="ico"><xl-icon name="gem" tone="vip" /></view>
     <view class="hf-g">
-      <text class="hf-sm">灵石</text>
+      <text class="hf-sm">{{qty}} 灵石</text>
       <text class="hf-foot">1 灵石 = {{gemPrice}} · 解锁 1 个节目</text>
     </view>
     <view class="stepper">
@@ -31,18 +31,15 @@
       <text class="s" bindtap="plus">+</text>
     </view>
   </view>
-  <view class="hf-sec" wx:if="{{tab && tiers.length}}">
-    <text class="h">会员</text>
-    <text class="a">30 天 · 按次查看和下载</text>
-  </view>
+  <view class="hf-sec" wx:if="{{tab && tiers.length}}"><text class="h">会员</text></view>
+  <text class="rule" wx:if="{{tab && tiers.length}}">30 天，按次查看和下载。</text>
   <view class="hf-card list" wx:if="{{tab}}">
-    <view class="tier" wx:for="{{tiers}}" wx:key="id" data-id="{{item.id}}" bindtap="openMember">
-      <view class="ico"><xl-icon name="gem" tone="vip" /></view>
+    <view class="tier {{item.state === 'on' ? 'on' : ''}}" wx:for="{{tiers}}" wx:key="id" data-id="{{item.id}}" bindtap="openMember">
       <view class="hf-g">
         <text class="hf-sm">{{item.name}}</text>
-        <text class="hf-foot">{{item.days}} 天 · 查看 {{item.view}} 次 · 下载 {{item.down}} 次</text>
+        <text class="hf-foot" wx:if="{{item.tag}}">{{item.tag}}</text>
       </view>
-      <xl-button size="small" soft="{{true}}" type="secondary" label="{{item.price}}" />
+      <text class="tier-price">{{item.price}}</text>
     </view>
   </view>
   <view class="agree" bindtap="toggleAgree">
@@ -59,4 +56,12 @@
       <xl-button fill="{{true}}" label="{{paying ? '支付中' : '立即支付'}}" state="{{paying || frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="pay" />
     </view>
   </view>
+  <bottom-sheet wx:if="{{tab}}" show="{{sheet === 'upgrade'}}" title="确认升级" showHandle="{{false}}" bind:close="closeSheet">
+    <text class="hf-copy">升级按新档全价付款。原剩余天数和次数作废。</text>
+    <view class="hf-kv"><text class="k">当前</text><text class="v">{{current.name}}</text></view>
+    <view class="hf-kv"><text class="k">剩余</text><text class="v">{{daysLeft}} 天</text></view>
+    <view class="hf-kv"><text class="k">升级为</text><text class="v">{{upName}} · {{upDays}} 天</text></view>
+    <view class="hf-kv"><text class="k">应付</text><text class="v">{{upPrice}}</text></view>
+    <view class="hf-mt4"><xl-button fill="{{true}}" label="确认并付款" bind:tap="doPay" /></view>
+  </bottom-sheet>
 </view>

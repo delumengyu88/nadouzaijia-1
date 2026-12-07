@@ -7,6 +7,9 @@
 .gem-row, .tier { display: flex; align-items: center; gap: var(--space-4); }
 .tier + .tier { border-top: var(--size-border-hairline) solid var(--color-border-default); }
 .tier { padding: var(--space-4); }
+.tier.on { background: var(--color-vip-subtle); }
+.tier-price { font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.rule { display: block; position: relative; z-index: 1; margin: 0 var(--space-page-x) var(--space-3); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .list { overflow: hidden; }
 .ico { width: 72rpx; height: 72rpx; border-radius: var(--radius-sm); background: var(--color-vip-subtle); display: flex; align-items: center; justify-content: center; flex: none; }
 .stepper { display: flex; align-items: center; gap: var(--space-4); }
