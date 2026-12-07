@@ -21,7 +21,7 @@ from nadou.text import RecordAge
 from nadou.v3.beans import BeanBook, Insufficient
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
-from nadou.v3.free_platforms import is_free_platform
+from nadou.v3.free_platforms import qualifies_as_free
 from nadou.v3.matching import compact, core, fold, masked_label, match_kind
 from nadou.v3.models import AccessPass, Listing, ProgramUnlock, SearchRecord, V3Order
 from nadou.v3.placeholder import PLACEHOLDER_BLUR_PATH
@@ -50,13 +50,13 @@ def visible(now: datetime, require_frame: bool = False):
 
 
 def listing_free(data: dict, platform_type: str | None, platform_name: str | None = None) -> bool:
-    """免费要同时满足：平台名在名单里，并且类型是 APP。
+    """免费由 qualifies_as_free 决定：名单精确相等，类型条件看 FREE_REQUIRES_APP。
 
-    缺一就打码。``non_app_mode=free`` 仍表示全部直接展示。
+    ``non_app_mode=free`` 仍表示全部直接展示。
     """
     if data.get("non_app_mode") == "free":
         return True
-    return platform_type == "APP" and is_free_platform(platform_name)
+    return qualifies_as_free(platform_type, platform_name)
 
 
 def carrier_of(platform_name: str | None) -> str:
@@ -68,12 +68,12 @@ def carrier_of(platform_name: str | None) -> str:
 
 
 def group_of(data: dict, platform_type: str | None, platform_name: str | None) -> str:
-    """Result-page category. Group APP only when the name is free and the type is APP.
+    """Result-page category. Group APP only when the row qualifies as free.
 
     Anything else is 其他, unless it is 有线, OTT, or a carrier.
     """
     del data
-    if platform_type == "APP" and is_free_platform(platform_name):
+    if qualifies_as_free(platform_type, platform_name):
         return "APP"
     carrier = carrier_of(platform_name)
     if carrier:
