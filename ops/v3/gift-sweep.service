@@ -1,7 +1,7 @@
 [Unit]
 Description=nadou v3 红包过期退回
 After=docker.service
-OnFailure=nadou-alert@%n.service
+OnFailure=nadou-alert@%n
 
 [Service]
 Type=oneshot
