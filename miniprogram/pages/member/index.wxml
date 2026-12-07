@@ -45,13 +45,13 @@
     </view>
   </view>
   <view class="dock-space"></view>
-  <view class="paybar">
+  <view class="paybar rowbar">
     <view class="hf-g">
       <text class="hf-foot pay-sub">{{paySub}}</text>
       <text class="pay-main">{{payMain}}</text>
     </view>
     <view class="go">
-      <xl-button fill="{{true}}" label="{{paying ? '支付中' : '立即支付'}}" state="{{paying || !picked || frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="pay" />
+      <xl-button label="{{paying ? '支付中' : '立即支付'}}" state="{{paying || !picked || frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="pay" />
     </view>
   </view>
   <bottom-sheet show="{{sheet === 'upgrade'}}" title="确认升级" showHandle="{{false}}" bind:close="closeSheet">

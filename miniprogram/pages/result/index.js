@@ -6,6 +6,10 @@ var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var buy = require('../../utils/buy')
 
+function plainProgram(value) {
+  return String(value || '').replace(/[《》\s]/g, '')
+}
+
 function markFresh(model, body) {
   var src = {}
   ;((body && body.results) || []).forEach(function (result) {
@@ -247,9 +251,12 @@ Page({
       if (open && open[p.program_name]) p.open = true
     })
     if (this.focusProgram) {
-      var focus = this.focusProgram
-      model.programs.forEach(function (p) { p.open = p.program_name === focus })
-    } else if (historical && model.programs.length && !model.programs.some(function (p) { return p.open })) {
+      var focus = plainProgram(this.focusProgram)
+      model.programs.forEach(function (p) {
+        p.open = plainProgram(p.program_name) === focus || plainProgram(p.program_title) === focus
+      })
+    }
+    if (historical && model.programs.length && !model.programs.some(function (p) { return p.open })) {
       model.programs[0].open = true
     }
     markFresh(model, body)

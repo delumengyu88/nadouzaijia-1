@@ -30,7 +30,7 @@
       <text class="hf-title">已解锁节目</text>
       <text class="hf-link hf-copy" bindtap="openUnlocked">查看全部 ›</text>
     </view>
-    <view class="hf-ul" wx:for="{{unlocked}}" wx:key="program_name" data-id="{{item.search_id}}" data-name="{{item.program_name}}" bindtap="openReport">
+    <view class="hf-ul" wx:for="{{unlocked}}" wx:key="program_name" data-id="{{item.search_id}}" data-name="{{item.rawName || item.program_name}}" bindtap="openReport">
       <view class="hf-g">
         <view class="hf-row hf-sp">
           <text class="hf-sm">{{item.program_name}}</text>

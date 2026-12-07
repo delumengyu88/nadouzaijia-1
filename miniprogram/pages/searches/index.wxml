@@ -23,14 +23,15 @@
       <empty-state wx:if="{{loaded && !groups.length}}" type="empty" title="还没有线索" caption="解锁节目后，平台和报告会留在这里" action="去检索" bind:action="home" />
       <view class="hf-lcard" wx:for="{{groups}}" wx:key="key">
         <view class="head">
-          <view class="hf-g">
-            <view class="hf-row hf-gap2">
+          <view class="hf-row hf-sp hf-gap3">
+            <view class="hf-row hf-gap2 hf-g">
               <text class="hf-sm">{{item.program_name}}</text>
               <xl-tag wx:if="{{item.badge}}" size="sm" tone="new" label="{{item.badge}}" />
             </view>
-            <text class="when">{{item.summary}}{{item.when ? ' · ' + item.when : ''}}</text>
+            <xl-button size="small" soft="{{true}}" type="secondary" label="下载报告" data-name="{{item.rawName}}" bind:tap="download" />
           </view>
-          <xl-button size="small" soft="{{true}}" type="secondary" label="下载报告" data-name="{{item.rawName}}" bind:tap="download" />
+          <text class="when" wx:if="{{item.summary}}">{{item.summary}}</text>
+          <text class="when" wx:if="{{item.when}}">{{item.when}}</text>
         </view>
         <view class="plat-open" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state !== 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
           <image class="plat-thumb" src="{{row.image || '/assets/design/thumb-u.png'}}" mode="aspectFill" />

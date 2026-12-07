@@ -1,7 +1,7 @@
 @import "../../styles/token-host.wxss";
 
 .bar{position:relative;box-sizing:border-box;padding-left:var(--space-page-x);padding-bottom:var(--space-3);}
-.type-tab{background:var(--color-bg-page);}
+.type-tab{background:transparent;padding-bottom:0;}
 .type-secondary{background:var(--color-bg-page);}
 .type-dark{background:var(--gradient-hero);}
 .type-plain{background:transparent;}

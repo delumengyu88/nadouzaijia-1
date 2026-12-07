@@ -55,6 +55,8 @@ page { background: var(--color-bg-page); color: var(--color-text-secondary); }
 .paybar .go { width: 100%; flex: none; }
 .paybar.gem-bar { left: var(--space-page-x); right: var(--space-page-x); flex-direction: row; align-items: center; height: var(--size-row); padding: 0 var(--space-3) 0 var(--space-5); border-radius: var(--radius-md); bottom: calc(var(--size-tabbar) + var(--size-tabbar-fab-rise) + var(--space-3) + env(safe-area-inset-bottom)); }
 .paybar.gem-bar .go { width: auto; flex: none; }
+.paybar.rowbar { left: var(--space-page-x); right: var(--space-page-x); flex-direction: row; align-items: center; height: var(--size-row); padding: 0 var(--space-3) 0 var(--space-5); border-radius: var(--radius-md); bottom: calc(var(--space-7) + env(safe-area-inset-bottom)); }
+.paybar.rowbar .go { width: auto; flex: none; }
 .hf-dock { display: flex; gap: var(--space-3); padding: var(--space-4) var(--space-page-x) calc(var(--space-7) + env(safe-area-inset-bottom)); }
 .hf-dock > view { flex: 1; }
 .hf-safe { height: var(--space-8); padding-bottom: env(safe-area-inset-bottom); box-sizing: content-box; }

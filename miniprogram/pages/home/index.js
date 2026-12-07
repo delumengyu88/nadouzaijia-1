@@ -122,6 +122,7 @@ Page({
           return {
             search_id: item.search_id,
             program_name: view.book(item.program_name),
+            rawName: item.program_name,
             platform_count: total || item.platform_count || 0,
             badge: unseen ? ('+' + unseen + ' 新增') : '',
             when: day ? day + ' 解锁' : ''
