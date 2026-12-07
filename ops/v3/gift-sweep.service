@@ -1,9 +1,9 @@
 [Unit]
 Description=nadou v3 红包过期退回
 After=docker.service
+OnFailure=nadou-alert@%n
 
 [Service]
 Type=oneshot
 WorkingDirectory=/home/nadou/nadouzaijia-deploy
 ExecStart=/usr/bin/docker compose -p nadou -f compose.prod.yml --env-file /home/nadou/nadouzaijia-deploy/.env.prod run --rm --no-deps -T --entrypoint python api -m nadou.v3.gifts sweep
-OnFailure=nadou-alert@%n.service

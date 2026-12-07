@@ -1,9 +1,9 @@
 [Unit]
 Description=nadou v3 auto-refund overdue evidence orders (no-op unless evidence_auto_refund=true)
 After=docker.service
+OnFailure=nadou-alert@%n
 
 [Service]
 Type=oneshot
 WorkingDirectory=/home/nadou/nadouzaijia-deploy
 ExecStart=/usr/bin/docker compose -f compose.prod.yml run --rm --no-deps -T --entrypoint python api -m nadou v3-evidence-timeout --apply
-OnFailure=nadou-alert@%n.service
