@@ -3,7 +3,7 @@
 .info, .contact, .agree { position: relative; z-index: 1; }
 .info { padding: var(--space-4) var(--space-5) var(--space-5); }
 .plat { flex: 1; min-width: 0; font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: var(--font-line-height-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prog { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: var(--space-2); font-size: var(--font-size-body); line-height: var(--font-line-height-body); color: var(--color-text-secondary); word-break: break-all; }
+.prog { display: block; margin-top: var(--space-2); font-size: var(--font-size-body); line-height: 1.5; color: var(--color-text-secondary); }
 .dates { display: block; margin-top: var(--space-2); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); line-height: var(--font-line-height-body); }
 .shot-frame { margin-top: var(--space-4); border-radius: var(--radius-md); overflow: hidden; }
 .shot-pic { width: 100%; display: block; }
