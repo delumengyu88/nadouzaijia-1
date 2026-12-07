@@ -46,9 +46,32 @@ fi
 
 # shellcheck disable=SC2086
 set -- $files
-verify=$(systemd-analyze verify "$@" 2>&1) || status=1
+# --recursive-errors=no keeps the check on these files. Host units (for example
+# CPUAccounting warnings on a GitHub runner) are ignored unless a line names one
+# of the files we passed.
+verify_rc=0
+verify=$(systemd-analyze verify --recursive-errors=no "$@" 2>&1) || verify_rc=$?
+relevant=
 if [ -n "$verify" ]; then
-  printf '%s\n' "$verify" >&2
+  relevant=$(
+    printf '%s\n' "$verify" | while IFS= read -r vline; do
+      for file in "$@"; do
+        base=$(basename "$file")
+        case "$vline" in
+          *"$file"*|*"$base"*)
+            printf '%s\n' "$vline"
+            break
+            ;;
+        esac
+      done
+    done
+  )
+fi
+if [ -n "$relevant" ]; then
+  printf '%s\n' "$relevant" >&2
+  status=1
+elif [ "$verify_rc" -ne 0 ] && [ -z "$verify" ]; then
+  echo "systemd-analyze verify failed with no output (exit $verify_rc)" >&2
   status=1
 fi
 
