@@ -17,7 +17,7 @@
 .plat-lock { padding: var(--space-3) 0; }
 .plat-lock + .plat-lock { border-top: var(--size-border-hairline) solid var(--color-border-default); }
 .plat-lock.pay { margin-top: var(--space-3); padding: var(--space-4); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); }
-.plat-thumb { width: 176rpx; height: 112rpx; border-radius: var(--radius-sm); overflow: hidden; flex: none; background: var(--color-bg-fill); }
+.plat-thumb { width: 176rpx; height: 112rpx; border-radius: var(--radius-sm); overflow: hidden; flex: none; background: var(--color-bg-fill); display: flex; align-items: center; justify-content: center; }
 .app-row .plat-thumb { width: 152rpx; height: 96rpx; }
 .plat-name { display: block; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
 .plat-type { font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
@@ -30,6 +30,7 @@
 .ptile { width: calc(50% - var(--space-2)); margin-bottom: var(--space-3); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); overflow: hidden; }
 .pthumb { position: relative; height: 140rpx; background: var(--color-bg-fill); }
 .pthumb image { width: 100%; height: 100%; }
+.pempty { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
 .plock { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
 .pinfo { padding: var(--space-3) var(--space-4) var(--space-4); }
 .pname { display: flex; align-items: center; min-width: 0; }

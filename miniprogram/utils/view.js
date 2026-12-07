@@ -231,6 +231,17 @@ function shotSource(row) {
   return row.thumb_url || ''
 }
 
+// 列表用的截图地址。免费或已解锁用清晰图，未解锁用鉴权模糊图。没有图或只是占位图时返回空。
+function listingShotUrl(listing) {
+  if (!listing) return ''
+  var unlocked = !!listing.unlocked
+  var url = unlocked ? String(listing.image_url || '') : String(listing.thumb_url || '')
+  if (isPlaceholderShot(url)) return ''
+  if (unlocked && isBlurShot(url)) return ''
+  if (!unlocked && isClearShot(url)) return ''
+  return url
+}
+
 function lockedOf(program) {
   if (typeof program.locked_count === 'number') return program.locked_count
   if (program.unlocked) return 0
@@ -495,6 +506,7 @@ module.exports = {
   showTitle: showTitle,
   programTitle: programTitle,
   shotSource: shotSource,
+  listingShotUrl: listingShotUrl,
   lockedVisible: lockedVisible,
   decorateListing: decorateListing,
   dateTime: dateTime,

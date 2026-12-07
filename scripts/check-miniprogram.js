@@ -489,6 +489,9 @@ if (!openRow.unlocked || openRow.rest !== '湖南联通' || openRow.image_url.in
 var bare = view.decorateListing({ listing_id: 'c', platform_name: '陕西移动', thumb_url: '/api/v3/listings/c/image?variant=blur' }, { unlocked: true, program_name: '甲' })
 if (!bare.missingShot || bare.image_url || view.shotSource(bare)) fail('unlocked row without a clear shot stays empty')
 if (view.shotSource(lockedRow).indexOf('variant=blur') === -1) fail('locked shot source is the blur thumb')
+if (view.listingShotUrl(openRow).indexOf('variant=shot') === -1) fail('list shot for an open row is the clear image')
+if (view.listingShotUrl(lockedRow).indexOf('variant=blur') === -1) fail('list shot for a locked row is the blur thumb')
+if (view.listingShotUrl({ unlocked: true, image_url: '' })) fail('list shot stays empty when the row has no image')
 var held = view.decorateListing({
   listing_id: 'h', platform_type: '有线', platform_label: 'XXXX有线',
   thumb_url: '/api/v3/media/placeholder-blur',
@@ -605,6 +608,12 @@ var singleBlock = resultPage.slice(singleStart, singleEnd)
 if (singleBlock.indexOf('/assets/design/thumb') !== -1) {
   fail('locked result cards must use the backend blur thumb, not a local placeholder')
 }
+;['pages/result/index.wxml', 'pages/result/index.js', 'pages/searches/index.wxml', 'pages/searches/index.js'].forEach(function (rel) {
+  var body = fs.readFileSync(path.join(root, rel), 'utf8')
+  if (body.indexOf('/assets/design/thumb') !== -1) {
+    fail(rel + ' must not use a local screenshot placeholder on real listings')
+  }
+})
 if (/filter\s*:\s*blur/.test(singleBlock)) fail('result single block must not blur platform names')
 var resultWxss = fs.readFileSync(path.join(root, 'pages/result/index.wxss'), 'utf8')
 if (/filter\s*:\s*blur/.test(resultWxss)) fail('result page must not blur a platform name with filter')
