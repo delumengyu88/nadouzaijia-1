@@ -115,10 +115,19 @@ function shelfShort(day) {
   return matched ? '上架 ' + matched[2] + '-' + matched[3] : ''
 }
 
-// 未解锁只留运营商字和类型。白条盖住其余字，这里不返回完整平台名。
+// 未解锁：██ 前面用遮挡条，运营商词和后面的字、类型保持清晰。整段 XXXX 仍只露类型。
 function lockedVisible(listing) {
   var label = String((listing && listing.platform_label) || '')
   var type = String((listing && listing.platform_type) || '').trim()
+  if (label.indexOf('██') === 0) {
+    var rest = label.slice(2)
+    if (type && rest.indexOf(type) < 0) rest = rest ? rest + ' ' + type : type
+    return rest
+  }
+  if (label.indexOf('XXXX') < 0 && label) {
+    if (type && label.indexOf(type) < 0) return label + ' ' + type
+    return label
+  }
   if (label.indexOf('厂商应用') !== -1) return '厂商应用'
   if (type === '待分类' || (label.indexOf('平台') !== -1 && type !== 'IPTV' && type !== 'OTT' && type !== '有线' && type !== '小程序')) {
     type = '平台'
@@ -132,6 +141,12 @@ function lockedVisible(listing) {
   }
   if (carrier && type) return carrier + ' ' + type
   return type || carrier || '平台'
+}
+
+function lockedCover(listing) {
+  var label = String((listing && listing.platform_label) || '')
+  if (label.indexOf('██') === 0 || label.indexOf('XXXX') >= 0) return true
+  return false
 }
 
 function periodText(listing, unlocked) {
@@ -194,6 +209,7 @@ function decorateListing(listing, program) {
     base.fakeName = fakeName(listing.listing_id)
     base.visible = lockedVisible(listing)
     base.rest = base.visible
+    base.cover = lockedCover(listing)
     base.name = ''
     base.masked = true
     base.mask = ''

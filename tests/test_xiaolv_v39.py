@@ -147,7 +147,8 @@ def test_vendor_apps_are_excluded_from_free_and_carrier_stays_visible(env):  # n
     iptv = next(r for r in program["listings"] if r["platform_type"] == "IPTV")
     assert iptv["unlocked"] is False and "platform_name" not in iptv
     assert iptv["carrier"] == "移动" and iptv["group"] == "移动"
-    assert iptv["platform_label"] == "XXXX 移动 IPTV"
+    assert iptv["platform_label"] == "██移动IPTV"
+    assert "广东" not in repr(iptv)
     ott = next(r for r in program["listings"] if r["platform_type"] == "OTT")
     assert ott["group"] == "OTT" and ott["carrier"] == ""
     apps = [r for r in program["listings"] if r["platform_type"] == "APP"]

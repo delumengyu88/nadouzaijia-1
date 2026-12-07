@@ -1,7 +1,7 @@
 """Search, result masking, history and program unlock.
 
 Masking rule (2026-11-28, 3.9): a locked listing carries only ``listing_id``,
-``platform_label`` ("XXXX有线", "XXXX 移动 IPTV", "XXXX 厂商应用"), ``platform_type``, ``group``
+``platform_label`` ("██移动", "XXXX有线"), ``platform_type``, ``group``
 (the result-page category), ``carrier`` (联通/移动/电信 or ""), ``period`` and a blurred
 ``thumb_url``. Province, platform name, network and dates are not in the payload at all.
 ``locked_listing`` is the only place that builds that dict; tests assert its exact key set.
@@ -141,16 +141,34 @@ class Images:
         return PLACEHOLDER_BLUR_PATH if variant == "blur" else None
 
 
+_PLACE = "██"
+
+
+def masked_platform_name(platform_name: str | None, platform_type: str | None) -> str:
+    """Locked display name. The real place name is never returned.
+
+    A name containing 联通 / 移动 / 电信 keeps that word and everything after it.
+    Any characters before it become two fixed blocks, so the length of the place
+    is not revealed. A name that already starts with the carrier has no blocks.
+    Anything else stays the old full mask (XXXX + type).
+    """
+    name = platform_name or ""
+    at = -1
+    for word in CARRIERS:
+        found = name.find(word)
+        if found >= 0 and (at < 0 or found < at):
+            at = found
+    if at < 0:
+        return masked_label(platform_type)
+    if at == 0:
+        return name
+    return _PLACE + name[at:]
+
+
 def locked_label(data: dict, listing: Listing) -> str:
-    """XXXX + type; the carrier word stays visible."""
+    """Masked name only. Callers must not add platform_name to a locked row."""
     del data
-    label = masked_label(listing.platform_type)
-    carrier = carrier_of(listing.platform_name)
-    if carrier:
-        return label.replace(
-            "XXXX", f"XXXX {carrier}" + ("" if label.startswith("XXXX ") else " "), 1
-        )
-    return label
+    return masked_platform_name(listing.platform_name, listing.platform_type)
 
 
 def locked_listing(

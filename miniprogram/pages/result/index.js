@@ -43,6 +43,7 @@ function markFresh(model, body) {
           listing_id: row.listing_id,
           state: 'paywall',
           platform: row.visible || row.platform_label || row.rest || row.platform_type || '',
+          cover: !!row.cover,
           date: '',
           shot: row.shot || '',
           program_name: program.program_name

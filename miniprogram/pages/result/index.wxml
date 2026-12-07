@@ -73,7 +73,7 @@
                 <image wx:if="{{row.shot}}" class="plat-thumb" src="{{row.shot}}" mode="aspectFill" />
                 <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
                 <view class="hf-g">
-                  <view class="pname"><view class="mask-bar"></view><text>{{row.visible || row.rest}}</text></view>
+                  <view class="pname"><view class="mask-bar" wx:if="{{row.cover}}"></view><text>{{row.visible || row.rest}}</text></view>
                   <view class="hf-row hf-gap2">
                     <text class="plat-type">{{row.typeLabel}}</text>
                     <text class="hf-foot" wx:if="{{row.dateText}}">{{row.dateText}}</text>
@@ -165,7 +165,7 @@
                 <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
                   <view class="hf-g">
                     <view class="pname">
-                      <view class="mask-bar" wx:if="{{!row.unlocked && !row.delisted}}"></view>
+                      <view class="mask-bar" wx:if="{{row.cover}}"></view>
                       <text>{{row.unlocked || row.delisted ? row.name : (row.visible || row.rest)}}</text>
                     </view>
                     <view class="hf-row hf-gap2">
@@ -179,7 +179,7 @@
                 <image wx:if="{{row.shot}}" class="plat-thumb" src="{{row.shot}}" mode="aspectFill" />
                 <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
                 <view class="hf-g">
-                  <view class="pname"><view class="mask-bar"></view><text>{{row.platform}}</text></view>
+                  <view class="pname"><view class="mask-bar" wx:if="{{row.cover}}"></view><text>{{row.platform}}</text></view>
                   <text class="hf-link">补差价查看</text>
                 </view>
               </view>
@@ -229,7 +229,7 @@
               </view>
               <view class="pinfo">
                 <view class="pname">
-                  <view class="mask-bar" wx:if="{{!item.unlocked && !item.delisted}}"></view>
+                  <view class="mask-bar" wx:if="{{item.cover}}"></view>
                   <text>{{item.unlocked || item.delisted ? item.name : item.visible}}</text>
                 </view>
                 <view class="hf-row hf-sp hf-mt2">

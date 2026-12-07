@@ -660,13 +660,16 @@ if (!viewUtil.canUnlock({ unlocked: true, new_count: 2, listings: [] })) {
 var maskedIptv = viewUtil.decorateListing({
   listing_id: 'mask-iptv',
   unlocked: false,
-  platform_label: 'XXXX 广东电信超清 IPTV',
+  platform_label: '██电信超清',
   platform_type: 'IPTV',
   carrier: '电信',
   group: '电信',
   thumb_url: '/api/v3/listings/mask-iptv/image?variant=blur'
 }, { program_name: '测', program_title: '测', unlocked: true })
-if (maskedIptv.visible !== '电信 IPTV') fail('locked name must keep only the carrier and type: ' + maskedIptv.visible)
+if (maskedIptv.visible !== '电信超清 IPTV' || !maskedIptv.cover) {
+  fail('locked carrier name keeps the tail and a cover: ' + maskedIptv.visible)
+}
+if (JSON.stringify(maskedIptv).indexOf('广东') !== -1) fail('locked row must not keep the place name')
 if (!maskedIptv.paywall) fail('a new non-APP row on an unlocked program is 补差价')
 if (maskedIptv.dateText) fail('locked row must not carry a listing date')
 if (String(maskedIptv.thumb_url).indexOf('/assets/') !== -1) fail('locked thumb must stay on the backend url')
