@@ -44,6 +44,7 @@ function markFresh(model, body) {
           state: 'paywall',
           platform: row.visible || row.platform_label || row.rest || row.platform_type || '',
           cover: !!row.cover,
+          blocks: row.blocks || [],
           date: '',
           shot: row.shot || '',
           program_name: program.program_name

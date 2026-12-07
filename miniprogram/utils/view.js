@@ -115,12 +115,19 @@ function shelfShort(day) {
   return matched ? '上架 ' + matched[2] + '-' + matched[3] : ''
 }
 
-// 未解锁：██ 前面用遮挡条，运营商词和后面的字、类型保持清晰。整段 XXXX 仍只露类型。
+function blockCount(label) {
+  var i = 0
+  while (label.charAt(i) === '█') i++
+  return i
+}
+
+// 未解锁：每个遮挡字一块灰条，运营商词和后面的字、类型保持清晰。整段 XXXX 仍只露类型。
 function lockedVisible(listing) {
   var label = String((listing && listing.platform_label) || '')
   var type = String((listing && listing.platform_type) || '').trim()
-  if (label.indexOf('██') === 0) {
-    var rest = label.slice(2)
+  var blocks = blockCount(label)
+  if (blocks) {
+    var rest = label.slice(blocks)
     if (type && rest.indexOf(type) < 0) rest = rest ? rest + ' ' + type : type
     return rest
   }
@@ -143,9 +150,17 @@ function lockedVisible(listing) {
   return type || carrier || '平台'
 }
 
+function lockedBlocks(listing) {
+  var n = blockCount(String((listing && listing.platform_label) || ''))
+  var out = []
+  var i
+  for (i = 0; i < n; i++) out.push(i)
+  return out
+}
+
 function lockedCover(listing) {
   var label = String((listing && listing.platform_label) || '')
-  if (label.indexOf('██') === 0 || label.indexOf('XXXX') >= 0) return true
+  if (blockCount(label) || label.indexOf('XXXX') >= 0) return true
   return false
 }
 
@@ -185,7 +200,9 @@ function decorateListing(listing, program) {
     shelf: '',
     visible: '',
     dateText: '',
-    paywall: false
+    paywall: false,
+    blocks: [],
+    cover: false
   }
   if (listing.delisted) {
     var shown = listing.platform_name || listing.platform_label || '已下架'
@@ -209,6 +226,7 @@ function decorateListing(listing, program) {
     base.fakeName = fakeName(listing.listing_id)
     base.visible = lockedVisible(listing)
     base.rest = base.visible
+    base.blocks = lockedBlocks(listing)
     base.cover = lockedCover(listing)
     base.name = ''
     base.masked = true

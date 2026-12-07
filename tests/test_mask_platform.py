@@ -10,8 +10,8 @@ from tests.test_v3 import _search, env, v3_env  # noqa: F401
 
 def test_carrier_names_keep_the_tail_and_hide_the_place():
     assert masked_platform_name("新疆移动", "IPTV") == "██移动"
-    assert masked_platform_name("黑龙江电信", "IPTV") == "██电信"
-    assert masked_platform_name("哈尔滨联通", "IPTV") == "██联通"
+    assert masked_platform_name("黑龙江电信", "IPTV") == "███电信"
+    assert masked_platform_name("哈尔滨联通", "IPTV") == "███联通"
     assert masked_platform_name("重庆移动", "OTT") == "██移动"
     assert masked_platform_name("移动", "IPTV") == "移动"
     assert masked_platform_name("移动高清", "IPTV") == "移动高清"
@@ -54,7 +54,7 @@ def test_locked_search_response_has_no_place_name(env):  # noqa: F811
     program = next(p for block in body["results"] for p in block["programs"])
     labels = [row["platform_label"] for row in program["listings"]]
     assert labels.count("██移动") == 2
-    assert "██电信" in labels and "██联通" in labels
+    assert "███电信" in labels and "███联通" in labels
     plain = next(row for row in program["listings"] if row["platform_label"] == "移动")
     assert plain["unlocked"] is False and "platform_name" not in plain
     assert "XXXX APP" in labels

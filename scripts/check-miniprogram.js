@@ -666,8 +666,8 @@ var maskedIptv = viewUtil.decorateListing({
   group: '电信',
   thumb_url: '/api/v3/listings/mask-iptv/image?variant=blur'
 }, { program_name: '测', program_title: '测', unlocked: true })
-if (maskedIptv.visible !== '电信超清 IPTV' || !maskedIptv.cover) {
-  fail('locked carrier name keeps the tail and a cover: ' + maskedIptv.visible)
+if (maskedIptv.visible !== '电信超清 IPTV' || maskedIptv.blocks.length !== 2) {
+  fail('locked carrier name keeps the tail and one block per place character: ' + maskedIptv.visible)
 }
 if (JSON.stringify(maskedIptv).indexOf('广东') !== -1) fail('locked row must not keep the place name')
 if (!maskedIptv.paywall) fail('a new non-APP row on an unlocked program is 补差价')

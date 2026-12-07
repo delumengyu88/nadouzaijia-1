@@ -141,15 +141,12 @@ class Images:
         return PLACEHOLDER_BLUR_PATH if variant == "blur" else None
 
 
-_PLACE = "██"
-
-
 def masked_platform_name(platform_name: str | None, platform_type: str | None) -> str:
     """Locked display name. The real place name is never returned.
 
     A name containing 联通 / 移动 / 电信 keeps that word and everything after it.
-    Any characters before it become two fixed blocks, so the length of the place
-    is not revealed. A name that already starts with the carrier has no blocks.
+    Each character before it becomes one block, so 新疆 is two and 黑龙江 is three.
+    A name that already starts with the carrier has no blocks.
     Anything else stays the old full mask (XXXX + type).
     """
     name = platform_name or ""
@@ -162,7 +159,7 @@ def masked_platform_name(platform_name: str | None, platform_type: str | None) -
         return masked_label(platform_type)
     if at == 0:
         return name
-    return _PLACE + name[at:]
+    return ("█" * at) + name[at:]
 
 
 def locked_label(data: dict, listing: Listing) -> str:

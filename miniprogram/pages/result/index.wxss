@@ -35,6 +35,8 @@
 .pinfo { padding: var(--space-3) var(--space-4) var(--space-4); }
 .pname { display: flex; align-items: center; min-width: 0; }
 .pname text { font-size: var(--font-size-body); color: var(--color-text-primary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mask-run { display: flex; gap: var(--space-1); margin-right: var(--space-2); flex: none; }
+.mask-char { width: var(--font-size-body); height: var(--font-size-body); border-radius: var(--radius-sm); background: var(--color-bg-fill); }
 .mask-bar { width: 96rpx; height: 28rpx; margin-right: var(--space-2); border-radius: var(--radius-sm); background: var(--color-bg-fill); flex: none; }
 .miss { margin-top: var(--space-4); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .banner, .guest, .batch-sum { margin-top: var(--space-3); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
