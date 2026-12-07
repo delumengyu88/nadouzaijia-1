@@ -461,3 +461,156 @@ def test_batch_search_rejects_a_third_active_job(env):  # noqa: F811
         json={"names": ["狂飙"], "request_id": "req-job-v40-99"},
     )
     assert blocked.status_code == 429 and blocked.json()["code"] == "too_many_jobs"
+
+
+def test_parse_titles_splits_spaces_numbers_and_book_marks():
+    from nadou.v3.files import parse_titles
+
+    spaced = parse_titles("小当家 中华一番".encode(), "text/plain")
+    assert spaced["titles"] == ["小当家", "中华一番"]
+    numbered = parse_titles("1.小当家\n2、中华一番".encode(), "text/plain")
+    assert numbered["titles"] == ["小当家", "中华一番"]
+    books = parse_titles("《小当家》、《中华一番》".encode(), "text/plain")
+    assert books["titles"] == ["小当家", "中华一番"]
+    mixed = parse_titles("小当家\n中华一番，繁花；三体、庆余年".encode(), "text/plain")
+    assert mixed["titles"] == ["小当家", "中华一番", "繁花", "三体", "庆余年"]
+    paren = parse_titles("（1）小当家\n(2)中华一番\n3)繁花".encode(), "text/plain")
+    assert paren["titles"] == ["小当家", "中华一番", "繁花"]
+    headed = parse_titles("片名\n《小当家》 中华一番".encode(), "text/plain")
+    assert headed["titles"] == ["小当家", "中华一番"]
+
+
+def test_batch_job_reports_each_name_before_it_finishes(env, monkeypatch):  # noqa: F811
+    from sqlalchemy.orm import Session
+
+    from nadou.v3 import search_jobs
+    from nadou.v3.search import Searcher
+
+    _ingest(env.session, env.clock.now, env.store)
+    _, headers = env.user("openid-v40-progress")
+    names = ["狂飙", "没有这部剧xyz", "繁花", "三体"]
+    snapshots: list[dict] = []
+    real_run = Searcher.run
+
+    def watching(self, user_id, queries, access, *, save=True, progress=None):
+        def wrapped(index, total, item):
+            if progress is not None:
+                progress(index, total, item)
+            fresh = Session(bind=env.session.get_bind())
+            try:
+                job = fresh.scalar(select(SearchJob).order_by(SearchJob.created_at.desc()))
+                snapshots.append(
+                    {
+                        "status": job.status,
+                        "done_count": job.done_count,
+                        "names": list(job.names or []),
+                        "items": search_jobs.job_items(job),
+                    }
+                )
+            finally:
+                fresh.close()
+
+        return real_run(self, user_id, queries, access, save=save, progress=wrapped)
+
+    monkeypatch.setattr(Searcher, "run", watching)
+    monkeypatch.setattr(search_jobs, "submit", search_jobs.run_job)
+    created = env.client.post(
+        "/api/v3/search/jobs",
+        headers=headers,
+        json={"names": names, "request_id": "req-job-v403-progress"},
+    )
+    assert created.status_code == 202, created.text
+    job_id = created.json()["job_id"]
+    mixed = [
+        shot
+        for shot in snapshots
+        if {item["status"] for item in shot["items"]} >= {"done", "running", "queued"}
+    ]
+    assert mixed, snapshots
+    assert any(shot["done_count"] < mixed[-1]["done_count"] for shot in snapshots[:1] or [mixed[0]])
+    assert snapshots[0]["done_count"] <= snapshots[-1]["done_count"]
+    assert any(item["status"] == "miss" for shot in snapshots for item in shot["items"])
+    detail = env.client.get(f"/api/v3/search/jobs/{job_id}", headers=headers)
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    assert body["names"] == names
+    assert body["status"] == "done"
+    assert body["done_count"] == body["name_count"] == 4
+    assert body["search_id"]
+    assert [item["query"] for item in body["items"]] == names
+    assert all(item["status"] in ("done", "miss") for item in body["items"])
+    assert any(item["status"] == "miss" and item["hit"] is False for item in body["items"])
+    assert any(
+        item["status"] == "done" and item["hit"] is True and item["platform_count"] > 0
+        for item in body["items"]
+    )
+
+
+def test_failed_batch_job_keeps_finished_items(env, monkeypatch):  # noqa: F811
+    from nadou.v3 import search_jobs
+    from nadou.v3.search import Searcher
+
+    _, headers = env.user("openid-v40-failjob")
+
+    def boom(self, user_id, names, access, *, save=True, progress=None):
+        del self, user_id, access, save
+        if progress is not None:
+            progress(
+                0,
+                len(names),
+                {
+                    "query": names[0],
+                    "status": "done",
+                    "hit": True,
+                    "platform_count": 3,
+                    "program_name": names[0],
+                },
+            )
+        raise V3Error(500, "failed", "批量检索没有完成，请重试")
+
+    monkeypatch.setattr(Searcher, "run", boom)
+    monkeypatch.setattr(search_jobs, "submit", search_jobs.run_job)
+    created = env.client.post(
+        "/api/v3/search/jobs",
+        headers=headers,
+        json={"names": ["狂飙", "繁花"], "request_id": "req-job-v403-fail"},
+    )
+    assert created.status_code == 202, created.text
+    detail = env.client.get(f"/api/v3/search/jobs/{created.json()['job_id']}", headers=headers)
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    assert body["status"] == "failed"
+    assert body["names"] == ["狂飙", "繁花"]
+    assert body["items"][0]["status"] == "done"
+    assert body["items"][0]["platform_count"] == 3
+    assert body["items"][1]["status"] == "queued"
+    assert body["error"]["code"] == "failed"
+
+
+def test_old_search_job_without_progress_still_reads(env):  # noqa: F811
+    user, headers = env.user("openid-v40-oldjob")
+    job_id = str(uuid4())
+    env.session.add(
+        SearchJob(
+            id=job_id,
+            user_id=user.id,
+            request_id="req-job-v403-old",
+            status="queued",
+            names=["甲"],
+            name_count=1,
+            done_count=0,
+            items=[],
+            hit_programs=0,
+            attempts=0,
+            created_at=env.clock.now,
+            heartbeat_at=env.clock.now,
+        )
+    )
+    env.session.commit()
+    detail = env.client.get(f"/api/v3/search/jobs/{job_id}", headers=headers)
+    assert detail.status_code == 200, detail.text
+    body = detail.json()
+    assert body["names"] == ["甲"]
+    assert body["done_count"] == 0
+    assert body["items"] == []
+    assert body["status"] == "queued"

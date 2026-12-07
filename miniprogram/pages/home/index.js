@@ -1,6 +1,7 @@
 var api = require('../../api/v3')
 var guard = require('../../utils/guard')
 var nav = require('../../utils/nav')
+var titles = require('../../utils/titles')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 
@@ -13,13 +14,7 @@ var TABS = {
 }
 
 function splitTitles(text) {
-  var parts = String(text || '').split(/[\n\r,，、;；\t]+/)
-  var out = []
-  parts.forEach(function (part) {
-    var name = part.trim()
-    if (name && out.indexOf(name) < 0) out.push(name)
-  })
-  return out.slice(0, 200)
+  return titles.splitTitles(text)
 }
 
 function overlayOf(data) {
@@ -42,10 +37,10 @@ Page({
     noticeOn: false,
     privacyOn: false,
     privacyShot: false,
-    jobBar: '',
-    jobMessage: '',
-    jobId: '',
-    jobSearchId: '',
+    liveJob: null,
+    keyboardHeight: 0,
+    searchFocus: false,
+    batchFocus: false,
     recent: [],
     safeTop: 96
   },
@@ -174,11 +169,6 @@ Page({
       try { wx.setStorageSync('nadou.annSeen', row.id) } catch (err) {}
     }
     this.cover({ noticeOn: false })
-    if (this._pendingJob) {
-      var job = this._pendingJob
-      this._pendingJob = null
-      this.showJob(job)
-    }
   },
   openNoticeLink: function () {
     var path = (this.data.notice && this.data.notice.jump_path) || ''
@@ -194,8 +184,18 @@ Page({
     this.setData({ keyword: e.detail.value })
   },
   openSearch: function () {
-    this.cover({ searchOn: true })
+    this.cover({ searchOn: true, searchFocus: false, keyboardHeight: 0 })
     this.loadRecent()
+  },
+  onSearchOpened: function () {
+    this.setData({ searchFocus: true })
+  },
+  onBatchOpened: function () {
+    this.setData({ batchFocus: true })
+  },
+  onKeyboard: function (e) {
+    var height = Number(e.detail && e.detail.height) || 0
+    if (height !== this.data.keyboardHeight) this.setData({ keyboardHeight: height })
   },
   loadRecent: function () {
     var self = this
@@ -216,7 +216,7 @@ Page({
     this.go()
   },
   closeSearch: function () {
-    this.cover({ searchOn: false })
+    this.cover({ searchOn: false, searchFocus: false, keyboardHeight: 0 })
   },
   clearRecent: function () {
     this.setData({ recent: [] })
@@ -268,14 +268,10 @@ Page({
     wx.switchTab({ url: '/pages/searches/index' })
   },
   openSheet: function () {
-    this.cover({ sheet: true, searchOn: false })
+    this.cover({ sheet: true, searchOn: false, searchFocus: false, batchFocus: false, keyboardHeight: 0 })
   },
   closeSheet: function () {
-    this.cover({ sheet: false })
-  },
-  askService: function () {
-    this.closeSheet()
-    wx.navigateTo({ url: '/pages/service/index' })
+    this.cover({ sheet: false, batchFocus: false, keyboardHeight: 0 })
   },
   noop: function () {},
   onPaste: function (e) {
@@ -293,11 +289,10 @@ Page({
   submitJob: function (names) {
     var self = this
     ui.loading(true)
-    api.createSearchJob(names, api.requestId()).then(function () {
+    api.createSearchJob(names, api.requestId()).then(function (body) {
       ui.loading(false)
-      self.cover({ sheet: false })
-      ui.tell('已提交')
-      self.watchJobs()
+      self.cover({ sheet: false, batchFocus: false, keyboardHeight: 0, liveJob: null })
+      wx.navigateTo({ url: '/pages/result/index?job=' + body.job_id })
     }, function (error) {
       ui.loading(false)
       ui.fail(error)
@@ -411,38 +406,30 @@ Page({
   watchJobs: function () {
     var self = this
     self.stopJobs()
-    if (!guard.loggedIn()) return
-    api.listSearchJobs(1).then(function (body) {
+    if (!guard.loggedIn()) {
+      if (self.data.liveJob) self.setData({ liveJob: null })
+      return
+    }
+    api.listSearchJobs(0, 20).then(function (body) {
       var items = (body && body.items) || []
-      var running = false
-      var done = null
-      var failed = null
+      var live = null
       items.forEach(function (job) {
-        if (job.status === 'queued' || job.status === 'running') running = true
-        else if (!done && job.status === 'done') done = job
-        else if (!failed && job.status === 'failed') failed = job
+        if (!live && (job.status === 'queued' || job.status === 'running')) live = job
       })
-      if (running) self._jobTimer = setTimeout(function () { self.watchJobs() }, 2000)
-      var quiet = self.data.noticeOn || self.data.searchOn || self.data.sheet || self.data.privacyShot || (self._shotQuiet && self._shotMode !== 'toast')
-      if (done) {
-        if (quiet) self._pendingJob = done
-        else self.showJob(done)
-      } else if (failed) {
-        if (quiet) self._pendingJob = failed
-        else self.showJob(failed)
-      } else if (!running) {
-        self.setData({ jobBar: '', jobId: '', jobSearchId: '' })
-      }
+      self.setData({
+        liveJob: live ? {
+          id: live.job_id,
+          done: Number(live.done_count) || 0,
+          total: Number(live.name_count) || 0
+        } : null
+      })
+      if (live) self._jobTimer = setTimeout(function () { self.watchJobs() }, 2000)
     }, function () {})
   },
-  showJob: function (job) {
-    var failed = job.status === 'failed'
-    this.setData({
-      jobBar: failed ? 'error' : 'success',
-      jobId: job.job_id,
-      jobSearchId: job.search_id || '',
-      jobMessage: failed ? ((job.error && job.error.message) || '批量检索没有完成') : '批量检索已完成'
-    })
+  openLive: function () {
+    var live = this.data.liveJob
+    if (!live || !live.id) return
+    wx.navigateTo({ url: '/pages/result/index?job=' + live.id })
   },
   prepareShot: function (mode) {
     this._shotMode = mode
@@ -456,7 +443,6 @@ Page({
         searchOn: false,
         sheet: false,
         privacyShot: false,
-        jobBar: '',
         notice: {
           kicker: '示例公告',
           title: '新增平台数据',
@@ -471,7 +457,7 @@ Page({
       return
     }
     if (mode === 'privacy') {
-      this.cover({ privacyShot: true, noticeOn: false, searchOn: false, sheet: false, jobBar: '' })
+      this.cover({ privacyShot: true, noticeOn: false, searchOn: false, sheet: false })
       return
     }
     this.ackNotice()
@@ -481,7 +467,7 @@ Page({
         sheet: false,
         noticeOn: false,
         privacyShot: false,
-        jobBar: '',
+        searchFocus: false,
         keyword: '小当家',
         recent: ['小当家', '批量 · 6 个节目', '不存在的片名', '中华一番']
       })
@@ -495,7 +481,7 @@ Page({
         searchOn: false,
         noticeOn: false,
         privacyShot: false,
-        jobBar: '',
+        batchFocus: false,
         paste: sample,
         recognized: sampleCount,
         batchLabel: '检索 ' + sampleCount + ' 个节目',
@@ -504,7 +490,7 @@ Page({
       return
     }
     this._shotMode = mode
-    this.cover({ searchOn: false, sheet: false, noticeOn: false, privacyShot: false, jobBar: mode === 'toast' ? this.data.jobBar : '' })
+    this.cover({ searchOn: false, sheet: false, noticeOn: false, privacyShot: false })
     if (mode === 'toast') this.watchJobs()
   },
   ackNotice: function () {
@@ -519,16 +505,4 @@ Page({
       if (self._shotQuiet) self.cover({ noticeOn: false })
     }, function () {})
   },
-  openJob: function () {
-    var id = this.data.jobSearchId
-    var jobId = this.data.jobId
-    if (jobId) api.notifySearchJob(jobId).then(function () {}, function () {})
-    this.setData({ jobBar: '', jobId: '', jobSearchId: '' })
-    if (id) wx.navigateTo({ url: '/pages/result/index?id=' + id + '&history=1' })
-  },
-  closeJob: function () {
-    var jobId = this.data.jobId
-    if (jobId) api.notifySearchJob(jobId).then(function () {}, function () {})
-    this.setData({ jobBar: '', jobId: '', jobSearchId: '' })
-  }
 })

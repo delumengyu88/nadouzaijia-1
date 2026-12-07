@@ -359,6 +359,18 @@ function splitRows(program) {
   return program
 }
 
+// 结果列表：已解锁的在前，打码的在后。单节目页和批量展开共用这一份。
+function listRows(program) {
+  var open = []
+  var shut = []
+  ;(program.listings || []).forEach(function (row) {
+    if (row.unlocked || row.delisted) open.push(row)
+    else shut.push(row)
+  })
+  program.rows = open.concat(shut)
+  return program
+}
+
 function presentSearch(body, opts) {
   opts = opts || {}
   var programs = []
@@ -375,19 +387,24 @@ function presentSearch(body, opts) {
       programs.push(decorateProgram(program, result.query))
     })
   })
-  if (programs.length === 1) programs[0].open = true
+  var queryCount = Number((body && body.query_count) || 0)
+  if (!queryCount) queryCount = ((body && body.results) || []).length
+  var multi = queryCount > 1 || !!(opts && opts.batch)
+  if (programs.length === 1 && !multi) programs[0].open = true
   var exactListings = 0
   programs.forEach(function (program) {
     exactListings += program.listings.length
   })
   var fuzzyListings = 0
+  var empty = programs.length === 0 && (!multi || !misses.length)
   return {
     searchId: (body && body.search_id) || opts.searchId || '',
     historical: !!opts.historical,
     misses: misses,
     programs: programs,
-    single: programs.length === 1,
-    empty: programs.length === 0,
+    queryCount: queryCount,
+    single: !empty && !multi && programs.length === 1,
+    empty: empty,
     listingTotal: exactListings + fuzzyListings,
     exactListings: exactListings,
     fuzzyListings: fuzzyListings,
@@ -563,5 +580,6 @@ module.exports = {
   matchText: matchText,
   shownCounts: shownCounts,
   countText: countText,
-  splitRows: splitRows
+  splitRows: splitRows,
+  listRows: listRows
 }

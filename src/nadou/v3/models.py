@@ -503,6 +503,10 @@ class SearchJob(Base):
     status: Mapped[str] = mapped_column(String(12), nullable=False)
     names: Mapped[list] = mapped_column(JSON, nullable=False)
     name_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # 已经结束的条数（命中 + 未命中）。迁移前的旧任务是 0。
+    done_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # 逐条状态。status: queued / running / done / miss。旧任务是 []。
+    items: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     search_id: Mapped[str | None] = mapped_column(String(36))
     hit_programs: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_code: Mapped[str | None] = mapped_column(String(64))

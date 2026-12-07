@@ -500,7 +500,7 @@
   "height": 1630,
   "steps": [],
   "settle": 400,
-  "prepare": "toast"
+  "prepare": "quiet"
  },
  {
   "frame": "pages_listing_index__phone-editing",

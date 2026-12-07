@@ -6,8 +6,57 @@ var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var buy = require('../../utils/buy')
 
+var POLL_MS = 1500
+
 function plainProgram(value) {
   return String(value || '').replace(/[《》\s]/g, '')
+}
+
+function newLockedCount(program) {
+  var marked = 0
+  var locked = 0
+  ;((program && program.listings) || []).forEach(function (row) {
+    if (!row || row.unlocked || row.delisted) return
+    locked += 1
+    if (row.is_new) marked += 1
+  })
+  return marked || locked
+}
+
+function topupCopy(program) {
+  var n = newLockedCount(program) || 1
+  return view.book(program.program_title || program.program_name) + '新增 ' + n + ' 个平台，再解锁需 1 次会员查看 或 1 灵石'
+}
+
+function statusLabel(status) {
+  if (status === 'done') return '已完成'
+  if (status === 'running') return '检索中'
+  if (status === 'miss') return '未命中'
+  return '排队'
+}
+
+function jobRows(job) {
+  var items = (job && job.items) || []
+  if (!items.length) {
+    items = ((job && job.names) || []).map(function (name) {
+      return { query: name, status: 'queued', hit: false, platform_count: 0 }
+    })
+  }
+  return items.map(function (item, index) {
+    var status = item.status || 'queued'
+    var sub = ''
+    if (status === 'done') sub = '命中 ' + (Number(item.platform_count) || 0) + ' 个平台'
+    else if (status === 'running') sub = '正在检索这一条'
+    else if (status === 'queued') sub = '等待检索'
+    return {
+      key: index + '-' + (item.query || ''),
+      query: item.query || '',
+      title: view.book(item.query || ''),
+      status: status,
+      label: statusLabel(status),
+      sub: sub
+    }
+  })
 }
 
 function markFresh(model, body) {
@@ -78,13 +127,13 @@ Page({
     mode: 'single',
     historical: false,
     visiblePrograms: [],
-    freeRows: [],
-    lockRows: [],
-    groups: [],
+    rows: [],
     shownCounts: [],
     misses: [],
+    missCards: [],
     listingTotal: 0,
     lockedCount: 0,
+    stillLocked: 0,
     unlockedCount: 0,
     searchedText: '',
     guest: false,
@@ -97,7 +146,10 @@ Page({
     loadingTitle: '',
     programTotal: 0,
     hitPrograms: 0,
-    unlockedSingle: false,
+    headMode: '',
+    headLabel: '',
+    priceLine: '',
+    showUnlockAll: false,
     bar: '',
     barSub: '',
     barMain: '',
@@ -105,6 +157,7 @@ Page({
     payWith: 'member',
     sheetTitle: '',
     sheetHint: '',
+    sheetTopup: false,
     quoteItems: [],
     quoteNote: '',
     total: 0,
@@ -121,29 +174,59 @@ Page({
     memberFrom: '¥299',
     quota: { member: '', what: '' },
     busy: false,
-    error: ''
+    error: '',
+    jobItems: [],
+    doneCount: 0,
+    nameCount: 0,
+    progressWidth: '0%',
+    currentName: ''
   },
   onLoad: function (query) {
     this.setData(nav.layout())
     this.names = []
+    this.jobNames = []
     this.searchId = query.id || ''
+    this.jobId = query.job || ''
     this.historical = query.history === '1'
     this.focusProgram = query.program ? decodeURIComponent(query.program) : ''
     this.gemFen = 9900
     this.guestMode = query.guest === '1'
+    this._pollGen = 0
+    this._settled = false
     if (!guard.loggedIn()) {
-      if (this.searchId) {
-        this.setData({ phase: 'error', error: '登录后查看这份检索' })
+      if (this.jobId || this.searchId) {
+        this.setData({ phase: 'error', title: this.jobId ? '批量检索' : '搜索结果', error: '登录后查看这份检索' })
         return
       }
       this.guestMode = true
       this.loadPending()
       return
     }
+    this.loadPricing()
+    if (this.jobId) return
     if (this.guestMode) {
       this.loadPending()
       return
     }
+    if (this.searchId && this.historical) this.loadHistory()
+    else this.loadPending()
+  },
+  onShow: function () {
+    var hint = ''
+    try { hint = wx.getStorageSync('nadou.payHint') || '' } catch (err) { hint = '' }
+    if (hint) {
+      try { wx.removeStorageSync('nadou.payHint') } catch (err) {}
+      ui.tell(hint)
+      if (this.searchId && this.model) this.reload()
+    }
+    if (this.model) this.consumeUnlock()
+    if (this.jobId && !this._settled && (this.data.phase === 'loading' || this.data.phase === 'progress')) {
+      this.pollJob()
+    }
+  },
+  onHide: function () { this.stopPoll() },
+  onUnload: function () { this.stopPoll() },
+  loadPricing: function () {
     var self = this
     api.pricing().then(function (body) {
       if (body.gem_fen) self.gemFen = body.gem_fen
@@ -153,18 +236,106 @@ Page({
         self.setData({ memberFrom: view.yuanLabel(low) })
       }
     }, function () {})
-    if (this.searchId && this.historical) this.loadHistory()
-    else this.loadPending()
   },
-  onShow: function () {
-    var hint = ''
-    try { hint = wx.getStorageSync('nadou.payHint') || '' } catch (err) { hint = '' }
-      if (hint) {
-      try { wx.removeStorageSync('nadou.payHint') } catch (err) {}
-      ui.tell(hint)
-      if (this.searchId && this.model) this.reload()
+  stopPoll: function () {
+    this._pollGen = (this._pollGen || 0) + 1
+    if (this._pollTimer) {
+      clearTimeout(this._pollTimer)
+      this._pollTimer = 0
     }
-    if (this.model) this.consumeUnlock()
+  },
+  pollJob: function () {
+    var self = this
+    if (!self.jobId) return
+    if (self._pollTimer) {
+      clearTimeout(self._pollTimer)
+      self._pollTimer = 0
+    }
+    var gen = (self._pollGen = (self._pollGen || 0) + 1)
+    api.getSearchJob(self.jobId).then(function (job) {
+      if (gen !== self._pollGen) return
+      self.jobNames = job.names || self.jobNames || []
+      if (job.status === 'done' && job.search_id) {
+        self.finishJob(job.search_id)
+        return
+      }
+      if (job.status === 'failed') {
+        self._jobFailed = true
+        self.stopPoll()
+        self.setData({
+          phase: 'error',
+          title: '批量检索',
+          error: (job.error && job.error.message) || '批量检索没有完成，请重试'
+        })
+        return
+      }
+      self.renderProgress(job)
+      self._pollTimer = setTimeout(function () {
+        if (gen !== self._pollGen) return
+        self.pollJob()
+      }, POLL_MS)
+    }, function (error) {
+      if (gen !== self._pollGen) return
+      self.setData({ phase: 'error', title: '批量检索', error: view.messageOf(error) })
+    })
+  },
+  renderProgress: function (job) {
+    var items = jobRows(job)
+    var done = Number(job.done_count) || 0
+    var total = Number(job.name_count) || items.length || 0
+    var current = ''
+    items.forEach(function (item) {
+      if (!current && item.status === 'running') current = item.title
+    })
+    if (!current) {
+      items.forEach(function (item) {
+        if (!current && item.status === 'queued') current = item.title
+      })
+    }
+    var width = total ? Math.max(0, Math.min(100, Math.round(done / total * 100))) : 0
+    this.setData({
+      phase: 'progress',
+      title: '批量检索',
+      jobItems: items,
+      doneCount: done,
+      nameCount: total,
+      currentName: current,
+      progressWidth: width + '%'
+    })
+  },
+  finishJob: function (searchId) {
+    var self = this
+    self._settled = true
+    self.stopPoll()
+    self.searchId = searchId
+    self.historical = false
+    api.searchDetail(searchId).then(function (body) {
+      self.jobId = ''
+      self.names = []
+      ;(body.results || []).forEach(function (result) {
+        if (result.query) self.names.push(result.query)
+      })
+      self.show(body, false)
+    }, function (error) {
+      self._settled = false
+      self.setData({ phase: 'error', title: '搜索结果', error: view.messageOf(error) })
+    })
+  },
+  resubmit: function () {
+    var self = this
+    var names = self.jobNames || []
+    if (!names.length) {
+      self.setData({ phase: 'error', error: '没有要检索的节目' })
+      return
+    }
+    self.setData({ phase: 'loading', title: '批量检索', error: '' })
+    api.createSearchJob(names, api.requestId()).then(function (body) {
+      self.jobId = body.job_id
+      self._settled = false
+      self.pollJob()
+    }, function (error) {
+      self.setData({ phase: 'error', title: '批量检索', error: view.messageOf(error) })
+    })
   },
   loadPending: function () {
     var names = []
@@ -213,7 +384,7 @@ Page({
   },
   loadHistory: function () {
     var self = this
-    this.setData({ phase: 'loading', title: '历史结果', loadingTitle: '' })
+    this.setData({ phase: 'loading', title: '搜索结果', loadingTitle: '' })
     api.searchDetail(this.searchId).then(function (body) {
       self.searchId = body.search_id || self.searchId
       self.names = []
@@ -237,10 +408,28 @@ Page({
   show: function (body, historical, open) {
     var model = view.presentSearch(body, { historical: historical, searchId: this.searchId })
     model.programs.forEach(function (p) {
-      view.splitRows(p)
+      p.settled = !!(p.paid || p.unlocked)
+      p.chips = view.shownCounts([p.group_counts])
+      p.liveCount = p.platform_count || (p.listings || []).length
+      if (open && open[p.program_name]) p.open = true
+    })
+    if (this.focusProgram) {
+      var focus = plainProgram(this.focusProgram)
+      model.programs.forEach(function (p) {
+        p.open = plainProgram(p.program_name) === focus || plainProgram(p.program_title) === focus
+      })
+    }
+    markFresh(model, body)
+    model.programs.forEach(function (p) {
+      view.listRows(p)
       var kept = []
       var seenName = {}
-      ;(p.freeRows || []).forEach(function (row) {
+      var locked = []
+      ;(p.rows || []).forEach(function (row) {
+        if (!row.unlocked && !row.delisted) {
+          locked.push(row)
+          return
+        }
         var key = row.name || row.listing_id
         var prev = seenName[key]
         if (!prev) {
@@ -253,21 +442,8 @@ Page({
           seenName[key] = row
         }
       })
-      p.freeRows = kept
-      p.chips = view.shownCounts([p.group_counts])
-      p.liveCount = p.platform_count || (p.listings || []).length
-      if (open && open[p.program_name]) p.open = true
+      p.rows = kept.concat(locked)
     })
-    if (this.focusProgram) {
-      var focus = plainProgram(this.focusProgram)
-      model.programs.forEach(function (p) {
-        p.open = plainProgram(p.program_name) === focus || plainProgram(p.program_title) === focus
-      })
-    }
-    if (historical && model.programs.length && !model.programs.some(function (p) { return p.open })) {
-      model.programs[0].open = true
-    }
-    markFresh(model, body)
     this.model = model
     var names = this.names || []
     this.setData({
@@ -306,7 +482,7 @@ Page({
   },
   markSeen: function (model) {
     if (this._seenPosted || !this.searchId) return
-    var opened = (model.programs || []).some(function (program) { return program.unlocked })
+    var opened = (model.programs || []).some(function (program) { return program.unlocked || program.paid })
     if (!opened) return
     this._seenPosted = true
     api.markSearchSeen(this.searchId).then(function () {}, function () {})
@@ -323,47 +499,50 @@ Page({
     var programs = this.model.programs
     var single = this.model.single
     var first = programs[0] || null
-    var locked = view.lockedPrograms(programs)
-    var picked = view.selectedLocked(programs)
-    var unlockedCount = programs.filter(function (p) { return p.unlocked }).length
+    var unsettled = programs.filter(function (p) { return !p.settled })
+    var picked = programs.filter(function (p) { return p.selected && view.canUnlock(p) && !p.settled })
+    var unlockedCount = programs.filter(function (p) { return p.settled }).length
     var patch = {
       visiblePrograms: programs,
-      lockedCount: locked.length,
+      lockedCount: unsettled.length,
+      stillLocked: unsettled.length,
       unlockedCount: unlockedCount,
-      unlockedSingle: !!(single && first && first.unlocked),
+      showUnlockAll: !single && unsettled.length > 0,
+      priceLine: '',
+      headMode: '',
+      headLabel: '',
       bar: '',
       barSub: '',
-      barMain: ''
+      barMain: '',
+      rows: single && first ? (first.rows || []) : [],
+      missCards: (this.model.misses || []).map(function (name, i) {
+        return { key: 'm' + i, title: view.book(name) }
+      })
     }
-    if (single && first) {
-      patch.freeRows = first.freeRows
-      patch.lockRows = first.lockRows
-      patch.freshRows = first.fresh || []
-      if (first.unlocked) {
-        patch.groups = [
-          { t: '免费平台', n: first.freeRows.length, rows: first.freeRows },
-          { t: '其他平台', n: first.lockRows.length, rows: first.lockRows }
-        ].filter(function (g) { return g.n })
+    if (single && first && !(this.guestMode || this.data.guest)) {
+      if ((first.paid || first.unlocked) && newLockedCount(first)) {
+        patch.headMode = 'topup'
+        patch.priceLine = '1 次会员查看 或 1 灵石'
+      } else if (!first.unlocked && !first.paid) {
+        patch.headMode = 'unlock'
+        patch.priceLine = '1 次会员查看 或 1 灵石'
+      } else if (first.unlocked || first.paid) {
+        patch.headMode = 'download'
       }
+    }
+    if (!single && unsettled.length) {
+      patch.priceLine = unsettled.length + ' 次会员查看 或 ' + unsettled.length + ' 灵石'
     }
     if (this.guestMode || this.data.guest) {
       this.setData(patch)
       return
     }
-    if (!this.data.historical || single) {
-      if (single && first && !first.unlocked) {
-        patch.bar = 'unlock'
-        patch.barSub = '解锁看截图、链接、上架时间和报告'
-        patch.barMain = '1 次会员查看 或 1 灵石'
-      } else if (!single && picked.length) {
-        patch.bar = 'unlock'
-        patch.barSub = '已选 ' + picked.length + ' 个节目'
-        patch.barMain = picked.length + ' 次会员查看 或 ' + picked.length + ' 灵石'
-      } else if (!single && unlockedCount && !locked.length) {
-        patch.bar = 'download'
-      } else if (single && first && first.unlocked) {
-        patch.bar = 'download'
-      }
+    if (!single && picked.length) {
+      patch.bar = 'unlock'
+      patch.barSub = '已选 ' + picked.length + ' 个节目'
+      patch.barMain = picked.length + ' 次会员查看 或 ' + picked.length + ' 灵石'
+    } else if (!single && unlockedCount && !unsettled.length) {
+      patch.bar = 'download'
     }
     this.setData(patch)
   },
@@ -400,7 +579,9 @@ Page({
   toggleProgram: function (e) {
     var name = e.currentTarget.dataset.name
     this.model.programs.forEach(function (program) {
-      if (program.program_name === name && view.canUnlock(program)) program.selected = !program.selected
+      if (program.program_name === name && !program.settled && view.canUnlock(program)) {
+        program.selected = !program.selected
+      }
     })
     this.publish()
   },
@@ -415,31 +596,42 @@ Page({
     var name = e.currentTarget.dataset.name
     if (!name || !this.model) return
     this.model.programs.forEach(function (program) {
-      program.selected = program.program_name === name && view.canUnlock(program)
+      program.selected = program.program_name === name && view.canUnlock(program) && !program.settled
     })
     this.publish()
     this.openUnlock()
   },
   unlockAll: function () {
+    var any = false
     this.model.programs.forEach(function (program) {
-      if (!program.unlocked) program.selected = true
+      var pick = !program.settled && view.canUnlock(program)
+      program.selected = !!pick
+      if (pick) any = true
     })
     this.publish()
-    this.openUnlock()
+    if (any) this.openUnlock()
+    else ui.tell('没有要解锁的节目')
   },
-  openTile: function (e) {
+  openLine: function (e) {
     if (Number(e.currentTarget.dataset.open)) this.openRow(e)
     else this.openLockRow(e)
   },
   openLockRow: function (e) {
     var id = e.currentTarget.dataset.id
+    var name = ''
     var delisted = false
     ;(this.model.programs || []).forEach(function (program) {
-      program.listings.forEach(function (row) {
-        if (row.listing_id === id && row.delisted) delisted = true
+      ;(program.listings || []).forEach(function (row) {
+        if (row.listing_id !== id) return
+        if (row.delisted) delisted = true
+        name = program.program_name
       })
     })
-    if (delisted) return
+    if (delisted || !name) return
+    this.model.programs.forEach(function (program) {
+      program.selected = program.program_name === name && view.canUnlock(program)
+    })
+    this.publish()
     this.openUnlock()
   },
   openRow: function (e) {
@@ -456,7 +648,7 @@ Page({
   },
   targetNames: function () {
     var programs = this.model.programs
-    if (this.model.single && view.canUnlock(programs[0])) return [programs[0].program_name]
+    if (this.model.single && programs[0] && view.canUnlock(programs[0])) return [programs[0].program_name]
     return programs.filter(function (program) {
       return program.selected && view.canUnlock(program)
     }).map(function (program) { return program.program_name })
@@ -514,13 +706,21 @@ Page({
     var shortfall = Number(quote.shortfall) || 0
     this.expected = quote.total
     var first = this.model.programs[0] || {}
+    var tops = names.filter(function (name) {
+      var program = counts[name]
+      return program && program.settled && newLockedCount(program)
+    })
+    var sheetTopup = tops.length > 0 && tops.length === names.length
     var hint = names.length === 1
       ? '解锁后看全部 ' + ((counts[names[0]] || {}).platform_count || '') + ' 个平台的截图、链接、上架时间和报告下载'
       : '解锁 ' + names.length + ' 个节目，每个节目 1 次查看或 1 灵石'
+    if (sheetTopup && names.length === 1) hint = topupCopy(counts[names[0]])
+    else if (sheetTopup) hint = '新增平台再解锁需 ' + names.length + ' 次会员查看 或 ' + names.length + ' 灵石'
     var patch = {
       sheet: 'unlock',
       sheetTitle: '确认解锁',
       sheetHint: hint,
+      sheetTopup: sheetTopup,
       quoteItems: items,
       quoteNote: note,
       total: total,
@@ -535,7 +735,6 @@ Page({
       memberLeft: left,
       memberAfter: left - need
     }
-    // 会员在期但次数不够：弹「次数用完」
     if (active && !memberOk) {
       patch.sheet = 'quota'
       patch.quota = {
@@ -668,6 +867,15 @@ Page({
     wx.switchTab({ url: '/pages/home/index' })
   },
   retry: function () {
+    if (this._jobFailed && this.jobNames && this.jobNames.length) {
+      this._jobFailed = false
+      this.resubmit()
+      return
+    }
+    if (this.jobId && !this._settled) {
+      this.pollJob()
+      return
+    }
     if (this.historical && this.searchId) this.loadHistory()
     else if (this.names && this.names.length) this.run(this.names)
     else this.loadPending()

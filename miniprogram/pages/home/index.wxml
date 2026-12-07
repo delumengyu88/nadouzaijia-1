@@ -2,10 +2,7 @@
   <view class="hf-hero"></view>
   <view class="hf-glow"></view>
   <nav-bar type="tab" title="" />
-  <view class="hf-job" wx:if="{{jobBar && !noticeOn}}" style="top: {{safeTop}}px;">
-    <top-bar tone="{{jobBar}}" message="{{jobMessage}}" action="去查看" showAction="{{jobBar === 'success'}}" bind:action="openJob" bind:close="closeJob" />
-  </view>
-  <view class="hf-head {{jobBar && !noticeOn ? 'has-job' : ''}}">
+  <view class="hf-head">
     <view class="hf-brand hf-on">小律飞刀</view>
     <view class="hf-slogan hf-on">侵权线索，</view>
     <view class="hf-slogan hf-on">免费先查</view>
@@ -24,6 +21,12 @@
   <view class="hf-tiles">
     <feature-tile fluid="{{true}}" size="small" tone="tile" title="获取来源" mark="source" image="/assets/design/icon3d-source.png" bind:tap="openOrders" />
     <feature-tile fluid="{{true}}" size="small" tone="vip" title="委托取证" mark="evidence" image="/assets/design/icon3d-evidence.png" bind:tap="openOrders" />
+  </view>
+  <view class="hf-card hf-live" wx:if="{{liveJob}}" bindtap="openLive">
+    <view class="hf-g">
+      <text class="hf-sm">批量检索中 {{liveJob.done}}/{{liveJob.total}} · 继续查看</text>
+    </view>
+    <xl-icon name="right" size="sm" tone="placeholder" />
   </view>
   <view class="hf-ulock hf-card" wx:if="{{unlocked.length}}">
     <view class="hf-row hf-sp">
@@ -45,9 +48,10 @@
     </view>
   </view>
   <view class="tab-gap"></view>
-  <bottom-sheet show="{{searchOn}}" title="检索节目" showHandle="{{false}}" bind:close="closeSearch">
-    <view class="hf-inbox">
-      <input class="hf-inbox-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchOn}}" bindinput="onInput" bindconfirm="go" />
+  <!-- 关掉 adjust-position。弹层按键盘高度上移，底边留出 var(--space-3)，cursor-spacing 置 0，避免和上移叠出空白。 -->
+  <bottom-sheet show="{{searchOn}}" title="检索节目" showHandle="{{false}}" keyboard-height="{{keyboardHeight}}" bind:opened="onSearchOpened" bind:close="closeSearch">
+    <view class="hf-inbox {{keyboardHeight ? 'tight' : ''}}">
+      <input class="hf-inbox-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchFocus}}" adjust-position="{{false}}" cursor-spacing="{{0}}" bindkeyboardheightchange="onKeyboard" bindinput="onInput" bindconfirm="go" />
       <view class="hf-inbox-tools">
         <view class="hf-mini shot-batch" bindtap="openSheet"><xl-icon name="file" size="sm" tone="secondary" /><text>粘贴批量</text></view>
         <view class="hf-mini" bindtap="pickFile"><xl-icon name="upload" size="sm" tone="secondary" /><text>表格上传</text></view>
@@ -64,9 +68,9 @@
       <xl-button class="shot-go" fill="{{true}}" label="免费查" bind:tap="go" />
     </view>
   </bottom-sheet>
-  <bottom-sheet show="{{sheet}}" title="批量检索" showHandle="{{false}}" bind:close="closeSheet">
-    <view class="hf-inbox tall">
-      <textarea class="hf-inbox-area" placeholder="粘贴多个节目名，换行或逗号分隔" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
+  <bottom-sheet show="{{sheet}}" title="批量检索" showHandle="{{false}}" keyboard-height="{{keyboardHeight}}" bind:opened="onBatchOpened" bind:close="closeSheet">
+    <view class="hf-inbox tall {{keyboardHeight ? 'tight' : ''}}">
+      <textarea class="hf-inbox-area" placeholder="粘贴多个节目名，换行或逗号分隔" value="{{paste}}" focus="{{batchFocus}}" adjust-position="{{false}}" cursor-spacing="{{0}}" bindkeyboardheightchange="onKeyboard" bindinput="onPaste" maxlength="8000" />
       <view class="hf-inbox-foot">
         <text class="hf-copy">已识别 <text class="hf-link">{{recognized}}</text> 个节目</text>
         <view class="hf-mini">
@@ -82,7 +86,6 @@
     <view class="hf-mt5">
       <xl-button class="shot-go" fill="{{true}}" label="{{batchLabel}}" bind:tap="startBatch" />
     </view>
-    <view class="hf-foot hf-center hf-mt4">上千个节目？<text class="hf-link" bindtap="askService">找客服线下报价</text></view>
   </bottom-sheet>
   <view class="hf-mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
     <notice-card kicker="{{notice.kicker || ''}}" title="{{notice.title || ''}}" title2="{{notice.title2 || ''}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-batch.png'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />

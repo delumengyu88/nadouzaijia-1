@@ -13,9 +13,12 @@
       <empty-state wx:if="{{loaded && !days.length}}" type="empty" title="还没有检索记录" caption="查过的节目会留在这里" action="去检索" bind:action="home" />
       <block wx:for="{{days}}" wx:key="key">
         <text class="hf-day">{{item.day}}</text>
-        <view class="hf-lcard" wx:for="{{item.rows}}" wx:for-item="row" wx:key="search_id" data-id="{{row.search_id}}" bindtap="open">
-          <text class="hf-sm">{{row.label}}</text>
-          <text class="hf-foot hf-mt2">{{row.meta}}</text>
+        <view class="hf-lcard clue-card" wx:for="{{item.rows}}" wx:for-item="row" wx:key="key" data-id="{{row.search_id}}" data-job="{{row.job_id}}" bindtap="open">
+          <view class="hf-row hf-sp hf-gap3">
+            <text class="hf-sm clue-name">{{row.label}}</text>
+            <view class="clue-tag" wx:if="{{row.tag}}"><xl-tag size="sm" tone="{{row.tagTone}}" label="{{row.tag}}" /></view>
+          </view>
+          <text class="hf-foot clue-meta" wx:if="{{row.meta}}">{{row.meta}}</text>
         </view>
       </block>
     </block>
@@ -51,7 +54,7 @@
           <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
           <view class="hf-g">
             <text class="plat-mask">{{row.platform}}</text>
-            <text class="hf-link">补差价查看</text>
+            <xl-tag size="sm" tone="warning" label="新增" />
           </view>
         </view>
         <text class="hf-link more" wx:if="{{item.more}}" data-key="{{item.key}}" bindtap="toggle">展开全部 {{item.total}} 个平台</text>

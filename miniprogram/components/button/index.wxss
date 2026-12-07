@@ -2,6 +2,7 @@
 
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);box-sizing:border-box;width:auto;max-width:100%;border-radius:var(--radius-md);font-size:var(--font-size-title-sm);font-weight:var(--font-weight-bold);line-height:var(--font-line-height-tight);padding:0 var(--space-6);margin:0;white-space:nowrap;}
 .btn.fill{display:flex;width:100%;}
+.btn.fit{width:auto;margin:0;}
 .btn::after{border:none;}
 .size-large{height:var(--size-button-height);min-height:var(--size-button-height);}
 .size-small{height:var(--size-button-height-sm);min-height:var(--size-button-height-sm);font-size:var(--font-size-body);padding:0 var(--space-4);}
