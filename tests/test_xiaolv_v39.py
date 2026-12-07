@@ -204,21 +204,21 @@ def test_free_name_list_stays_open_and_is_not_charged(env):  # noqa: F811
         )
 
     add("免费剧", "搜狐视频", "APP")
-    add("免费剧", "电影网(1905)", "OTT")
-    add("免费剧", "腾讯视频APP", "APP")
-    add("只有名单", "人人剧场", "OTT")
+    add("免费剧", "1905电影网", "APP")
+    add("免费剧", "小米视频", "IPTV")
+    add("免费剧", "小米电视", "APP")
+    add("只有名单", "人人剧场", "APP")
     env.session.commit()
     _, headers = env.user()
     body = _search(env, headers, ["免费剧", "只有名单"])
     mixed = next(p for b in body["results"] for p in b["programs"] if p["program_name"] == "免费剧")
-    free = [r for r in mixed["listings"] if r.get("platform_name") in ("搜狐视频", "电影网(1905)")]
+    free = [r for r in mixed["listings"] if r.get("platform_name") in ("搜狐视频", "1905电影网")]
     assert len(free) == 2
     assert all(r["unlocked"] and r["group"] == "APP" and r["image_url"] for r in free)
-    paid_app = next(
-        r for r in mixed["listings"] if r["platform_type"] == "APP" and not r["unlocked"]
-    )
-    assert "platform_name" not in paid_app and paid_app["group"] == "其他"
-    assert paid_app["platform_label"].startswith("XXXX")
+    mi = next(r for r in mixed["listings"] if r["platform_type"] == "IPTV")
+    tv = next(r for r in mixed["listings"] if r.get("platform_label") == "XXXX APP")
+    assert "platform_name" not in mi and mi["group"] == "其他"
+    assert "platform_name" not in tv and tv["group"] == "其他"
     quote = env.client.post(
         "/api/v3/unlock/quote",
         json={"programs": ["免费剧", "只有名单"], "search_id": body["search_id"]},

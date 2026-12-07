@@ -50,15 +50,13 @@ def visible(now: datetime, require_frame: bool = False):
 
 
 def listing_free(data: dict, platform_type: str | None, platform_name: str | None = None) -> bool:
-    """免费展示只看平台名白名单，不看类型是不是 APP。
+    """免费要同时满足：平台名在名单里，并且类型是 APP。
 
-    ``non_app_mode=free`` 仍表示全部直接展示。
-    类型为 APP 但不在名单里的，和有线、IPTV 一样付费后才看。
+    缺一就打码。``non_app_mode=free`` 仍表示全部直接展示。
     """
-    del platform_type
     if data.get("non_app_mode") == "free":
         return True
-    return is_free_platform(platform_name)
+    return platform_type == "APP" and is_free_platform(platform_name)
 
 
 def carrier_of(platform_name: str | None) -> str:
@@ -70,12 +68,12 @@ def carrier_of(platform_name: str | None) -> str:
 
 
 def group_of(data: dict, platform_type: str | None, platform_name: str | None) -> str:
-    """Result-page category. Only the free-name list is group APP.
+    """Result-page category. Group APP only when the name is free and the type is APP.
 
-    Every other platform, including type APP, is 其他 unless it is 有线, OTT, or a carrier.
+    Anything else is 其他, unless it is 有线, OTT, or a carrier.
     """
     del data
-    if is_free_platform(platform_name):
+    if platform_type == "APP" and is_free_platform(platform_name):
         return "APP"
     carrier = carrier_of(platform_name)
     if carrier:
