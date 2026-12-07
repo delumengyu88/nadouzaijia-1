@@ -23,6 +23,13 @@
       <view wx:else class="shot-hold">暂无截图</view>
       <text class="shot-note" bindtap="preview">{{shotState === 'ready' ? '截图原图 · 点开可放大' : shotHint}}</text>
     </view>
+    <service-card type="evidence" state="{{phoneErr ? 'error' : 'default'}}" title="委托取证" rule="{{'取证失败扣 ' + failFee + '，其余原路退回。'}}" error="{{phoneErr}}">
+      <view class="tiers">
+        <tier-option wx:for="{{tiers}}" wx:key="id" layout="inline" name="{{item.name}}" price="{{item.price}}" state="{{item.on ? 'selected' : 'default'}}" data-id="{{item.id}}" bind:tap="pickTier" />
+      </view>
+      <xl-button wx:if="{{evidenceOrder}}" type="outline" fill="{{true}}" label="查看进度" bind:tap="payEvidence" />
+      <xl-button wx:else fill="{{true}}" label="{{'委托 ' + evidencePrice}}" bind:tap="payEvidence" />
+    </service-card>
     <service-card type="source" title="获取来源" price="{{unitPrice}}" rule="{{'视频提供方来源。微信支付，第 2 条起每条。' + sourceRule}}">
       <view class="sib" wx:for="{{siblings}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="pickSibling">
         <view class="tick {{item.on ? 'on' : ''}}"></view>
@@ -31,13 +38,6 @@
       </view>
       <xl-button wx:if="{{sourceOrder}}" type="outline" fill="{{true}}" label="查看订单" bind:tap="paySource" />
       <xl-button wx:else fill="{{true}}" label="获取" bind:tap="paySource" />
-    </service-card>
-    <service-card type="evidence" state="{{phoneErr ? 'error' : 'default'}}" title="委托取证" rule="{{'取证失败扣 ' + failFee + '，其余原路退回。'}}" error="{{phoneErr}}">
-      <view class="tiers">
-        <tier-option wx:for="{{tiers}}" wx:key="id" layout="inline" name="{{item.name}}" price="{{item.price}}" state="{{item.on ? 'selected' : 'default'}}" data-id="{{item.id}}" bind:tap="pickTier" />
-      </view>
-      <xl-button wx:if="{{evidenceOrder}}" type="outline" fill="{{true}}" label="查看进度" bind:tap="payEvidence" />
-      <xl-button wx:else fill="{{true}}" label="{{'委托 ' + evidencePrice}}" bind:tap="payEvidence" />
     </service-card>
     <view class="hf-card contact">
       <xl-field layout="row" label="联系手机号" state="{{phoneState}}" value="{{phone}}" showHelper="{{phoneState === 'error'}}" helper="{{phoneErr}}" bind:input="onPhone" bind:edit="onPhoneEdit" />
