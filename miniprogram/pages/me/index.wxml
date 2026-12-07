@@ -1,7 +1,7 @@
 <view class="tab-page hf-page">
   <view class="hf-wash vip me-wash"></view>
   <view class="glow"></view>
-  <nav-bar type="plain" title="" />
+  <nav-bar type="tab" title="" />
   <view class="hf-stack">
     <view class="who">
       <view class="avatar">{{initial || '微'}}</view>

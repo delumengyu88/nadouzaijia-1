@@ -1,7 +1,7 @@
 <view class="tab-page hf-home">
   <view class="hf-hero"></view>
   <view class="hf-glow"></view>
-  <nav-bar type="plain" title="" />
+  <nav-bar type="tab" title="" />
   <view class="hf-job" wx:if="{{jobBar && !noticeOn}}" style="top: {{safeTop}}px;">
     <top-bar tone="{{jobBar}}" message="{{jobMessage}}" action="去查看" showAction="{{jobBar === 'success'}}" bind:action="openJob" bind:close="closeJob" />
   </view>
@@ -50,12 +50,12 @@
       <input class="hf-inbox-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchOn}}" bindinput="onInput" bindconfirm="go" />
       <view class="hf-inbox-tools">
         <view class="hf-mini shot-batch" bindtap="openSheet"><xl-icon name="file" size="sm" tone="secondary" /><text>粘贴批量</text></view>
-        <view class="hf-mini" bindtap="pickFile"><xl-icon name="download" size="sm" tone="secondary" /><text>表格上传</text></view>
+        <view class="hf-mini" bindtap="pickFile"><xl-icon name="upload" size="sm" tone="secondary" /><text>表格上传</text></view>
       </view>
     </view>
     <view class="hf-sec" wx:if="{{recent.length}}">
       <text class="h">最近搜索</text>
-      <text class="a" bindtap="clearRecent">清空</text>
+      <view class="a clear" bindtap="clearRecent"><xl-icon name="close" size="sm" tone="tertiary" /><text>清空</text></view>
     </view>
     <view class="hf-chips" wx:if="{{recent.length}}">
       <xl-chip wx:for="{{recent}}" wx:key="*this" filled icon="clock" label="{{item}}" data-name="{{item}}" bind:tap="useRecent" />
@@ -66,11 +66,11 @@
   </bottom-sheet>
   <bottom-sheet show="{{sheet}}" title="批量检索" showHandle="{{false}}" bind:close="closeSheet">
     <view class="hf-inbox tall">
-      <textarea class="hf-inbox-area" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
+      <textarea class="hf-inbox-area" placeholder="粘贴多个节目名，换行或逗号分隔" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
       <view class="hf-inbox-foot">
         <text class="hf-copy">已识别 <text class="hf-link">{{recognized}}</text> 个节目</text>
         <view class="hf-mini">
-          <xl-icon name="download" size="sm" tone="secondary" />
+          <xl-icon name="upload" size="sm" tone="secondary" />
           <text bindtap="pickFile">表格上传</text>
           <text> · </text>
           <text bindtap="template">下载模板</text>

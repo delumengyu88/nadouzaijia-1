@@ -1,7 +1,7 @@
 @import "../../styles/token-host.wxss";
 
 .wrap{position:relative;overflow:visible;}
-.card{position:relative;overflow:hidden;border-radius:var(--radius-lg);padding:var(--space-5);background:var(--gradient-vip);box-shadow:var(--shadow-1);color:var(--color-text-on-dark);}
+.card{position:relative;overflow:hidden;border-radius:var(--radius-lg);padding:var(--space-5);background:var(--gradient-vip);box-shadow:none;color:var(--color-text-on-dark);}
 .has-gem .card{padding-right:var(--size-illust-md);}
 .compact .card{height:var(--size-row);padding:0 var(--space-5);border-radius:var(--radius-md);display:flex;align-items:center;}
 .ring{position:absolute;right:-120rpx;top:-160rpx;width:420rpx;height:420rpx;border-radius:var(--radius-full);border:var(--size-border) solid var(--color-bg-glass);pointer-events:none;}

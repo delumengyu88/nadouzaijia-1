@@ -1,6 +1,6 @@
 <view class="tab-page hf-page">
   <view class="hf-wash"></view>
-  <nav-bar type="plain" title="订单记录" />
+  <nav-bar type="tab" title="订单记录" />
   <view class="hf-stack">
     <scroll-view class="filters" scroll-x enhanced show-scrollbar="{{false}}">
       <view class="hf-chips nowrap">

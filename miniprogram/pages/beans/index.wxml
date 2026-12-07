@@ -1,7 +1,7 @@
 <view class="beans">
   <view class="hf-wash vip"></view>
   <nav-bar type="plain" title="我的灵石" bind:back="back" bind:home="home" />
-  <view class="bal">
+  <view class="balance">
     <vip-card plain image="/assets/design/icon3d-gem.webp">
       <text class="hf-foot hf-on2">当前余额</text>
       <view class="hf-row hf-gap2 hf-mt2">

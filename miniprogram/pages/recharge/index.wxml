@@ -18,7 +18,7 @@
         <text class="hf-price">{{qtyPrice}}</text>
       </view>
     </view>
-    <view class="bal hf-foot">当前余额 {{balanceText}} 灵石</view>
+    <view class="hf-foot">当前余额 {{balanceText}} 灵石</view>
     <view class="agree" bindtap="toggleAgree">
       <view class="tick {{agreed ? 'on' : ''}}"></view>
       <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>

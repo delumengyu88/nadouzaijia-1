@@ -29,10 +29,11 @@
               </view>
               <view class="hf-row hf-sp pay" wx:if="{{item.unlocked || item.paid}}">
                 <view class="hf-row hf-gap2">
+                  <view class="okdot"></view>
                   <text class="hf-on2">已解锁</text>
                   <text class="hf-foot hf-on2">报告免费下载</text>
                 </view>
-                <xl-button type="white" size="small" label="下载报告" bind:tap="download" />
+                <xl-button size="small" showIcon="{{true}}" icon="download" label="下载报告" bind:tap="download" />
               </view>
               <view class="pay-only" wx:else>
                 <xl-button type="white" fill="{{true}}" label="解锁本节目" data-name="{{item.program_name}}" bind:tap="unlockProgram" />
@@ -100,11 +101,12 @@
             <xl-button type="white" fill="{{true}}" label="解锁本节目" bind:tap="openUnlock" />
           </view>
           <view class="hf-row hf-sp pay" wx:elif="{{unlockedSingle}}">
-            <view>
-              <text class="hf-foot hf-on2">已解锁</text>
+            <view class="hf-row hf-gap2">
+              <view class="okdot"></view>
+              <text class="hf-on2">已解锁</text>
               <text class="hf-foot hf-on2">报告免费下载</text>
             </view>
-            <xl-button type="white" size="small" label="下载报告" bind:tap="download" />
+            <xl-button size="small" showIcon="{{true}}" icon="download" label="下载报告" bind:tap="download" />
           </view>
         </vip-card>
       </view>
@@ -290,7 +292,7 @@
     <view class="hf-kv"><text class="k">合计消耗</text><text class="v">{{totalText}}</text></view>
     <view class="hf-kv"><text class="k">当前余额</text><text class="v">{{balance}} 灵石</text></view>
     <view class="hf-kv" wx:if="{{!shortfall}}"><text class="k">支付后余额</text><text class="v">{{after}} 灵石</text></view>
-    <view class="hf-kv" wx:if="{{shortfall}}"><text class="k">还差</text><text class="v">{{shortfall}} 灵石</text></view>
+    <view class="hf-kv short" wx:if="{{shortfall}}"><text class="k">还差</text><text class="v">{{shortfall}} 灵石</text></view>
   </block>
   <text class="hf-foot" wx:if="{{quoteNote}}">{{quoteNote}}</text>
   <view class="hf-mt4" wx:if="{{memberOk}}">

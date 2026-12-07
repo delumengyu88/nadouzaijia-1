@@ -6,8 +6,22 @@
       <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
       <vip-card plain>
         <text class="hf-foot hf-on2">当前档位</text>
-        <text class="tier-name">{{current ? current.name : (guest ? '登录后查看' : (expiredText || '未开通'))}}</text>
-        <view class="tags">
+        <text class="tier-name">{{current ? current.name + '会员' : (guest ? '登录后查看' : (expiredText || '未开通'))}}</text>
+        <view class="gstrip" wx:if="{{current}}">
+          <view class="cell">
+            <view class="fig"><text class="count">{{current.view}}</text><text class="unit">次</text></view>
+            <text class="lab">剩余查看</text>
+          </view>
+          <view class="cell">
+            <view class="fig"><text class="count">{{current.down}}</text><text class="unit">次</text></view>
+            <text class="lab">剩余下载</text>
+          </view>
+          <view class="cell date">
+            <text class="when">{{current.expire}}</text>
+            <text class="lab">到期</text>
+          </view>
+        </view>
+        <view class="tags" wx:else>
           <xl-tag tone="vip" label="按次查看" />
           <xl-tag tone="vip" label="按次下载" />
           <xl-tag tone="vip" label="30 天" />
@@ -16,7 +30,7 @@
     </view>
     <view class="banner" wx:if="{{frozen}}" bindtap="service">账户因退款冻结，请联系客服</view>
     <view class="tiers">
-      <tier-option wx:for="{{tiers}}" wx:key="id" tone="vip" mark="radio" name="{{item.name}}" price="{{item.price}}" caption="{{item.off ? '已下架档位到期后不可续费' : (item.days + ' 天 · 查看 ' + item.view + ' 次 · 下载 ' + item.down + ' 次')}}" state="{{item.state === 'on' ? 'selected' : (item.state === 'dis' ? 'disabled' : 'default')}}" data-id="{{item.id}}" bind:tap="choose" />
+      <tier-option wx:for="{{tiers}}" wx:key="id" tone="vip" mark="radio" name="{{item.name}}" tag="{{item.tag}}" price="{{item.price}}" caption="{{item.off ? '已下架档位到期后不可续费' : (item.days + ' 天 · 查看 ' + item.view + ' 次 · 下载 ' + item.down + ' 次')}}" state="{{item.state === 'on' ? 'selected' : (item.state === 'dis' ? 'disabled' : 'default')}}" data-id="{{item.id}}" bind:tap="choose" />
     </view>
     <view class="hf-card pad-m rules">
       <view class="hf-rule">查看和下载分开计次，同一报告在有效期内重复看不扣次数</view>
@@ -33,8 +47,8 @@
   <view class="dock-space"></view>
   <view class="paybar">
     <view class="hf-g">
-      <text class="hf-foot">{{paySub}}</text>
-      <text class="hf-sm">{{payMain}}</text>
+      <text class="hf-foot pay-sub">{{paySub}}</text>
+      <text class="pay-main">{{payMain}}</text>
     </view>
     <view class="go">
       <xl-button fill="{{true}}" label="{{paying ? '支付中' : '立即支付'}}" state="{{paying || !picked || frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="pay" />

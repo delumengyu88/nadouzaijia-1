@@ -59,6 +59,7 @@ function tone(order) {
   var s = order.status
   if (s === 'refunding' || s === 'refunded' || s === 'closed') return 'pink'
   if (s === 'pending' || s === 'accepted' || s === 'unpaid') return 'ice'
+  if (s === 'done' || s === 'paid') return 'ok'
   return 'line'
 }
 
