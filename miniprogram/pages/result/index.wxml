@@ -17,7 +17,7 @@
       <block wx:for="{{visiblePrograms}}" wx:key="program_name">
         <block wx:if="{{item.open}}">
           <view class="sum">
-            <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+            <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" webp="{{true}}" />
             <vip-card plain>
               <text class="hf-lg hf-on">{{fmt.showTitle(item.program_title)}}</text>
               <view class="hf-row hf-gap2 hf-mt3">
@@ -90,7 +90,7 @@
 
     <block wx:if="{{!historical || mode === 'single'}}">
       <view class="sum" wx:if="{{mode === 'single'}}">
-        <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+        <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" webp="{{true}}" />
         <vip-card plain>
           <text class="hf-lg hf-on">{{fmt.showTitle(visiblePrograms[0].program_title)}}</text>
           <view class="hf-row hf-gap2 hf-mt3">

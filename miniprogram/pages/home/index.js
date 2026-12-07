@@ -66,13 +66,17 @@ Page({
     this.paintDot()
     if (guard.loggedIn()) this.remindMember()
   },
+  dismissOverlay: function () {
+    if (this.data.searchOn || this.data.sheet) this.setData({ searchOn: false, sheet: false })
+    nav.setTab(this, false)
+  },
   onHide: function () {
     this.stopJobs()
-    nav.setTab(this, false)
+    this.dismissOverlay()
   },
   onUnload: function () {
     this.stopJobs()
-    nav.setTab(this, false)
+    this.dismissOverlay()
   },
   paintDot: function () {
     var self = this
@@ -255,10 +259,12 @@ Page({
     if (kind) {
       try { wx.setStorageSync('nadou.ordersKind', kind) } catch (err) {}
     }
+    this.dismissOverlay()
     wx.switchTab({ url: '/pages/orders/index' })
   },
   openUnlocked: function () {
     try { wx.setStorageSync('nadou.searchesFilter', 'unlocked') } catch (err) {}
+    this.dismissOverlay()
     wx.switchTab({ url: '/pages/searches/index' })
   },
   openSheet: function () {

@@ -5,7 +5,7 @@
     <xl-icon name="close" size="md" tone="primary" />
   </view>
   <view class="stack">
-    <image class="mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+    <image class="mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" webp="{{true}}" />
     <text class="brand">小律飞刀</text>
     <text class="slogan">侵权线索，免费先查</text>
     <text class="sub">100+ 平台在架记录定期更新</text>

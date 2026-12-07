@@ -4,7 +4,8 @@
     "xl-chip": "/components/chip/index",
     "xl-tag": "/components/tag/index",
     "list-row": "/components/list-row/index",
-    "empty-state": "/components/empty-state/index"
+    "empty-state": "/components/empty-state/index",
+    "privacy-popup": "/components/privacy-popup/index"
   },
   "enablePullDownRefresh": true
 }

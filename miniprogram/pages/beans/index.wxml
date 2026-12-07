@@ -21,7 +21,7 @@
       <text class="{{filter === 'out' ? 'on' : ''}}" data-filter="out" bindtap="setFilter">消费</text>
     </view>
     <view class="empty" wx:if="{{loaded && !shown.length}}">
-      <image class="empty-pic" src="/assets/design/icon3d-empty.webp" mode="aspectFit" />
+      <image class="empty-pic" src="/assets/design/icon3d-empty.webp" mode="aspectFit" webp="{{true}}" />
       <text>还没有明细</text>
     </view>
     <view class="li" wx:for="{{shown}}" wx:key="id">

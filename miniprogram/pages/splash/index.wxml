@@ -8,5 +8,5 @@
   <view class="slogan">侵权线索，
 免费先查</view>
   <view class="sub">100+ 平台在架记录定期更新</view>
-  <image class="runner" src="/assets/design/mascot-run.webp" mode="widthFix" />
+  <image class="runner" src="/assets/design/mascot-run.webp" mode="widthFix" webp="{{true}}" />
 </view>

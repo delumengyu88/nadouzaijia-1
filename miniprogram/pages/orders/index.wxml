@@ -20,4 +20,5 @@
       </view>
     </view>
   </view>
+  <privacy-popup />
 </view>

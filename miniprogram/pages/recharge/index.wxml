@@ -2,7 +2,7 @@
   <view class="hf-wash vip"></view>
   <nav-bar type="secondary" title="购买灵石" bind:back="back" bind:home="home" />
   <view class="hf-stack">
-    <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+    <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" webp="{{true}}" />
     <view class="glass">
       <view class="hf-col hf-center">
         <text class="hf-foot">1 灵石 = {{gemPrice}} · 解锁 1 个节目</text>

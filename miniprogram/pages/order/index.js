@@ -157,7 +157,16 @@ Page({
     wx.navigateTo({ url: '/pages/service/index' })
   },
   copy: function (e) {
-    wx.setClipboardData({ data: String(e.currentTarget.dataset.text || '') })
+    var text = String(e.currentTarget.dataset.text || '')
+    if (!text) {
+      ui.tell('没有可复制的内容')
+      return
+    }
+    wx.setClipboardData({
+      data: text,
+      success: function () { ui.tell('已复制') },
+      fail: function () { ui.tell('复制失败，请先同意隐私指引') }
+    })
   },
   pdf: function () {
     var file = this.data.deliverable

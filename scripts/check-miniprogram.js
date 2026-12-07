@@ -717,6 +717,17 @@ walk(root, []).forEach(function (file) {
   if (path.extname(file) !== '.wxml') return
   var body = fs.readFileSync(file, 'utf8')
   var rel = path.relative(root, file)
+  var tags = body.match(/<image\b[\s\S]*?>/g) || []
+  tags.forEach(function (tag) {
+    if (tag.indexOf('.webp') !== -1 && !/\bwebp=/.test(tag)) {
+      fail(rel + ' image of a .webp must set webp')
+    }
+  })
+})
+walk(root, []).forEach(function (file) {
+  if (path.extname(file) !== '.wxml') return
+  var body = fs.readFileSync(file, 'utf8')
+  var rel = path.relative(root, file)
   if (/\bpaybar\b/.test(body) && body.indexOf('dock-space') === -1) {
     fail('fixed paybar needs dock-space in ' + rel)
   }

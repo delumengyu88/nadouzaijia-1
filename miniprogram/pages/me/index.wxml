@@ -19,7 +19,7 @@
       </view>
     </view>
     <view class="member" wx:if="{{!guest}}" bindtap="openMember">
-      <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+      <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" webp="{{true}}" />
       <view class="vip">
         <view class="head">
           <view class="name">
@@ -65,4 +65,5 @@
       <text class="hf-link" bindtap="doc" data-id="member">会员说明</text>
     </view>
   </view>
+  <privacy-popup />
 </view>

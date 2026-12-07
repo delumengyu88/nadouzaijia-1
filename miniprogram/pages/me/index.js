@@ -119,10 +119,15 @@ Page({
     wx.navigateTo({ url: '/pages/login/index' })
   },
   copyId: function () {
-    if (!this.data.uid) return
+    var uid = this.data.uid
+    if (!uid) {
+      ui.tell('还没有用户 ID')
+      return
+    }
     wx.setClipboardData({
-      data: this.data.uid,
-      success: function () { ui.tell('ID 已复制') }
+      data: uid,
+      success: function () { ui.tell('已复制') },
+      fail: function () { ui.tell('复制失败，请先同意隐私指引') }
     })
   },
   openMember: function () {

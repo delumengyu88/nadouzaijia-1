@@ -20,4 +20,3 @@
 .go { margin-top: var(--space-6); }
 .go.dock { position: fixed; left: var(--space-page-x); right: var(--space-page-x); bottom: calc(var(--space-7) + env(safe-area-inset-bottom)); z-index: 20; margin-top: 0; }
 .made { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-5); }
-.share { height: var(--size-button-height); border-radius: var(--radius-md); background: var(--gradient-button); color: var(--color-text-on-dark); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); }

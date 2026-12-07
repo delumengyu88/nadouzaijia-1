@@ -10,7 +10,7 @@
     <view class="hf-slogan hf-on">侵权线索，</view>
     <view class="hf-slogan hf-on">免费先查</view>
     <view class="hf-sub hf-on2">100+ 平台定期更新</view>
-    <image class="hf-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+    <image class="hf-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" webp="{{true}}" />
     <view class="hf-search shot-search" wx:if="{{!(noticeOn || privacyShot)}}">
       <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
     </view>

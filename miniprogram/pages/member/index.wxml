@@ -3,7 +3,7 @@
   <nav-bar type="secondary" title="会员" bind:back="back" bind:home="home" />
   <view class="hf-stack">
     <view class="now">
-      <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+      <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" webp="{{true}}" />
       <vip-card plain>
         <text class="hf-foot hf-on2">当前档位</text>
         <text class="tier-name">{{current ? current.name + '会员' : (guest ? '登录后查看' : (expiredText || '未开通'))}}</text>
