@@ -19,7 +19,7 @@ Page({
     frozen: false,
     daysLeft: 0,
     payPage: 'member',
-    paySheet: { show: false, rows: [] }
+    paySheet: memberPay.closedSheet()
   },
   onLoad: function (query) {
     this.setData(nav.layout())
@@ -63,7 +63,7 @@ Page({
     wx.navigateTo({ url: '/pages/legal-doc/index?id=' + id })
   },
   closeSheet: function () {
-    this.setData({ paySheet: { show: false, rows: [] } })
+    this.setData({ paySheet: memberPay.closedSheet() })
   },
   confirmSheet: function () { memberPay.settle(this) },
   prepareShot: function (which) {

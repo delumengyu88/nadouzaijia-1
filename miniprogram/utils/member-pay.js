@@ -142,9 +142,23 @@ function resume(page) {
   if (raw.kind === 'member' && raw.id) openMember(page, raw.id)
 }
 
+function closedSheet() {
+  return {
+    show: false,
+    kind: '',
+    title: '',
+    icon: '',
+    name: '',
+    sub: '',
+    rows: [],
+    note: '',
+    total: ''
+  }
+}
+
 function memberSheet(page) {
   var chosen = (page.data.tiers || []).filter(function (row) { return row.id === page.data.picked })[0]
-  if (!chosen) return { show: false, rows: [] }
+  if (!chosen) return closedSheet()
   var tier = (page.list || []).filter(function (row) { return row.id === chosen.id })[0] || {}
   var current = page.data.current
   var sub = (tier.days || chosen.days) + ' 天 · 查看 ' + chosen.view + ' 次 · 下载 ' + chosen.down + ' 次'
@@ -193,7 +207,7 @@ function pay(page) {
 function settle(page) {
   if (page.data.paying || !page.data.picked) return
   var tierId = page.data.picked
-  page.setData({ paying: true, paySheet: { show: false, rows: [] } })
+  page.setData({ paying: true, paySheet: closedSheet() })
   buy.member(tierId).then(function (done) {
     page.setData({ paying: false })
     ui.tell(done.arrived ? '会员已生效' : '支付结果确认中，请稍后查看')
@@ -217,5 +231,6 @@ module.exports = {
   pay: pay,
   settle: settle,
   openMember: openMember,
-  resume: resume
+  resume: resume,
+  closedSheet: closedSheet
 }

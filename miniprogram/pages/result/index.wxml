@@ -203,7 +203,7 @@
 
         <!-- result-single-start -->
         <block wx:if="{{mode === 'single'}}">
-          <view class="hf-sec sec-first" wx:if="{{freeRows.length}}"><text class="h">APP · 免费</text></view>
+          <view class="hf-sec sec-first" wx:if="{{freeRows.length}}"><text class="h">免费平台</text></view>
           <view class="plat-open app-row" wx:for="{{freeRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" data-open="1" bindtap="openRow">
             <image wx:if="{{item.shot}}" class="plat-thumb" src="{{item.shot}}" mode="aspectFill" />
             <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>

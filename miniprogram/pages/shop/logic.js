@@ -27,7 +27,7 @@ function create(tab) {
       current: null,
       picked: '',
       payPage: tab ? 'shop' : 'recharge',
-      paySheet: { show: false, rows: [] },
+      paySheet: memberPay.closedSheet(),
       daysLeft: 0
     },
     onLoad: function (query) {
@@ -145,7 +145,7 @@ function create(tab) {
         }
       })
     },
-    closeSheet: function () { this.setData({ paySheet: { show: false, rows: [] } }) },
+    closeSheet: function () { this.setData({ paySheet: memberPay.closedSheet() }) },
     confirmSheet: function () {
       if (this.data.paySheet && this.data.paySheet.kind === 'gem') this.confirmGem()
       else memberPay.settle(this)
@@ -173,7 +173,7 @@ function create(tab) {
       var self = this
       if (self.data.paying) return
       var qty = self.data.qty
-      self.setData({ paying: true, paySheet: { show: false, rows: [] } })
+      self.setData({ paying: true, paySheet: memberPay.closedSheet() })
       buy.gems(qty).then(function (done) {
         self.setData({ paying: false })
         ui.tell(done.arrived ? '已到账 ' + qty + ' 灵石' : '支付结果确认中，请稍后查看')

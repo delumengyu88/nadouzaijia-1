@@ -165,7 +165,12 @@ Page({
     wx.setClipboardData({
       data: text,
       success: function () { ui.tell('已复制') },
-      fail: function () { ui.tell('复制失败，请先同意隐私指引') }
+      fail: function (err) {
+        var code = err && (err.errno || err.errCode)
+        var msg = String((err && err.errMsg) || '')
+        if (code === 112 || msg.indexOf('scope is not declared') !== -1) ui.tell('复制失败，请长按手动复制')
+        else ui.tell('复制失败')
+      }
     })
   },
   pdf: function () {

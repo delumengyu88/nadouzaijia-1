@@ -6,7 +6,7 @@
       <view class="hf-g" wx:if="{{!guest}}">
         <text class="hf-lg">{{name}}</text>
         <view class="hf-row hf-gap2 hf-mt2" bindtap="copyId">
-          <text class="hf-foot">ID {{uid}}</text>
+          <text class="uid" user-select="{{true}}">ID {{uid}}</text>
           <view class="copy">
             <xl-icon name="copy" size="sm" tone="tertiary" />
             <text>复制</text>
