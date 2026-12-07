@@ -38,9 +38,9 @@ function memberCard(st, fromPrice) {
 }
 
 var ROWS = [
-  { name: '我的灵石', desc: '余额、送灵石和明细', url: '/pages/beans/index' },
-  { name: '红包记录', desc: '送出和收到的红包', url: '/pages/gifts/index' },
-  { name: '联系客服', desc: '在线答疑', url: '/pages/service/index', open: true }
+  { name: '我的灵石', icon: 'gem', url: '/pages/beans/index' },
+  { name: '红包记录', icon: 'gift', url: '/pages/gifts/index' },
+  { name: '联系客服', icon: 'headset', url: '/pages/service/index', open: true }
 ]
 
 Page({
@@ -56,7 +56,7 @@ Page({
     if (!guard.loggedIn()) {
       this.setData({
         guest: true,
-        rows: ROWS.map(function (row) { return Object.assign({ extra: '' }, row) })
+        rows: ROWS.map(function (row) { return Object.assign({ value: '', unit: '' }, row) })
       })
       return
     }
@@ -87,9 +87,9 @@ Page({
         card = Object.assign({}, card, { action: '已冻结', frozen: true })
       }
       var extras = [
-        typeof me.balance === 'number' ? me.balance + ' 灵石' : '',
-        gifts + ' 个',
-        ''
+        { value: typeof me.balance === 'number' ? String(me.balance) : '0', unit: '灵石' },
+        { value: String(gifts), unit: '个' },
+        { value: '', unit: '' }
       ]
       self.setData({
         name: me.display_name || self.data.name,
@@ -104,7 +104,7 @@ Page({
           downs: st && st.active ? st.downloads_left : '',
           expire: st && st.active ? view.dateTime(st.expires_at).slice(0, 10) : ''
         }),
-        rows: ROWS.map(function (row, i) { return Object.assign({}, row, { extra: extras[i] }) })
+        rows: ROWS.map(function (row, i) { return Object.assign({}, row, extras[i]) })
       })
     })
   },

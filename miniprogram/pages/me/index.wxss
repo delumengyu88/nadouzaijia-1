@@ -3,14 +3,36 @@
 .me-wash { height: 760rpx; }
 .glow { position: absolute; left: 420rpx; top: 60rpx; width: 460rpx; height: 460rpx; border-radius: var(--radius-full); background: radial-gradient(circle, var(--color-vip-subtle) 0%, transparent 70%); z-index: 0; }
 .who { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--space-4); margin-top: var(--space-3); }
-.avatar { width: 120rpx; height: 120rpx; border-radius: var(--radius-full); background: var(--color-bg-surface); color: var(--color-brand-primary); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); display: flex; align-items: center; justify-content: center; }
-.member { position: relative; z-index: 1; margin-top: var(--space-5); }
-.metrics { display: flex; margin-top: var(--space-4); background: var(--color-bg-glass); border-radius: var(--radius-md); padding: var(--space-4) 0; }
-.metric { flex: 1; padding: 0 var(--space-4); }
-.metric + .metric { border-left: var(--size-border-hairline) solid var(--color-bg-glass); }
-.unit { margin-left: var(--space-1); font-size: var(--font-size-footnote); color: var(--color-text-on-dark-secondary); }
-.expire { font-weight: var(--font-weight-bold); font-size: var(--font-size-body); }
-.menu { position: relative; z-index: 1; margin-top: var(--space-5); overflow: hidden; }
+.avatar { width: calc(var(--size-button-height) + var(--space-4)); height: calc(var(--size-button-height) + var(--space-4)); border-radius: var(--radius-full); background: var(--gradient-button); color: var(--color-text-on-dark); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); display: flex; align-items: center; justify-content: center; flex: none; border: calc(var(--size-border) + var(--size-border)) solid var(--color-bg-surface); box-shadow: var(--shadow-2); box-sizing: border-box; }
+.copy { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--size-tag); padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--color-bg-fill); color: var(--color-text-tertiary); font-size: var(--font-size-caption); }
+.member { position: relative; z-index: 2; margin-top: var(--space-8); overflow: visible; }
+.gem { position: absolute; right: var(--space-3); top: calc(var(--space-5) - var(--size-illust-md)); width: var(--size-illust-md); height: var(--size-illust-md); z-index: 3; pointer-events: none; }
+.vip { position: relative; overflow: hidden; border-radius: var(--radius-lg); padding: var(--space-5); background: var(--gradient-vip); box-shadow: var(--shadow-2); color: var(--color-text-on-dark); }
+.vip::before, .vip::after { content: ""; position: absolute; border-radius: var(--radius-full); border: var(--size-border) solid var(--color-bg-glass); pointer-events: none; }
+.vip::before { right: -120rpx; top: -160rpx; width: 420rpx; height: 420rpx; }
+.vip::after { right: -40rpx; top: -80rpx; width: 260rpx; height: 260rpx; }
+.head, .gstrip, .sub { position: relative; z-index: 1; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-right: var(--size-illust-sm); }
+.name { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-on-dark); white-space: nowrap; }
+.name text { overflow: hidden; text-overflow: ellipsis; }
+.pill { flex: none; height: var(--size-button-height-sm); padding: 0 var(--space-4); border-radius: var(--radius-md); background: var(--color-bg-surface); color: var(--color-vip-base); font-size: var(--font-size-body); font-weight: var(--font-weight-bold); display: flex; align-items: center; white-space: nowrap; }
+.gstrip { display: flex; margin-top: var(--space-4); background: var(--color-bg-glass); border-radius: var(--radius-md); padding: var(--space-4) 0; }
+.cell { flex: 1; min-width: 0; padding: 0 var(--space-3); }
+.cell + .cell { border-left: var(--size-border-hairline) solid var(--color-bg-glass); }
+.cell.date { flex: 1.35; }
+.fig { display: flex; align-items: baseline; white-space: nowrap; }
+.count { font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); color: var(--color-text-on-dark); }
+.unit { margin-left: var(--space-1); font-size: var(--font-size-footnote); font-weight: var(--font-weight-regular); color: var(--color-text-on-dark-secondary); }
+.when { display: block; padding-top: var(--space-3); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); color: var(--color-text-on-dark); white-space: nowrap; }
+.lab { display: block; margin-top: var(--space-1); font-size: var(--font-size-footnote); color: var(--color-text-on-dark-secondary); white-space: nowrap; }
+.sub { display: block; margin-top: var(--space-4); font-size: var(--font-size-footnote); color: var(--color-text-on-dark-secondary); }
+.menu { position: relative; z-index: 1; margin-top: var(--space-5); overflow: hidden; padding: 0; }
+.li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); }
+.li + .li { border-top: var(--size-border-hairline) solid var(--color-border-default); }
+.ico { width: calc(var(--size-button-height-sm) + var(--space-2)); height: calc(var(--size-button-height-sm) + var(--space-2)); flex: none; border-radius: var(--radius-sm); background: var(--color-brand-subtle); display: flex; align-items: center; justify-content: center; }
+.li-name { flex: 1; min-width: 0; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.n { display: flex; align-items: baseline; gap: var(--space-1); flex: none; }
+.num { font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: var(--font-line-height-tight); }
 .logout { position: relative; z-index: 1; margin-top: var(--space-4); text-align: center; color: var(--color-text-tertiary); font-size: var(--font-size-footnote); }
 .docs { position: relative; z-index: 1; margin-top: var(--space-5); text-align: center; font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .dot { color: var(--color-text-tertiary); }

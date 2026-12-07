@@ -3,10 +3,11 @@
   <nav-bar type="secondary" title="会员" bind:back="back" bind:home="home" />
   <view class="hf-stack">
     <view class="now">
-      <vip-card plain image="/assets/design/icon3d-gem.webp">
+      <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+      <vip-card plain>
         <text class="hf-foot hf-on2">当前档位</text>
-        <text class="hf-display hf-on hf-mt2">{{current ? current.name : (guest ? '登录后查看' : (expiredText || '未开通'))}}</text>
-        <view class="hf-row hf-gap2 hf-mt3">
+        <text class="tier-name">{{current ? current.name : (guest ? '登录后查看' : (expiredText || '未开通'))}}</text>
+        <view class="tags">
           <xl-tag tone="vip" label="按次查看" />
           <xl-tag tone="vip" label="按次下载" />
           <xl-tag tone="vip" label="30 天" />

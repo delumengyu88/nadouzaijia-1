@@ -9,7 +9,10 @@
         <text class="hf-lg">{{name}}</text>
         <view class="hf-row hf-gap2 hf-mt2" bindtap="copyId">
           <text class="hf-foot">ID {{uid}}</text>
-          <xl-tag size="sm" tone="mute" label="复制" />
+          <view class="copy">
+            <xl-icon name="copy" size="sm" tone="tertiary" />
+            <text>复制</text>
+          </view>
         </view>
       </view>
       <view class="hf-g" wx:else>
@@ -17,33 +20,43 @@
         <view class="hf-mt3"><xl-button size="small" label="微信登录" bind:tap="login" /></view>
       </view>
     </view>
-    <view class="member" wx:if="{{!guest && member.active}}" bindtap="openMember">
-      <vip-card plain image="/assets/design/icon3d-gem.webp">
-        <view class="hf-row hf-sp">
-          <text class="hf-sm hf-on">{{member.title}}</text>
-          <xl-button type="white" size="small" label="{{member.action}}" />
+    <view class="member" wx:if="{{!guest}}" bindtap="openMember">
+      <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+      <view class="vip">
+        <view class="head">
+          <view class="name">
+            <xl-icon name="gem" size="sm" tone="vip" />
+            <text>{{member.title}}</text>
+          </view>
+          <view class="pill">{{member.action}}</view>
         </view>
-        <view class="metrics">
-          <view class="metric">
-            <view><text class="hf-num hf-on">{{member.views}}</text><text class="unit">次</text></view>
-            <text class="hf-foot hf-on2">剩余查看</text>
+        <view class="gstrip" wx:if="{{member.active}}">
+          <view class="cell">
+            <view class="fig"><text class="count">{{member.views}}</text><text class="unit">次</text></view>
+            <text class="lab">剩余查看</text>
           </view>
-          <view class="metric">
-            <view><text class="hf-num hf-on">{{member.downs}}</text><text class="unit">次</text></view>
-            <text class="hf-foot hf-on2">剩余下载</text>
+          <view class="cell">
+            <view class="fig"><text class="count">{{member.downs}}</text><text class="unit">次</text></view>
+            <text class="lab">剩余下载</text>
           </view>
-          <view class="metric">
-            <text class="expire hf-on">{{member.expire}}</text>
-            <text class="hf-foot hf-on2">到期</text>
+          <view class="cell date">
+            <text class="when">{{member.expire}}</text>
+            <text class="lab">到期</text>
           </view>
         </view>
-      </vip-card>
-    </view>
-    <view class="member" wx:elif="{{!guest}}" bindtap="openMember">
-      <vip-card state="inactive" title="{{member.title}}" metric="" unit="" caption="{{member.sub}}" image="/assets/design/icon3d-gem.webp" />
+        <text class="sub" wx:else>{{member.sub}}</text>
+      </view>
     </view>
     <view class="hf-card menu">
-      <list-row wx:for="{{rows}}" wx:key="url" type="nav" title="{{item.name}}" showValue="{{!!item.extra}}" value="{{item.extra}}" data-url="{{item.url}}" bind:tap="open" />
+      <view class="li" wx:for="{{rows}}" wx:key="url" data-url="{{item.url}}" bindtap="open">
+        <view class="ico"><xl-icon name="{{item.icon}}" size="sm" tone="brand" /></view>
+        <text class="li-name">{{item.name}}</text>
+        <view class="n" wx:if="{{item.value !== ''}}">
+          <text class="num">{{item.value}}</text>
+          <text class="hf-foot">{{item.unit}}</text>
+        </view>
+        <xl-icon name="right" size="sm" tone="placeholder" />
+      </view>
     </view>
     <view class="logout shot-logout" wx:if="{{develop && !guest}}" bindtap="logout">退出测试身份</view>
     <view class="docs">

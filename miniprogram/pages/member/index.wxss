@@ -1,7 +1,10 @@
 @import "../../styles/hifi-page.wxss";
 
 .now, .tiers, .rules, .banner, .agree { position: relative; z-index: 1; }
-.now { margin-top: var(--space-3); }
+.now { position: relative; margin-top: var(--space-8); overflow: visible; }
+.gem { position: absolute; right: var(--space-4); top: calc(var(--space-5) - var(--size-illust-md)); width: var(--size-illust-md); height: var(--size-illust-md); z-index: 3; pointer-events: none; }
+.tier-name { display: block; margin-top: var(--space-2); font-size: var(--font-size-display); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); color: var(--color-text-on-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: var(--size-illust-sm); }
+.tags { display: flex; flex-wrap: nowrap; gap: var(--space-2); margin-top: var(--space-3); }
 .tiers { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-4); }
 .rules { margin-top: var(--space-4); }
 .banner { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-warning-subtle); color: var(--color-warning-default); font-size: var(--font-size-footnote); }
