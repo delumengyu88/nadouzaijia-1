@@ -25,6 +25,8 @@ jobs:
       DATABASE_URL: postgresql+psycopg://nadou:nadou_dev_password@localhost:5432/nadou
     steps:
       - uses: actions/checkout@v4
+      - name: systemd units
+        run: sh scripts/check-systemd-units.sh
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

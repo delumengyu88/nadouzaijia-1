@@ -1,9 +1,9 @@
 [Unit]
 Description=nadou v3 W3 import (片名平台矩阵 incremental; no frame copy)
 After=docker.service
+OnFailure=nadou-alert@%n
 
 [Service]
 Type=oneshot
 WorkingDirectory=/home/nadou/nadouzaijia-deploy
 ExecStart=/usr/bin/docker compose -p nadou -f compose.prod.yml --env-file /home/nadou/nadouzaijia-deploy/.env.prod run --rm --no-deps -T --entrypoint python api -m nadou v3-w3-import --no-frames
-OnFailure=nadou-alert@%n.service
