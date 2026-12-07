@@ -6,6 +6,7 @@ Component({
     unit: { type: String, value: '次查看' },
     caption: { type: String, value: '' },
     plain: { type: Boolean, value: false },
+    compact: { type: Boolean, value: false },
     image: { type: String, value: '' }
   }
 })

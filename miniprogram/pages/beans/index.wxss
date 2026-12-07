@@ -1,7 +1,7 @@
 @import "../../styles/hifi-page.wxss";
 
 .beans { min-height: 100vh; display: flex; flex-direction: column; background: var(--color-bg-page); }
-.bal { position: relative; z-index: 1; margin: var(--space-3) var(--space-page-x) 0; }
+.bal { position: relative; z-index: 2; margin: var(--space-5) var(--space-page-x) 0; overflow: visible; }
 .acts { display: flex; justify-content: flex-start; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
 .panel { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; margin-top: var(--space-5); background: var(--color-bg-surface); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-3); padding: var(--space-5) var(--space-page-x) calc(var(--space-7) + env(safe-area-inset-bottom)); box-sizing: border-box; }
 .utabs { display: flex; gap: var(--space-5); }

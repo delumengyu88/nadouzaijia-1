@@ -53,6 +53,8 @@ page { background: var(--color-bg-page); color: var(--color-text-secondary); }
 .paybar { position: fixed; left: 0; right: 0; bottom: 0; height: auto; background: var(--color-bg-surface); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-2); display: flex; flex-direction: column; align-items: stretch; padding: var(--space-4) var(--space-page-x) calc(var(--space-4) + env(safe-area-inset-bottom)); gap: var(--space-3); z-index: 20; box-sizing: border-box; }
 .paybar.above-tab { bottom: calc(var(--size-tabbar) + env(safe-area-inset-bottom)); }
 .paybar .go { width: 100%; flex: none; }
+.paybar.gem-bar { left: var(--space-page-x); right: var(--space-page-x); flex-direction: row; align-items: center; height: var(--size-row); padding: 0 var(--space-3) 0 var(--space-5); border-radius: var(--radius-md); bottom: calc(var(--size-tabbar) + var(--size-tabbar-fab-rise) + var(--space-3) + env(safe-area-inset-bottom)); }
+.paybar.gem-bar .go { width: auto; flex: none; }
 .hf-dock { display: flex; gap: var(--space-3); padding: var(--space-4) var(--space-page-x) calc(var(--space-7) + env(safe-area-inset-bottom)); }
 .hf-dock > view { flex: 1; }
 .hf-safe { height: var(--space-8); padding-bottom: env(safe-area-inset-bottom); box-sizing: content-box; }

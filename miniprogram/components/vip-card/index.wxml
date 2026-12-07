@@ -1,17 +1,19 @@
-<view class="token-host card state-{{state}} {{image ? 'has-gem' : ''}}">
-  <view class="ring"></view>
-  <view class="ring sm"></view>
+<view class="token-host wrap {{image ? 'has-gem' : ''}} {{compact ? 'compact' : ''}}">
+  <view class="card state-{{state}}">
+    <view class="ring"></view>
+    <view class="ring sm"></view>
+    <slot />
+    <block wx:if="{{!plain}}">
+      <view class="top"><text class="title">{{title}}</text><xl-icon name="gem" tone="vip" /></view>
+      <block wx:if="{{state === 'loading'}}"><view class="sk"></view></block>
+      <block wx:elif="{{state === 'active'}}">
+        <view class="metric"><text class="num">{{metric}}</text><text class="unit">{{unit}}</text></view>
+        <text class="cap">{{caption}}</text>
+      </block>
+      <block wx:else>
+        <text class="cap">{{caption || '开通后可查看付费平台'}}</text>
+      </block>
+    </block>
+  </view>
   <image wx:if="{{image}}" class="gem" src="{{image}}" mode="aspectFit" />
-  <slot />
-  <block wx:if="{{!plain}}">
-    <view class="top"><text class="title">{{title}}</text><xl-icon name="gem" tone="vip" /></view>
-    <block wx:if="{{state === 'loading'}}"><view class="sk"></view></block>
-    <block wx:elif="{{state === 'active'}}">
-      <view class="metric"><text class="num">{{metric}}</text><text class="unit">{{unit}}</text></view>
-      <text class="cap">{{caption}}</text>
-    </block>
-    <block wx:else>
-      <text class="cap">{{caption || '开通后可查看付费平台'}}</text>
-    </block>
-  </block>
 </view>

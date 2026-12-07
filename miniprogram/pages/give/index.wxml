@@ -4,10 +4,10 @@
   <view class="hf-stack" wx:if="{{!made}}">
     <view class="banner" wx:if="{{frozen}}" bindtap="service">账户因退款冻结，请联系客服</view>
     <view class="strip">
-      <vip-card plain>
-        <view class="hf-row hf-sp">
+      <vip-card plain compact="{{true}}">
+        <view class="hf-row hf-sp strip-in">
           <text class="hf-on2">可送余额</text>
-          <view><text class="hf-num hf-on">{{recharge}}</text><text class="hf-on2"> 灵石</text></view>
+          <view class="hf-row hf-gap2"><text class="strip-num">{{recharge}}</text><text class="hf-on2">灵石</text></view>
         </view>
       </vip-card>
     </view>
@@ -15,7 +15,7 @@
       <text class="lb">对方 ID</text>
       <view class="in {{toName ? 'ok' : ''}}">
         <input class="hf-g" placeholder="SENH 开头" value="{{toId}}" maxlength="16" bindinput="onId" bindblur="lookup" />
-        <xl-tag wx:if="{{toName}}" size="sm" tone="success" label="{{toName}}" />
+        <view class="mark" wx:if="{{toName}}"><xl-icon name="check" size="sm" tone="success" /><text>{{toName}}</text></view>
       </view>
       <text class="err" wx:if="{{idErr}}">{{idErr}}</text>
       <text class="lb">赠送数量</text>
@@ -28,10 +28,10 @@
         </view>
       </view>
       <text class="err" wx:if="{{amountErr}}">{{amountErr}}</text>
-      <view class="notice">只有这个 ID 能领。24 小时没领，灵石自动退回给你。</view>
+      <view class="notice"><xl-icon name="clock" size="sm" tone="warning" /><text>只有这个 ID 能领。24 小时没领，灵石自动退回给你。</text></view>
     </view>
-    <view class="go">
-      <xl-button fill="{{true}}" label="{{busy ? '生成中' : '生成红包，发给对方'}}" state="{{busy || frozen ? 'disabled' : 'default'}}" bind:tap="make" />
+    <view class="go dock">
+      <xl-button fill="{{true}}" showIcon="{{true}}" icon="gift" label="{{busy ? '生成中' : '生成红包，发给对方'}}" state="{{busy || frozen ? 'disabled' : 'default'}}" bind:tap="make" />
     </view>
   </view>
   <view class="hf-stack" wx:else>

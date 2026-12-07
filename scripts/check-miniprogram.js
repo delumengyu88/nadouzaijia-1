@@ -603,7 +603,7 @@ var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
 var login = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8')
 if (login.indexOf('微信一键登录') === -1 || login.indexOf('用户协议') === -1) fail('login copy')
 var shop = fs.readFileSync(path.join(root, 'pages/shop/body.wxml'), 'utf8')
-if (shop.indexOf('立即支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
+if (shop.indexOf('微信支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
 if (shop.indexOf('豆') !== -1 || shop.indexOf('申请退还') !== -1 || shop.indexOf('不过期') !== -1) {
   fail('shop must sell 灵石 and must not offer an unused-gem refund')
 }
