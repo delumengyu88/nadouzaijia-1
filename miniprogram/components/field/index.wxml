@@ -1,4 +1,4 @@
-<view class="token-host field">
+<view class="token-host field {{layout === 'row' ? 'row' : ''}}">
   <text wx:if="{{label}}" class="label">{{label}}</text>
   <view class="box state-{{state}}">
     <input wx:if="{{state !== 'maskedPrefill'}}" class="input" type="number" maxlength="{{maxlength}}"

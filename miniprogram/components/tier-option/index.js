@@ -5,7 +5,8 @@ Component({
     price: { type: String, value: '¥999' },
     caption: { type: String, value: '' },
     tone: { type: String, value: 'brand' },
-    mark: { type: String, value: '' }
+    mark: { type: String, value: '' },
+    layout: { type: String, value: '' }
   },
   methods: { onTap: function () { if (this.data.state !== 'disabled') this.triggerEvent('tap') } }
 })

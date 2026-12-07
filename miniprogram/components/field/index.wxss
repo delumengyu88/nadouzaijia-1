@@ -11,3 +11,7 @@
 .edit{color:var(--color-brand-primary);font-size:var(--font-size-body);font-weight:var(--font-weight-bold);}
 .helper{font-size:var(--font-size-footnote);color:var(--color-text-tertiary);}
 .helper.bad{color:var(--color-danger-default);}
+.field.row{flex-direction:row;align-items:center;justify-content:space-between;min-height:88rpx;gap:var(--space-3);}
+.field.row .label{font-weight:var(--font-weight-regular);color:var(--color-text-secondary);}
+.field.row .box{flex:1;height:auto;min-height:0;padding:0;border-radius:0;background:transparent;justify-content:flex-end;gap:var(--space-3);}
+.field.row .input,.field.row .masked{flex:none;text-align:right;font-size:var(--font-size-body);}

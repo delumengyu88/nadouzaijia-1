@@ -4,6 +4,7 @@ Component({
     label: { type: String, value: '' },
     value: { type: String, value: '' },
     placeholder: { type: String, value: '请输入联系手机号' },
+    layout: { type: String, value: '' },
     helper: { type: String, value: '' },
     showHelper: { type: Boolean, value: false },
     maxlength: { type: Number, value: 11 }

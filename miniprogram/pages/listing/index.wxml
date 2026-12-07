@@ -12,15 +12,18 @@
       </view>
       <view class="hf-row hf-sp hf-mt2">
         <text class="hf-copy">{{program}}</text>
-        <text class="hf-foot" wx:if="{{firstSeen}}">首次 {{firstSeen}}　最近 {{lastSeen || firstSeen}}</text>
+        <text class="hf-foot dates" wx:if="{{firstSeen}}">首次 {{firstSeen}}　最近 {{lastSeen || firstSeen}}</text>
       </view>
     </view>
-    <view class="hf-card shot" bindtap="preview">
-      <image wx:if="{{shot}}" class="pic" src="{{shot}}" mode="widthFix" />
-      <image wx:else class="pic ph" src="/assets/design/shot-tv.png" mode="aspectFill" />
-      <view class="zoom"><xl-icon name="zoom" size="sm" tone="onDark" /></view>
-      <text class="hf-foot" wx:if="{{!shot}}">{{shotHint}}</text>
+    <view class="shot-card">
+      <block wx:if="{{shotState === 'ready' && shot}}">
+        <image class="shot-pic" src="{{shot}}" mode="widthFix" binderror="onShotError" bindtap="preview" />
+        <view class="zoom" catchtap="preview"><xl-icon name="zoom" size="sm" tone="brand" /></view>
+      </block>
+      <view wx:elif="{{shotState === 'loading'}}" class="shot-hold">截图加载中</view>
+      <view wx:else class="shot-hold">暂无截图</view>
     </view>
+    <text class="shot-note" wx:if="{{shotState !== 'ready'}}">{{shotHint}}</text>
     <service-card type="source" title="获取来源" price="{{unitPrice}}" rule="{{'视频提供方来源。微信支付，第 2 条起每条。' + sourceRule}}">
       <view class="sib" wx:for="{{siblings}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="pickSibling">
         <view class="tick {{item.on ? 'on' : ''}}"></view>
@@ -32,18 +35,18 @@
     </service-card>
     <service-card type="evidence" state="{{phoneErr ? 'error' : 'default'}}" title="委托取证" rule="{{'取证失败扣 ' + failFee + '，其余原路退回。'}}" error="{{phoneErr}}">
       <view class="tiers">
-        <tier-option wx:for="{{tiers}}" wx:key="id" name="{{item.name}}" price="{{item.price}}" state="{{item.on ? 'selected' : 'default'}}" data-id="{{item.id}}" bind:tap="pickTier" />
+        <tier-option wx:for="{{tiers}}" wx:key="id" layout="inline" name="{{item.name}}" price="{{item.price}}" state="{{item.on ? 'selected' : 'default'}}" data-id="{{item.id}}" bind:tap="pickTier" />
       </view>
       <xl-button wx:if="{{evidenceOrder}}" type="outline" fill="{{true}}" label="查看进度" bind:tap="payEvidence" />
       <xl-button wx:else fill="{{true}}" label="{{'委托 ' + evidencePrice}}" bind:tap="payEvidence" />
     </service-card>
     <view class="hf-card contact">
-      <xl-field label="联系手机号" state="{{phoneState}}" value="{{phone}}" showHelper="{{phoneState === 'error'}}" helper="{{phoneErr}}" bind:input="onPhone" bind:edit="onPhoneEdit" />
+      <xl-field layout="row" label="联系手机号" state="{{phoneState}}" value="{{phone}}" showHelper="{{phoneState === 'error'}}" helper="{{phoneErr}}" bind:input="onPhone" bind:edit="onPhoneEdit" />
       <view class="wechat">
-        <text class="hf-copy">微信号（选填）</text>
-        <input class="wechat-in" placeholder="选填" value="{{wechat}}" bindinput="onWechat" />
-        <text class="err" wx:if="{{wechatErr}}">{{wechatErr}}</text>
+        <text class="k">微信号（选填）</text>
+        <input class="wechat-in" placeholder="选填" placeholder-class="ph" value="{{wechat}}" bindinput="onWechat" />
       </view>
+      <text class="err" wx:if="{{wechatErr}}">{{wechatErr}}</text>
     </view>
     <view class="agree" bindtap="toggleAgree">
       <view class="tick {{agreed ? 'on' : ''}}"></view>

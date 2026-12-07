@@ -1,4 +1,4 @@
-<view class="token-host opt state-{{state}} tone-{{tone}}" bindtap="onTap">
+<view class="token-host opt state-{{state}} tone-{{tone}} layout-{{layout}}" bindtap="onTap">
   <view wx:if="{{mark === 'radio'}}" class="radio {{state === 'selected' ? 'on' : ''}}"></view>
   <view class="main">
     <text class="name">{{name}}</text>

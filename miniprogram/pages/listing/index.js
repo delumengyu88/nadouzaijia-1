@@ -36,8 +36,8 @@ Page({
     lastSeen: '',
     fuzzy: false,
     shot: '',
-    shotLoading: false,
-    shotHint: '截图原图 · 点开可放大',
+    shotState: 'empty',
+    shotHint: '截图补充中',
     sourceLabel: '¥199 获取',
     evidenceLabel: '¥499 起',
     unitPrice: '¥199',
@@ -154,23 +154,30 @@ Page({
         online: !row.delisted,
         firstSeen: (row.first_seen_on || '').slice(0, 10),
         lastSeen: (row.last_seen_on || '').slice(0, 10),
-        shotLoading: !!row.image_url,
-        shotHint: pending ? '截图补充中' : '截图原图 · 点开可放大'
+        shot: '',
+        shotState: row.image_url ? 'loading' : 'empty',
+        shotHint: row.image_url ? '截图原图 · 点开可放大' : (pending ? '截图补充中' : '截图原图 · 点开可放大')
       })
       self.labels()
       self.prepareBuy()
       if (row.image_url) {
         media.download(row.image_url).then(function (path) {
-          self.setData({ shot: path || '', shotLoading: false })
-        }, function () { self.setData({ shotLoading: false }) })
+          if (!path) self.setData({ shot: '', shotState: 'empty', shotHint: '截图补充中' })
+          else self.setData({ shot: path, shotState: 'ready' })
+        }, function () {
+          self.setData({ shot: '', shotState: 'empty', shotHint: '截图补充中' })
+        })
       }
     }, function (error) {
       self.setData({ ready: false, error: view.messageOf(error) })
     })
   },
   preview: function () {
-    if (!this.data.shot) return
+    if (this.data.shotState !== 'ready' || !this.data.shot) return
     wx.previewImage({ urls: [this.data.shot] })
+  },
+  onShotError: function () {
+    this.setData({ shot: '', shotState: 'empty', shotHint: '截图补充中' })
   },
   // 同一次检索里、同一平台、已解锁的其他节目，可以一起买来源（第 2 条起每条 ¥99.5）
   findSiblings: function () {
