@@ -4,7 +4,8 @@
     "vip-card": "/components/vip-card/index",
     "list-row": "/components/list-row/index",
     "xl-button": "/components/button/index",
-    "xl-icon": "/components/icon/index"
+    "xl-icon": "/components/icon/index",
+    "xl-tag": "/components/tag/index"
   },
   "enablePullDownRefresh": true
 }

@@ -3,7 +3,7 @@
     <view class="handle" wx:if="{{showHandle}}"></view>
     <view class="head">
       <text class="title">{{title}}</text>
-      <text class="x" bindtap="close">×</text>
+      <view class="x" bindtap="close"><xl-icon name="close" size="sm" tone="tertiary" /></view>
     </view>
     <text wx:if="{{state === 'error'}}" class="err">加载失败</text>
     <view wx:if="{{state === 'loading'}}" class="sk"></view>

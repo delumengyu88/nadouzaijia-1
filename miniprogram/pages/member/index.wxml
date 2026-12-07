@@ -1,45 +1,50 @@
-<nav-bar type="secondary" title="会员" bind:back="back" bind:home="home" />
-<vip-card state="{{current ? 'active' : 'inactive'}}" title="{{current ? current.name + '会员' : (guest ? '登录后查看' : (expiredText || '未开通'))}}" metric="{{current.view || ''}}" unit="次查看" caption="{{current ? (current.expire + ' 到期 · 剩余下载 ' + current.down + ' 次') : '开通后 30 天内按次查看和下载报告'}}" />
-<view class="banner" wx:if="{{frozen}}" bindtap="service">
-  <view>账户因退款冻结，请联系客服</view>
-  <view class="banner-go">联系客服</view>
-</view>
-<view wx:for="{{tiers}}" wx:key="id">
-  <tier-option name="{{item.name}}" price="{{item.price}}" caption="{{item.off ? '已下架档位到期后不可续费' : (item.days + ' 天 · 查看 ' + item.view + ' 次 · 下载 ' + item.down + ' 次')}}" state="{{item.state === 'on' ? 'selected' : (item.state === 'dis' ? 'disabled' : 'default')}}" data-id="{{item.id}}" bind:tap="choose" />
-</view>
-<view class="pad">
-  <view class="note" style="background: #fff;">
-    <view class="rule">查看和下载分开计次，同一报告在有效期内重复看不扣次数</view>
-    <view class="rule">升级按新档全价付款，原剩余天数和次数作废，从今天起算 30 天</view>
-    <view class="rule">已下架档位到期后不可续费，只能购买当前在售档位</view>
-    <view class="rule">续同一档：次数叠加，到期日往后延 30 天</view>
-    <view class="rule">不支持降档；不自动续费，到期前会提醒你</view>
-  </view>
-</view>
-<view class="agree" bindtap="toggleAgree">
-  <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
-  <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
-</view>
-<view class="dock-space"></view>
-<view class="paybar">
-  <view class="pay-l">
-    <text class="pay-sub">{{paySub}}</text>
-    <text class="pay-main">{{payMain}}</text>
-  </view>
-  <view class="pay-go {{paying || !picked || frozen || !agreed ? 'dis' : ''}}" bindtap="pay">{{paying ? '支付中' : '立即支付'}}</view>
-</view>
-<view class="sheet-mask" wx:if="{{sheet === 'upgrade'}}" bindtap="closeSheet">
-  <view class="sheet" catchtap="noop">
-    <view class="sheet-close" bindtap="closeSheet">×</view>
-    <view class="sheet-title">确认升级</view>
-    <view class="small mb">升级按新档全价付款，点确认后再付款。</view>
-    <view class="qcard">
-      <view class="kv"><text class="k">当前档位</text><text class="strong">{{current.name}}会员</text></view>
-      <view class="kv"><text class="k">原剩余</text><text class="strong">{{daysLeft}} 天、查看 {{current.view}} 次、下载 {{current.down}} 次</text></view>
-      <view class="small" style="padding: 0 0 12rpx; color: #6B6B6B;">原{{current.name}}会员剩余 {{daysLeft}} 天、查看 {{current.view}} 次、下载 {{current.down}} 次将作废，{{upName}}会员从今天起算 {{upDays}} 天。</view>
-      <view class="kv"><text class="k">升级为</text><text class="strong">{{upName}}会员 · {{upDays}} 天</text></view>
-      <view class="kv"><text class="k">应付</text><text class="strong">{{upPrice}}</text></view>
+<view class="hf-page">
+  <view class="hf-wash vip"></view>
+  <nav-bar type="secondary" title="会员" bind:back="back" bind:home="home" />
+  <view class="hf-stack">
+    <view class="now">
+      <vip-card plain image="/assets/design/icon3d-gem.webp">
+        <text class="hf-foot hf-on2">当前档位</text>
+        <text class="hf-display hf-on hf-mt2">{{current ? current.name : (guest ? '登录后查看' : (expiredText || '未开通'))}}</text>
+        <view class="hf-row hf-gap2 hf-mt3">
+          <xl-tag tone="vip" label="按次查看" />
+          <xl-tag tone="vip" label="按次下载" />
+          <xl-tag tone="vip" label="30 天" />
+        </view>
+      </vip-card>
     </view>
-    <view class="btn" style="margin-top: 12rpx;" bindtap="doPay">确认并付款</view>
+    <view class="banner" wx:if="{{frozen}}" bindtap="service">账户因退款冻结，请联系客服</view>
+    <view class="tiers">
+      <tier-option wx:for="{{tiers}}" wx:key="id" tone="vip" mark="radio" name="{{item.name}}" price="{{item.price}}" caption="{{item.off ? '已下架档位到期后不可续费' : (item.days + ' 天 · 查看 ' + item.view + ' 次 · 下载 ' + item.down + ' 次')}}" state="{{item.state === 'on' ? 'selected' : (item.state === 'dis' ? 'disabled' : 'default')}}" data-id="{{item.id}}" bind:tap="choose" />
+    </view>
+    <view class="hf-card pad-m rules">
+      <view class="hf-rule">查看和下载分开计次，同一报告在有效期内重复看不扣次数</view>
+      <view class="hf-rule">升级按新档全价付款，原剩余天数和次数作废，从今天起算 30 天</view>
+      <view class="hf-rule">已下架档位到期后不可续费，只能购买当前在售档位</view>
+      <view class="hf-rule">续同一档：次数叠加，到期日往后延 30 天</view>
+      <view class="hf-rule">不支持降档；不自动续费，到期前会提醒你</view>
+    </view>
+    <view class="agree" bindtap="toggleAgree">
+      <view class="tick {{agreed ? 'on' : ''}}"></view>
+      <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
+    </view>
   </view>
+  <view class="dock-space"></view>
+  <view class="paybar">
+    <view class="hf-g">
+      <text class="hf-foot">{{paySub}}</text>
+      <text class="hf-sm">{{payMain}}</text>
+    </view>
+    <view class="go">
+      <xl-button fill="{{true}}" label="{{paying ? '支付中' : '立即支付'}}" state="{{paying || !picked || frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="pay" />
+    </view>
+  </view>
+  <bottom-sheet show="{{sheet === 'upgrade'}}" title="确认升级" showHandle="{{false}}" bind:close="closeSheet">
+    <text class="hf-copy">升级按新档全价付款，点确认后再付款。原剩余天数和次数作废。</text>
+    <view class="hf-kv"><text class="k">当前档位</text><text class="v">{{current.name}}会员</text></view>
+    <view class="hf-kv"><text class="k">原剩余</text><text class="v">{{daysLeft}} 天、查看 {{current.view}} 次、下载 {{current.down}} 次</text></view>
+    <view class="hf-kv"><text class="k">升级为</text><text class="v">{{upName}}会员 · {{upDays}} 天</text></view>
+    <view class="hf-kv"><text class="k">应付</text><text class="v">{{upPrice}}</text></view>
+    <view class="hf-mt4"><xl-button fill="{{true}}" label="确认并付款" bind:tap="doPay" /></view>
+  </bottom-sheet>
 </view>

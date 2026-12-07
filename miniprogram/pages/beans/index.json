@@ -1,6 +1,9 @@
 {
   "usingComponents": {
-    "nav-back-home": "/components/nav-back-home/index"
+    "nav-bar": "/components/nav-bar/index",
+    "vip-card": "/components/vip-card/index",
+    "xl-button": "/components/button/index",
+    "xl-icon": "/components/icon/index"
   },
   "enablePullDownRefresh": true
 }

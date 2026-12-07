@@ -1,51 +1,63 @@
-<view class="banner" wx:if="{{frozen}}" bindtap="service">
-  <view>账户因退款冻结，请联系客服</view>
-  <view class="banner-go">联系客服</view>
-</view>
-<view class="bal" wx:if="{{tab}}">
-  <image class="bal-star" src="/assets/star.png" mode="aspectFit" />
-  <image class="bal-spark" src="/assets/spark.png" mode="aspectFit" />
-  <view class="small">当前余额</view>
-  <view wx:if="{{guest}}" class="bal-guest">登录后查看</view>
-  <view wx:else><text class="bal-num">{{balanceText}}</text> 灵石</view>
-  <view class="small" wx:if="{{!guest && splitText}}" style="margin-top: 8rpx;">{{splitText}}</view>
-  <view class="row" style="margin-top: 24rpx;" wx:if="{{guest}}"><button class="btn ice sm" style="width: 200rpx;" bindtap="login">微信登录</button></view>
-  <view class="row" style="margin-top: 24rpx;" wx:else>
-    <button class="btn ice sm" style="width: 160rpx;" bindtap="openLedger">明细</button>
-    <button class="btn sm" style="width: 180rpx; margin-left: 16rpx; background: #fff; color: #0A7F96; box-shadow: none;" bindtap="openGive">送灵石</button>
+<view class="hf-page shop">
+  <view class="hf-wash vip"></view>
+  <view class="banner" wx:if="{{frozen}}" bindtap="service">账户因退款冻结，请联系客服</view>
+  <view class="bal" wx:if="{{tab}}">
+    <vip-card plain image="/assets/design/icon3d-gem.webp">
+      <text class="hf-foot hf-on2">当前余额</text>
+      <view class="hf-row hf-gap2 hf-mt2" wx:if="{{!guest}}">
+        <text class="hf-num hf-on">{{balanceText}}</text>
+        <text class="hf-on2">灵石</text>
+      </view>
+      <view class="hf-on hf-mt2" wx:else>登录后查看</view>
+      <text class="hf-foot hf-on2" wx:if="{{!guest && splitText}}">{{splitText}}</text>
+      <view class="hf-row hf-gap3 hf-mt4" wx:if="{{guest}}">
+        <xl-button type="glass" size="small" label="微信登录" bind:tap="login" />
+      </view>
+      <view class="hf-row hf-gap3 hf-mt4" wx:else>
+        <xl-button type="glass" size="small" label="明细" bind:tap="openLedger" />
+        <xl-button type="glass" size="small" label="送灵石" bind:tap="openGive" />
+      </view>
+    </vip-card>
   </view>
-  <image class="bal-gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
-</view>
-<view class="sec-hd"><text class="t">灵石</text><text class="small">1 灵石 = {{gemPrice}}，解锁 1 个节目</text></view>
-<view class="pk on">
-  <view>
-    <view><text class="pk-num">灵石</text></view>
+  <view class="hf-sec"><text class="h">灵石</text></view>
+  <view class="hf-card pad-m gem-row">
+    <view class="ico"><xl-icon name="gem" tone="vip" /></view>
+    <view class="hf-g">
+      <text class="hf-sm">灵石</text>
+      <text class="hf-foot">1 灵石 = {{gemPrice}} · 解锁 1 个节目</text>
+    </view>
+    <view class="stepper">
+      <text class="s {{qty <= 1 ? 'dis' : ''}}" bindtap="minus">−</text>
+      <text class="n">{{qty}}</text>
+      <text class="s" bindtap="plus">+</text>
+    </view>
   </view>
-  <view class="row">
-    <view class="stepper"><text class="st-b" bindtap="minus">−</text><text class="st-n">{{qty}}</text><text class="st-b" bindtap="plus">+</text></view>
-    <view class="chip line">{{qtyPrice}}</view>
+  <view class="hf-sec" wx:if="{{tab && tiers.length}}">
+    <text class="h">会员</text>
+    <text class="a">30 天 · 按次查看和下载</text>
   </view>
-</view>
-<view class="sec-hd" wx:if="{{tab && tiers.length}}"><text class="t">会员</text><text class="small">30 天 · 按次查看和下载</text></view>
-<view class="pk" wx:if="{{tab}}" wx:for="{{tiers}}" wx:key="id" data-id="{{item.id}}" bindtap="openMember">
-  <view>
-    <view><text class="pk-num">{{item.name}}</text></view>
-    <view class="small">{{item.days}} 天 · 查看 {{item.view}} 次 · 下载 {{item.down}} 次</view>
+  <view class="hf-card list" wx:if="{{tab}}">
+    <view class="tier" wx:for="{{tiers}}" wx:key="id" data-id="{{item.id}}" bindtap="openMember">
+      <view class="ico"><xl-icon name="gem" tone="vip" /></view>
+      <view class="hf-g">
+        <text class="hf-sm">{{item.name}}</text>
+        <text class="hf-foot">{{item.days}} 天 · 查看 {{item.view}} 次 · 下载 {{item.down}} 次</text>
+      </view>
+      <xl-button size="small" soft="{{true}}" type="secondary" label="{{item.price}}" />
+    </view>
   </view>
-  <view class="row">
-    <view class="chip line">{{item.price}}</view>
-    <text class="chev" style="margin-left: 12rpx;">›</text>
+  <view class="agree" bindtap="toggleAgree">
+    <view class="tick {{agreed ? 'on' : ''}}"></view>
+    <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
   </view>
-</view>
-<view class="agree" bindtap="toggleAgree">
-  <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
-  <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
-</view>
-<view class="dock-space {{tab ? 'tab' : ''}}"></view>
-<view class="paybar {{tab ? 'above-tab' : ''}}">
-  <view class="pay-l">
-    <text class="pay-sub">已选</text>
-    <text class="pay-main">{{selectedTitle}}</text>
+  <view class="dock-space {{tab ? 'tab' : ''}}"></view>
+  <view class="paybar {{tab ? 'above-tab' : ''}}">
+    <view class="hf-g">
+      <text class="hf-foot">已选</text>
+      <text class="hf-sm">{{selectedTitle}}</text>
+    </view>
+    <view class="go">
+      <xl-button fill="{{true}}" label="{{paying ? '支付中' : '立即支付'}}" state="{{paying || frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="pay" />
+    </view>
   </view>
-  <view class="pay-go {{paying || frozen || !agreed ? 'dis' : ''}}" bindtap="pay">{{paying ? '支付中' : '立即支付'}}</view>
 </view>

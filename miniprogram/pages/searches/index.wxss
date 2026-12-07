@@ -1,19 +1,5 @@
-@import "../../styles/tokens.wxss";
+@import "../../styles/hifi-page.wxss";
 
-.pad { padding: var(--space-4) var(--space-page-x); display: flex; flex-direction: column; gap: var(--space-4); }
-.filters { display: flex; align-items: center; gap: var(--space-3); }
-.grow { flex: 1; display: flex; gap: var(--space-3); }
-.day { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
-.card {
-  background: var(--color-bg-surface);
-  border-radius: var(--radius-md);
-  padding: var(--space-4);
-  box-shadow: var(--shadow-1);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-.head { display: flex; align-items: center; gap: var(--space-3); }
-.title { flex: 1; color: var(--color-text-primary); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); }
-.meta { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
-.link { color: var(--color-brand-primary); font-size: var(--font-size-footnote); }
+.filt { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.hf-day, .hf-lcard { position: relative; z-index: 1; }
+.more { display: block; margin-top: var(--space-3); font-size: var(--font-size-footnote); }

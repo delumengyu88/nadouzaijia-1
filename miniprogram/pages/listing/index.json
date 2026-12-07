@@ -5,6 +5,8 @@
     "tier-option": "/components/tier-option/index",
     "xl-field": "/components/field/index",
     "xl-button": "/components/button/index",
-    "empty-state": "/components/empty-state/index"
+    "empty-state": "/components/empty-state/index",
+    "xl-tag": "/components/tag/index",
+    "xl-icon": "/components/icon/index"
   }
 }

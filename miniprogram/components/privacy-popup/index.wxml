@@ -1,7 +1,8 @@
 <view wx:if="{{show}}" class="token-host mask" catchtouchmove="noop">
   <view class="panel">
     <image class="art" src="/assets/design/icon3d-evidence.webp" mode="aspectFit" />
-    <text class="title">用户隐私保护提示</text>
+    <text class="title">用户隐私</text>
+    <text class="title">保护提示</text>
     <view class="desc">使用上传表格、保存图片等功能前，请先阅读并同意<text class="link" bindtap="openContract">《小律飞刀隐私保护指引》</text>。</view>
     <view class="actions">
       <xl-button class="half" fill="{{true}}" soft="{{true}}" type="secondary" label="拒绝" bind:tap="onDisagree" />

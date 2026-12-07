@@ -1,6 +1,7 @@
 @import "../../styles/token-host.wxss";
 
-.card{border-radius:var(--radius-lg);padding:var(--space-6);background:var(--gradient-vip);box-shadow:var(--shadow-2);color:var(--color-text-on-dark);}
+.card{position:relative;overflow:visible;border-radius:var(--radius-lg);padding:var(--space-5);background:var(--gradient-vip);box-shadow:var(--shadow-2);color:var(--color-text-on-dark);}
+.gem{position:absolute;right:var(--space-2);top:calc(var(--size-illust-sm) * -1);width:var(--size-illust-md);height:var(--size-illust-md);}
 .top{display:flex;align-items:center;justify-content:space-between;}
 .title{font-size:var(--font-size-title);font-weight:var(--font-weight-bold);}
 .metric{display:flex;align-items:baseline;gap:var(--space-2);margin-top:var(--space-3);}

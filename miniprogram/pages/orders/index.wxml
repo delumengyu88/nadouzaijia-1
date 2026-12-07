@@ -1,21 +1,22 @@
-<view class="tab-page">
-  <nav-bar type="tab" title="订单记录" />
-  <view class="pad">
-    <scroll-view class="filters" scroll-x="true" enhanced show-scrollbar="{{false}}">
-      <view class="filter-row">
+<view class="tab-page hf-page">
+  <view class="hf-wash"></view>
+  <nav-bar type="plain" title="订单记录" />
+  <view class="hf-stack">
+    <scroll-view class="filters" scroll-x enhanced show-scrollbar="{{false}}">
+      <view class="hf-chips nowrap">
         <xl-chip wx:for="{{kinds}}" wx:key="id" label="{{item.name}}" state="{{kind === item.id ? 'selected' : 'default'}}" data-kind="{{item.id}}" bind:tap="setKind" />
       </view>
     </scroll-view>
-    <empty-state wx:if="{{loaded && !items.length}}" type="empty" title="还没有订单" caption="解锁、来源、取证、会员和灵石的订单都在这里" action="去搜索" bind:action="goSearch" />
-    <view class="card" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
-      <view class="row">
-        <xl-tag tone="brand" label="{{item.kindText}}" />
-        <xl-tag tone="{{item.tone}}" label="{{item.status_text}}" />
+    <empty-state wx:if="{{loaded && !items.length}}" type="no-result" title="还没有订单" action="去搜索" bind:action="goSearch" />
+    <view class="hf-lcard" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
+      <view class="hf-row hf-sp">
+        <xl-tag size="sm" tone="mute" label="{{item.kindText}}" />
+        <xl-tag size="sm" tone="{{item.tone}}" label="{{item.status_text}}" />
       </view>
-      <text class="title">{{item.title}}</text>
-      <view class="row">
-        <text class="meta">{{item.when}}</text>
-        <text class="price">{{item.sub}}</text>
+      <text class="hf-sm hf-ell title">{{item.title}}</text>
+      <view class="hf-row hf-sp hf-mt2">
+        <text class="hf-foot">{{item.when}}</text>
+        <text class="hf-price">{{item.sub}}</text>
       </view>
     </view>
   </view>

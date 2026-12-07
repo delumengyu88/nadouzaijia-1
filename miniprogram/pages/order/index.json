@@ -1,5 +1,8 @@
 {
   "usingComponents": {
-    "nav-back-home": "/components/nav-back-home/index"
+    "nav-bar": "/components/nav-bar/index",
+    "xl-icon": "/components/icon/index",
+    "xl-tag": "/components/tag/index",
+    "xl-button": "/components/button/index"
   }
 }

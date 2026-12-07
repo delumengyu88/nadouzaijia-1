@@ -1,11 +1,20 @@
 <view class="login">
-  <view class="close" bindtap="skip">×</view>
+  <view class="wash"></view>
+  <view class="glow"></view>
+  <view class="close" style="top: {{statusBarHeight}}px;" bindtap="skip">
+    <xl-icon name="close" size="md" tone="primary" />
+  </view>
   <image class="mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
-  <text class="brand">小律飞刀</text>
-  <text class="slogan">侵权线索，免费先查</text>
-  <text class="sub">100+ 平台在架记录定期更新</text>
-  <xl-button class="login-go" fill="{{true}}" label="{{loading ? '登录中' : '微信一键登录'}}" state="{{loading ? 'loading' : 'default'}}" loadingLabel="登录中" showIcon="{{true}}" icon="wechat" bind:tap="submit" />
-  <xl-button type="outline" label="暂不登录" bind:tap="skip" />
+  <view class="copy">
+    <text class="brand">小律飞刀</text>
+    <text class="slogan">侵权线索，免费先查</text>
+    <text class="sub">100+ 平台在架记录定期更新</text>
+  </view>
+  <view class="actions">
+    <xl-button fill="{{true}}" label="微信一键登录" state="{{loading ? 'loading' : 'default'}}" loadingLabel="登录中" showIcon="{{true}}" icon="wechat" bind:tap="submit" />
+    <view class="gap"></view>
+    <xl-button type="outline" fill="{{true}}" label="暂不登录" bind:tap="skip" />
+  </view>
   <view class="tests" wx:if="{{develop}}">
     <xl-button class="shot-luming" type="outline" size="small" label="鹿鸣" data-code="luming" bind:tap="acceptance" />
     <xl-button class="shot-fresh" type="outline" size="small" label="新用户" data-code="fresh" bind:tap="acceptance" />

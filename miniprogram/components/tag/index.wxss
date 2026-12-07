@@ -8,3 +8,4 @@
 .tone-mute{background:var(--color-bg-fill);color:var(--color-text-tertiary);}
 .tone-vip{background:var(--color-vip-subtle);color:var(--color-vip-text);}
 .tone-new{background:var(--color-brand-primary);color:var(--color-text-on-dark);border-radius:var(--radius-sm);font-size:var(--font-size-caption);}
+.size-sm{height:36rpx;padding:0 var(--space-2);font-size:var(--font-size-caption);border-radius:var(--radius-sm);}

@@ -1,98 +1,96 @@
-<view class="tab-page">
-  <nav-bar type="tab" title="" />
-  <view class="hero">
-    <view class="job" wx:if="{{jobBar && !noticeOn}}">
-      <top-bar tone="{{jobBar}}" message="{{jobMessage}}" action="去查看" showAction="{{jobBar === 'success'}}" bind:action="openJob" bind:close="closeJob" />
-    </view>
-    <view class="copy">
-      <view class="copy-text">
-        <text class="brand">小律飞刀</text>
-        <text class="slogan">侵权线索，</text>
-        <text class="slogan line">免费先查</text>
-        <text class="sub">100+ 平台定期更新</text>
-      </view>
-      <image class="hero-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
-    </view>
-    <view class="shot-search hero-search" wx:if="{{!(noticeOn || privacyShot)}}">
+<view class="tab-page hf-home">
+  <view class="hf-hero"></view>
+  <view class="hf-glow"></view>
+  <nav-bar type="plain" title="" />
+  <view class="hf-job" wx:if="{{jobBar && !noticeOn}}">
+    <top-bar tone="{{jobBar}}" message="{{jobMessage}}" action="去查看" showAction="{{jobBar === 'success'}}" bind:action="openJob" bind:close="closeJob" />
+  </view>
+  <view class="hf-head">
+    <view class="hf-brand hf-on">小律飞刀</view>
+    <view class="hf-slogan hf-on">侵权线索，</view>
+    <view class="hf-slogan hf-on">免费先查</view>
+    <view class="hf-sub hf-on2">100+ 平台定期更新</view>
+    <image class="hf-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+    <view class="hf-search shot-search" wx:if="{{!(noticeOn || privacyShot)}}">
       <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
     </view>
-    <view class="shot-search hero-search fake" wx:else>
-      <text class="fake-ph">输入节目名</text>
-      <text class="fake-go">免费查</text>
+    <view class="hf-fake shot-search" wx:else>
+      <xl-icon name="search" size="sm" tone="brand" />
+      <text class="hf-fake-ph">输入节目名</text>
+      <text class="hf-fake-go">免费查</text>
     </view>
   </view>
   <view wx:if="{{false}}">免费搜索 解锁报告 开始检索</view>
-  <view class="pad">
-    <view class="tiles">
-      <view class="col">
-        <feature-tile size="small" title="获取来源" image="/assets/design/icon3d-source.webp" bind:tap="openSearch" />
-        <feature-tile size="small" title="委托取证" image="/assets/design/icon3d-evidence.webp" bind:tap="openSearch" />
-      </view>
-      <view class="shot-batch">
-        <feature-tile size="tall" title="批量检索" image="/assets/design/icon3d-batch.webp" bind:tap="openSheet" />
-      </view>
+  <view class="hf-tiles">
+    <view class="hf-tile-col">
+      <feature-tile fluid="{{true}}" size="small" tone="tile" title="获取来源" image="/assets/design/icon3d-source.webp" bind:tap="openSearch" />
+      <feature-tile fluid="{{true}}" size="small" tone="vip" title="委托取证" image="/assets/design/icon3d-evidence.webp" bind:tap="openSearch" />
+    </view>
+    <view class="shot-batch">
+      <feature-tile fluid="{{true}}" size="tall" tone="brand" title="批量检索" image="/assets/design/icon3d-batch.webp" bind:tap="openSheet" />
     </view>
   </view>
-  <view class="card" wx:if="{{unlocked.length}}">
-    <view class="head">
-      <text class="title">已解锁节目</text>
-      <text class="link" bindtap="openUnlocked">查看全部 ›</text>
+  <view class="hf-ulock hf-card" wx:if="{{unlocked.length}}">
+    <view class="hf-row hf-sp">
+      <text class="hf-title">已解锁节目</text>
+      <text class="hf-link hf-copy" bindtap="openUnlocked">查看全部 ›</text>
     </view>
-    <view class="hit" wx:for="{{unlocked}}" wx:key="program_name" data-id="{{item.search_id}}" data-name="{{item.program_name}}" bindtap="openReport">
-      <view class="grow">
-        <view class="name">{{item.program_name}}</view>
-        <view class="meta-line">
-          <text class="pill">命中 {{item.platform_count}} 个平台</text>
-          <text class="meta">{{item.when}}</text>
+    <view class="hf-ul" wx:for="{{unlocked}}" wx:key="program_name" data-id="{{item.search_id}}" data-name="{{item.program_name}}" bindtap="openReport">
+      <view class="hf-g">
+        <view class="hf-row hf-sp">
+          <text class="hf-sm">{{item.program_name}}</text>
+          <xl-tag wx:if="{{item.badge}}" size="sm" tone="new" label="{{item.badge}}" />
+        </view>
+        <view class="hf-row hf-gap3 hf-mt2">
+          <xl-tag size="sm" label="{{'命中 ' + item.platform_count + ' 个平台'}}" />
+          <text class="hf-foot">{{item.when}}</text>
         </view>
       </view>
-      <xl-tag wx:if="{{item.badge}}" tone="new" label="{{item.badge}}" />
+      <xl-icon name="right" size="sm" tone="placeholder" />
     </view>
   </view>
   <view class="tab-gap"></view>
   <bottom-sheet show="{{searchOn}}" title="检索节目" showHandle="{{false}}" bind:close="closeSearch">
-    <view class="search-box">
-      <view class="search-field">
-        <input class="search-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchOn}}" bindinput="onInput" bindconfirm="go" />
-      </view>
-      <view class="search-tools">
-        <view class="tool" bindtap="openSheet">粘贴批量</view>
-        <view class="tool" bindtap="pickFile">表格上传</view>
+    <view class="hf-inbox">
+      <input class="hf-inbox-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchOn}}" bindinput="onInput" bindconfirm="go" />
+      <view class="hf-inbox-tools">
+        <view class="hf-mini" bindtap="openSheet"><xl-icon name="file" size="sm" tone="secondary" /><text>粘贴批量</text></view>
+        <view class="hf-mini" bindtap="pickFile"><xl-icon name="download" size="sm" tone="secondary" /><text>表格上传</text></view>
       </view>
     </view>
-    <view class="recent" wx:if="{{recent.length}}">
-      <view class="recent-hd">
-        <text class="note">最近搜索</text>
-        <text class="clear" bindtap="clearRecent">清空</text>
-      </view>
-      <view class="clocks">
-        <view class="clock" wx:for="{{recent}}" wx:key="*this" data-name="{{item}}" bindtap="useRecent">
-          <xl-icon name="clock" size="sm" tone="placeholder" />
-          <text>{{item}}</text>
-        </view>
-      </view>
+    <view class="hf-sec" wx:if="{{recent.length}}">
+      <text class="h">最近搜索</text>
+      <text class="a" bindtap="clearRecent">清空</text>
     </view>
-    <xl-button class="shot-go" style="display:block;width:100%;" fill="{{true}}" label="免费查" bind:tap="go" />
+    <view class="hf-chips" wx:if="{{recent.length}}">
+      <xl-chip wx:for="{{recent}}" wx:key="*this" filled icon="clock" label="{{item}}" data-name="{{item}}" bind:tap="useRecent" />
+    </view>
+    <view class="hf-mt5">
+      <xl-button class="shot-go" fill="{{true}}" label="免费查" bind:tap="go" />
+    </view>
   </bottom-sheet>
   <bottom-sheet show="{{sheet}}" title="批量检索" showHandle="{{false}}" bind:close="closeSheet">
-    <view class="batch-box">
-      <textarea class="ta" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
-      <view class="batch-foot">
-        <view class="note">已识别 <text class="count">{{recognized}}</text> 个节目</view>
-        <view class="tool">
+    <view class="hf-inbox tall">
+      <textarea class="hf-inbox-area" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
+      <view class="hf-inbox-foot">
+        <text class="hf-copy">已识别 <text class="hf-link">{{recognized}}</text> 个节目</text>
+        <view class="hf-mini">
+          <xl-icon name="download" size="sm" tone="secondary" />
           <text bindtap="pickFile">表格上传</text>
           <text> · </text>
           <text bindtap="template">下载模板</text>
         </view>
       </view>
     </view>
-    <view class="note" wx:if="{{invalidCount}}">有 {{invalidCount}} 行无法识别</view>
-    <view class="note" wx:if="{{fileName}}">{{fileName}}</view>
-    <xl-button class="shot-go" style="display:block;width:100%;" fill="{{true}}" label="{{batchLabel}}" bind:tap="startBatch" />
-    <view class="batch-more">上千个节目？<text class="link" bindtap="askService">找客服线下报价</text></view>
+    <view class="hf-foot" wx:if="{{invalidCount}}">有 {{invalidCount}} 行无法识别</view>
+    <view class="hf-foot" wx:if="{{fileName}}">{{fileName}}</view>
+    <view class="hf-mt5">
+      <xl-button class="shot-go" fill="{{true}}" label="{{batchLabel}}" bind:tap="startBatch" />
+    </view>
+    <view class="hf-foot hf-center hf-mt4">上千个节目？<text class="hf-link" bindtap="askService">找客服线下报价</text></view>
   </bottom-sheet>
-  <view class="mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
-    <notice-card kicker="{{notice.kicker || ''}}" title="{{notice.title || ''}}" title2="{{notice.title2 || ''}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-search.webp'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
+  <view class="hf-mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
+    <notice-card kicker="{{notice.kicker || ''}}" title="{{notice.title || ''}}" title2="{{notice.title2 || ''}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-batch.webp'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
   </view>
   <privacy-popup forced="{{privacyShot}}" bind:change="onPrivacy" />
 </view>

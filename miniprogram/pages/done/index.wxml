@@ -1,19 +1,21 @@
 <view class="stage">
-  <view class="wash"></view>
-  <nav-bar type="plain" title="" bind:back="back" bind:home="home" />
+  <view class="hero"></view>
+  <view class="fade"></view>
+  <nav-bar type="dark" title="" bind:back="back" bind:home="home" />
   <image class="runner" src="/assets/design/mascot-run.webp" mode="aspectFit" />
   <view class="card">
-    <view class="ok">✓</view>
+    <view class="ok"><xl-icon name="check" size="lg" tone="success" /></view>
     <text class="h">已提交</text>
     <text class="lead">{{lead}}</text>
-    <view class="line"></view>
-    <view class="kv" wx:for="{{rows}}" wx:key="k">
-      <text class="k">{{item.k}}</text>
-      <text class="v">{{item.v}}</text>
+    <view class="split">
+      <view class="kv" wx:for="{{rows}}" wx:key="k">
+        <text class="k">{{item.k}}</text>
+        <text class="v">{{item.v}}</text>
+      </view>
     </view>
   </view>
-  <view class="actions">
-    <view class="done-back" bindtap="home">返回首页</view>
-    <view class="done-next" bindtap="records">查看订单</view>
+  <view class="hf-dock">
+    <xl-button type="outline" fill="{{true}}" label="返回首页" bind:tap="home" />
+    <xl-button fill="{{true}}" label="查看订单" bind:tap="records" />
   </view>
 </view>

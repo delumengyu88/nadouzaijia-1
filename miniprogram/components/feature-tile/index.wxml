@@ -1,4 +1,4 @@
-<view class="token-host tile size-{{size}} state-{{state}}" bindtap="onTap">
+<view class="token-host tile size-{{size}} state-{{state}} tone-{{tone}} {{fluid ? 'fluid' : ''}}" bindtap="onTap">
   <text class="title">{{title}}</text>
   <text wx:if="{{caption}}" class="caption">{{caption}}</text>
   <image wx:if="{{image}}" class="pic" src="{{image}}" mode="aspectFit" />

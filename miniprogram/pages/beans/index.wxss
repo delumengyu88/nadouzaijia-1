@@ -1,1 +1,13 @@
-page { background: #F1F0EF; }
+@import "../../styles/hifi-page.wxss";
+
+.bal { position: relative; z-index: 1; margin-top: var(--space-3); }
+.panel { position: relative; z-index: 1; margin-top: var(--space-5); background: var(--color-bg-surface); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-3); padding: var(--space-5) var(--space-page-x) var(--space-7); min-height: 800rpx; }
+.utabs { display: flex; gap: var(--space-5); }
+.utabs text { position: relative; font-size: var(--font-size-body); color: var(--color-text-tertiary); padding-bottom: var(--space-2); }
+.utabs text.on { color: var(--color-text-primary); font-weight: var(--font-weight-bold); }
+.utabs text.on::after { content: ""; position: absolute; left: 20%; right: 20%; bottom: 0; height: 6rpx; border-radius: var(--radius-full); background: var(--gradient-button); }
+.empty { margin-top: var(--space-5); color: var(--color-text-tertiary); font-size: var(--font-size-body); }
+.li { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) 0; }
+.li + .li { border-top: var(--size-border-hairline) solid var(--color-border-default); }
+.ico { width: 72rpx; height: 72rpx; border-radius: var(--radius-full); background: var(--color-brand-subtle); display: flex; align-items: center; justify-content: center; flex: none; }
+.ico.ok { background: var(--color-success-subtle); }

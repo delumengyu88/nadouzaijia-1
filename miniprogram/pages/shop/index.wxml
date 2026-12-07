@@ -1,4 +1,4 @@
 <view class="tab-page">
-  <nav-bar type="tab" title="灵石" />
+  <nav-bar type="plain" title="灵石铺" />
   <include src="./body.wxml" />
 </view>

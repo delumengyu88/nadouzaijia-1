@@ -8,7 +8,8 @@ Component({
     showValue: { type: Boolean, value: false },
     meta: { type: String, value: '' },
     platform: { type: String, value: '' },
-    date: { type: String, value: '' }
+    date: { type: String, value: '' },
+    image: { type: String, value: '' }
   },
   methods: {
     onTap: function () {

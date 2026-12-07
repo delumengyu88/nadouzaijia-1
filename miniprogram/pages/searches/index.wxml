@@ -1,31 +1,39 @@
-<view class="tab-page">
-  <nav-bar type="tab" title="线索" />
-  <view class="pad">
-    <view class="filters">
-      <view class="grow">
+<view class="tab-page hf-page">
+  <view class="hf-wash"></view>
+  <nav-bar type="plain" title="线索" />
+  <view class="hf-stack">
+    <view class="filt">
+      <view class="hf-chips">
         <xl-chip label="全部" state="{{filter === 'all' ? 'selected' : 'default'}}" data-filter="all" bind:tap="setFilter" />
-        <xl-chip label="已解锁" state="{{filter === 'unlocked' ? 'selected' : 'default'}}" showCount="{{unlockedCount !== ''}}" count="{{unlockedCount}}" data-filter="unlocked" bind:tap="setFilter" />
+        <xl-chip label="{{'已解锁' + (unlockedCount !== '' ? ' ' + unlockedCount : '')}}" state="{{filter === 'unlocked' ? 'selected' : 'default'}}" data-filter="unlocked" bind:tap="setFilter" />
       </view>
-      <xl-button wx:if="{{filter === 'unlocked' && groups.length}}" size="small" type="outline" label="下载报告" showIcon="{{true}}" icon="download" bind:tap="downloadAll" />
+      <xl-button wx:if="{{filter === 'unlocked' && groups.length}}" size="small" type="outline" label="全部下载" showIcon="{{true}}" icon="download" bind:tap="downloadAll" />
     </view>
     <block wx:if="{{filter === 'all'}}">
       <empty-state wx:if="{{loaded && !days.length}}" type="empty" title="还没有检索记录" caption="查过的节目会留在这里" action="去检索" bind:action="home" />
       <block wx:for="{{days}}" wx:key="key">
-        <text class="day">{{item.day}}</text>
-        <list-row wx:for="{{item.rows}}" wx:for-item="row" wx:key="search_id" type="nav" title="{{row.label}}" meta="{{row.meta}}" data-id="{{row.search_id}}" bind:tap="open" />
+        <text class="hf-day">{{item.day}}</text>
+        <view class="hf-lcard" wx:for="{{item.rows}}" wx:for-item="row" wx:key="search_id" data-id="{{row.search_id}}" bindtap="open">
+          <text class="hf-sm">{{row.label}}</text>
+          <text class="hf-foot hf-mt2">{{row.meta}}</text>
+        </view>
       </block>
     </block>
     <block wx:else>
       <empty-state wx:if="{{loaded && !groups.length}}" type="empty" title="还没有线索" caption="解锁节目后，平台和报告会留在这里" action="去检索" bind:action="home" />
-      <view class="card" wx:for="{{groups}}" wx:key="key">
-        <view class="head">
-          <text class="title">{{item.program_name}}</text>
-          <xl-tag wx:if="{{item.badge}}" tone="new" label="{{item.badge}}" />
+      <view class="hf-lcard" wx:for="{{groups}}" wx:key="key">
+        <view class="hf-row hf-sp hf-gap3">
+          <view class="hf-g">
+            <view class="hf-row hf-gap2">
+              <text class="hf-sm">{{item.program_name}}</text>
+              <xl-tag wx:if="{{item.badge}}" size="sm" tone="new" label="{{item.badge}}" />
+            </view>
+            <text class="hf-foot hf-mt2">{{item.summary}}{{item.when ? ' · ' + item.when : ''}}</text>
+          </view>
+          <xl-button size="small" soft="{{true}}" type="secondary" label="下载报告" data-name="{{item.rawName}}" bind:tap="download" />
         </view>
-        <text class="meta">{{item.summary}}{{item.when ? ' · ' + item.when : ''}}</text>
-        <text class="link" data-name="{{item.rawName}}" bindtap="download">下载报告</text>
-        <list-row wx:for="{{item.shown}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.state}}" platform="{{row.platform}}" date="{{row.date}}" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" data-name="{{item.rawName}}" bind:tap="openRow" bind:paywall="openPay" />
-        <text class="link" wx:if="{{item.more}}" data-key="{{item.key}}" bindtap="toggle">展开全部 {{item.total}} 个平台</text>
+        <list-row wx:for="{{item.shown}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.state}}" platform="{{row.platform}}" date="{{row.date}}" image="{{row.image}}" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" data-name="{{item.rawName}}" bind:tap="openRow" bind:paywall="openPay" />
+        <text class="hf-link more" wx:if="{{item.more}}" data-key="{{item.key}}" bindtap="toggle">展开全部 {{item.total}} 个平台</text>
       </view>
     </block>
   </view>

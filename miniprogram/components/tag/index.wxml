@@ -1,1 +1,1 @@
-<view class="token-host tag tone-{{tone}}"><text>{{label}}</text></view>
+<view class="token-host tag tone-{{tone}} size-{{size}}"><text>{{label}}</text></view>

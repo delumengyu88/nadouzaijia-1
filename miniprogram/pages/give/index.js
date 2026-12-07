@@ -73,6 +73,11 @@ Page({
   onAmount: function (e) {
     this.setData({ amount: String(e.detail.value || '').replace(/\D/g, ''), amountErr: '' })
   },
+  step: function (e) {
+    var dir = Number(e.currentTarget.dataset.dir) || 0
+    var n = Math.max(1, (Number(this.data.amount) || 0) + dir)
+    this.setData({ amount: String(n), amountErr: '' })
+  },
   service: function () { wx.navigateTo({ url: '/pages/service/index' }) },
   make: function () {
     var self = this

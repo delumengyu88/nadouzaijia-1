@@ -1,7 +1,7 @@
 <view class="token-host card">
   <image wx:if="{{showIllustration && image}}" class="art" src="{{image}}" mode="aspectFit" />
-  <view wx:elif="{{showIllustration}}" class="art ph"><xl-icon name="gift" size="lg" tone="brand" /></view>
-  <text wx:if="{{kicker}}" class="kicker">{{kicker}}</text>
+  <view wx:elif="{{showIllustration}}" class="art ph"><xl-icon name="search" size="lg" tone="brand" /></view>
+  <xl-tag wx:if="{{kicker}}" tone="warning" label="{{kicker}}" />
   <text class="title">{{title}}</text>
   <text wx:if="{{title2}}" class="title">{{title2}}</text>
   <text class="body">{{body}}</text>

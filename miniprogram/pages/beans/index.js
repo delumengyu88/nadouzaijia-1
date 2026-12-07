@@ -61,7 +61,7 @@ Page({
           title: ledgerTitle(row),
           when: view.dateTime(row.created_at) || view.monthDay(row.created_at),
           plus: row.delta > 0,
-          delta: (row.delta > 0 ? '+' : '−') + Math.abs(row.delta) + ' 灵石'
+          delta: (row.delta > 0 ? '+' : '−') + Math.abs(row.delta)
         }
       })
       var items = beforeId ? self.data.items.concat(batch) : batch

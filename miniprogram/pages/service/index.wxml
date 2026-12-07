@@ -1,33 +1,33 @@
-<view class="nav" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar">
-    <nav-back-home theme="light" bind:back="back" bind:home="home" />
-    <view class="nav-title">联系客服</view>
+<view class="hf-page">
+  <view class="hf-wash"></view>
+  <nav-bar type="secondary" title="联系客服" bind:back="back" bind:home="home" />
+  <view class="hf-stack">
+    <view class="entries">
+      <view class="hf-card entry" bindtap="openKf">
+        <view class="ico"><xl-icon name="headset" size="lg" tone="onDark" /></view>
+        <text class="hf-sm hf-mt3">在线咨询</text>
+        <text class="hf-foot">{{support.workHours || '工作日 9:30–18:30'}}</text>
+        <button wx:if="{{support.showContact}}" class="cover" open-type="contact"></button>
+      </view>
+      <view class="hf-card entry" bindtap="openKf">
+        <view class="ico vip"><xl-icon name="list" size="lg" tone="onDark" /></view>
+        <text class="hf-sm hf-mt3">大客户 · 批量检索</text>
+        <text class="hf-foot">线下报价</text>
+      </view>
+    </view>
+    <view class="hf-sec"><text class="h">常见问题</text></view>
+    <view class="hf-card faq" wx:if="{{support.faq.length}}">
+      <view class="qa" wx:for="{{support.faq}}" wx:key="q" data-i="{{index}}" bindtap="toggleFaq">
+        <view class="hf-row hf-sp">
+          <text class="hf-sm">{{item.q}}</text>
+          <xl-icon name="{{faqOpen === index ? 'down' : 'right'}}" size="sm" tone="placeholder" />
+        </view>
+        <text class="hf-foot hf-mt2" wx:if="{{faqOpen === index}}">{{item.a}}</text>
+      </view>
+    </view>
+    <text class="hf-foot err" wx:if="{{error}}">{{error}}</text>
+    <image wx:if="{{support.qr}}" class="qr" src="{{support.qr}}" mode="aspectFit" show-menu-by-longpress="{{true}}" />
+    <text class="hf-foot" wx:if="{{support.qrNote}}">{{support.qrNote}}</text>
   </view>
+  <view class="hf-safe"></view>
 </view>
-<view style="height: {{navHeight}}px;"></view>
-<view class="card center">
-  <image class="mascot sm" src="/assets/design/mascot-front.webp" mode="aspectFit" />
-  <view class="sub">取证对接、订单问题、意见反馈</view>
-  <image wx:if="{{support.qr}}" class="support-qr" src="{{support.qr}}" mode="aspectFit" show-menu-by-longpress="{{true}}" />
-  <view class="small mt" wx:if="{{support.qrNote}}">{{support.qrNote}}</view>
-  <button wx:if="{{support.showContact}}" class="btn" style="margin-top: 28rpx;" open-type="contact">在线咨询</button>
-  <view wx:elif="{{support.chat}}" class="btn" style="margin-top: 28rpx;" bindtap="openKf">联系客服</view>
-  <view class="small mt" wx:if="{{support.workHours || support.replyNote}}">{{support.workHours}}{{support.workHours && support.replyNote ? " · " : ""}}{{support.replyNote}}</view>
-  <view class="small mt" wx:if="{{error}}">{{error}}</view>
-</view>
-<view class="card row sp">
-  <view class="grow">
-    <view class="pg-nm">大客户 · 批量检索</view>
-    <view class="small">几百上千个节目，请联系客服线下报价</view>
-  </view>
-  <text class="chev">›</text>
-</view>
-<view class="card" wx:if="{{support.faq.length}}">
-  <view class="pg-nm mb">常见问题</view>
-  <view class="faq" wx:for="{{support.faq}}" wx:key="q">
-    <view class="faq-q">{{item.q}}</view>
-    <view class="small" wx:if="{{item.a}}">{{item.a}}</view>
-  </view>
-</view>
-
-<view class="page-safe"></view>

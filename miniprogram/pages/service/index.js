@@ -10,7 +10,8 @@ Page({
     statusBarHeight: 20,
     navHeight: 64,
     support: EMPTY,
-    error: ''
+    error: '',
+    faqOpen: 0
   },
   onLoad: function () { this.setData(nav.layout()) },
   onShow: function () {
@@ -20,6 +21,10 @@ Page({
     }, function (error) {
       self.setData({ support: EMPTY, error: view.messageOf(error) })
     })
+  },
+  toggleFaq: function (e) {
+    var i = Number(e.currentTarget.dataset.i)
+    this.setData({ faqOpen: this.data.faqOpen === i ? -1 : i })
   },
   openKf: function () {
     var chat = this.data.support.chat

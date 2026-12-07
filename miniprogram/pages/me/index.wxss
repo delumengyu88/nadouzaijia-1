@@ -1,32 +1,16 @@
-@import "../../styles/tokens.wxss";
+@import "../../styles/hifi-page.wxss";
 
-.pad { padding: var(--space-4) var(--space-page-x) var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
-.who { display: flex; align-items: center; gap: var(--space-4); }
-.who { position: relative; }
-.letter { color: var(--color-text-on-dark); background: var(--color-brand-primary); font-size: var(--font-size-title); font-weight: var(--font-weight-bold); }
-.me-gem { position: absolute; right: 0; top: 0; width: var(--size-illust-md); height: var(--size-illust-md); }
-.member-card { background: var(--gradient-hero); border-radius: var(--radius-lg); padding: var(--space-5); color: var(--color-text-on-dark); }
-.member-top { display: flex; align-items: center; justify-content: space-between; }
-.member-title { font-size: var(--font-size-title); font-weight: var(--font-weight-bold); }
-.member-card .renew { background: var(--color-bg-surface); color: var(--color-brand-primary); border-radius: var(--radius-full); padding: var(--space-2) var(--space-4); }
-.metrics { display: flex; justify-content: space-between; margin-top: var(--space-4); }
-.n { display: block; font-size: var(--font-size-title); font-weight: var(--font-weight-bold); }
-.l { display: block; font-size: var(--font-size-caption); color: var(--color-text-on-dark-secondary); }
-.avatar {
-  width: var(--size-illust-sm);
-  height: var(--size-illust-sm);
-  border-radius: var(--radius-full);
-  background: var(--color-brand-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.grow { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); }
-.name { color: var(--color-text-primary); font-size: var(--font-size-title); font-weight: var(--font-weight-bold); }
-.uid { display: flex; gap: var(--space-2); color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
-.link { color: var(--color-brand-primary); }
-.renew { color: var(--color-brand-primary); font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); }
-.list { background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); overflow: hidden; }
-.logout { text-align: center; color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
-.docs { display: flex; justify-content: center; align-items: center; gap: var(--space-2); font-size: var(--font-size-footnote); }
-.dot { color: var(--color-text-placeholder); }
+.me-wash { height: 760rpx; }
+.glow { position: absolute; left: 420rpx; top: 60rpx; width: 460rpx; height: 460rpx; border-radius: var(--radius-full); background: radial-gradient(circle, var(--color-vip-subtle) 0%, transparent 70%); z-index: 0; }
+.who { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--space-4); margin-top: var(--space-3); }
+.avatar { width: 120rpx; height: 120rpx; border-radius: var(--radius-full); background: var(--color-bg-surface); color: var(--color-brand-primary); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); display: flex; align-items: center; justify-content: center; }
+.member { position: relative; z-index: 1; margin-top: var(--space-5); }
+.metrics { display: flex; margin-top: var(--space-4); background: var(--color-bg-glass); border-radius: var(--radius-md); padding: var(--space-4) 0; }
+.metric { flex: 1; padding: 0 var(--space-4); }
+.metric + .metric { border-left: var(--size-border-hairline) solid var(--color-bg-glass); }
+.unit { margin-left: var(--space-1); font-size: var(--font-size-footnote); color: var(--color-text-on-dark-secondary); }
+.expire { font-weight: var(--font-weight-bold); font-size: var(--font-size-body); }
+.menu { position: relative; z-index: 1; margin-top: var(--space-5); overflow: hidden; }
+.logout { position: relative; z-index: 1; margin-top: var(--space-4); text-align: center; color: var(--color-text-tertiary); font-size: var(--font-size-footnote); }
+.docs { position: relative; z-index: 1; margin-top: var(--space-5); text-align: center; font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+.dot { color: var(--color-text-tertiary); }
