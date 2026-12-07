@@ -113,11 +113,19 @@ Page({
     this.focusProgram = query.program ? decodeURIComponent(query.program) : ''
     this.gemFen = 9900
     this.guestMode = query.guest === '1'
+    if (!guard.loggedIn()) {
+      if (this.searchId) {
+        this.setData({ phase: 'error', error: '登录后查看这份检索' })
+        return
+      }
+      this.guestMode = true
+      this.loadPending()
+      return
+    }
     if (this.guestMode) {
       this.loadPending()
       return
     }
-    if (!guard.ensure()) return
     var self = this
     api.pricing().then(function (body) {
       if (body.gem_fen) self.gemFen = body.gem_fen
@@ -434,6 +442,7 @@ Page({
     }).map(function (program) { return program.program_name })
   },
   openUnlock: function () {
+    if (!guard.ensure()) return
     var self = this
     var names = this.targetNames()
     if (!names.length) {
@@ -602,6 +611,7 @@ Page({
     })
   },
   download: function () {
+    if (!guard.ensure()) return
     if (!this.searchId) return
     if (this.data.downloadCharge) {
       var left = Number(this.data.downloadsLeft) || 0

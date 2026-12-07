@@ -34,7 +34,10 @@ Page({
       if (KINDS.some(function (item) { return item.id === flag })) this.setData({ kind: flag })
     }
     this.paintDot()
-    if (!guard.ensure()) return
+    if (!guard.loggedIn()) {
+      this.setData({ loaded: true, items: [] })
+      return
+    }
     this.load()
   },
   paintDot: function () {

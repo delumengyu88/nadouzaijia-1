@@ -79,7 +79,10 @@ Page({
     var picked = seeded.filter(function (row) { return row.on })[0] || {}
     this.setData({ tiers: seeded, evidencePrice: picked.price || '¥999', intent: 'evidence' })
     if (query.match === 'fuzzy') this.setData({ fuzzy: true })
-    if (!guard.ensure()) return
+    if (!guard.loggedIn()) {
+      this.setData({ ready: false, error: '登录后查看完整线索' })
+      return
+    }
     var self = this
     api.pricing().then(function (body) {
       if (body.evidence_tiers && body.evidence_tiers.length) self.tierList = body.evidence_tiers
@@ -304,6 +307,7 @@ Page({
   },
   confirm: function (kindArg) {
     var self = this
+    if (!guard.ensure()) return
     if (self.data.busy) return
     if (!self.data.agreed) {
       ui.tell('请先阅读并同意协议')

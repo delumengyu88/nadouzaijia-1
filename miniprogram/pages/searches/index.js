@@ -48,7 +48,10 @@ Page({
       this.setData({ filter: flag === 'unlocked' ? 'unlocked' : 'all' })
     }
     this.paintDot()
-    if (!guard.ensure()) return
+    if (!guard.loggedIn()) {
+      this.setData({ loaded: true, days: [], groups: [] })
+      return
+    }
     this.load()
   },
   paintDot: function () {

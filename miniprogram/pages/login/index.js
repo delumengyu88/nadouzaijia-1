@@ -2,14 +2,12 @@ var session = require('../../api/session')
 var state = require('../../api/state')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
-var dev = require('../../utils/dev-only')
 
 Page({
-  data: { statusBarHeight: 20, headerTop: 88, agreed: false, loading: false, develop: false },
+  data: { statusBarHeight: 20, headerTop: 88, agreed: false, loading: false },
   onLoad: function (query) {
     this.next = (query && query.next) || ''
     this.setData(nav.layout())
-    this.setData({ develop: dev.isDevelop() })
   },
   onShow: function () {
     if (state.token()) this.finish()
@@ -28,8 +26,7 @@ Page({
     if (getCurrentPages().length > 1) wx.navigateBack()
     else wx.switchTab({ url: '/pages/home/index' })
   },
-  skip: function () {
-    // 游客先看看：首页、灵石铺价格、我的页都能看，付款或检索时再登录
+  close: function () {
     wx.switchTab({ url: '/pages/home/index' })
   },
   submit: function () {
@@ -46,19 +43,6 @@ Page({
     }, function (error) {
       self.setData({ loading: false })
       ui.fail(error)
-    })
-  },
-  acceptance: function (e) {
-    if (!dev.isDevelop()) return
-    this.acceptPersona(e.currentTarget.dataset.code)
-  },
-  acceptPersona: function (code) {
-    if (!dev.isDevelop()) return
-    var self = this
-    session.acceptanceLogin(code).then(function () {
-      self.finish()
-    }, function () {
-      ui.tell('测试登录没有打开')
     })
   }
 })

@@ -222,11 +222,7 @@ async function ensurePersona(mini, persona, current) {
     if (!want || uid === want) return code
   }
   await logout(mini)
-  const page = await goTo(mini, '/pages/login/index')
-  await page.waitFor(600)
-  const button = await page.$('.shot-' + code)
-  if (button) await button.tap()
-  else await invoke(mini, 'acceptPersona', code)
+  console.error('登录页已去掉测试身份按钮，不能在小程序里切到', code)
   await sleep(1000)
   const uid = await sessionUid(mini)
   if (want && uid !== want) console.error('会话不是预期身份', code, '当前', uid || '空')

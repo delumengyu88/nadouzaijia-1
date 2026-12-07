@@ -153,7 +153,7 @@ Page({
   clearTestSession: function () {
     if (!dev.isDevelop()) return
     sessionState.clearSession()
-    wx.reLaunch({ url: '/pages/login/index' })
+    wx.switchTab({ url: '/pages/home/index' })
   },
   doc: function (e) {
     wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
