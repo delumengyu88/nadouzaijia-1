@@ -747,5 +747,32 @@ walk(root, []).forEach(function (file) {
   }
 })
 
+function wxssClasses(css) {
+  var names = {}
+  var stripped = css
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/@import[^;]*;/g, '')
+    .replace(/url\([^)]*\)/g, '')
+  var re = /\.([A-Za-z_][\w-]*)/g
+  var match
+  while ((match = re.exec(stripped))) names[match[1]] = 1
+  return names
+}
+var globalClasses = wxssClasses(screenCss)
+var clashes = []
+walk(root, []).forEach(function (file) {
+  var rel = path.relative(root, file)
+  if (path.extname(file) !== '.wxss') return
+  if (rel.indexOf('pages' + path.sep) !== 0 && rel.indexOf('components' + path.sep) !== 0) return
+  var local = wxssClasses(fs.readFileSync(file, 'utf8'))
+  Object.keys(local).sort().forEach(function (name) {
+    if (globalClasses[name]) clashes.push(rel + ' .' + name)
+  })
+})
+if (clashes.length) {
+  console.log('warning: page/component class names also defined in app.wxss (' + clashes.length + ')')
+  clashes.forEach(function (line) { console.log('  ' + line) })
+}
+
 if (failed) process.exit(1)
 console.log('miniprogram check ok')

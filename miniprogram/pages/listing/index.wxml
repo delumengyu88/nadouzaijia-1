@@ -10,7 +10,7 @@
           <xl-tag wx:if="{{online}}" size="sm" tone="success" label="在架" />
         </view>
       </view>
-      <text class="prog">{{programPlain || program}}</text>
+      <text class="program-name">{{programPlain || program}}</text>
       <text class="dates" wx:if="{{firstSeen}}">首次 {{firstSeen}}　最近 {{lastSeen || firstSeen}}</text>
       <view class="shot-frame" wx:if="{{shotState === 'ready' && shot}}" bindtap="preview">
         <image class="shot-pic" src="{{shot}}" mode="widthFix" binderror="onShotError" />

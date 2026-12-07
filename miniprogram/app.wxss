@@ -1078,21 +1078,6 @@ button.btn {
   display: none;
 }
 
-.prog {
-  height: 20rpx;
-  border-radius: 10rpx;
-  background: rgba(255, 255, 255, 0.7);
-  overflow: hidden;
-  margin-top: 24rpx;
-}
-
-.prog-bar {
-  height: 100%;
-  width: 62%;
-  background: #2F2F2F;
-  border-radius: 10rpx;
-}
-
 .kv {
   display: flex;
   justify-content: space-between;
@@ -1470,11 +1455,6 @@ button.btn {
 .load-page .ghost,
 .done-page .ghost {
   top: 160rpx;
-}
-
-.prog.mid {
-  width: 440rpx;
-  margin-top: 28rpx;
 }
 
 .done-bar {
