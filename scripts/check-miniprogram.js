@@ -595,6 +595,16 @@ if (memberPage.indexOf('立即支付') === -1 || memberPage.indexOf('不自动�
 if (memberPage.indexOf('已下架档位到期后不可续费') === -1) fail('member page must show delisted tiers cannot be renewed')
 var resultPage = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
 if (resultPage.indexOf('开通会员') === -1) fail('result page must offer 开通会员')
+var singleStart = resultPage.indexOf('<!-- result-single-start -->')
+var singleEnd = resultPage.indexOf('<!-- result-single-end -->')
+if (singleStart < 0 || singleEnd < singleStart) fail('result single block markers missing')
+var singleBlock = resultPage.slice(singleStart, singleEnd)
+if (singleBlock.indexOf('/assets/design/thumb') !== -1) {
+  fail('locked result cards must use the backend blur thumb, not a local placeholder')
+}
+if (/filter\s*:\s*blur/.test(singleBlock)) fail('result single block must not blur platform names')
+var resultWxss = fs.readFileSync(path.join(root, 'pages/result/index.wxss'), 'utf8')
+if (/filter\s*:\s*blur/.test(resultWxss)) fail('result page must not blur a platform name with filter')
 
 var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
 ;['侵权线索', '免费先查', '免费搜索', '解锁报告', '获取来源', '委托取证', '开始检索'].forEach(function (word) {
@@ -625,6 +635,38 @@ var viewUtil = require(path.join(root, 'utils/view.js'))
 if (!viewUtil.canUnlock({ unlocked: true, new_count: 2, listings: [] })) {
   fail('an unlocked program with new platforms must still be selectable')
 }
+var maskedIptv = viewUtil.decorateListing({
+  listing_id: 'mask-iptv',
+  unlocked: false,
+  platform_label: 'XXXX 广东电信超清 IPTV',
+  platform_type: 'IPTV',
+  carrier: '电信',
+  group: '电信',
+  thumb_url: '/api/v3/listings/mask-iptv/image?variant=blur'
+}, { program_name: '测', program_title: '测', unlocked: true })
+if (maskedIptv.visible !== '电信 IPTV') fail('locked name must keep only the carrier and type: ' + maskedIptv.visible)
+if (!maskedIptv.paywall) fail('a new non-APP row on an unlocked program is 补差价')
+if (maskedIptv.dateText) fail('locked row must not carry a listing date')
+if (String(maskedIptv.thumb_url).indexOf('/assets/') !== -1) fail('locked thumb must stay on the backend url')
+var maskedOtt = viewUtil.decorateListing({
+  listing_id: 'mask-ott',
+  unlocked: false,
+  platform_label: 'XXXX OTT',
+  platform_type: 'OTT',
+  carrier: '广电',
+  group: 'OTT'
+}, { program_name: '测', program_title: '测', unlocked: false })
+if (maskedOtt.visible !== 'OTT') fail('a non-carrier operator must show only the type: ' + maskedOtt.visible)
+if (maskedOtt.paywall) fail('a locked program is not a top-up row')
+var maskedVendor = viewUtil.decorateListing({
+  listing_id: 'mask-vendor',
+  unlocked: false,
+  platform_label: 'XXXX 厂商应用',
+  platform_type: 'APP',
+  carrier: '',
+  group: '其他'
+}, { program_name: '测', program_title: '测', unlocked: false })
+if (maskedVendor.visible !== '厂商应用') fail('vendor apps stay 厂商应用: ' + maskedVendor.visible)
 walk(root, []).forEach(function (file) {
   var ext = path.extname(file)
   if (ext !== '.wxml' && ext !== '.js') return

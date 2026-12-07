@@ -402,6 +402,39 @@ def test_acceptance_seed_search_marks_the_new_app_row(env, monkeypatch):  # noqa
             if row.get("is_new") and row.get("platform_name") == "腾讯视频APP"
         ]
         assert still, again
+        opened = env.client.get("/api/v3/searches/acceptance-result-open", headers=headers)
+        assert opened.status_code == 200, opened.text
+        open_program = opened.json()["results"][0]["programs"][0]
+        assert open_program["program_name"] == "中华一番" and open_program["unlocked"]
+        assert open_program["listings"]
+        assert all(row.get("unlocked") for row in open_program["listings"])
+        pay = env.client.get("/api/v3/searches/acceptance-result-paywall", headers=headers)
+        assert pay.status_code == 200, pay.text
+        pay_rows = pay.json()["results"][0]["programs"][0]["listings"]
+        topup = [row for row in pay_rows if row.get("is_new") and not row.get("unlocked")]
+        assert topup and all(row.get("platform_type") != "APP" for row in topup)
+        fresh = env.client.post("/api/v1/auth/acceptance-login", json={"code": "fresh"})
+        assert fresh.status_code == 200, fresh.text
+        fresh_headers = {"Authorization": "Bearer " + fresh.json()["token"]}
+        only_app = env.client.post(
+            "/api/v3/search", headers=fresh_headers, json={"names": ["纯应用样例"]}
+        )
+        assert only_app.status_code == 200, only_app.text
+        app_program = only_app.json()["results"][0]["programs"][0]
+        assert app_program["listings"]
+        assert all(
+            row.get("platform_type") == "APP" and row.get("unlocked")
+            for row in app_program["listings"]
+        )
+        locked = env.client.post(
+            "/api/v3/search", headers=fresh_headers, json={"names": ["小当家"]}
+        )
+        assert locked.status_code == 200, locked.text
+        locked_rows = locked.json()["results"][0]["programs"][0]["listings"]
+        assert any(row.get("platform_type") == "APP" and row.get("unlocked") for row in locked_rows)
+        assert any(
+            row.get("platform_type") != "APP" and not row.get("unlocked") for row in locked_rows
+        )
     finally:
         get_settings.cache_clear()
 

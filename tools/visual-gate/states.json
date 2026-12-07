@@ -87,8 +87,41 @@
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400,
-  "discover": "history"
+  "settle": 1500,
+  "query": {
+   "id": "acceptance-result-paywall",
+   "history": "1"
+  }
+ },
+ {
+  "frame": "pages_result_index__single-open",
+  "route": "pages/result/index",
+  "state": "single-open",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 1500,
+  "query": {
+   "id": "acceptance-result-open",
+   "history": "1"
+  }
+ },
+ {
+  "frame": "pages_result_index__app-only",
+  "route": "pages/result/index",
+  "state": "app-only",
+  "persona": "B",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 1500,
+  "storage": {
+   "key": "nadou.pendingNames",
+   "value": [
+    "纯应用样例"
+   ]
+  }
  },
  {
   "frame": "pages_result_index__unlock-sheet-member",
@@ -98,8 +131,11 @@
   "long": false,
   "height": 1630,
   "steps": [],
-  "settle": 400,
-  "discover": "history",
+  "settle": 1500,
+  "query": {
+   "id": "acceptance-result-paywall",
+   "history": "1"
+  },
   "prepare": "unlock"
  },
  {

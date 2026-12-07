@@ -64,6 +64,7 @@ def load(session: Session, now: datetime) -> None:
         _ensure_claim_gift(session, now)
         _ensure_notice(session)
         _ensure_source_line(session)
+        _ensure_result_states(session, now)
         return
     luming = _user(session, PERSONAS["luming"], "鹿鸣", now)
     fresh = _user(session, PERSONAS["fresh"], "新用户", now + timedelta(seconds=1))
@@ -175,6 +176,7 @@ def load(session: Session, now: datetime) -> None:
     )
     _pin_personas(session)
     _ensure_claim_gift(session, now)
+    _ensure_result_states(session, now)
 
 
 def _ensure_source_line(session: Session) -> None:
@@ -226,6 +228,66 @@ def _ensure_claim_gift(session: Session, now: datetime) -> None:
             updated_at=now,
         )
     )
+
+
+def _ensure_result_states(session: Session, now: datetime) -> None:
+    """单节目结果页要能打开：全部已解锁、解锁后新增补差价、只有 APP。已有数据不改。"""
+    luming = session.scalar(select(User).where(User.wechat_openid == PERSONAS["luming"]))
+    if luming is None:
+        return
+    old = now - timedelta(days=10)
+    if session.get(Listing, "acc-app-only") is None and not session.scalar(
+        select(Listing.id).where(Listing.program_name == "纯应用样例")
+    ):
+        _listing(
+            session, "纯应用样例", "腾讯视频APP", "APP", "app-only-tx", now, now, "acc-app-only"
+        )
+    if session.get(SearchRecord, "acceptance-result-open") is None:
+        session.add(
+            SearchRecord(
+                id="acceptance-result-open",
+                user_id=luming.id,
+                created_at=old,
+                names=["中华一番"],
+                snapshot=[
+                    {
+                        "query": "中华一番",
+                        "programs": [
+                            {
+                                "program_name": "中华一番",
+                                "match": "exact",
+                                "listing_ids": _ids(session, "中华一番", now),
+                            }
+                        ],
+                    }
+                ],
+                hit_programs=1,
+                unlocked_programs=["中华一番"],
+            )
+        )
+    if session.get(SearchRecord, "acceptance-result-paywall") is None:
+        session.add(
+            SearchRecord(
+                id="acceptance-result-paywall",
+                user_id=luming.id,
+                created_at=old + timedelta(minutes=1),
+                names=["小当家"],
+                snapshot=[
+                    {
+                        "query": "小当家",
+                        "programs": [
+                            {
+                                "program_name": "小当家",
+                                "match": "exact",
+                                "listing_ids": _ids(session, "小当家", old),
+                            }
+                        ],
+                    }
+                ],
+                hit_programs=1,
+                unlocked_programs=["小当家"],
+            )
+        )
 
 
 def _ids(session: Session, program: str, before: datetime) -> list[str]:
