@@ -20,8 +20,7 @@
     "pages/gifts/index",
     "pages/service/index",
     "pages/legal/index",
-    "pages/legal-doc/index",
-    "pages/dev-components/index"
+    "pages/legal-doc/index"
   ],
   "window": {
     "navigationStyle": "custom",

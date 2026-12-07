@@ -481,15 +481,10 @@ async function main() {
   }
   fs.mkdirSync(outDir, { recursive: true })
   const only = componentArg()
-  const frames = only
-    ? [{
-      frame: 'components_' + only.replace(/[^a-z0-9-]+/gi, '_'),
-      route: 'pages/dev-components/index',
-      only: only,
-      long: true,
-      settle: 400
-    }]
-    : states
+  if (only) {
+    fail(1, '组件预览页已在提审前删除，不能再按单个组件截图。')
+  }
+  const frames = states
   const opened = await openMini(automator)
   const mini = opened.mini
   let persona = 'unknown'

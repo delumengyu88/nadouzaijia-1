@@ -15,7 +15,6 @@ var writeBaseline = process.argv.indexOf('--write-baseline') !== -1
 var strict = [
   /^components\//,
   /^custom-tab-bar\//,
-  /^pages\/dev-components\//,
   /^styles\/tokens\.wxss$/,
   /^styles\/token-host\.wxss$/
 ]

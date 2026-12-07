@@ -29,11 +29,6 @@ function arrived(result) {
 }
 
 function finish(created) {
-  if (created && created.acceptance_settle && created.order && created.order.order_no) {
-    return api.acceptanceSettle(created.order.order_no).then(function (body) {
-      return { arrived: true, result: body }
-    })
-  }
   if (created.replayed && !created.wechat_pay && !created.virtual_payment && created.order && created.order.status === 'unpaid') {
     throw new Error('请重新发起支付')
   }
