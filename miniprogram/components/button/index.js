@@ -1,4 +1,5 @@
 Component({
+  options: { virtualHost: true },
   properties: {
     type: { type: String, value: 'primary' },
     state: { type: String, value: 'default' },

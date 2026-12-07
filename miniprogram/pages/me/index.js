@@ -97,7 +97,7 @@ Page({
         frozen: !!me.frozen,
         initial: (me.display_name || self.data.name || '微').slice(0, 1),
         member: Object.assign({}, card, {
-          metric: st && st.active ? String(st.views_left) : '',
+          metric: st && st.active ? String(st.views_left || '') : '',
           unit: st && st.active ? '次查看' : '',
           active: !!(st && st.active),
           views: st && st.active ? st.views_left : '',

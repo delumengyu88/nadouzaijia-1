@@ -1,5 +1,5 @@
 <nav-bar type="secondary" title="会员" bind:back="back" bind:home="home" />
-<vip-card state="{{current ? 'active' : 'inactive'}}" title="{{current ? current.name + '会员' : (guest ? '登录后查看' : (expiredText || '未开通'))}}" metric="{{current.view}}" unit="次查看" caption="{{current ? (current.expire + ' 到期 · 剩余下载 ' + current.down + ' 次') : '开通后 30 天内按次查看和下载报告'}}" />
+<vip-card state="{{current ? 'active' : 'inactive'}}" title="{{current ? current.name + '会员' : (guest ? '登录后查看' : (expiredText || '未开通'))}}" metric="{{current.view || ''}}" unit="次查看" caption="{{current ? (current.expire + ' 到期 · 剩余下载 ' + current.down + ' 次') : '开通后 30 天内按次查看和下载报告'}}" />
 <view class="banner" wx:if="{{frozen}}" bindtap="service">
   <view>账户因退款冻结，请联系客服</view>
   <view class="banner-go">联系客服</view>

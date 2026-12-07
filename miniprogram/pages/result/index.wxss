@@ -18,8 +18,8 @@ page { background: linear-gradient(180deg, var(--color-brand-subtle) 0%, var(--c
 .hero-card .hv-cell { flex: none; display: flex; align-items: center; gap: var(--space-1); background: var(--color-bg-mask); border-radius: var(--radius-full); padding: var(--space-1) var(--space-3); }
 .hero-card .hv-cell + .hv-cell::before { display: none; }
 .hero-card .hv-n, .hero-card .hv-l { color: var(--color-text-on-dark); font-size: var(--font-size-caption); font-style: normal; font-weight: var(--font-weight-bold); margin-top: 0; }
-.poster { width: 47%; box-sizing: border-box; background: var(--color-bg-surface); border-radius: var(--radius-md); padding: var(--space-2); box-shadow: var(--shadow-1); }
-.poster-shot { position: relative; height: var(--size-illust-sm); border-radius: var(--radius-sm); overflow: hidden; background: var(--color-vip-deep); }
+.poster { width: calc((100% - var(--space-3)) / 2); box-sizing: border-box; background: var(--color-bg-surface); border-radius: var(--radius-md); padding: var(--space-2); box-shadow: var(--shadow-1); }
+.poster-shot { position: relative; height: var(--size-illust-md); border-radius: var(--radius-sm); overflow: hidden; background: var(--color-vip-deep); }
 .poster-lock { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
 .poster-shot image { width: 100%; height: 100%; }
 .poster-shot.locked image { opacity: 0.35; }
@@ -46,7 +46,7 @@ page { background: linear-gradient(180deg, var(--color-brand-subtle) 0%, var(--c
 .radio.on::after { content: ""; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-bg-surface); }
 .sheet-mask { z-index: 1000; }
 .sheet-mask.float { align-items: flex-start; justify-content: center; padding: calc(var(--space-8) * 9 + var(--space-3) + var(--space-2)) var(--space-4) var(--space-4); }
-.sheet-mask.float .sheet { width: calc(var(--size-sheet) + var(--space-8) + var(--space-2)); border-radius: var(--radius-lg); overflow: visible; }
+.sheet-mask.float .sheet { width: calc(var(--size-sheet) + var(--space-8) + var(--space-2)); min-height: calc(var(--space-8) * 10 + var(--space-6)); border-radius: var(--radius-lg); overflow: visible; }
 .sheet-gem { position: absolute; right: 0; top: calc(var(--size-illust-sm) * -1); width: var(--size-illust-md); height: var(--size-illust-md); pointer-events: none; }
 .qcard.plain { background: transparent; padding: 0; }
 .sheet-mask.float .btn { background: var(--gradient-button); box-shadow: none; border-radius: var(--radius-md); }

@@ -21,14 +21,14 @@
       <text>{{item.on ? '已选' : '可选'}} {{item.title}}</text>
     </view>
     <xl-button wx:if="{{sourceOrder}}" type="outline" label="查看订单" bind:tap="paySource" />
-    <xl-button wx:else label="获取" bind:tap="paySource" />
+    <xl-button wx:else fill="{{true}}" label="获取" bind:tap="paySource" />
   </service-card>
   <service-card type="evidence" state="{{phoneErr ? 'error' : 'default'}}" title="委托取证" price="" rule="{{'取证失败扣 ' + failFee + '，其余原路退回。'}}" error="{{phoneErr}}">
     <view class="tiers">
       <tier-option wx:for="{{tiers}}" wx:key="id" name="{{item.name}}" price="{{item.price}}" state="{{item.on ? 'selected' : 'default'}}" data-id="{{item.id}}" bind:tap="pickTier" />
     </view>
     <xl-button wx:if="{{evidenceOrder}}" type="outline" label="查看进度" bind:tap="payEvidence" />
-    <xl-button wx:else label="{{'委托 ' + evidencePrice}}" bind:tap="payEvidence" />
+    <xl-button wx:else fill="{{true}}" label="{{'委托 ' + evidencePrice}}" bind:tap="payEvidence" />
   </service-card>
   <xl-field label="联系手机号" state="{{phoneState}}" value="{{phone}}" showHelper="{{phoneState === 'error'}}" helper="{{phoneErr}}" bind:input="onPhone" bind:edit="onPhoneEdit" />
   <view class="card">

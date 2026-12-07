@@ -19,7 +19,7 @@
 .meta { color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
 .shot { width: 100%; min-height: var(--size-illust-empty); border-radius: var(--radius-md); }
 .tiers { display: flex; flex-wrap: wrap; gap: var(--space-3); }
-.tiers tier-option { width: 48%; }
+.tiers tier-option { width: calc((100% - var(--space-3)) / 2); }
 .sib { color: var(--color-text-primary); font-size: var(--font-size-footnote); }
 .input {
   background: var(--color-bg-fill);

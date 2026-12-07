@@ -39,7 +39,11 @@ Page({
   },
   load: function () {
     var self = this
-    api.order(this.no).then(function (order) { self.render(order) }, ui.fail)
+    if (!this.no) {
+      this.setData({ loaded: true, title: '订单详情', headline: '没有订单号' })
+      return
+    }
+    api.order(this.no).then(function (order) { self.render(order || {}) }, ui.fail)
   },
   render: function (order) {
     var n = text.names(order)
@@ -100,7 +104,7 @@ Page({
       if (text.isMember(order) && s === 'refunded') {
         headline = '会员已撤销'
         note = '会员已撤销，本单实付 ' + paid + ' 已原路退回。'
-        infos.push({ k: '商品', v: text.title(order).replace(/^购买 /, '') })
+        infos.push({ k: '商品', v: String(text.title(order) || '').replace(/^购买 /, '') })
         infos.push({ k: '实付', v: paid })
         infos.push({ k: '退款', v: '会员已撤销 · ' + paid })
         if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
@@ -109,12 +113,12 @@ Page({
         var back = view.yuanLabel(order.refunded_fen)
         headline = '已退款：' + beans + ' 个灵石'
         note = '已从充值账收回 ' + beans + ' 个灵石，退回金额 ' + back + '，原路退回。'
-        infos.push({ k: '商品', v: text.title(order).replace(/^购买 /, '') })
+        infos.push({ k: '商品', v: String(text.title(order) || '').replace(/^购买 /, '') })
         infos.push({ k: '实付', v: paid })
         infos.push({ k: '已退款', v: beans + ' 个灵石 · ' + back })
         if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
       } else {
-        infos.push({ k: text.isMember(order) ? '档位' : '商品', v: text.title(order).replace(/^购买 /, '') })
+        infos.push({ k: text.isMember(order) ? '档位' : '商品', v: String(text.title(order) || '').replace(/^购买 /, '') })
         infos.push({ k: '实付', v: paid })
       }
     }

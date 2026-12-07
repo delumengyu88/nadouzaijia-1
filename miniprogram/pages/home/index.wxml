@@ -38,7 +38,7 @@
       <text class="title">已解锁节目</text>
       <text class="link" bindtap="openUnlocked">查看全部 ›</text>
     </view>
-    <view class="hit" wx:for="{{unlocked}}" wx:key="search_id" data-id="{{item.search_id}}" data-name="{{item.program_name}}" bindtap="openReport">
+    <view class="hit" wx:for="{{unlocked}}" wx:key="program_name" data-id="{{item.search_id}}" data-name="{{item.program_name}}" bindtap="openReport">
       <view class="grow">
         <view class="name">{{item.program_name}}</view>
         <view class="meta-line">
@@ -92,7 +92,7 @@
     <view class="batch-more">上千个节目？<text class="link" bindtap="askService">找客服线下报价</text></view>
   </bottom-sheet>
   <view class="mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
-    <notice-card kicker="{{notice.kicker}}" title="{{notice.title}}" title2="{{notice.title2}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-search.webp'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
+    <notice-card kicker="{{notice.kicker || ''}}" title="{{notice.title || ''}}" title2="{{notice.title2 || ''}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-search.webp'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
   </view>
   <privacy-popup forced="{{privacyShot}}" bind:change="onPrivacy" />
 </view>
