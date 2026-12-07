@@ -11,7 +11,9 @@ Component({
     openType: { type: String, value: '' },
     buttonId: { type: String, value: '' },
     fill: { type: Boolean, value: false },
-    soft: { type: Boolean, value: false }
+    soft: { type: Boolean, value: false },
+    // 按内容宽度显示（盖掉原生 button 的默认宽度），用于卡片里和底栏里的小按钮
+    fit: { type: Boolean, value: false }
   },
   methods: {
     onTap: function () {

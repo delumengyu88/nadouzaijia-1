@@ -130,13 +130,13 @@
               <text class="hf-foot hf-mt2">{{item.countText}}</text>
             </view>
             <xl-tag wx:if="{{item.settled}}" size="sm" tone="success" label="已解锁" />
-            <text class="chev" data-name="{{item.program_name}}" bindtap="toggleOpen">{{item.open ? '▴' : '▾'}}</text>
+            <view class="chev {{item.open ? 'up' : ''}}" data-name="{{item.program_name}}" bindtap="toggleOpen"><xl-icon name="down" size="sm" tone="placeholder" /></view>
           </view>
           <block wx:if="{{item.open}}">
             <template is="platRows" data="{{rows: item.rows}}" />
             <view class="prog-foot" wx:if="{{!item.settled}}">
               <text class="prog-note">解锁后看完整平台名和截图</text>
-              <view class="prog-go"><xl-button size="small" label="解锁本节目" data-name="{{item.program_name}}" bind:tap="unlockProgram" /></view>
+              <view class="prog-go"><xl-button size="small" fit="{{true}}" label="解锁本节目" data-name="{{item.program_name}}" bind:tap="unlockProgram" /></view>
             </view>
           </block>
         </view>
@@ -164,7 +164,7 @@
     <text class="pick-sub">{{barSub}}</text>
     <text class="pick-main">{{barMain}}</text>
   </view>
-  <view class="pick-go"><xl-button size="small" label="解锁已选" bind:tap="openUnlock" /></view>
+  <view class="pick-go"><xl-button size="small" fit="{{true}}" label="解锁已选" bind:tap="openUnlock" /></view>
 </view>
 <view class="paybar" wx:if="{{bar === 'download' && mode !== 'single'}}">
   <view class="hf-g">

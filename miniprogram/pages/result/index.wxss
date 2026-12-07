@@ -20,7 +20,8 @@
 .prog-foot { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
 .prog-note { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .prog-go { flex: none; }
-.chev { flex: none; color: var(--color-text-tertiary); font-size: var(--font-size-footnote); padding: var(--space-2); }
+.chev { flex: none; display: flex; align-items: center; justify-content: center; padding: var(--space-2); }
+.chev.up { transform: rotate(180deg); }
 .ck { width: var(--size-icon-md); height: var(--size-icon-md); border-radius: var(--radius-sm); border: var(--size-border) solid var(--color-border-default); display: flex; align-items: center; justify-content: center; color: var(--color-text-on-dark); flex: none; }
 .ck.on { background: var(--color-brand-primary); border-color: var(--color-brand-primary); }
 .miss-card { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }

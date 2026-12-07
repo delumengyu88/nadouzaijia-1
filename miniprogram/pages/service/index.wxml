@@ -9,7 +9,7 @@
         <text class="hf-sm">在线咨询</text>
         <text class="hf-foot">{{support.workHours || '工作日 9:30–18:30'}}</text>
       </view>
-      <xl-button size="small" label="咨询" catch:tap="openKf" />
+      <xl-button size="small" fit="{{true}}" label="咨询" catch:tap="openKf" />
       <button wx:if="{{support.showContact}}" class="cover" open-type="contact"></button>
     </view>
     <text class="hf-foot err" wx:if="{{error}}">{{error}}</text>
