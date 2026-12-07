@@ -8,4 +8,5 @@
 .title{font-size:var(--font-size-title);font-weight:var(--font-weight-bold);color:var(--color-text-primary);}
 .x{width:56rpx;height:56rpx;border-radius:var(--radius-full);background:var(--color-bg-fill);color:var(--color-text-tertiary);display:flex;align-items:center;justify-content:center;}
 .err{display:block;margin-top:var(--space-3);color:var(--color-danger-default);font-size:var(--font-size-body);background:var(--color-danger-subtle);padding:var(--space-3);border-radius:var(--radius-md);}
+.sheet.raised{padding-bottom:var(--space-3);max-height:calc(100vh - var(--space-3));overflow:auto;}
 .sk{margin-top:var(--space-4);height:var(--size-row);border-radius:var(--radius-md);background:var(--color-bg-fill);}

@@ -84,8 +84,12 @@ function createSearchJob(names, requestIdValue) {
   return request('/api/v3/search/jobs', { names: names, request_id: requestIdValue || requestId() }, { method: 'POST' })
 }
 
-function listSearchJobs(unnotified) {
-  return request('/api/v3/search/jobs', { unnotified: unnotified ? 1 : 0, limit: 5 })
+function listSearchJobs(unnotified, limit) {
+  return request('/api/v3/search/jobs', { unnotified: unnotified ? 1 : 0, limit: limit || 20 })
+}
+
+function getSearchJob(id) {
+  return request('/api/v3/search/jobs/' + id)
 }
 
 function notifySearchJob(id) {
@@ -232,6 +236,7 @@ module.exports = {
   announcementSeen: announcementSeen,
   createSearchJob: createSearchJob,
   listSearchJobs: listSearchJobs,
+  getSearchJob: getSearchJob,
   notifySearchJob: notifySearchJob,
   searchDetail: searchDetail,
   unlockQuote: unlockQuote,

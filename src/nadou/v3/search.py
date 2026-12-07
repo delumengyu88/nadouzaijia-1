@@ -519,9 +519,20 @@ class Searcher:
         grouped = self.listings(programs)
         results, snapshot = [], []
         locked_names: set[str] = set()
+        total = len(cleaned)
         for index, q in enumerate(cleaned):
-            if progress is not None and index % 10 == 0:
-                progress(index, len(cleaned))
+            if progress is not None:
+                progress(
+                    index,
+                    total,
+                    {
+                        "query": q,
+                        "status": "running",
+                        "hit": False,
+                        "platform_count": 0,
+                        "program_name": None,
+                    },
+                )
             views = []
             snap = []
             for name, kind in matched[q]:
@@ -537,8 +548,27 @@ class Searcher:
                 if view["locked_count"]:
                     locked_names.add(name)
                 views.append(view)
-            results.append({"query": q, "hit": bool(views), "programs": views})
+            hit = bool(views)
+            platform_count = sum(int(view.get("platform_count") or 0) for view in views)
+            program_name = None
+            for view in views:
+                program_name = view.get("program_name") or view.get("program_title")
+                if program_name:
+                    break
+            results.append({"query": q, "hit": hit, "programs": views})
             snapshot.append({"query": q, "programs": snap})
+            if progress is not None:
+                progress(
+                    index,
+                    total,
+                    {
+                        "query": q,
+                        "status": "done" if hit else "miss",
+                        "hit": hit,
+                        "platform_count": platform_count,
+                        "program_name": program_name,
+                    },
+                )
         exact_names = exact_program_names(snapshot)
         body = {
             "searched_at": iso(self.now),

@@ -97,6 +97,45 @@ def clean_names(names: list[str]) -> list[str]:
     return cleaned
 
 
+def blank_items(names: list[str]) -> list[dict]:
+    return [
+        {
+            "query": name,
+            "status": "queued",
+            "hit": False,
+            "platform_count": 0,
+            "program_name": None,
+        }
+        for name in names
+    ]
+
+
+def _item_view(raw: dict, fallback: str) -> dict:
+    status = raw.get("status") or "queued"
+    if status not in ("queued", "running", "done", "miss"):
+        status = "queued"
+    program_name = raw.get("program_name")
+    return {
+        "query": raw.get("query") or fallback,
+        "status": status,
+        "hit": bool(raw.get("hit")),
+        "platform_count": int(raw.get("platform_count") or 0),
+        "program_name": program_name if program_name else None,
+    }
+
+
+def job_items(job: SearchJob) -> list[dict]:
+    raw = job.items if isinstance(job.items, list) else []
+    names = list(job.names or [])
+    out = []
+    for index, item in enumerate(raw):
+        if not isinstance(item, dict):
+            continue
+        fallback = names[index] if index < len(names) else ""
+        out.append(_item_view(item, fallback))
+    return out
+
+
 def job_view(job: SearchJob) -> dict:
     error = None
     if job.status == "failed" and job.error_code:
@@ -105,6 +144,9 @@ def job_view(job: SearchJob) -> dict:
         "job_id": job.id,
         "status": job.status,
         "name_count": job.name_count,
+        "names": list(job.names or []),
+        "done_count": int(job.done_count or 0),
+        "items": job_items(job),
         "search_id": job.search_id,
         "hit_programs": job.hit_programs if job.status == "done" else None,
         "error": error,
@@ -152,6 +194,8 @@ def enqueue(
         status="queued",
         names=cleaned,
         name_count=len(cleaned),
+        done_count=0,
+        items=blank_items(cleaned),
         hit_programs=0,
         attempts=0,
         created_at=now,
@@ -317,15 +361,36 @@ def run_job(job_id: str) -> None:
             return
         names = list(job.names or [])
         user_id = job.user_id
+        session.execute(
+            update(SearchJob)
+            .where(SearchJob.id == job_id, SearchJob.status == "running")
+            .values(done_count=0, items=blank_items(names))
+        )
+        session.commit()
         beater.start()
 
-        def progress(_index: int, _total: int) -> None:
+        def progress(index: int, total: int, item: dict | None = None) -> None:
+            # 检索事务里只有读，先提交以放开锁，轮询才能在整批结束前读到这一条。
+            if not session.new and not session.dirty and not session.deleted:
+                session.commit()
             beat = _db().session()
             try:
+                row = beat.get(SearchJob, job_id)
+                if row is None or row.status != "running":
+                    return
+                current = [dict(entry) for entry in (row.items or []) if isinstance(entry, dict)]
+                while len(current) < total:
+                    fallback = names[len(current)] if len(current) < len(names) else ""
+                    current.append(blank_items([fallback])[0])
+                if item and 0 <= index < len(current):
+                    fallback = names[index] if index < len(names) else ""
+                    current[index] = _item_view(item, fallback)
+                done_count = sum(1 for entry in current if entry.get("status") in ("done", "miss"))
+                beat.expunge(row)
                 beat.execute(
                     update(SearchJob)
                     .where(SearchJob.id == job_id, SearchJob.status == "running")
-                    .values(heartbeat_at=_now())
+                    .values(heartbeat_at=_now(), done_count=done_count, items=current)
                 )
                 beat.commit()
             finally:
@@ -336,6 +401,7 @@ def run_job(job_id: str) -> None:
         body = Searcher(session, _now(), Images(storage(), data["signed_url_ttl"])).run(
             user_id, names, access, progress=progress
         )
+        session.expire_all()
         done = session.get(SearchJob, job_id)
         if done is None:
             session.rollback()

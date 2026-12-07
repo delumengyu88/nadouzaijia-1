@@ -10,8 +10,7 @@ Page({
     statusBarHeight: 20,
     navHeight: 64,
     support: EMPTY,
-    error: '',
-    faqOpen: 0
+    error: ''
   },
   onLoad: function () { this.setData(nav.layout()) },
   onShow: function () {
@@ -22,10 +21,6 @@ Page({
       self.setData({ support: EMPTY, error: view.messageOf(error) })
     })
   },
-  toggleFaq: function (e) {
-    var i = Number(e.currentTarget.dataset.i)
-    this.setData({ faqOpen: this.data.faqOpen === i ? -1 : i })
-  },
   openKf: function () {
     var chat = this.data.support.chat
     if (!chat || !chat.url || typeof wx.openCustomerServiceChat !== 'function') return
@@ -34,7 +29,6 @@ Page({
       extInfo: { url: chat.url }
     })
   },
-  home: function () { nav.home() },
   back: function () { nav.back('/pages/me/index') },
   home: function () { nav.home() }
 })

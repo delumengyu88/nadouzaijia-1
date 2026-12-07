@@ -5,6 +5,19 @@ var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 
+function todayLabel() {
+  var now = new Date()
+  var month = now.getMonth() + 1
+  var day = now.getDate()
+  var iso = now.getFullYear() + '-' + (month < 10 ? '0' : '') + month + '-' + (day < 10 ? '0' : '') + day
+  return dayLabel(iso)
+}
+
+function clockOf(iso) {
+  var matched = /T(\d{2}:\d{2})/.exec(String(iso || ''))
+  return matched ? matched[1] : ''
+}
+
 function dayLabel(iso) {
   var day = view.monthDay(iso)
   var matched = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''))
@@ -75,22 +88,63 @@ Page({
   },
   loadAll: function () {
     var self = this
-    return api.searches(50, 0, 0).then(function (body) {
+    return Promise.all([api.searches(50, 0, 0), api.listSearchJobs(0, 20).catch(function () { return { items: [] } })]).then(function (pair) {
+      var body = pair[0] || {}
+      var jobs = (pair[1] && pair[1].items) || []
       var days = []
-      ;(body.items || []).forEach(function (item) {
-        var label = dayLabel(item.searched_at)
+      function bucketFor(label) {
         var bucket = days[days.length - 1]
         if (!bucket || bucket.day !== label) {
           bucket = { day: label, key: label + '-' + days.length, rows: [] }
           days.push(bucket)
         }
-        var count = item.query_count || (item.names || []).length
-        var title = count > 1 ? ('批量 · ' + count + ' 个节目') : view.book((item.names || [])[0] || '检索')
+        return bucket
+      }
+      var today = todayLabel()
+      jobs.forEach(function (job) {
+        if (job.status !== 'queued' && job.status !== 'running') return
+        var when = clockOf(job.created_at)
         var meta = []
-        if (item.platform_count) meta.push('命中 ' + item.platform_count + ' 个平台')
-        var when = view.dateTime(item.searched_at)
         if (when) meta.push(when)
-        bucket.rows.push({ search_id: item.search_id, label: title, meta: meta.join(' · ') })
+        if (job.name_count) meta.push((Number(job.done_count) || 0) + '/' + job.name_count)
+        bucketFor(today).rows.push({
+          key: 'job-' + job.job_id,
+          job_id: job.job_id,
+          search_id: '',
+          label: '批量 · ' + (job.name_count || 0) + ' 个节目',
+          meta: meta.join('  '),
+          tag: '检索中',
+          tagTone: 'brand'
+        })
+      })
+      ;(body.items || []).forEach(function (item) {
+        var label = dayLabel(item.searched_at)
+        var bucket = bucketFor(label)
+        var count = item.query_count || (item.names || []).length || 1
+        var hits = Number(item.hit_programs) || 0
+        var title = count > 1 ? ('批量 · ' + count + ' 个节目') : view.book((item.names || [])[0] || '检索')
+        var tag = '未命中'
+        var tagTone = 'mute'
+        if (count > 1 && hits) {
+          tag = '命中 ' + hits + ' 个'
+          tagTone = 'brand'
+        } else if (count <= 1 && hits) {
+          tag = '已命中'
+          tagTone = 'success'
+        }
+        var meta = []
+        var when = clockOf(item.searched_at)
+        if (when) meta.push(when)
+        if (item.platform_count) meta.push((count > 1 ? '共 ' : '') + item.platform_count + ' 个平台')
+        bucket.rows.push({
+          key: item.search_id,
+          search_id: item.search_id,
+          job_id: '',
+          label: title,
+          meta: meta.join('  '),
+          tag: tag,
+          tagTone: tagTone
+        })
       })
       self.setData({ loaded: true, days: days })
     }, function (error) {
@@ -186,6 +240,11 @@ Page({
     })
   },
   open: function (e) {
+    var job = e.currentTarget.dataset.job
+    if (job) {
+      wx.navigateTo({ url: '/pages/result/index?job=' + job })
+      return
+    }
     wx.navigateTo({ url: '/pages/result/index?id=' + e.currentTarget.dataset.id + '&history=1' })
   },
   openRow: function (e) {

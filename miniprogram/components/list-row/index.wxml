@@ -12,8 +12,8 @@
       <text class="title">{{platform}}</text>
       <text wx:if="{{date}}" class="meta">{{date}}</text>
     </view>
-    <xl-tag wx:if="{{state === 'new'}}" tone="new" label="新增" />
-    <text wx:elif="{{state === 'paywall'}}" class="pay">补差价查看</text>
+    <xl-tag wx:if="{{state === 'new'}}" tone="warning" label="新增" />
+    <xl-tag wx:elif="{{state === 'paywall'}}" size="sm" tone="warning" label="新增" />
     <xl-icon wx:else name="right" size="sm" tone="placeholder" />
   </block>
   <block wx:elif="{{type === 'order'}}">

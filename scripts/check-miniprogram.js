@@ -462,7 +462,7 @@ var sample = view.presentSearch({
     { query: '没有', hit: false, programs: [] }
   ]
 }, { historical: true })
-if (!sample.historical || !sample.single || sample.misses[0] !== '没有' || sample.programs[0].listings[0].rest !== '有线') {
+if (!sample.historical || sample.single || sample.empty || sample.misses[0] !== '没有' || sample.programs[0].listings[0].rest !== '有线') {
   fail('search presentation')
 }
 var lockedRow = sample.programs[0].listings[0]
@@ -670,7 +670,7 @@ if (maskedIptv.visible !== '电信超清 IPTV' || maskedIptv.blocks.length !== 2
   fail('locked carrier name keeps the tail and one block per place character: ' + maskedIptv.visible)
 }
 if (JSON.stringify(maskedIptv).indexOf('广东') !== -1) fail('locked row must not keep the place name')
-if (!maskedIptv.paywall) fail('a new non-APP row on an unlocked program is 补差价')
+if (!maskedIptv.paywall) fail('a new non-APP row on an unlocked program stays payable')
 if (maskedIptv.dateText) fail('locked row must not carry a listing date')
 if (String(maskedIptv.thumb_url).indexOf('/assets/') !== -1) fail('locked thumb must stay on the backend url')
 var maskedOtt = viewUtil.decorateListing({
@@ -776,6 +776,43 @@ if (clashes.length) {
   console.log('warning: page/component class names also defined in app.wxss (' + clashes.length + ')')
   clashes.forEach(function (line) { console.log('  ' + line) })
 }
+
+var titles = require(path.join(root, 'utils/titles.js'))
+if (titles.splitTitles('小当家 中华一番').join('|') !== '小当家|中华一番') fail('space splits titles')
+if (titles.splitTitles('1.小当家\n2、中华一番').join('|') !== '小当家|中华一番') fail('leading numbers must be stripped')
+if (titles.splitTitles('《小当家》、《中华一番》').join('|') !== '小当家|中华一番') fail('book marks must be stripped')
+if (titles.splitTitles('小当家\n中华一番，繁花；三体、庆余年').join('|') !== '小当家|中华一番|繁花|三体|庆余年') {
+  fail('newline comma and semicolon splits must stay')
+}
+var batch = viewUtil.presentSearch({
+  query_count: 2,
+  results: [
+    { query: '小当家', hit: true, programs: [{ program_name: '小当家', match: 'exact', platform_count: 1, listings: [] }] },
+    { query: '没有这部', hit: false, programs: [] }
+  ]
+})
+if (batch.single || batch.empty || batch.misses.length !== 1) fail('one hit plus one miss must stay on the batch page')
+var loneMiss = viewUtil.presentSearch({
+  query_count: 1,
+  results: [{ query: '没有', hit: false, programs: [] }]
+})
+if (!loneMiss.empty || loneMiss.single) fail('a single miss stays the empty page')
+if (resultPage.indexOf('class="banner"') !== -1) fail('result page must not use the global banner class')
+if (resultPage.indexOf('解锁新增平台') === -1 || resultPage.indexOf('近 3 个月内上架') === -1) {
+  fail('result page lost the top-up button or the masked shelf line')
+}
+if (home.indexOf('上千个节目') !== -1 || home.indexOf('批量检索已完成') !== -1) {
+  fail('home must not keep the offline quote or the batch-done notice')
+}
+if (v3.indexOf('function getSearchJob') === -1) fail('v3 client must read one search job')
+walk(root, []).forEach(function (file) {
+  var ext = path.extname(file)
+  if (['.wxml', '.js', '.wxss'].indexOf(ext) === -1) return
+  var body = fs.readFileSync(file, 'utf8')
+  if (body.indexOf('补差价查看') !== -1) fail('补差价查看 remains in ' + path.relative(root, file))
+})
+var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
+if (readme.indexOf('4.0.3') === -1) fail('miniprogram readme must say 4.0.3')
 
 if (failed) process.exit(1)
 console.log('miniprogram check ok')

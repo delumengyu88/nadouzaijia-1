@@ -9,9 +9,24 @@ from zoneinfo import ZoneInfo
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font
 
-_SPLIT = re.compile(r"[\n\r,，、;；\t]+")
+# 与小程序 utils/titles.js 同一套：空白、逗号、顿号、分号都切开；去掉行首序号和书名号。
+# 序号里的顿号（2、片名）要先剥掉，再把剩下的顿号当分隔。不把「第二季」拼回上一题。
+_SPLIT = re.compile(r"[ \t\n\r\f\v\u00a0\u3000,，、;；]+")
+_NUM_PAREN = re.compile(r"(^|[\s,，;；])[（(]\s*\d+\s*[）)]\s*")
+_NUM_MARK = re.compile(r"(^|[\s,，;；])\d+\s*[.、)）]\s*")
+_EDGE_MARKS = "《》\"'“”"
 MAX_UPLOAD = 5 * 1024 * 1024
 _HEADERS = {"片名", "节目名", "节目名称", "节目", "title", "name", "program"}
+
+
+def normalize_numbers(text: str) -> str:
+    text = _NUM_PAREN.sub(r"\1", text or "")
+    return _NUM_MARK.sub(r"\1", text)
+
+
+def clean_title(raw: str) -> str:
+    text = normalize_numbers(raw or "").strip()
+    return text.strip(_EDGE_MARKS).strip()
 
 
 def parse_titles(body: bytes, content_type: str) -> dict:
@@ -27,19 +42,23 @@ def parse_titles(body: bytes, content_type: str) -> dict:
         for row in csv.reader(io.StringIO(body.decode("utf-8-sig", errors="replace"))):
             cells.append(row[0] if row else "")
     else:
-        cells = _SPLIT.split(body.decode("utf-8-sig", errors="replace"))
+        cells = [body.decode("utf-8-sig", errors="replace")]
     titles, invalid = [], []
+    header_checked = False
     for i, raw in enumerate(cells, start=1):
-        text = raw.strip().strip("《》\"'“”")
-        if i == 1 and text.lower() in _HEADERS:
-            continue
-        if not text:
-            continue
-        if len(text) > 100 or not re.search(r"[\w\u4e00-\u9fff]", text):
-            invalid.append({"row": i, "text": raw[:100]})
-            continue
-        if text not in titles:
-            titles.append(text)
+        for part in _SPLIT.split(normalize_numbers(raw or "")):
+            text = clean_title(part)
+            if not text:
+                continue
+            if not header_checked:
+                header_checked = True
+                if text.lower() in _HEADERS:
+                    continue
+            if len(text) > 100 or not re.search(r"[\w\u4e00-\u9fff]", text):
+                invalid.append({"row": i, "text": part.strip()[:100]})
+                continue
+            if text not in titles:
+                titles.append(text)
     return {"titles": titles[:200], "invalid_rows": invalid, "truncated": len(titles) > 200}
 
 
