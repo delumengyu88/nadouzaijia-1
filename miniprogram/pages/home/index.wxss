@@ -2,8 +2,9 @@
 
 .hf-home { background: var(--color-bg-page); }
 .hf-glow { position: absolute; right: -40rpx; top: 120rpx; width: 420rpx; height: 420rpx; border-radius: var(--radius-full); background: radial-gradient(circle, var(--color-brand-border) 0%, transparent 70%); opacity: 0.35; z-index: 0; pointer-events: none; }
-.hf-job { position: relative; z-index: 6; margin: 0 var(--space-page-x) var(--space-3); }
+.hf-job { position: absolute; left: var(--space-page-x); right: var(--space-page-x); z-index: 8; }
 .hf-head { position: relative; z-index: 1; padding: var(--space-2) var(--space-page-x) 0; }
+.hf-head.has-job { padding-top: calc(var(--size-button-height) + var(--space-3)); }
 .hf-brand { font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); }
 .hf-slogan { font-size: var(--font-size-display); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); }
 .hf-sub { margin-top: var(--space-4); font-size: var(--font-size-footnote); }
@@ -12,9 +13,8 @@
 .hf-fake { margin-top: var(--space-6); height: var(--size-search); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-2); display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-3) 0 var(--space-5); box-sizing: border-box; }
 .hf-fake-ph { flex: 1; font-size: var(--font-size-title-sm); color: var(--color-text-placeholder); }
 .hf-fake-go { height: 72rpx; padding: 0 var(--space-4); border-radius: var(--radius-md); background: var(--gradient-button); color: var(--color-text-on-dark); font-size: var(--font-size-body); font-weight: var(--font-weight-bold); display: flex; align-items: center; }
-.hf-tiles { position: relative; z-index: 1; display: flex; gap: var(--space-3); padding: var(--space-5) var(--space-page-x) 0; align-items: flex-start; }
-.hf-tile-col { flex: 1; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.shot-batch { flex: 1; min-width: 0; }
+.hf-tiles { position: relative; z-index: 1; display: flex; gap: var(--space-3); padding: var(--space-5) var(--space-page-x) 0; align-items: stretch; }
+.hf-tiles feature-tile { flex: 1; width: 0; display: block; }
 .hf-ulock { position: relative; z-index: 1; margin: var(--space-3) var(--space-page-x) 0; padding: var(--space-4) var(--space-5) var(--space-2); }
 .hf-ul { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; }
 .hf-ul + .hf-ul { border-top: var(--size-border-hairline) solid var(--color-border-default); }

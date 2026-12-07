@@ -1,11 +1,11 @@
 @import "../../styles/token-host.wxss";
 
-.bar{box-sizing:border-box;padding-left:var(--space-page-x);padding-bottom:var(--space-3);}
+.bar{position:relative;box-sizing:border-box;padding-left:var(--space-page-x);padding-bottom:var(--space-3);}
 .type-tab{background:var(--color-bg-page);}
 .type-secondary{background:var(--color-bg-page);}
 .type-dark{background:var(--gradient-hero);}
 .type-plain{background:transparent;}
 .row{display:flex;align-items:center;flex-wrap:nowrap;gap:var(--space-2);min-width:0;}
-.title{flex:1;min-width:0;white-space:nowrap;overflow:visible;font-size:var(--font-size-title);font-weight:var(--font-weight-bold);color:var(--color-text-primary);line-height:var(--font-line-height-tight);}
+.title{position:absolute;left:var(--size-capsule-wechat-w);right:var(--size-capsule-wechat-w);display:flex;align-items:center;justify-content:center;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--font-size-title);font-weight:var(--font-weight-bold);color:var(--color-text-primary);line-height:var(--font-line-height-tight);pointer-events:none;}
 .type-dark .title{color:var(--color-text-on-dark);}
 .spacer{width:0;flex-shrink:0;}

@@ -46,9 +46,12 @@ Page({
     jobMessage: '',
     jobId: '',
     jobSearchId: '',
-    recent: []
+    recent: [],
+    safeTop: 96
   },
   onShow: function () {
+    var box = nav.layout()
+    this.setData({ safeTop: box.safeTop })
     nav.syncTab(this, 2)
     nav.setTab(this, overlayOf(this.data))
     var draft = ''
@@ -245,6 +248,13 @@ Page({
     wx.navigateTo({
       url: '/pages/result/index?id=' + id + '&history=1&program=' + encodeURIComponent(name)
     })
+  },
+  openOrders: function (e) {
+    var kind = (e.detail && e.detail.mark) || ''
+    if (kind) {
+      try { wx.setStorageSync('nadou.ordersKind', kind) } catch (err) {}
+    }
+    wx.switchTab({ url: '/pages/orders/index' })
   },
   openUnlocked: function () {
     try { wx.setStorageSync('nadou.searchesFilter', 'unlocked') } catch (err) {}

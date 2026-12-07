@@ -9,7 +9,6 @@
         <text class="hf-on2">灵石</text>
       </view>
       <view class="hf-on hf-mt2" wx:else>登录后查看</view>
-      <text class="hf-foot hf-on2" wx:if="{{!guest && splitText}}">{{splitText}}</text>
       <view class="hf-row hf-gap3 hf-mt4" wx:if="{{guest}}">
         <xl-button type="glass" size="small" label="微信登录" bind:tap="login" />
       </view>

@@ -4,6 +4,19 @@ var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 
+function stamp(iso) {
+  var matched = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(String(iso || ''))
+  if (!matched) return ''
+  return Number(matched[2]) + '-' + Number(matched[3]) + ' ' + matched[4]
+}
+
+function iconOf(kind) {
+  if (kind === 'unlock' || kind === 'source') return 'lock'
+  if (kind === 'adjust') return 'gear'
+  if (kind === 'recharge') return 'gem'
+  return 'gift'
+}
+
 function ledgerTitle(row) {
   var note = String(row.note || '')
   var kind = row.kind_text || view.kindText(row.kind)
@@ -58,8 +71,9 @@ Page({
           id: row.id,
           kind: row.kind,
           side: view.ledgerSide(row.kind),
+          icon: iconOf(row.kind),
           title: ledgerTitle(row),
-          when: view.dateTime(row.created_at) || view.monthDay(row.created_at),
+          when: stamp(row.created_at) || view.dateTime(row.created_at),
           plus: row.delta > 0,
           delta: (row.delta > 0 ? '+' : '−') + Math.abs(row.delta)
         }

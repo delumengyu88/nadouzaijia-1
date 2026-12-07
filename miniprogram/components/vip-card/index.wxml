@@ -1,4 +1,6 @@
-<view class="token-host card state-{{state}}">
+<view class="token-host card state-{{state}} {{image ? 'has-gem' : ''}}">
+  <view class="ring"></view>
+  <view class="ring sm"></view>
   <image wx:if="{{image}}" class="gem" src="{{image}}" mode="aspectFit" />
   <slot />
   <block wx:if="{{!plain}}">

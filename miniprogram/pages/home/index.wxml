@@ -2,10 +2,10 @@
   <view class="hf-hero"></view>
   <view class="hf-glow"></view>
   <nav-bar type="plain" title="" />
-  <view class="hf-job" wx:if="{{jobBar && !noticeOn}}">
+  <view class="hf-job" wx:if="{{jobBar && !noticeOn}}" style="top: {{safeTop}}px;">
     <top-bar tone="{{jobBar}}" message="{{jobMessage}}" action="去查看" showAction="{{jobBar === 'success'}}" bind:action="openJob" bind:close="closeJob" />
   </view>
-  <view class="hf-head">
+  <view class="hf-head {{jobBar && !noticeOn ? 'has-job' : ''}}">
     <view class="hf-brand hf-on">小律飞刀</view>
     <view class="hf-slogan hf-on">侵权线索，</view>
     <view class="hf-slogan hf-on">免费先查</view>
@@ -22,13 +22,8 @@
   </view>
   <view wx:if="{{false}}">免费搜索 解锁报告 开始检索</view>
   <view class="hf-tiles">
-    <view class="hf-tile-col">
-      <feature-tile fluid="{{true}}" size="small" tone="tile" title="获取来源" image="/assets/design/icon3d-source.webp" bind:tap="openSearch" />
-      <feature-tile fluid="{{true}}" size="small" tone="vip" title="委托取证" image="/assets/design/icon3d-evidence.webp" bind:tap="openSearch" />
-    </view>
-    <view class="shot-batch">
-      <feature-tile fluid="{{true}}" size="tall" tone="brand" title="批量检索" image="/assets/design/icon3d-batch.webp" bind:tap="openSheet" />
-    </view>
+    <feature-tile fluid="{{true}}" size="small" tone="tile" title="获取来源" mark="source" image="/assets/design/icon3d-source.webp" bind:tap="openOrders" />
+    <feature-tile fluid="{{true}}" size="small" tone="vip" title="委托取证" mark="evidence" image="/assets/design/icon3d-evidence.webp" bind:tap="openOrders" />
   </view>
   <view class="hf-ulock hf-card" wx:if="{{unlocked.length}}">
     <view class="hf-row hf-sp">
@@ -54,7 +49,7 @@
     <view class="hf-inbox">
       <input class="hf-inbox-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchOn}}" bindinput="onInput" bindconfirm="go" />
       <view class="hf-inbox-tools">
-        <view class="hf-mini" bindtap="openSheet"><xl-icon name="file" size="sm" tone="secondary" /><text>粘贴批量</text></view>
+        <view class="hf-mini shot-batch" bindtap="openSheet"><xl-icon name="file" size="sm" tone="secondary" /><text>粘贴批量</text></view>
         <view class="hf-mini" bindtap="pickFile"><xl-icon name="download" size="sm" tone="secondary" /><text>表格上传</text></view>
       </view>
     </view>
