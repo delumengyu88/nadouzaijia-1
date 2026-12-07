@@ -1,25 +1,19 @@
 <view class="token-host bar {{hidden && !demo ? 'off' : ''}}">
   <block wx:if="{{demo}}">
-    <block wx:for="{{design}}" wx:key="key">
-      <view wx:if="{{item.fab}}" class="fab" data-path="{{item.pagePath}}" data-index="{{index}}" bindtap="switchTab">
-        <xl-icon name="search" tone="onDark" size="md" />
+    <view class="item {{item.fab ? 'mid' : ''}}" wx:for="{{design}}" wx:key="key" data-path="{{item.pagePath}}" data-index="{{index}}" bindtap="switchTab">
+      <view wx:if="{{item.fab}}" class="fab"><xl-icon name="search" tone="onDark" size="lg" /></view>
+      <view class="ico">
+        <xl-icon wx:if="{{!item.fab}}" name="{{item.glyph}}" size="md" tone="{{active === item.key ? 'brand' : 'placeholder'}}" />
+        <view wx:if="{{item.dot && showDot}}" class="dot"></view>
       </view>
-      <view wx:else class="item" data-path="{{item.pagePath}}" data-index="{{index}}" bindtap="switchTab">
-        <view class="ico">
-          <xl-icon name="{{item.glyph}}" size="sm" tone="{{active === item.key ? 'brand' : 'placeholder'}}" />
-          <view wx:if="{{item.dot && showDot}}" class="dot"></view>
-        </view>
-        <text class="label {{active === item.key ? 'on' : ''}}">{{item.text}}</text>
-      </view>
-    </block>
+      <text class="label {{active === item.key ? 'on' : ''}}">{{item.text}}</text>
+    </view>
   </block>
   <block wx:else>
-    <view class="item" wx:for="{{list}}" wx:key="pagePath" data-path="{{item.pagePath}}" data-index="{{index}}" bindtap="switchTab">
-      <view wx:if="{{item.fab}}" class="fab">
-        <xl-icon name="search" tone="onDark" size="md" />
-      </view>
-      <view wx:else class="ico">
-        <xl-icon name="{{item.glyph}}" size="sm" tone="{{selected === index ? 'brand' : 'placeholder'}}" />
+    <view class="item {{item.fab ? 'mid' : ''}}" wx:for="{{list}}" wx:key="pagePath" data-path="{{item.pagePath}}" data-index="{{index}}" bindtap="switchTab">
+      <view wx:if="{{item.fab}}" class="fab"><xl-icon name="search" tone="onDark" size="lg" /></view>
+      <view class="ico">
+        <xl-icon wx:if="{{!item.fab}}" name="{{item.glyph}}" size="md" tone="{{selected === index ? 'brand' : 'placeholder'}}" />
         <view wx:if="{{item.dot && showDot}}" class="dot"></view>
       </view>
       <text class="label {{selected === index ? 'on' : ''}}">{{item.text}}</text>

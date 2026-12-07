@@ -176,8 +176,8 @@ iconSpecs.forEach(function (spec) {
 var appCss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
 var tabPageRule = declMap(ruleBody(appCss, '.tab-page'))
 if (tabPageRule['box-sizing'] !== 'border-box') fail('tab page must keep border-box')
-if (tabPageRule['padding-bottom'] !== 'calc(52px + env(safe-area-inset-bottom))') {
-  fail('tab page bottom space must be calc(52px + env(safe-area-inset-bottom)), got ' + tabPageRule['padding-bottom'])
+if (tabPageRule['padding-bottom'] !== 'calc(var(--size-tabbar) + var(--size-tabbar-fab-rise) + env(safe-area-inset-bottom))') {
+  fail('tab page bottom space must clear the tab bar, its rise and the safe area once, got ' + tabPageRule['padding-bottom'])
 }
 if (app.sitemapLocation && !fs.existsSync(path.join(root, app.sitemapLocation))) fail('missing sitemap')
 

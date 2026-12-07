@@ -31,7 +31,7 @@ button::after {
 
 .tab-page {
   box-sizing: border-box;
-  padding-bottom: calc(52px + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--size-tabbar) + var(--size-tabbar-fab-rise) + env(safe-area-inset-bottom));
   min-height: 100vh;
 }
 

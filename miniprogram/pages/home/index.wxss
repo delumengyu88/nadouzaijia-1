@@ -18,7 +18,7 @@
 .hf-ulock { position: relative; z-index: 1; margin: var(--space-3) var(--space-page-x) 0; padding: var(--space-4) var(--space-5) var(--space-2); }
 .hf-ul { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; }
 .hf-ul + .hf-ul { border-top: var(--size-border-hairline) solid var(--color-border-default); }
-.tab-gap { height: calc(var(--size-tabbar) + var(--size-tabbar-fab-rise)); }
+.tab-gap { height: var(--space-4); }
 .hf-inbox { position: relative; margin-top: var(--space-5); min-height: 220rpx; border-radius: var(--radius-md); background: var(--color-bg-fill); border: var(--size-border) solid var(--color-brand-primary); padding: var(--space-4) var(--space-4) var(--size-nav); box-sizing: border-box; }
 .hf-inbox.tall { min-height: 380rpx; }
 .hf-inbox-input, .hf-inbox-area { width: 100%; font-size: var(--font-size-title-sm); color: var(--color-text-primary); line-height: var(--font-line-height-body); background: transparent; }
