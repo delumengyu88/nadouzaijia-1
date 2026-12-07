@@ -42,8 +42,8 @@ docker compose up --build -d
 1. 安装微信开发者工具稳定版。
 2. 选择「导入项目」，不要选「新建」。
 3. 目录选本仓库里的 `miniprogram` 文件夹，不要选仓库根目录。
-4. AppID 填 `touristappid`，用测试号或游客模式。不要把正式 AppID 写回仓库。
-5. 点「导入」，然后编译。未登录时先微信一键登录。底部三项是找线索、豆铺、我的。本阶段没有会员、邀请和转赠入口。
+4. AppID 填 `touristappid`，用测试号或游客模式。不要把正式 AppID 写回仓库。命令行打开时用 `scripts/acceptance-miniprogram.sh`，把测试 AppID 放在环境变量 `NADOU_MINIPROGRAM_APPID`，脚本只写不提交的 `project.private.config.json`。
+5. 点「导入」，然后编译。未登录时先微信一键登录。底部五项是线索、订单、检索、灵石、我的。
 
 默认 `miniprogram/config.js` 的 `mode` 是 `live`。体验版和正式版请求 `https://nadou.youroem.cn`。这个生产根地址只写在该文件的 `PRODUCTION_API_BASE`。`inadol.com` 在备案下来之前不可用于小程序。
 

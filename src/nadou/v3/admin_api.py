@@ -23,11 +23,14 @@ from nadou.admin.shanghai import ShanghaiDay
 from nadou.models import AuditLog, StaffAccount, User
 from nadou.v3 import data_overview
 from nadou.v3.bean_refund import apply as apply_bean_refund
+from nadou.v3.bean_refund import apply_order as apply_order_refund
 from nadou.v3.bean_refund import preview as preview_bean_refund
+from nadou.v3.bean_refund import preview_order as preview_order_refund
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.evidence_timeout import expiring as evidence_expiring
 from nadou.v3.fmt import iso
+from nadou.v3.gifts import staff_page as gift_staff_page
 from nadou.v3.ingest import (
     IngestError,
     MatrixImporter,
@@ -60,10 +63,21 @@ from nadou.v3.orders import (
 from nadou.v3.policy import ConfigError, ConfigStore
 from nadou.v3.storage import storage
 from nadou.v3.support import MAX_QR, qr_key, sniff_image
+from nadou.v3.uid import format_uid, parse_uid
 
 PREFIX = "/api/v1/admin/v3"
-KIND_TEXT = {"evidence": "委托取证", "source": "获取来源", "unlock": "解锁", "recharge": "充值"}
-CHANNEL_TEXT = {"beans": "扣豆", "jsapi": "微信支付", "xpay": "虚拟支付"}
+KIND_TEXT = {
+    "evidence": "委托取证",
+    "source": "获取来源",
+    "unlock": "解锁",
+    "recharge": "充值",
+}
+CHANNEL_TEXT = {
+    "beans": "扣灵石",
+    "member": "会员次数",
+    "jsapi": "微信支付",
+    "xpay": "虚拟支付",
+}
 MAX_PDF = 20 * 1024 * 1024
 MAX_UPLOAD = 200 * 1024 * 1024
 
@@ -90,8 +104,10 @@ class NoteIn(BaseModel):
 
 
 class RefundIn(BaseModel):
-    reason: str = Field(default="未取回", max_length=200)
+    reason: str = Field(default="取证失败", max_length=200)
     confirm: bool = False
+    # 默认按取证失败扣款（下单时快照，默认 ¥200）后退回；full=true 全额退（如我方原因）。
+    full: bool = False
 
 
 class PlatformTypeIn(BaseModel):
@@ -107,6 +123,7 @@ class AdjustIn(BaseModel):
     delta: int = Field(ge=-10000, le=10000)
     note: str = Field(min_length=2, max_length=200)
     request_id: str = Field(min_length=8, max_length=64)
+    book: str = Field(default="recharge", pattern="^(recharge|gift)$")
 
 
 class BeanRefundIn(BaseModel):
@@ -135,16 +152,27 @@ def open_anomalies(session: Session) -> list[dict]:
     resolved = {r.object_id for r in rows if r.action == "resolve"}
     out = []
     for r in rows:
-        if r.action != "paid_after_close" or r.object_id in resolved:
+        if (
+            r.action
+            not in (
+                "paid_after_close",
+                "merchant_refund_clawback",
+                "merchant_refund_frozen",
+                "merchant_refund_source",
+            )
+            or r.object_id in resolved
+        ):
             continue
         after = r.after_json or {}
         out.append(
             {
                 "order_no": r.object_id,
+                "action": r.action,
                 "kind": after.get("kind"),
                 "user_id": after.get("user_id"),
                 "transaction_id": after.get("transaction_id"),
                 "amount_fen": after.get("amount_fen"),
+                "balance": after.get("balance"),
                 "created_at": iso(r.created_at),
             }
         )
@@ -170,12 +198,8 @@ def shanghai_days(day_from: str | None, day_to: str | None):
 
 def mask_phone(phone: str | None) -> str | None:
     """138****1234. Admin lists and details never carry the full number; staff reveal it on a
-    separate, audited route."""
-    if not phone:
-        return phone
-    if len(phone) >= 7:
-        return phone[:3] + "****" + phone[-4:]
-    return PhoneMask.apply(phone)
+    separate, audited route. Same shape as the user-facing mask."""
+    return PhoneMask.partial(phone)
 
 
 def masked_order(body: dict) -> dict:
@@ -715,7 +739,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             "通道",
             "用户",
             "节目/内容",
-            "豆",
+            "灵石",
             "金额(元)",
             "下单时间",
             "支付时间",
@@ -970,6 +994,10 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             if not (order.deliver_link and order.deliver_code and order.deliver_pdf_key):
                 raise V3Error(409, "deliverable_missing", DELIVERABLE_REQUIRED)
             order.status, order.completed_at = "done", now
+            if order.kind == "evidence":
+                from nadou.v3.orders import quote_evidence_diff
+
+                quote_evidence_diff(session, order, now)
 
         return transition(session, account, request, order_no, "complete", fn)
 
@@ -989,7 +1017,13 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             request,
             order_no,
             "not_retrieved",
-            lambda order, now: start_refund(session, order, payload.reason, now),
+            lambda order, now: start_refund(
+                session,
+                order,
+                "平台已下架、无法完成录屏公证",
+                now,
+                full=payload.full,
+            ),
         )
         session.commit()
         return result
@@ -1052,9 +1086,11 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         ).outerjoin(BeanAccount, BeanAccount.user_id == User.id)
         if q:
             like = f"%{q.strip()}%"
-            query = query.where(
-                or_(User.id.like(like), User.display_name.like(like), User.phone.like(like))
-            )
+            conds = [User.id.like(like), User.display_name.like(like), User.phone.like(like)]
+            no = parse_uid(q) if q.strip().upper().startswith("SENH") else None
+            if no is not None:
+                conds = [User.public_no == no]
+            query = query.where(or_(*conds))
         total = session.scalar(select(func.count()).select_from(query.subquery()))
         rows = session.execute(
             query.order_by(User.created_at.desc()).limit(limit).offset(offset)
@@ -1064,6 +1100,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             "items": [
                 {
                     "id": u.id,
+                    "uid": format_uid(u.public_no),
                     "display_name": u.display_name,
                     "phone": mask_phone(u.phone),
                     "created_at": iso(u.created_at),
@@ -1094,6 +1131,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         )
         return {
             "id": user.id,
+            "uid": format_uid(user.public_no),
             "display_name": user.display_name,
             "phone": mask_phone(user.phone),
             "created_at": iso(user.created_at),
@@ -1101,7 +1139,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             "ban_type": user.ban_type,
             "ban_until": iso(user.ban_until),
             "ban_reason": user.ban_reason,
-            "balance": book.balance(user_id),
+            **book.split(user_id),
             "ledger": [ledger_view(r) for r in book.ledger(user_id, 100)],
             "orders": [masked_order(order_view(o, staff=True)) for o in orders],
         }
@@ -1136,12 +1174,15 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             raise V3Error(422, "zero", "调整数不能为 0")
         book = BeanBook(session, clock())
         before = book.balance(user_id)
+        # A frozen account can still be adjusted, including further down. A healthy one cannot.
         row = book.apply(
             user_id,
             payload.delta,
             "adjust",
             f"adjust:{payload.request_id}",
             note=f"{account.username}: {payload.note}",
+            bucket=payload.book,
+            allow_negative=book.split(user_id)["frozen"],
         )
         audit(session, account, request).write(
             "v3_beans",
@@ -1161,7 +1202,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     ):
         if session.get(User, user_id) is None:
             raise not_found("用户")
-        return preview_bean_refund(session, user_id, beans)
+        return preview_bean_refund(session, user_id, beans, clock())
 
     @app.post(f"{PREFIX}/users/{{user_id}}/bean-refund")
     def bean_refund(
@@ -1173,7 +1214,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     ):
         if session.get(User, user_id) is None:
             raise not_found("用户")
-        quoted = preview_bean_refund(session, user_id, payload.beans)
+        quoted = preview_bean_refund(session, user_id, payload.beans, clock())
         result = apply_bean_refund(
             session,
             user_id,
@@ -1203,6 +1244,111 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             },
         )
         return result
+
+    @app.get(f"{PREFIX}/orders/{{order_no}}/recharge-refund")
+    def order_recharge_refund_preview(
+        order_no: str,
+        beans: int | None = Query(default=None, ge=1, le=100000),
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        order = order_or_404(session, order_no)
+        return preview_order_refund(session, order, beans, clock())
+
+    @app.post(f"{PREFIX}/orders/{{order_no}}/recharge-refund")
+    def order_recharge_refund(
+        order_no: str,
+        payload: BeanRefundIn,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        order = order_or_404(session, order_no)
+        result = apply_order_refund(
+            session,
+            order,
+            payload.beans,
+            payload.expected_fen,
+            payload.confirm,
+            payload.request_id,
+            payload.note,
+            clock(),
+            account.username,
+        )
+        audit(session, account, request).write(
+            "v3_order",
+            order.order_no,
+            "recharge_refund",
+            None,
+            {"beans": payload.beans, "amount_fen": payload.expected_fen, "note": payload.note},
+        )
+        return result
+
+    @app.get(f"{PREFIX}/orders/{{order_no}}/member-refund")
+    def order_member_refund_preview(
+        order_no: str,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.v3.members import member_refund_preview
+
+        order = order_or_404(session, order_no)
+        return member_refund_preview(session, order, clock())
+
+    @app.post(f"{PREFIX}/orders/{{order_no}}/member-refund")
+    def order_member_refund(
+        order_no: str,
+        payload: CloseIn,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.v3.bean_refund import _call_wechat
+        from nadou.v3.members import member_refund_preview, revoke_purchase
+
+        if not payload.confirm:
+            raise V3Error(422, "confirm_required", "请二次确认后退款")
+        order = order_or_404(session, order_no)
+        quoted = member_refund_preview(session, order, clock())
+        if not quoted["refundable"]:
+            raise V3Error(409, "not_refundable", quoted["reason"] or "不可退")
+        note = revoke_purchase(session, order, clock())
+        refund_no = f"RM{order.order_no}"[:32]
+        state = _call_wechat(session, order, refund_no, int(order.amount_fen), "退会员")
+        snap = dict(order.price_snapshot or {})
+        snap["refund_fen"] = int(order.amount_fen)
+        snap["refund_state"] = "refunded" if state == "done" else "pending_wechat"
+        order.price_snapshot = snap
+        order.refund_no = refund_no
+        order.refund_reason = (payload.reason or "退会员")[:200]
+        order.refund_requested_at = clock()
+        if state == "done":
+            order.status = "refunded"
+            order.refunded_at = clock()
+        order.updated_at = clock()
+        audit(session, account, request).write(
+            "v3_order",
+            order.order_no,
+            "member_refund",
+            None,
+            {"amount_fen": order.amount_fen, "note": note, "state": state},
+        )
+        return {**quoted, "note": note, "refund_state": snap["refund_state"]}
+
+    @app.post(f"{PREFIX}/support/restore-faq")
+    def restore_faq(
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.v3.policy import SUPPORT_DEFAULTS
+
+        before = ConfigStore.get(session, "support")
+        after = ConfigStore.put(
+            session, "support", {"faq": SUPPORT_DEFAULTS["faq"]}, clock(), account.username
+        )
+        audit(session, account, request).write("v3_config", "support", "restore_faq", before, after)
+        return {"value": after}
 
     # ------------------------------------------------------------ 数据说明 & 客服设置
 
@@ -1273,6 +1419,110 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             raise not_found("二维码")
         media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
         return Response(data, media_type=media, headers={"Cache-Control": "no-store"})
+
+    # ------------------------------------------------------------ 公告（4.0，客服只读，管理员改）
+
+    @app.get(f"{PREFIX}/announcements")
+    def admin_announcements(
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.admin.content import AnnouncementBook
+
+        book = AnnouncementBook(session, AuditWriter(session, clock(), account, None), clock())
+        return book.list_rows()
+
+    @app.post(f"{PREFIX}/announcements/{{announcement_id}}/image")
+    async def upload_announcement_image(announcement_id: str, request: Request):
+        import hashlib
+
+        from nadou.models import Announcement
+        from nadou.v3.announcements import MAX_IMAGE, image_key_for
+
+        body = await request.body()
+        if not body or len(body) > MAX_IMAGE:
+            raise V3Error(413, "bad_size", "插画为空或超过 1MB")
+        found = sniff_image(body)
+        if found is None:
+            raise V3Error(415, "bad_type", "只支持 PNG / JPG 图片")
+        content_type, ext = found
+
+        def work(session, account):
+            if account.role != "admin":
+                raise HTTPException(403, "admin only")
+            row = session.get(Announcement, announcement_id)
+            if row is None:
+                raise not_found("公告")
+            digest = hashlib.sha256(body).hexdigest()
+            key = image_key_for(row.id, digest, ext)
+            storage().put(key, body, content_type)
+            before = row.image_key or ""
+            row.image_key = key
+            session.flush()
+            audit(session, account, request).write(
+                "announcement",
+                row.id,
+                "upload_announcement_image",
+                {"image_key": before},
+                {"image_key": key, "bytes": len(body)},
+            )
+            return {"image_preview": True}
+
+        return await _run_sync(request, work)
+
+    @app.delete(f"{PREFIX}/announcements/{{announcement_id}}/image")
+    def clear_announcement_image(
+        announcement_id: str,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.models import Announcement
+
+        row = session.get(Announcement, announcement_id)
+        if row is None:
+            raise not_found("公告")
+        before = row.image_key or ""
+        row.image_key = None
+        session.flush()
+        audit(session, account, request).write(
+            "announcement",
+            row.id,
+            "clear_announcement_image",
+            {"image_key": before},
+            {"image_key": ""},
+        )
+        return {"image_preview": False}
+
+    @app.get(f"{PREFIX}/announcements/{{announcement_id}}/image-preview")
+    def announcement_image_preview(
+        announcement_id: str,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.models import Announcement
+
+        row = session.get(Announcement, announcement_id)
+        data = storage().get(row.image_key) if row and row.image_key else None
+        if data is None:
+            raise not_found("插画")
+        media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+        return Response(data, media_type=media, headers={"Cache-Control": "no-store"})
+
+    # ------------------------------------------------------------ 红包管理（用户送灵石，只读）
+
+    @app.get(f"{PREFIX}/gifts")
+    def gift_list(
+        limit: int = Query(50, ge=1, le=200),
+        offset: int = Query(0, ge=0),
+        status: str | None = Query(None, pattern="^(pending|claimed|refunded)$"),
+        q: str | None = Query(None, max_length=16),
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        result = gift_staff_page(session, clock(), limit, offset, status, q)
+        session.commit()
+        return result
 
     @app.exception_handler(ConfigError)
     def config_error(request, exc: ConfigError):

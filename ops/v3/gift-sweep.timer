@@ -1,0 +1,9 @@
+[Unit]
+Description=nadou v3 refund unclaimed gifts every 10 minutes
+
+[Timer]
+OnCalendar=*:0/10
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -28,9 +28,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("spelling_norm", name="uq_v3_program_alias_norm"),
     )
-    op.create_index(
-        "ix_v3_program_aliases_program_name", "v3_program_aliases", ["program_name"]
-    )
+    op.create_index("ix_v3_program_aliases_program_name", "v3_program_aliases", ["program_name"])
 
     op.create_table(
         "v3_recognize_jobs",
@@ -68,12 +66,8 @@ def upgrade() -> None:
             name="ck_v3_recognize_job_kind",
         ),
     )
-    op.create_index(
-        "ix_v3_recognize_job_user", "v3_recognize_jobs", ["user_id", "created_at"]
-    )
-    op.create_index(
-        "ix_v3_recognize_job_status", "v3_recognize_jobs", ["status", "created_at"]
-    )
+    op.create_index("ix_v3_recognize_job_user", "v3_recognize_jobs", ["user_id", "created_at"])
+    op.create_index("ix_v3_recognize_job_status", "v3_recognize_jobs", ["status", "created_at"])
     op.create_index(
         "ix_v3_recognize_jobs_provider_job_id", "v3_recognize_jobs", ["provider_job_id"]
     )
@@ -94,9 +88,7 @@ def upgrade() -> None:
         sa.Column("storage_key", sa.String(length=400), nullable=True),
         sa.Column("page_count", sa.Integer(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["job_id"], ["v3_recognize_jobs.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["job_id"], ["v3_recognize_jobs.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index("ix_v3_recognize_files_job_id", "v3_recognize_files", ["job_id"])
@@ -123,14 +115,10 @@ def upgrade() -> None:
         sa.Column("engine_review", sa.String(length=64), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["job_id"], ["v3_recognize_jobs.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["job_id"], ["v3_recognize_jobs.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index(
-        "ix_v3_recognize_item_job", "v3_recognize_items", ["job_id", "line_no"]
-    )
+    op.create_index("ix_v3_recognize_item_job", "v3_recognize_items", ["job_id", "line_no"])
     op.alter_column("v3_recognize_items", "raw_text", server_default=None)
     op.alter_column("v3_recognize_items", "included", server_default=None)
     op.alter_column("v3_recognize_items", "index_match", server_default=None)
@@ -145,9 +133,7 @@ def upgrade() -> None:
         sa.Column("note", sa.String(length=500), nullable=True),
         sa.Column("payload", sa.JSON(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["job_id"], ["v3_recognize_jobs.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["job_id"], ["v3_recognize_jobs.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index("ix_v3_recognize_reviews_job_id", "v3_recognize_reviews", ["job_id"])

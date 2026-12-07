@@ -5,6 +5,7 @@ __pycache__/
 .mypy_cache/
 *.pyc
 .env
+.env.acceptance
 # Merchant private keys and WeChat Pay certificates. Never commit.
 *.pem
 *.key
@@ -31,8 +32,18 @@ build/
 /.codex-inputs/
 /CODEX_REPORT-trial.md
 
-# Local mini program overrides (apiBase etc.), never committed.
+# Local mini program overrides (apiBase, AppID). Never committed.
 /miniprogram/config.local.js
+/miniprogram/project.private.config.json
+
+# Generated next to the token source. The copy that ships is miniprogram/styles/tokens.wxss.
+/scripts/tokens/tokens.wxss
+/scripts/tokens/tokens.css
+/scripts/tokens/tokens.flat.json
 
 # Admin web build output (built inside the Docker image)
 /src/nadou/static/admin/next/
+
+# Visual gate installs and outputs stay local.
+/tools/visual-gate/node_modules/
+/tools/visual-gate/artifacts/

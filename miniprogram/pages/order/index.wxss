@@ -1,1 +1,15 @@
-page { background: #F1F0EF; }
+@import "../../styles/hifi-page.wxss";
+
+.col { display: flex; flex-direction: column; gap: var(--space-3); }
+.ok { width: 56rpx; height: 56rpx; border-radius: var(--radius-full); background: var(--color-success-subtle); display: flex; align-items: center; justify-content: center; }
+.steps { display: flex; margin-top: var(--space-4); }
+.st { flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+.dot { width: 16rpx; height: 16rpx; border-radius: var(--radius-full); background: var(--color-border-default); }
+.st.on { color: var(--color-brand-primary); font-weight: var(--font-weight-bold); }
+.st.on .dot { background: var(--color-brand-primary); }
+.steps.refund .st.on { color: var(--color-danger-default); }
+.steps.refund .st.on .dot { background: var(--color-danger-default); }
+.file { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; }
+.file + .file { border-top: var(--size-border-hairline) solid var(--color-border-default); }
+.fic { width: 72rpx; height: 72rpx; border-radius: var(--radius-sm); background: var(--color-brand-subtle); color: var(--color-brand-primary); display: flex; align-items: center; justify-content: center; font-size: var(--font-size-caption); font-weight: var(--font-weight-bold); flex: none; }
+.fic.vip { background: var(--color-vip-subtle); color: var(--color-vip-text); }

@@ -1,6 +1,6 @@
 // One dictionary for every code value the backend returns. Nothing raw reaches the screen.
-export const KIND = { evidence: '委托取证', source: '获取来源', unlock: '解锁', recharge: '充值' };
-export const CHANNEL = { beans: '扣豆', jsapi: '微信支付', xpay: '虚拟支付' };
+export const KIND = { evidence: '委托取证', source: '获取来源', unlock: '解锁', recharge: '灵石 / 会员' };
+export const CHANNEL = { beans: '扣灵石', member: '会员次数', jsapi: '微信支付', xpay: '虚拟支付' };
 export const ROLE = { admin: '管理员', support: '客服' };
 export const STATUS = {
   unpaid: '待支付', paid: '已支付', pending: '待处理', accepted: '处理中',
@@ -25,18 +25,19 @@ export const KIND_STATUSES = {
   recharge: ['unpaid', 'paid', 'closed'],
 };
 export const KIND_CHANNELS = {
-  evidence: ['beans', 'jsapi', 'xpay'],
-  source: ['beans'],
-  unlock: ['beans'],
+  evidence: ['jsapi', 'beans', 'xpay'],
+  source: ['jsapi', 'beans'],
+  unlock: ['beans', 'member'],
   recharge: ['jsapi', 'xpay'],
 };
 export const LEDGER = {
   recharge: '充值', unlock: '解锁', source: '获取来源', evidence: '委托取证',
-  adjust: '人工调整', refund: '退豆退款', legacy: '旧版迁移',
+  adjust: '人工调整', refund: '退灵石退款', legacy: '旧版迁移',
+  gift: '收到红包', gift_send: '送出红包', gift_back: '红包退回',
 };
 export const ACTION = {
   accept: '接单', deliverable: '保存网盘链接', upload_pdf: '上传 PDF', complete: '完成交付',
-  not_retrieved: '标记未取回并退款', refund_sync: '查询退款结果', note: '修改内部备注',
+  not_retrieved: '取证失败并退款', refund_sync: '查询退款结果', note: '修改内部备注',
   reveal_contact: '查看完整手机号', close: '关闭订单（已先在微信侧关单）', close_found_paid: '关单前发现已支付，按支付成功入账',
   auto_refund: '超时自动退款',
 };
@@ -48,7 +49,7 @@ export const UNLOCK_SCOPE = [
   { value: 'free', label: '免费' },
 ];
 export const SOURCE_MODE = [
-  { value: 'beans', label: '扣豆' },
+  { value: 'beans', label: '扣灵石' },
   { value: 'rmb', label: '人民币' },
 ];
 export const RECHARGE_CHANNELS = [
@@ -56,7 +57,7 @@ export const RECHARGE_CHANNELS = [
   { value: 'xpay', label: '虚拟支付' },
 ];
 export const EVIDENCE_CHANNELS = [
-  { value: 'beans', label: '扣豆' },
+  { value: 'beans', label: '扣灵石' },
   { value: 'jsapi', label: '微信支付' },
   { value: 'xpay', label: '虚拟支付' },
 ];

@@ -3,69 +3,70 @@ var guard = require('../../utils/guard')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
+var text = require('../../utils/order-text')
 
-var TITLES = { unlock: '解锁记录', source: '来源记录', evidence: '取证记录' }
+var KINDS = [
+  { id: 'all', name: '全部' },
+  { id: 'evidence', name: '取证' },
+  { id: 'source', name: '获取来源' },
+  { id: 'member', name: '会员' },
+  { id: 'gem', name: '灵石' },
+  { id: 'unlock', name: '解锁' }
+]
 
-function clock(iso) {
-  var matched = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(String(iso || ''))
-  return matched ? matched[1] + ' ' + matched[2] : ''
-}
-
-function lineTitle(order) {
-  var items = order.items || []
-  var names = []
-  var platforms = []
-  items.forEach(function (item) {
-    if (item.program_name && names.indexOf(item.program_name) < 0) names.push(item.program_name)
-    var platform = item.platform_name || ''
-    if (platform && platforms.indexOf(platform) < 0) platforms.push(platform)
-  })
-  if (!names.length) return order.order_no
-  if (order.kind === 'unlock') {
-    if (names.length === 1) return view.book(names[0])
-    return '批量解锁 · ' + names.length + ' 个节目'
-  }
-  var title = view.book(names[0])
-  if (names.length > 1) title += ' 等 ' + names.length + ' 个节目'
-  if (platforms.length === 1) title += ' · ' + platforms[0]
-  else if (platforms.length > 1) title += ' · ' + platforms[0] + ' 等'
-  return title
+function toneOf(order) {
+  var tone = text.tone(order)
+  if (tone === 'ok' || tone === 'done' || tone === 'green') return 'success'
+  if (tone === 'warn' || tone === 'pink') return 'warning'
+  if (tone === 'bad' || tone === 'red') return 'danger'
+  return 'mute'
 }
 
 Page({
-  data: { statusBarHeight: 20, navHeight: 64, title: '记录', kind: 'unlock', items: [], loaded: false },
-  onLoad: function (query) {
-    var box = nav.layout()
-    var kind = TITLES[query.kind] ? query.kind : 'unlock'
-    box.kind = kind
-    box.title = TITLES[kind]
-    this.setData(box)
-  },
+  data: { kind: 'all', kinds: KINDS, items: [], loaded: false },
   onShow: function () {
-    if (!guard.ensure()) return
+    nav.syncTab(this, 1)
+    var flag = ''
+    try { flag = wx.getStorageSync('nadou.ordersKind') || '' } catch (err) { flag = '' }
+    if (flag) {
+      try { wx.removeStorageSync('nadou.ordersKind') } catch (err) {}
+      if (flag === 'recharge') flag = 'gem'
+      if (KINDS.some(function (item) { return item.id === flag })) this.setData({ kind: flag })
+    }
+    this.paintDot()
+    if (!guard.loggedIn()) {
+      this.setData({ loaded: true, items: [] })
+      return
+    }
     this.load()
   },
+  paintDot: function () {
+    var self = this
+    if (!guard.loggedIn()) { nav.setDot(self, false); return }
+    api.unlockedBadge().then(function (body) {
+      nav.setDot(self, body && body.has_new)
+    }, function () {})
+  },
   onPullDownRefresh: function () {
-    this.load().then(function () { wx.stopPullDownRefresh() }, function () { wx.stopPullDownRefresh() })
+    var job = guard.loggedIn() ? this.load() : Promise.resolve()
+    job.then(function () { wx.stopPullDownRefresh() }, function () { wx.stopPullDownRefresh() })
   },
   load: function () {
     var self = this
-    return api.orders(this.data.kind, 50, 0).then(function (body) {
+    var kind = this.data.kind
+    return api.orders(kind, 50, 0).then(function (body) {
+      if (self.data.kind !== kind) return
       self.setData({
         loaded: true,
         items: (body.items || []).map(function (order) {
-          var sub = ''
-          if (order.kind === 'unlock' || order.kind === 'source') sub = (order.beans || 0) + ' 豆'
-          if (order.kind === 'evidence') sub = view.yuanLabel(order.amount_fen)
-          var statusText = order.status_text || ''
-          if (order.kind === 'evidence' && order.status === 'refunding') statusText = '未取回 · 退款中'
           return {
             order_no: order.order_no,
-            title: lineTitle(order),
-            status_text: statusText,
-            tone: view.statusTone(order.status),
-            sub: sub,
-            when: clock(order.created_at)
+            kindText: text.kindText(order),
+            title: text.title(order),
+            status_text: text.statusText(order),
+            tone: toneOf(order),
+            sub: text.price(order),
+            when: view.dateTime(order.created_at)
           }
         })
       })
@@ -74,8 +75,14 @@ Page({
       ui.fail(error)
     })
   },
+  setKind: function (e) {
+    var kind = e.currentTarget.dataset.kind
+    if (!kind || kind === this.data.kind) return
+    this.setData({ kind: kind, items: [], loaded: false })
+    this.load()
+  },
   open: function (e) {
     wx.navigateTo({ url: '/pages/order/index?no=' + e.currentTarget.dataset.no })
   },
-  back: function () { nav.back('/pages/me/index') }
+  goSearch: function () { wx.switchTab({ url: '/pages/home/index' }) }
 })

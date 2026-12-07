@@ -1,0 +1,6 @@
+<view class="token-host bar type-{{type}}" style="padding-top:{{top}}px;padding-right:{{pad}}px;">
+  <view class="row" style="height:{{height}}px;">
+    <nav-back-home wx:if="{{type !== 'tab'}}" theme="{{type === 'dark' ? 'dark' : 'light'}}" bind:back="onBack" bind:home="onHome" />
+  </view>
+  <text wx:if="{{title}}" class="title" style="top:{{top}}px;height:{{height}}px;">{{title}}</text>
+</view>

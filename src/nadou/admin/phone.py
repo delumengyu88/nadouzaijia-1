@@ -21,3 +21,12 @@ class PhoneMask:
             return "*" * len(phone)
         hidden = len(phone) - 4
         return ("*" * hidden) + phone[-4:]
+
+    @staticmethod
+    def partial(phone: str | None) -> str | None:
+        """138****8000. User-facing orders use this; the full number stays in the DB."""
+        if not phone:
+            return phone
+        if len(phone) >= 7:
+            return phone[:3] + "****" + phone[-4:]
+        return PhoneMask.apply(phone)

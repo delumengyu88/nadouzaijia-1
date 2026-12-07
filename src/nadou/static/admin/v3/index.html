@@ -1,5 +1,5 @@
 <!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>那豆在架 · 后台</title><style>
+<title>小律飞刀 · 后台</title><style>
 :root{--ice:#7AF5FE;--ice2:#D8FCFF;--pink:#FF9FEC;--pink2:#FFE0F8;--ink:#2F2F2F;--black:#0B0E13;--bg:#F1F0EF;--g1:#6B6B6B;--g2:#9A9A9A;--g3:#DADAD8;--g4:#EDEDED}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;font-size:13px;color:var(--ink);background:var(--bg);min-height:100vh;display:flex}
@@ -52,7 +52,7 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);border-radius:12px;
 .sf{display:flex;gap:12px;align-items:flex-start;padding:12px 4px;border-bottom:1px solid var(--g4)}.sf>label{width:130px;flex:none;font-weight:700;padding-top:9px}.sf .fi2{width:100%}.sf textarea{width:100%;min-height:90px;border:0;border-radius:14px;padding:10px 14px;background:var(--bg);font-family:inherit;font-size:13px}
 .qr{width:160px;height:160px;border-radius:14px;background:var(--bg);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--g2)}.qr img{width:100%;height:100%;object-fit:contain}
 </style></head><body>
-<div class="sd"><div class="lg"><i>那</i>那豆在架 · 后台</div>
+<div class="sd"><div class="lg"><i>那</i>小律飞刀 · 后台</div>
 <a data-v="orders" class="on">订单</a><a data-v="price">价格配置</a><a data-v="data">数据入库</a><a data-v="users">用户</a><a data-v="info">数据说明</a><a data-v="support">客服设置</a><a data-v="logs">日志</a>
 <div class="ft" id="who"></div></div>
 <div class="mn">
@@ -73,10 +73,10 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);border-radius:12px;
  <div class="v" id="v-price"><h2>价格配置</h2>
   <div class="two"><div class="card" style="width:560px;padding:4px 20px;flex:none" id="pform"></div>
   <div class="card" style="flex:1;padding:14px 18px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><div style="font-weight:800;font-size:15px">充值套餐</div><span class="chip o">档位待定</span></div>
-   <table><thead><tr><th>档位</th><th>豆数</th><th>折扣</th><th>状态</th></tr></thead><tbody id="ptb"></tbody></table>
+   <table><thead><tr><th>档位</th><th>灵石数</th><th>折扣</th><th>状态</th></tr></thead><tbody id="ptb"></tbody></table>
    <div style="margin-top:10px"><button class="b i" type="button" id="padd">+ 新增档位</button></div>
-   <div class="mut" style="font-size:12px;margin-top:8px">用户端只显示豆数和折扣，最低五折。金额按豆单价和折扣换算后以分存储。</div></div></div>
-  <div class="note" style="margin-top:14px">改价只影响之后的新订单。除同平台多节目打折外，来源和取证不叠加优惠，不做打包价；送豆、转赠本期不做。已下单的按下单时的价格快照结算。</div>
+   <div class="mut" style="font-size:12px;margin-top:8px">用户端只显示灵石数和折扣，最低五折。金额按灵石单价和折扣换算后以分存储。</div></div></div>
+  <div class="note" style="margin-top:14px">改价只影响之后的新订单。除同平台多节目打折外，来源和取证不叠加优惠，不做打包价；送灵石、转赠本期不做。已下单的按下单时的价格快照结算。</div>
   <div style="text-align:right"><button class="b k" id="psave" style="height:40px;padding:0 30px">保存</button></div>
   <div class="card" style="margin-top:14px;padding:4px 20px"><div style="font-weight:800;font-size:13px;padding:12px 8px 0">通道与口径</div><div id="pchan"></div></div>
   <div class="card" style="margin-top:14px;padding:10px 16px"><b>最近修改</b><div id="phist" class="mut"></div></div>
@@ -99,7 +99,7 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);border-radius:12px;
 
  <div class="v" id="v-users"><h2>用户</h2>
   <div class="tb"><input id="uq" placeholder="用户 ID / 昵称 / 手机" style="width:280px"><button class="b k" id="ub">查询</button></div>
-  <div class="two"><div class="card" style="flex:1"><table><thead><tr><th>用户</th><th>注册</th><th>豆余额</th><th></th></tr></thead><tbody id="utb"></tbody></table></div>
+  <div class="two"><div class="card" style="flex:1"><table><thead><tr><th>用户</th><th>注册</th><th>灵石余额</th><th></th></tr></thead><tbody id="utb"></tbody></table></div>
   <div class="card" style="width:460px;padding:14px 18px;flex:none" id="ud"><span class="mut">选择一个用户</span></div></div>
  </div>
 

@@ -1,22 +1,23 @@
-<view class="nav" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar">
-    <view class="nav-back" bindtap="back">‹</view>
-    <view class="nav-title">{{title}}</view>
+<view class="tab-page hf-page">
+  <view class="hf-wash"></view>
+  <nav-bar type="tab" title="订单记录" />
+  <view class="hf-stack">
+    <scroll-view class="filters" scroll-x enhanced show-scrollbar="{{false}}">
+      <view class="hf-chips nowrap">
+        <xl-chip wx:for="{{kinds}}" wx:key="id" label="{{item.name}}" state="{{kind === item.id ? 'selected' : 'default'}}" data-kind="{{item.id}}" bind:tap="setKind" />
+      </view>
+    </scroll-view>
+    <empty-state wx:if="{{loaded && !items.length}}" type="no-result" title="还没有订单" action="去搜索" bind:action="goSearch" />
+    <view class="hf-lcard" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
+      <view class="hf-row hf-sp">
+        <xl-tag size="sm" tone="mute" label="{{item.kindText}}" />
+        <xl-tag size="sm" tone="{{item.tone}}" label="{{item.status_text}}" />
+      </view>
+      <text class="hf-sm hf-ell title">{{item.title}}</text>
+      <view class="hf-row hf-sp hf-mt2">
+        <text class="hf-foot">{{item.when}}</text>
+        <text class="hf-price">{{item.sub}}</text>
+      </view>
+    </view>
   </view>
 </view>
-<view style="height: {{navHeight}}px;"></view>
-<view class="card" wx:if="{{loaded && !items.length}}">还没有{{title}}</view>
-<view class="small pad" wx:if="{{kind === 'source' && items.length}}">点开可看交付物（网盘链接和 PDF）</view>
-<view class="small pad" wx:if="{{kind === 'evidence' && items.length}}">委托进度和交付物在详情里看；未取回时约 1 个月内全额退款。</view>
-<view class="order" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
-  <view class="row sp">
-    <text class="chip {{kind === 'evidence' ? 'dark' : 'ice'}}">{{kind === 'unlock' ? '解锁' : kind === 'source' ? '来源' : '委托取证'}}</text>
-    <text class="chip {{item.tone}}">{{item.status_text}}</text>
-  </view>
-  <view class="order-title">{{item.title}}</view>
-  <view class="row sp">
-    <text class="small">{{item.when}}<text wx:if="{{item.order_no}}"> · {{item.order_no}}</text></text>
-    <text class="order-price">{{item.sub}}</text>
-  </view>
-</view>
-<view class="page-safe"></view>

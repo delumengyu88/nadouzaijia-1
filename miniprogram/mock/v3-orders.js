@@ -16,7 +16,7 @@ var supports = {
     wechat_kf: kf(true, 'contact', '', ''),
     work_hours: '工作日 9:30–18:30',
     reply_note: '非工作时间留言，次个工作日内回复',
-    faq: [{ q: '搜索收费吗？', a: '搜索免费。解锁和获取来源按次扣豆。' }],
+    faq: [{ q: '搜索收费吗？', a: '搜索免费。APP 平台的结果直接看，其他平台用 1 次会员查看或 1 灵石解锁。' }],
     url_ttl: null
   },
   wecom: {
@@ -60,8 +60,12 @@ function orderView(kind, body) {
     kind: kind,
     status: 'pending',
     status_text: '待处理',
-    beans: kind === 'source' ? 10 : 0,
-    amount_fen: kind === 'evidence' ? 50000 : 0,
+    beans: 0,
+    amount_fen: kind === 'evidence' ? 99900 : 19900,
+    tier_id: kind === 'evidence' ? 'h48' : undefined,
+    tier_title: kind === 'evidence' ? '48 小时内交付' : undefined,
+    tier_hours: kind === 'evidence' ? 48 : undefined,
+    fail_fee_fen: kind === 'evidence' ? 20000 : undefined,
     created_at: '2026-11-29T10:00:00+08:00',
     contact_phone: checked.phone || null,
     contact_wechat: checked.wechat || null,

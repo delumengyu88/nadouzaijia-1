@@ -1,0 +1,353 @@
+[
+ {
+  "frame": "pages_splash_index__default",
+  "route": "pages/splash/index",
+  "state": "default",
+  "persona": "-",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_home_index__default",
+  "route": "pages/home/index",
+  "state": "default",
+  "persona": "A",
+  "long": true,
+  "height": 1747,
+  "steps": [],
+  "settle": 400,
+  "prepare": "quiet"
+ },
+ {
+  "frame": "pages_home_index__search-sheet",
+  "route": "pages/home/index",
+  "state": "search-sheet",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400,
+  "prepare": "search"
+ },
+ {
+  "frame": "pages_home_index__batch-sheet-filled",
+  "route": "pages/home/index",
+  "state": "batch-sheet-filled",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400,
+  "prepare": "batch"
+ },
+ {
+  "frame": "components_privacy-popup__default",
+  "route": "pages/home/index",
+  "state": "default",
+  "persona": "-",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400,
+  "prepare": "privacy"
+ },
+ {
+  "frame": "pages_login_index__default",
+  "route": "pages/login/index",
+  "state": "default",
+  "persona": "游客",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_result_index__single-locked",
+  "route": "pages/result/index",
+  "state": "single-locked",
+  "persona": "B",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 1500,
+  "storage": {
+   "key": "nadou.pendingNames",
+   "value": [
+    "小当家"
+   ]
+  }
+ },
+ {
+  "frame": "pages_result_index__single-unlocked",
+  "route": "pages/result/index",
+  "state": "single-unlocked",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400,
+  "discover": "history"
+ },
+ {
+  "frame": "pages_result_index__unlock-sheet-member",
+  "route": "pages/result/index",
+  "state": "unlock-sheet-member",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400,
+  "discover": "history",
+  "prepare": "unlock"
+ },
+ {
+  "frame": "pages_result_index__empty-single",
+  "route": "pages/result/index",
+  "state": "empty-single",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 1500,
+  "storage": {
+   "key": "nadou.pendingNames",
+   "value": [
+    "没有这部剧abc"
+   ]
+  }
+ },
+ {
+  "frame": "pages_listing_index__default",
+  "route": "pages/listing/index",
+  "state": "default",
+  "persona": "A",
+  "long": true,
+  "height": 1850,
+  "steps": [],
+  "settle": 800,
+  "discover": "listing"
+ },
+ {
+  "frame": "pages_done_index__source-submitted",
+  "route": "pages/done/index",
+  "state": "source-submitted",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400,
+  "query": {
+   "kind": "source",
+   "no": "ACC-SRC-1"
+  }
+ },
+ {
+  "frame": "pages_member_index__none-pick",
+  "route": "pages/member/index",
+  "state": "none-pick",
+  "persona": "B",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_shop_index__default",
+  "route": "pages/shop/index",
+  "state": "default",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_recharge_index__default",
+  "route": "pages/recharge/index",
+  "state": "default",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_beans_index__all",
+  "route": "pages/beans/index",
+  "state": "all",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_give_index__recipient-found",
+  "route": "pages/give/index",
+  "state": "recipient-found",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400,
+  "query": {
+   "to": "SENH10003"
+  }
+ },
+ {
+  "frame": "pages_claim_index__pending-recipient",
+  "route": "pages/claim/index?id=gacceptanceclaim01",
+  "state": "pending-recipient",
+  "persona": "O",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 800
+ },
+ {
+  "frame": "pages_gifts_index__received",
+  "route": "pages/gifts/index",
+  "state": "received",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_me_index__member-active",
+  "route": "pages/me/index",
+  "state": "member-active",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_searches_index__all",
+  "route": "pages/searches/index",
+  "state": "all",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_orders_index__all-mixed",
+  "route": "pages/orders/index",
+  "state": "all-mixed",
+  "persona": "A",
+  "long": true,
+  "height": 1956,
+  "steps": [],
+  "settle": 400,
+  "query": {
+   "kind": "all"
+  }
+ },
+ {
+  "frame": "pages_orders_index__empty",
+  "route": "pages/orders/index",
+  "state": "empty",
+  "persona": "C",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_order_index__source-done",
+  "route": "pages/order/index",
+  "state": "source-done",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400,
+  "query": {
+   "no": "ACC-SRC-1"
+  }
+ },
+ {
+  "frame": "pages_service_index__default",
+  "route": "pages/service/index",
+  "state": "default",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_legal_index__default",
+  "route": "pages/legal/index",
+  "state": "default",
+  "persona": "-",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_legal-doc_index__lingshi-member",
+  "route": "pages/legal-doc/index",
+  "state": "lingshi-member",
+  "persona": "-",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400,
+  "query": {
+   "id": "member"
+  }
+ },
+ {
+  "frame": "pages_searches_index__unlocked",
+  "route": "pages/searches/index",
+  "state": "unlocked",
+  "persona": "A",
+  "long": true,
+  "height": 2833,
+  "steps": [],
+  "settle": 400
+ },
+ {
+  "frame": "pages_home_index__notice-popup",
+  "route": "pages/home/index",
+  "state": "notice-popup",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400,
+  "prepare": "notice"
+ },
+ {
+  "frame": "pages_home_index__batch-done-toast",
+  "route": "pages/home/index",
+  "state": "batch-done-toast",
+  "persona": "A",
+  "long": false,
+  "height": 1630,
+  "steps": [],
+  "settle": 400,
+  "prepare": "toast"
+ },
+ {
+  "frame": "pages_listing_index__phone-editing",
+  "route": "pages/listing/index",
+  "state": "phone-editing",
+  "persona": "A",
+  "discover": "listing",
+  "editPhone": true,
+  "gate": false,
+  "long": true,
+  "height": 1850,
+  "steps": [],
+  "settle": 800
+ }
+]

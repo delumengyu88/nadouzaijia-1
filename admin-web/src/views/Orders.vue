@@ -102,10 +102,10 @@ import UserDrawer from '../components/UserDrawer.vue';
 
 const KINDS = ['evidence', 'source', 'unlock', 'recharge'];
 const NOTE = {
-  evidence: '接单后上传网盘链接和 PDF 才能完成；取不回时标记未取回，按原支付方式全额退回。',
+  evidence: '接单后上传网盘链接和 PDF 才能完成；取证失败时点「取证失败并退款」，扣失败扣款（默认 ¥200），其余原路退回。',
   source: '接单后上传网盘链接和 PDF 才能完成；获取来源不退款。',
-  unlock: '用户用豆解锁节目的记录，扣豆即生效，无需处理。',
-  recharge: '用户买豆的记录，支付成功即到账。',
+  unlock: '用户解锁节目的记录（先扣会员查看次数，没有次数再扣灵石），即时生效，无需处理。',
+  recharge: '购买灵石和会员的记录，支付成功即到账。',
 };
 const admin = computed(() => isAdmin());
 const route = useRoute();
@@ -138,7 +138,7 @@ const columns = computed(() => {
   const cols = [
     C.orderNo(),
     C.text('user', service ? '用户 · 联系方式' : '用户', W.user),
-    C.text('content', service ? '节目 · 平台' : k === 'recharge' ? '套餐' : '节目', 184),
+    C.text('content', service ? '节目 · 平台' : k === 'recharge' ? '商品' : '节目', 184),
     C.money('paid', k === 'unlock' ? '消耗' : '实付'),
     C.time2('created_at', '下单时间'),
     C.status('status', '状态', k === 'evidence' ? 104 : W.status),
@@ -160,7 +160,8 @@ onMounted(() => {
 onBeforeUnmount(() => { if (ro) ro.disconnect(); });
 
 function contentText(o) {
-  if (o.kind === 'recharge') return packageTitle(o.package_id || (o.items && o.items[0] && o.items[0].package_id));
+  if (o.kind === 'recharge') return packageTitle(o.package_id || (o.items && o.items[0] && o.items[0].package_id), o);
+  if (o.kind === 'evidence' && o.tier_title) return (o.items || []).map((i) => `《${i.program_name}》 · ${i.platform_name || ''}`).join('；') + ` · ${o.tier_title}`;
   return (o.items || [])
     .map((i) => (i.program_name ? `《${i.program_name}》${i.platform_name ? ' · ' + i.platform_name : ''}${i.discounted ? '（折扣）' : ''}` : ''))
     .filter(Boolean).join('；') || '—';
@@ -183,7 +184,7 @@ function more(o) {
   const list = [];
   if (p !== 'detail') list.push({ content: '查看详情', value: 'detail' });
   if (o.status === 'accepted' && ready(o)) list.push({ content: '重新上传交付物', value: 'upload' });
-  if (o.kind === 'evidence' && (o.status === 'pending' || o.status === 'accepted')) list.push({ content: '标记未取回并退款', value: 'miss', theme: 'error' });
+  if (o.kind === 'evidence' && (o.status === 'pending' || o.status === 'accepted')) list.push({ content: '取证失败并退款', value: 'miss', theme: 'error' });
   if (admin.value && o.status === 'unpaid' && o.channel === 'jsapi') list.push({ content: '关闭订单', value: 'close', theme: 'error' });
   return list;
 }
@@ -222,12 +223,13 @@ async function askMiss(no) {
   try {
     const o = await call('/orders/' + no);
     const beans = o.channel === 'beans';
-    const money = beans ? `${o.beans} 豆退回用户豆余额` : `${yuan(o.amount_fen)} 原路退回微信`;
-    const ok = await confirm('确认标记未取回并退款？',
+    const fee = o.fail_fee_fen == null ? 0 : Math.min(o.fail_fee_fen, o.amount_fen);
+    const money = beans ? `${o.beans} 灵石退回用户灵石余额` : `扣 ${yuan(fee)}，${yuan(o.amount_fen - fee)} 原路退回微信`;
+    const ok = await confirm('确认取证失败并退款？',
       `订单 ${no}：${contentText(o)}。将${money}，订单变为「${beans ? '已退款' : '退款中'}」。此操作不可撤销。`, true);
     if (!ok) return;
-    await call(`/orders/${no}/not-retrieved`, { method: 'POST', json: { confirm: true, reason: '未取回' } });
-    MessagePlugin.success(beans ? '已退豆' : '已发起退款');
+    await call(`/orders/${no}/not-retrieved`, { method: 'POST', json: { confirm: true, reason: '取证失败' } });
+    MessagePlugin.success(beans ? '已退灵石' : '已发起退款');
     afterChange();
   } catch (e) { MessagePlugin.error(e.message); }
 }

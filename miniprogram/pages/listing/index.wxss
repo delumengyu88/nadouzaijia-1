@@ -1,1 +1,24 @@
-page { background: #F1F0EF; }
+@import "../../styles/hifi-page.wxss";
+
+.info, .contact, .agree { position: relative; z-index: 1; }
+.info { padding: var(--space-4) var(--space-5) var(--space-5); }
+.plat { flex: 1; min-width: 0; font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: var(--font-line-height-tight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prog { flex: 1; min-width: 0; font-size: var(--font-size-body); color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.date-row { margin-top: var(--space-2); align-items: baseline; }
+.dates { flex: none; white-space: nowrap; }
+.shot-frame { margin-top: var(--space-4); border-radius: var(--radius-md); overflow: hidden; }
+.shot-pic { width: 100%; display: block; }
+.shot-hold { margin-top: var(--space-4); height: 390rpx; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-md); background: var(--color-bg-page); color: var(--color-text-placeholder); font-size: var(--font-size-body); }
+.shot-note { display: block; margin-top: var(--space-3); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+.tiers { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.tiers > tier-option { width: calc((100% - var(--space-2)) / 2); box-sizing: border-box; }
+.contact { margin-top: var(--space-3); padding: 0 var(--space-4); overflow: hidden; }
+.wechat { display: flex; align-items: center; justify-content: space-between; min-height: 88rpx; gap: var(--space-3); border-top: var(--size-border-hairline) solid var(--color-border-default); }
+.k { font-size: var(--font-size-body); color: var(--color-text-secondary); }
+.wechat-in { flex: 1; text-align: right; font-size: var(--font-size-body); color: var(--color-text-primary); }
+.ph { color: var(--color-text-placeholder); }
+.err { color: var(--color-danger-default); font-size: var(--font-size-footnote); margin-top: var(--space-2); }
+.sib { display: flex; align-items: center; gap: var(--space-3); }
+.agree { display: flex; gap: var(--space-2); margin-top: var(--space-4); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+.tick { width: 36rpx; height: 36rpx; border-radius: var(--radius-sm); border: 3rpx solid var(--color-border-default); box-sizing: border-box; flex: none; }
+.tick.on { background: var(--color-brand-primary); border-color: var(--color-brand-primary); }

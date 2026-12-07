@@ -456,11 +456,7 @@ class RecognizeService:
         cancelled = [p for p in payloads if p.get("status") == "cancelled"]
         # timeout / model_error are job-level failed + error; any already
         # recognized items still come back and should be stored.
-        to_ingest = [
-            p
-            for p in payloads
-            if p.get("status") == "succeeded" or p.get("items")
-        ]
+        to_ingest = [p for p in payloads if p.get("status") == "succeeded" or p.get("items")]
         if to_ingest:
             for payload in to_ingest:
                 self._ingest_provider(job, payload)
@@ -706,4 +702,3 @@ def item_view(item: RecognizeItem) -> dict:
         "locations": locations,
         "no_listing": (item.catalog_match == "miss") if agreed else True,
     }
-

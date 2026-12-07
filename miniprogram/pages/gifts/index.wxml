@@ -1,0 +1,24 @@
+<view class="hf-page">
+  <view class="hf-wash"></view>
+  <nav-bar type="secondary" title="红包记录" bind:back="back" bind:home="home" />
+  <view class="hf-stack">
+    <view class="seg">
+      <text class="{{box === 'sent' ? 'on' : ''}}" data-box="sent" bindtap="setBox">送出</text>
+      <text class="{{box === 'received' ? 'on' : ''}}" data-box="received" bindtap="setBox">收到</text>
+    </view>
+    <empty-state wx:if="{{loaded && !items.length}}" type="empty" title="{{box === 'sent' ? '还没有送出过红包' : '还没有收到红包'}}" caption="按 SENH ID 送灵石，只有对方能领，24 小时没领自动退回" action="{{box === 'sent' ? '去送灵石' : ''}}" bind:action="give" />
+    <view class="hf-card list" wx:if="{{items.length}}">
+      <view class="li" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+        <view class="ico"><xl-icon name="gift" size="sm" tone="vip" /></view>
+        <view class="hf-g">
+          <text class="hf-sm">{{item.title}}</text>
+          <text class="hf-foot">{{item.when}}</text>
+        </view>
+        <view class="hf-col end">
+          <text class="hf-price">{{item.beans}} 灵石</text>
+          <xl-tag size="sm" tone="{{item.tone === 'line' ? 'success' : (item.tone === 'ice' ? 'warning' : 'mute')}}" label="{{item.status_text}}" />
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

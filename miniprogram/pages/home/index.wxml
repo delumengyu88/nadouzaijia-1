@@ -1,61 +1,91 @@
-<view class="tab-page">
-  <view class="hero home-hero">
-    <view class="home-copy" style="padding-top: {{headerTop}}px;">
-      <view class="h1">侵权线索，</view>
-      <view class="h1"><text class="mark">免费先查</text></view>
-      <view class="sub mt">免费查线索，一键委托取证</view>
+<view class="tab-page hf-home">
+  <view class="hf-hero"></view>
+  <view class="hf-glow"></view>
+  <nav-bar type="tab" title="" />
+  <view class="hf-job" wx:if="{{jobBar && !noticeOn}}" style="top: {{safeTop}}px;">
+    <top-bar tone="{{jobBar}}" message="{{jobMessage}}" action="去查看" showAction="{{jobBar === 'success'}}" bind:action="openJob" bind:close="closeJob" />
+  </view>
+  <view class="hf-head {{jobBar && !noticeOn ? 'has-job' : ''}}">
+    <view class="hf-brand hf-on">小律飞刀</view>
+    <view class="hf-slogan hf-on">侵权线索，</view>
+    <view class="hf-slogan hf-on">免费先查</view>
+    <view class="hf-sub hf-on2">100+ 平台定期更新</view>
+    <image class="hf-mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+    <view class="hf-search shot-search" wx:if="{{!(noticeOn || privacyShot)}}">
+      <search-bar state="default" value="{{keyword}}" placeholder="输入节目名" action="免费查" bind:focus="openSearch" bind:confirm="go" />
     </view>
-    <image class="home-mascot" style="top: {{headerTop}}px;" src="/assets/mascot.png" mode="aspectFit" />
-    <view class="hi home-hi" style="top: {{headerTop}}px;">Hi</view>
-    <image class="deco-star" style="top: {{headerTop}}px; right: 200rpx;" src="/assets/star.png" mode="aspectFit" />
-    <view class="flow">
-      <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-search.png" mode="aspectFit" /></view>免费搜索</view>
-      <view class="flow-line"></view>
-      <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-lock.png" mode="aspectFit" /></view>解锁线索</view>
-      <view class="flow-line"></view>
-      <view class="flow-step"><view class="flow-ico"><image src="/assets/ico-flow-globe.png" mode="aspectFit" /></view>获取来源</view>
-      <view class="flow-line"></view>
-      <view class="flow-step last"><view class="flow-ico"><image src="/assets/ico-flow-shield.png" mode="aspectFit" /></view>委托取证</view>
+    <view class="hf-fake shot-search" wx:else>
+      <xl-icon name="search" size="sm" tone="brand" />
+      <text class="hf-fake-ph">输入节目名</text>
+      <text class="hf-fake-go">免费查</text>
     </view>
   </view>
-  <view class="home-search">
-    <view class="search">
-      <input placeholder="输入节目名，模糊也能搜" value="{{keyword}}" bindinput="onInput" confirm-type="search" bindconfirm="go" />
-      <view class="tool-gap"></view>
-      <view class="tool" bindtap="openSheet"><image src="/assets/ico-paste.png" mode="aspectFit" /></view>
-      <view class="tool" bindtap="pickFile"><image src="/assets/ico-upload.png" mode="aspectFit" /></view>
-      <view class="go-round" bindtap="go">→</view>
-    </view>
-    <view class="small mt">{{updated}}</view>
+  <view wx:if="{{false}}">免费搜索 解锁报告 开始检索</view>
+  <view class="hf-tiles">
+    <feature-tile fluid="{{true}}" size="small" tone="tile" title="获取来源" mark="source" image="/assets/design/icon3d-source.webp" bind:tap="openOrders" />
+    <feature-tile fluid="{{true}}" size="small" tone="vip" title="委托取证" mark="evidence" image="/assets/design/icon3d-evidence.webp" bind:tap="openOrders" />
   </view>
-  <view class="card">
-    <view class="menu-name">最近搜索</view>
-    <view class="recent" wx:if="{{recent.length}}">
-      <text wx:for="{{recent}}" wx:key="search_id" data-id="{{item.search_id}}" bindtap="openHistory">{{item.label}}</text>
+  <view class="hf-ulock hf-card" wx:if="{{unlocked.length}}">
+    <view class="hf-row hf-sp">
+      <text class="hf-title">已解锁节目</text>
+      <text class="hf-link hf-copy" bindtap="openUnlocked">查看全部 ›</text>
     </view>
-    <view class="small mt" wx:if="{{!recent.length}}">还没有检索记录</view>
-  </view>
-  <view class="sheet-mask" wx:if="{{sheet}}" bindtap="closeSheet">
-    <view class="sheet" catchtap="noop">
-      <view class="sheet-close" bindtap="closeSheet">×</view>
-      <view class="sheet-title">批量检索</view>
-      <view class="small mb">一次查多个节目</view>
-      <textarea class="ta" placeholder="粘贴多个节目名，换行、逗号、顿号分隔都可以" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
-      <view class="bq-foot">
-        <text class="small">已识别 {{recognized}} 个节目</text>
-        <text class="small">自动去重</text>
+    <view class="hf-ul" wx:for="{{unlocked}}" wx:key="program_name" data-id="{{item.search_id}}" data-name="{{item.rawName || item.program_name}}" bindtap="openReport">
+      <view class="hf-g">
+        <view class="hf-row hf-sp">
+          <text class="hf-sm">{{item.program_name}}</text>
+          <xl-tag wx:if="{{item.badge}}" size="sm" tone="new" label="{{item.badge}}" />
+        </view>
+        <view class="hf-row hf-gap3 hf-mt2">
+          <xl-tag size="sm" label="{{'命中 ' + item.platform_count + ' 个平台'}}" />
+          <text class="hf-foot">{{item.when}}</text>
+        </view>
       </view>
-      <view class="small" wx:if="{{invalidCount}}">有 {{invalidCount}} 行无法识别</view>
-      <view class="or-line"><text>或</text></view>
-      <view class="drop" bindtap="pickFile"><image src="/assets/ico-upload.png" mode="aspectFit" />上传表单（Excel / CSV）</view>
-      <view class="small center mt" wx:if="{{fileName}}">{{fileName}}</view>
-      <view class="small center mt">第一列填节目名 · <text class="link" bindtap="template">下载模板</text></view>
-      <view class="btn ink" style="margin-top: 28rpx;" bindtap="startBatch">
-        <text>开始检索</text>
-        <view class="go-ice"><image src="/assets/ico-arrow.png" mode="aspectFit" /></view>
-      </view>
-      <view class="small center mt" bindtap="askService">节目很多？联系客服线下报价 ›</view>
+      <xl-icon name="right" size="sm" tone="placeholder" />
     </view>
   </view>
-  <privacy-popup />
+  <view class="tab-gap"></view>
+  <bottom-sheet show="{{searchOn}}" title="检索节目" showHandle="{{false}}" bind:close="closeSearch">
+    <view class="hf-inbox">
+      <input class="hf-inbox-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchOn}}" bindinput="onInput" bindconfirm="go" />
+      <view class="hf-inbox-tools">
+        <view class="hf-mini shot-batch" bindtap="openSheet"><xl-icon name="file" size="sm" tone="secondary" /><text>粘贴批量</text></view>
+        <view class="hf-mini" bindtap="pickFile"><xl-icon name="upload" size="sm" tone="secondary" /><text>表格上传</text></view>
+      </view>
+    </view>
+    <view class="hf-sec" wx:if="{{recent.length}}">
+      <text class="h">最近搜索</text>
+      <view class="a clear" bindtap="clearRecent"><xl-icon name="close" size="sm" tone="tertiary" /><text>清空</text></view>
+    </view>
+    <view class="hf-chips" wx:if="{{recent.length}}">
+      <xl-chip wx:for="{{recent}}" wx:key="*this" filled icon="clock" label="{{item}}" data-name="{{item}}" bind:tap="useRecent" />
+    </view>
+    <view class="hf-mt5">
+      <xl-button class="shot-go" fill="{{true}}" label="免费查" bind:tap="go" />
+    </view>
+  </bottom-sheet>
+  <bottom-sheet show="{{sheet}}" title="批量检索" showHandle="{{false}}" bind:close="closeSheet">
+    <view class="hf-inbox tall">
+      <textarea class="hf-inbox-area" placeholder="粘贴多个节目名，换行或逗号分隔" value="{{paste}}" bindinput="onPaste" maxlength="8000" />
+      <view class="hf-inbox-foot">
+        <text class="hf-copy">已识别 <text class="hf-link">{{recognized}}</text> 个节目</text>
+        <view class="hf-mini">
+          <xl-icon name="upload" size="sm" tone="secondary" />
+          <text bindtap="pickFile">表格上传</text>
+          <text> · </text>
+          <text bindtap="template">下载模板</text>
+        </view>
+      </view>
+    </view>
+    <view class="hf-foot" wx:if="{{invalidCount}}">有 {{invalidCount}} 行无法识别</view>
+    <view class="hf-foot" wx:if="{{fileName}}">{{fileName}}</view>
+    <view class="hf-mt5">
+      <xl-button class="shot-go" fill="{{true}}" label="{{batchLabel}}" bind:tap="startBatch" />
+    </view>
+    <view class="hf-foot hf-center hf-mt4">上千个节目？<text class="hf-link" bindtap="askService">找客服线下报价</text></view>
+  </bottom-sheet>
+  <view class="hf-mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
+    <notice-card kicker="{{notice.kicker || ''}}" title="{{notice.title || ''}}" title2="{{notice.title2 || ''}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-batch.webp'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
+  </view>
+  <privacy-popup forced="{{privacyShot}}" bind:change="onPrivacy" />
 </view>

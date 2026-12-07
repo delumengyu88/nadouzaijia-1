@@ -1,0 +1,14 @@
+@import "../../styles/hifi-page.wxss";
+
+.splash { position: relative; min-height: 100vh; overflow: hidden; background: var(--gradient-hero); }
+.glow { position: absolute; border-radius: var(--radius-full); background: radial-gradient(circle, var(--color-brand-border) 0%, transparent 70%); }
+.glow.a { left: -160rpx; top: 880rpx; width: 760rpx; height: 760rpx; opacity: 0.28; }
+.glow.b { left: 420rpx; top: 180rpx; width: 520rpx; height: 520rpx; opacity: 0.22; }
+.streak { position: absolute; height: 8rpx; border-radius: var(--radius-full); background: linear-gradient(90deg, var(--color-bg-glass), transparent); }
+.streak.s1 { left: 430rpx; top: 1010rpx; width: 300rpx; }
+.streak.s2 { left: 520rpx; top: 1080rpx; width: 230rpx; }
+.streak.s3 { left: 480rpx; top: 1330rpx; width: 270rpx; }
+.brand { position: absolute; left: 64rpx; top: 300rpx; color: var(--color-text-on-dark); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); transform: scale(1.5); transform-origin: left top; }
+.slogan { position: absolute; left: 64rpx; top: 420rpx; color: var(--color-text-on-dark); font-size: var(--font-size-number); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); white-space: pre-line; }
+.sub { position: absolute; left: 64rpx; top: 616rpx; color: var(--color-text-on-dark-secondary); font-size: var(--font-size-title-sm); }
+.runner { position: absolute; left: 150rpx; top: 820rpx; width: 720rpx; }

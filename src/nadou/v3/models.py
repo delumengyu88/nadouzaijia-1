@@ -35,6 +35,7 @@ class Listing(Base):
             "status IN ('staged', 'published', 'excluded')", name="ck_v3_listing_status"
         ),
         Index("ix_v3_listing_visible", "status", "publish_at"),
+        Index("ix_v3_listing_program_publish", "program_name", "status", "publish_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -64,7 +65,6 @@ class Listing(Base):
     shot_sha256: Mapped[str | None] = mapped_column(String(64))
     frame_error: Mapped[str | None] = mapped_column(String(200))
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
-
 
 
 Index(
@@ -152,11 +152,18 @@ class ConfigHistory(Base):
 
 
 class BeanAccount(Base):
+    """Total balance is recharge plus gift. A negative total means the account is frozen.
+
+    Recharge covers paid orders, legacy bean/membership conversion and gift refunds.
+    Gift covers red packets received. Spending uses gift first, then recharge.
+    """
+
     __tablename__ = "v3_bean_accounts"
-    __table_args__ = (CheckConstraint("balance >= 0", name="ck_v3_bean_balance"),)
 
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
     balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    recharge_balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    gift_balance: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 
@@ -166,7 +173,8 @@ class BeanLedger(Base):
     __tablename__ = "v3_bean_ledger"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('recharge', 'unlock', 'source', 'evidence', 'adjust', 'refund', 'legacy')",
+            "kind IN ('recharge', 'unlock', 'source', 'evidence', 'adjust', 'refund', 'legacy', "
+            "'gift', 'gift_send', 'gift_back')",
             name="ck_v3_ledger_kind",
         ),
         UniqueConstraint("user_id", "request_id", name="uq_v3_ledger_request"),
@@ -178,6 +186,8 @@ class BeanLedger(Base):
     )
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
     delta: Mapped[int] = mapped_column(Integer, nullable=False)
+    recharge_delta: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    gift_delta: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     order_no: Mapped[str | None] = mapped_column(String(32))
@@ -209,14 +219,17 @@ class V3Order(Base):
     __tablename__ = "v3_orders"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('recharge', 'unlock', 'source', 'evidence')", name="ck_v3_order_kind"
+            "kind IN ('recharge', 'unlock', 'source', 'evidence')",
+            name="ck_v3_order_kind",
         ),
         CheckConstraint(
             "status IN ('unpaid', 'paid', 'pending', 'accepted', 'done', 'refunding', "
             "'refunded', 'closed')",
             name="ck_v3_order_status",
         ),
-        CheckConstraint("channel IN ('beans', 'jsapi', 'xpay')", name="ck_v3_order_channel"),
+        CheckConstraint(
+            "channel IN ('beans', 'jsapi', 'xpay', 'member')", name="ck_v3_order_channel"
+        ),
         UniqueConstraint("user_id", "request_id", name="uq_v3_order_request"),
         UniqueConstraint("wx_transaction_id", name="uq_v3_order_wx_txn"),
         Index("ix_v3_order_user_kind", "user_id", "kind", "created_at"),
@@ -266,6 +279,50 @@ class V3Order(Base):
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 
+class Gift(Base):
+    """送灵石（3.9）：用户按对方 SENH ID 发的灵石红包。
+
+    创建时从发送人余额扣（ledger gift_send）；只有 recipient 能领（ledger gift）；
+    24 小时没人领自动退回发送人（ledger gift_back）。pending → claimed | refunded。
+    ``id`` 是分享链接里的不可猜编号。
+    """
+
+    __tablename__ = "v3_gifts"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'claimed', 'refunded')", name="ck_v3_gift_status"),
+        CheckConstraint("beans > 0", name="ck_v3_gift_beans"),
+        CheckConstraint("sender_id <> recipient_id", name="ck_v3_gift_not_self"),
+        UniqueConstraint("sender_id", "request_id", name="uq_v3_gift_request"),
+        Index("ix_v3_gift_sender", "sender_id", "created_at"),
+        Index("ix_v3_gift_recipient", "recipient_id", "created_at"),
+        Index("ix_v3_gift_status_expires", "status", "expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    sender_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    recipient_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    beans: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    request_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    refunded_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class RateHit(Base):
+    """One counted request for a rate limit. Shared across processes via the database."""
+
+    __tablename__ = "v3_rate_hits"
+    __table_args__ = (Index("ix_v3_rate_hit_key", "scope", "key", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    scope: Mapped[str] = mapped_column(String(32), nullable=False)
+    key: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
 class ProgramUnlock(Base):
     """Unlock of one program. ``search_id`` binds it to a search session (default);
     empty string means a permanent program unlock (unlock_scope=permanent).
@@ -297,6 +354,29 @@ class AccessPass(Base):
     expires_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
     order_no: Mapped[str | None] = mapped_column(String(32))
     source: Mapped[str] = mapped_column(String(16), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    # 3.9 多档会员：档位快照 + 本期次数额度。旧会员行这些列为空，按需求作废、不再生效。
+    tier_id: Mapped[str | None] = mapped_column(String(16))
+    tier_title: Mapped[str | None] = mapped_column(String(40))
+    view_quota: Mapped[int | None] = mapped_column(Integer)
+    download_quota: Mapped[int | None] = mapped_column(Integer)
+
+
+class MemberUse(Base):
+    """会员按次扣额度的流水：kind=view（查看一份报告）/ download（下载一次）。"""
+
+    __tablename__ = "v3_member_uses"
+    __table_args__ = (
+        CheckConstraint("kind IN ('view', 'download')", name="ck_v3_member_use_kind"),
+        Index("ix_v3_member_use_pass_kind", "pass_id", "kind"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    pass_id: Mapped[int] = mapped_column(ForeignKey("v3_passes.id"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    search_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    programs: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 
@@ -370,6 +450,69 @@ class RecognizeJob(Base):
     created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
     truncated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class ProgramSeen(Base):
+    """上次查看某节目完整报告的时刻。+N 从这之后新上架的平台算起。"""
+
+    __tablename__ = "v3_program_seen"
+    __table_args__ = (
+        UniqueConstraint("user_id", "program_name", name="uq_v3_program_seen"),
+        Index("ix_v3_program_seen_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    program_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    seen_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class AnnouncementRead(Base):
+    """登录用户关掉某条公告。游客不写这张表。"""
+
+    __tablename__ = "v3_announcement_reads"
+    __table_args__ = (
+        UniqueConstraint("announcement_id", "user_id", name="uq_v3_announcement_read"),
+        Index("ix_v3_announcement_read_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    announcement_id: Mapped[str] = mapped_column(ForeignKey("announcements.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    seen_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class SearchJob(Base):
+    """登录用户的异步批量检索。免费、不扣费；检索记录和完成状态同一事务写入。"""
+
+    __tablename__ = "v3_search_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued', 'running', 'done', 'failed')",
+            name="ck_v3_search_job_status",
+        ),
+        UniqueConstraint("user_id", "request_id", name="uq_v3_search_job_request"),
+        Index("ix_v3_search_job_user", "user_id", "created_at"),
+        Index("ix_v3_search_job_status", "status", "created_at"),
+        Index("ix_v3_search_job_search", "search_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    request_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(12), nullable=False)
+    names: Mapped[list] = mapped_column(JSON, nullable=False)
+    name_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    search_id: Mapped[str | None] = mapped_column(String(36))
+    hit_programs: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    error_message: Mapped[str | None] = mapped_column(String(200))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    notified_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
 
 
 class RecognizeFile(Base):

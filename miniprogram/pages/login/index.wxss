@@ -1,27 +1,16 @@
-.login {
-  min-height: 100vh;
-  background: linear-gradient(180deg, #7AF5FE 0%, #A6F4EB 42%, #F7FFFE 100%);
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  overflow: hidden;
-}
+@import "../../styles/hifi-page.wxss";
 
-.login-hero {
-  flex: 1;
-  text-align: center;
-  position: relative;
-  padding: 0 48rpx;
-}
-
-.brand {
-  font-size: 34rpx;
-  font-weight: 700;
-  letter-spacing: 4rpx;
-}
-
-.login-foot {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 0 48rpx calc(48rpx + env(safe-area-inset-bottom));
-}
+.login { position: relative; min-height: 100vh; background: var(--color-bg-page); display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; padding: var(--space-8) 0 calc(var(--space-7) + env(safe-area-inset-bottom)); }
+.wash { position: absolute; left: 0; right: 0; top: 0; height: 1100rpx; background: linear-gradient(180deg, var(--color-brand-subtle) 0%, var(--color-bg-page) 100%); }
+.glow { position: absolute; left: 110rpx; top: 240rpx; width: 540rpx; height: 540rpx; border-radius: var(--radius-full); background: radial-gradient(circle, var(--color-brand-border) 0%, transparent 70%); }
+.close { position: absolute; left: var(--space-page-x); z-index: 2; width: var(--size-nav); height: var(--size-nav); display: flex; align-items: center; }
+.stack { position: relative; z-index: 1; width: 100%; display: flex; flex-direction: column; align-items: center; }
+.mascot { width: 480rpx; height: 480rpx; }
+.brand { margin-top: var(--space-6); color: var(--color-brand-primary); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); }
+.slogan { margin-top: var(--space-3); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+.sub { margin-top: var(--space-1); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+.actions { width: 622rpx; margin-top: var(--space-7); }
+.agree { margin-top: var(--space-6); display: flex; justify-content: center; align-items: center; gap: var(--space-2); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+.tick { width: 36rpx; height: 36rpx; border-radius: var(--radius-full); border: 3rpx solid var(--color-border-default); box-sizing: border-box; flex: none; }
+.tick.on { background: var(--color-brand-primary); border-color: var(--color-brand-primary); }
+.link { color: var(--color-brand-primary); }

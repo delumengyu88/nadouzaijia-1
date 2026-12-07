@@ -1,6 +1,6 @@
 <template>
   <div class="page">
-    <div class="page-head"><h1>员工账号</h1><span class="sub">后台登录账号。客服能处理订单、查用户和在架记录，看不到导出、调豆、改价、员工和日志。</span>
+    <div class="page-head"><h1>员工账号</h1><span class="sub">后台登录账号。客服能处理订单、查用户和在架记录，看不到导出、调灵石、改价、员工和日志。</span>
       <span style="flex: 1" /><t-button theme="primary" @click="openCreate">新建账号</t-button></div>
     <div class="card">
       <t-table row-key="id" :data="rows" :columns="columns" :loading="loading" table-layout="fixed" hover :empty="'没有员工账号'">

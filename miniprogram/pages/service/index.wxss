@@ -1,1 +1,13 @@
-page { background: #F1F0EF; }
+@import "../../styles/hifi-page.wxss";
+
+.entries { position: relative; z-index: 1; display: flex; gap: var(--space-3); margin-top: var(--space-4); }
+.entry { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; padding: var(--space-5) var(--space-3); text-align: center; }
+.ico { width: 104rpx; height: 104rpx; border-radius: var(--radius-full); background: var(--gradient-button); box-shadow: var(--shadow-2); display: flex; align-items: center; justify-content: center; }
+.ico.vip { background: var(--gradient-vip); }
+.cover { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 0; }
+.faq { position: relative; z-index: 1; overflow: hidden; }
+.qa { padding: var(--space-4); }
+.qa + .qa { border-top: var(--size-border-hairline) solid var(--color-border-default); }
+.hf-sec { position: relative; z-index: 1; }
+.err, .qr { position: relative; z-index: 1; display: block; margin-top: var(--space-3); }
+.qr { width: 240rpx; height: 240rpx; }

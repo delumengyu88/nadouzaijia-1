@@ -1,0 +1,33 @@
+# 本地验收。端口只绑在回环地址。不要用于生产。
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: nadou
+      POSTGRES_PASSWORD: ${NADOU_ACCEPTANCE_DB_PASSWORD}
+      POSTGRES_DB: nadou
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nadou -d nadou"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://nadou:${NADOU_ACCEPTANCE_DB_PASSWORD}@db:5432/nadou
+      APP_ENV: local
+      NADOU_ACCEPTANCE: "1"
+      NADOU_ALLOW_DEV_SEED: "0"
+      NADOU_DATA_SOURCE: demo
+      NADOU_ACCEPTANCE_ADMIN_PASSWORD: ${NADOU_ACCEPTANCE_ADMIN_PASSWORD}
+      NADOU_ACCEPTANCE_STAFF_PASSWORD: ${NADOU_ACCEPTANCE_STAFF_PASSWORD}
+      NADOU_SEARCH_JOB_WORKERS: ${NADOU_SEARCH_JOB_WORKERS:-2}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy

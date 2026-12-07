@@ -9,111 +9,97 @@
     <template v-if="d">
       <div class="stack">
         <div class="card">
-          <h2>基础价格与各业务定价</h2>
+          <h2>灵石 <span class="muted small">1 灵石解锁 1 个节目的检索结果；用户按个买，可加减数量</span></h2>
           <div class="kv-grid">
-          <div class="field">
-            <div class="label">豆单价<span class="hint">1 豆值多少钱，用于充值定价和对账，用户端不显示</span></div>
-            <div class="ctl">
-              <t-input-number v-if="admin" v-model="beanYuan" :min="0.01" :decimal-places="2" theme="normal" style="width: 120px" />
-              <span v-else class="ro-value">{{ beanYuan }}</span><span class="unit">元 / 豆</span>
+            <div class="field">
+              <div class="label">灵石单价<span class="hint">用户实付 = 单价 × 数量</span></div>
+              <div class="ctl"><yuan-input v-model="d.gem_fen" :ro="!admin" /><span class="unit">元 / 个</span></div>
+            </div>
+            <div class="field">
+              <div class="label">单次最多买</div>
+              <div class="ctl"><num v-model="d.gem_max_qty" :ro="!admin" :min="1" :width="100" /><span class="unit">个</span></div>
+            </div>
+            <div class="field">
+              <div class="label">解锁<span class="hint">按节目计，会员有查看次数时先扣次数</span></div>
+              <div class="ctl"><num v-model="d.unlock_beans" :ro="!admin" :min="1" :width="100" /><span class="unit">灵石 / 节目</span></div>
+            </div>
+            <div class="field">
+              <div class="label">虚拟支付道具编号<span class="hint">灵石和会员：苹果、安卓都走虚拟支付。同一个编号两端通用</span></div>
+              <div class="ctl"><text-input v-model="d.gem_xpay_product_id" :ro="!admin" /></div>
             </div>
           </div>
-          <div class="field">
-            <div class="label">解锁<span class="hint">按节目计，多个节目按数量累加，不打折</span></div>
-            <div class="ctl"><num v-model="d.unlock_beans" :ro="!admin" :min="0" /><span class="unit">豆 / 节目</span></div>
-          </div>
-          <div class="field">
-            <div class="label">获取来源（原价）<span class="hint">按「节目 × 平台」一条计</span></div>
-            <div class="ctl"><num v-model="d.source_beans" :ro="!admin" :min="1" /><span class="unit">豆 / 条</span></div>
-          </div>
-          <div class="field">
-            <div class="label">同平台多节目折扣<span class="hint">一笔订单只有 1 个平台、节目数达到起点时每条打折；跨平台全部原价</span></div>
-            <div class="ctl">
-              <t-select v-if="admin" v-model="discountZhe" :options="ZHE" style="width: 120px" />
-              <span v-else class="ro-value">{{ FIELDS.source_discount_rate.text(d.source_discount_rate) }}</span>
-              <span class="unit">起点</span>
-              <num v-model="d.source_discount_min_programs" :ro="!admin" :min="2" :width="80" /><span class="unit">个节目</span>
-            </div>
-          </div>
-          <div class="field">
-            <div class="label">委托取证（扣豆）<t-tag v-if="evidenceUses('beans')" size="small" theme="primary" variant="light" class="gap">当前在用</t-tag>
-              <span class="hint">按「节目 × 平台」一条，从豆余额扣</span></div>
-            <div class="ctl"><num v-model="d.evidence_price_beans" :ro="!admin" :min="1" /><span class="unit">豆 / 条</span></div>
-          </div>
-          <div class="field">
-            <div class="label">委托取证（微信支付）<t-tag v-if="evidenceUses('jsapi') || evidenceUses('xpay')" size="small" theme="primary" variant="light" class="gap">当前在用</t-tag>
-              <span class="hint">只在取证走微信支付时用；存量微信支付的取证单按这个金额原路退</span></div>
-            <div class="ctl">
-              <t-input-number v-if="admin" v-model="evidenceYuan" :min="1" :decimal-places="2" theme="normal" style="width: 120px" />
-              <span v-else class="ro-value">{{ evidenceYuan }}</span><span class="unit">元 / 条</span>
-            </div>
-          </div>
-          <div class="field">
-            <div class="label">取证退款有效期<span class="hint">未取回时在这个期限内全额退：扣豆的退豆，微信支付的原路退</span></div>
-            <div class="ctl"><span class="ro-value">{{ d.evidence_refund_days }} 天</span><span class="unit">固定</span></div>
-          </div>
-          </div>
-          <t-alert v-if="mismatch" theme="info" class="mt" :message="mismatch" />
         </div>
 
         <div class="card">
-          <h2>充值套餐 <span class="muted small">按实付金额保存（精确到分）；折扣由实付和豆单价算出，只用于展示。最多 8 档</span></h2>
-          <t-table row-key="id" :data="pk" :columns="pkCols" size="medium" table-layout="fixed">
-            <template #tier="{ rowIndex }"><b>{{ TIER[rowIndex] }}</b></template>
-            <template #title="{ row }"><t-input v-if="admin" v-model="row.title" :placeholder="row.beans + ' 豆'" /><span v-else>{{ row.title || row.beans + ' 豆' }}</span></template>
-            <template #beans="{ row }"><num v-model="row.beans" :ro="!admin" :min="1" :width="90" /></template>
-            <template #pay="{ row }">
-              <t-input-number v-if="admin" v-model="row.yuan" :min="0.01" :decimal-places="2" theme="normal" style="width: 130px" suffix="元" />
-              <b v-else>{{ yuan(amountOf(row), 2) }}</b>
-            </template>
-            <template #zhe="{ row }">{{ zheText(zheOf({ beans: row.beans, amount_fen: amountOf(row) }, d.bean_price_fen)) }}<span class="sub-line">折合 {{ perBean(row) }} 元 / 豆</span></template>
-            <template #xpay="{ row }"><t-input v-if="admin" v-model="row.xpay_product_id" placeholder="未填写" /><cell-text v-else :text="row.xpay_product_id || '未填写'" /></template>
-            <template #state="{ row }">
-              <t-tag v-if="sellable(row).ok" theme="success" variant="light" size="small">可售</t-tag>
-              <t-tooltip v-else :content="sellable(row).why"><t-tag theme="warning" variant="light" size="small">缺道具编号</t-tag></t-tooltip>
-            </template>
-            <template #op="{ rowIndex }">
-              <div class="ops">
-                <t-button size="small" variant="text" shape="square" :disabled="rowIndex === 0" title="上移" @click="move(rowIndex, -1)"><template #icon><arrow-up-icon /></template></t-button>
-                <t-button size="small" variant="text" shape="square" :disabled="rowIndex === pk.length - 1" title="下移" @click="move(rowIndex, 1)"><template #icon><arrow-down-icon /></template></t-button>
-                <t-button size="small" variant="text" theme="danger" :disabled="pk.length <= 1" @click="remove(rowIndex)">删除</t-button>
-              </div>
-            </template>
+          <h2>会员档位 <span class="muted small">30 天按次计。升级按新档全价，原剩余天数和次数作废，从当天起算 30 天。同档续费次数叠加、到期日往后延。已下架档位不可续费。不自动续费</span></h2>
+          <t-table row-key="id" :data="d.member_tiers" :columns="tierCols" size="medium" table-layout="fixed">
+            <template #id="{ row }"><b>{{ row.id }}</b></template>
+            <template #title="{ row }"><text-input v-model="row.title" :ro="!admin" :width="110" /></template>
+            <template #amount="{ row }"><yuan-input v-model="row.amount_fen" :ro="!admin" :width="120" /></template>
+            <template #days="{ row }"><num v-model="row.days" :ro="!admin" :min="1" :width="80" /></template>
+            <template #views="{ row }"><num v-model="row.view_quota" :ro="!admin" :min="0" :width="90" /></template>
+            <template #downloads="{ row }"><num v-model="row.download_quota" :ro="!admin" :min="0" :width="90" /></template>
+            <template #sale="{ row }"><t-switch v-if="admin" v-model="row.on_sale" /><span v-else>{{ row.on_sale === false ? '下架' : '在售' }}</span></template>
+            <template #xpay="{ row }"><text-input v-model="row.xpay_product_id" :ro="!admin" :width="140" /></template>
+            <template #op="{ rowIndex }"><t-button size="small" variant="text" theme="danger" :disabled="d.member_tiers.length <= 1" @click="d.member_tiers.splice(rowIndex, 1)">删除</t-button></template>
           </t-table>
-          <t-button v-if="admin" class="mt" variant="dashed" :disabled="pk.length >= 8" @click="addTier">+ 新增档位</t-button>
-          <p class="muted small mt">「缺道具编号」：充值走虚拟支付时，每档都要在微信后台建好道具并把编号填在这里，否则这一档用户买不了。</p>
+          <t-button v-if="admin" class="mt" variant="dashed" :disabled="d.member_tiers.length >= 6" @click="addTier">+ 新增档位</t-button>
+          <div class="kv-grid mt">
+            <div class="field">
+              <div class="label">到期提醒<span class="hint">小程序内提示续费</span></div>
+              <div class="ctl"><span class="unit">到期前</span><num v-model="d.member_remind_days" :ro="!admin" :min="0" :width="80" /><span class="unit">天</span></div>
+            </div>
+          </div>
+          <p class="muted small">档位高低按价格排：用户生效中只能买同价或更贵的档。苹果手机走虚拟支付时每档都要填道具编号。</p>
+        </div>
+
+        <div class="card">
+          <h2>查看来源 <span class="muted small">只走微信支付，灵石和会员次数都不能抵；查不到来源不退</span></h2>
+          <div class="kv-grid">
+            <div class="field">
+              <div class="label">单条<span class="hint">同一平台一条记录</span></div>
+              <div class="ctl"><yuan-input v-model="d.source_unit_fen" :ro="!admin" /><span class="unit">元 / 条</span></div>
+            </div>
+            <div class="field">
+              <div class="label">同平台第 2 条起<span class="hint">第 1 条按上面的单价，从第 2 条起每条按这个价，可以填 99.5</span></div>
+              <div class="ctl">
+                <yuan-input v-model="d.source_bulk_fen" :ro="!admin" /><span class="unit">元 / 条，起点</span>
+                <num v-model="d.source_bulk_min" :ro="!admin" :min="2" :width="80" /><span class="unit">条</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>委托取证 <span class="muted small">只走微信支付。失败只指平台已下架、无法完成录屏公证，扣下面的金额，其余原路退回。超时按实际档退差价，超过 168 小时按一周档，一周档不退</span></h2>
+          <t-table row-key="id" :data="d.evidence_tiers" :columns="evCols" size="medium" table-layout="fixed">
+            <template #id="{ row }"><b>{{ row.id }}</b></template>
+            <template #title="{ row }"><text-input v-model="row.title" :ro="!admin" :width="150" /></template>
+            <template #hours="{ row }"><num v-model="row.hours" :ro="!admin" :min="1" :width="90" /></template>
+            <template #amount="{ row }"><yuan-input v-model="row.amount_fen" :ro="!admin" :width="120" /></template>
+            <template #def="{ row }"><t-radio v-if="admin" :checked="d.evidence_default_tier === row.id" @change="d.evidence_default_tier = row.id">默认</t-radio><t-tag v-else-if="d.evidence_default_tier === row.id" size="small" theme="primary" variant="light">默认</t-tag></template>
+            <template #op="{ row, rowIndex }"><t-button size="small" variant="text" theme="danger" :disabled="d.evidence_tiers.length <= 1 || d.evidence_default_tier === row.id" @click="d.evidence_tiers.splice(rowIndex, 1)">删除</t-button></template>
+          </t-table>
+          <t-button v-if="admin" class="mt" variant="dashed" :disabled="d.evidence_tiers.length >= 6" @click="addEvidence">+ 新增档位</t-button>
+          <div class="kv-grid mt">
+            <div class="field">
+              <div class="label">取证失败扣款<span class="hint">员工点「未取回」时默认扣这个金额；勾选全额退款时不扣</span></div>
+              <div class="ctl"><yuan-input v-model="d.evidence_fail_fee_fen" :ro="!admin" :min="0" /><span class="unit">元</span></div>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="card">
         <t-collapse :default-value="[]" borderless>
-          <t-collapse-panel value="ch" header="支付方式与计费口径（技术设置，一般不用改）">
+          <t-collapse-panel value="ch" header="购买灵石和会员的支付方式（技术设置，一般不用改）">
             <div class="kv-grid">
               <div v-for="k in RECHARGE_KEYS" :key="k" class="field">
                 <div class="label">{{ FIELDS[k].label }}</div>
                 <div class="ctl"><pick v-model="d[k]" :options="RECHARGE_CHANNELS" :ro="!admin" /></div>
               </div>
-              <div v-for="k in EVIDENCE_KEYS" :key="k" class="field">
-                <div class="label">{{ FIELDS[k].label }}</div>
-                <div class="ctl"><pick v-model="d[k]" :options="EVIDENCE_CHANNELS" :ro="!admin" /></div>
-              </div>
-              <div class="field">
-                <div class="label">取证超时自动退款<span class="hint">超过有效期仍未交付时自动退</span></div>
-                <div class="ctl"><t-switch v-if="admin" v-model="d.evidence_auto_refund" :label="['开', '关']" /><span v-else class="ro-value">{{ d.evidence_auto_refund ? '开启' : '关闭' }}</span></div>
-              </div>
-              <div class="field">
-                <div class="label">取证虚拟支付道具编号<span class="hint">取证走虚拟支付时必填</span></div>
-                <div class="ctl"><t-input v-if="admin" v-model="d.evidence_xpay_product_id" placeholder="未填写" style="width: 200px" /><span v-else class="ro-value">{{ d.evidence_xpay_product_id || '未填写' }}</span></div>
-              </div>
-              <div class="field">
-                <div class="label">解锁有效范围</div>
-                <div class="ctl"><pick v-model="d.unlock_scope" :options="UNLOCK_SCOPE" :ro="!admin" /></div>
-              </div>
-              <div class="field">
-                <div class="label">获取来源计价</div>
-                <div class="ctl"><pick v-model="d.source_mode" :options="SOURCE_MODE" :ro="!admin" /></div>
-              </div>
             </div>
+            <p class="muted small">灵石和会员：苹果、安卓都走虚拟支付，同一个道具编号两端通用。查看来源、委托取证暂时维持微信支付。</p>
           </t-collapse-panel>
         </t-collapse>
       </div>
@@ -144,13 +130,12 @@
 
 <script setup>
 import { computed, defineComponent, h, onMounted, ref } from 'vue';
-import { MessagePlugin, InputNumber, Select } from 'tdesign-vue-next';
-import { ArrowDownIcon, ArrowUpIcon } from 'tdesign-icons-vue-next';
+import { MessagePlugin, Input, InputNumber, Select } from 'tdesign-vue-next';
 import { call, isAdmin } from '../api.js';
-import { EVIDENCE_CHANNELS, RECHARGE_CHANNELS, SOURCE_MODE, UNLOCK_SCOPE, optionLabel } from '../dict.js';
-import { time, yuan } from '../format.js';
+import { RECHARGE_CHANNELS, optionLabel } from '../dict.js';
+import { time } from '../format.js';
 import { loadPricing, pricing } from '../components/pricing.js';
-import { FIELDS, TIER, diff, zheOf, zheText } from './price.js';
+import { FIELDS, diff } from './price.js';
 import { C } from '../components/table.js';
 
 // Small read-or-edit controls so support sees plain text, never an input.
@@ -160,6 +145,23 @@ const Num = defineComponent({
   setup(p, { emit }) {
     return () => (p.ro ? h('span', { class: 'ro-value' }, String(p.modelValue))
       : h(InputNumber, { modelValue: p.modelValue, min: p.min, decimalPlaces: 0, theme: 'normal', style: { width: p.width + 'px' }, 'onUpdate:modelValue': (v) => emit('update:modelValue', v) }));
+  },
+});
+// Edits yuan, stores an exact integer of fen.
+const YuanInput = defineComponent({
+  props: { modelValue: Number, ro: Boolean, min: { type: Number, default: 0.01 }, width: { type: Number, default: 120 } },
+  emits: ['update:modelValue'],
+  setup(p, { emit }) {
+    return () => (p.ro ? h('span', { class: 'ro-value' }, (Number(p.modelValue) / 100).toFixed(2).replace(/\.00$/, ''))
+      : h(InputNumber, { modelValue: Number(p.modelValue) / 100, min: p.min, decimalPlaces: 2, theme: 'normal', style: { width: p.width + 'px' }, 'onUpdate:modelValue': (v) => emit('update:modelValue', Math.round(Number(v) * 100)) }));
+  },
+});
+const TextInput = defineComponent({
+  props: { modelValue: String, ro: Boolean, width: { type: Number, default: 200 } },
+  emits: ['update:modelValue'],
+  setup(p, { emit }) {
+    return () => (p.ro ? h('span', { class: 'ro-value' }, p.modelValue || '未填写')
+      : h(Input, { modelValue: p.modelValue, placeholder: '未填写', style: { width: p.width + 'px' }, 'onUpdate:modelValue': (v) => emit('update:modelValue', (v || '').trim()) }));
   },
 });
 const Pick = defineComponent({
@@ -173,85 +175,63 @@ const Pick = defineComponent({
 
 const admin = computed(() => isAdmin());
 const RECHARGE_KEYS = ['recharge_channel_ios', 'recharge_channel_android', 'recharge_channel'];
-const EVIDENCE_KEYS = ['evidence_channel_ios', 'evidence_channel_android', 'evidence_channel'];
 const d = ref(null);
-const pk = ref([]);
 const confirmOpen = ref(false);
 const saving = ref(false);
 
-const beanYuan = computed({ get: () => d.value.bean_price_fen / 100, set: (v) => (d.value.bean_price_fen = Math.round(Number(v) * 100)) });
-const evidenceYuan = computed({ get: () => d.value.evidence_fen / 100, set: (v) => (d.value.evidence_fen = Math.round(Number(v) * 100)) });
-const discountZhe = computed({ get: () => Math.round(d.value.source_discount_rate * 100) / 10, set: (z) => (d.value.source_discount_rate = Math.round(z * 10) / 100) });
-// The stored price is the truth: the input edits yuan, saved as an exact integer of fen.
-const amountOf = (p) => Math.round((Number(p.yuan) || 0) * 100);
-const perBean = (p) => (p.beans ? (amountOf(p) / p.beans / 100).toFixed(2) : '—');
-const evidenceUses = (ch) => d.value.evidence_channel_ios === ch || d.value.evidence_channel_android === ch;
-const mismatch = computed(() => {
-  const value = d.value.evidence_price_beans * d.value.bean_price_fen;
-  if (value === d.value.evidence_fen) return '';
-  return `扣豆价 ${d.value.evidence_price_beans} 豆 × 豆单价 ${d.value.bean_price_fen / 100} 元 = ${value / 100} 元，微信支付价是 ${d.value.evidence_fen / 100} 元，两者不一致。这里照实显示，以哪个为准待定。`;
-});
-function sellable(p) {
-  const xpay = RECHARGE_KEYS.filter((k) => d.value[k] === 'xpay');
-  if (!xpay.length || p.xpay_product_id) return { ok: true };
-  const who = xpay.map((k) => (k.endsWith('ios') ? '苹果' : k.endsWith('android') ? '安卓' : '未识别系统的')).join('、');
-  return { ok: false, why: `充值走虚拟支付，没填道具编号时${who}用户买不了这一档` };
-}
-
-// 管理员这几列里是输入框：列宽 = 输入框宽 + 单元格内边距，输入框不被截。
-const pkCols = computed(() => [
-  C.fixed('tier', '档位', 56),
-  C.fixed('title', '展示名', 132),
-  C.fixed('beans', '豆数', 120),
-  C.money('pay', '用户实付', { width: 160, align: admin.value ? 'left' : 'right' }),
-  C.fixed('zhe', '折扣（自动算出）', 140),
-  C.text('xpay', '虚拟支付道具编号', 150),
-  C.status('state', '状态', 100),
-  ...(admin.value ? [C.ops('操作', [[{ square: true }, { square: true }, '删除']])] : []),
+const tierCols = computed(() => [
+  C.fixed('id', '编号', 90),
+  C.fixed('title', '名称', 134),
+  C.fixed('amount', '价格（元）', 144),
+  C.fixed('days', '天数', 104),
+  C.fixed('views', '查看次数', 114),
+  C.fixed('downloads', '下载次数', 114),
+  C.fixed('sale', '在售', 72),
+  C.fixed('xpay', '虚拟支付道具编号', 164),
+  ...(admin.value ? [C.ops('操作', [['删除']])] : []),
+]);
+const evCols = computed(() => [
+  C.fixed('id', '编号', 80),
+  C.fixed('title', '名称', 174),
+  C.fixed('hours', '时效（小时）', 114),
+  C.fixed('amount', '价格（元）', 144),
+  C.fixed('def', '默认', 90),
+  ...(admin.value ? [C.ops('操作', [['删除']])] : []),
 ]);
 const diffCols = [C.wrap('label', '项目', 180), C.wrap('before', '原值', 220), C.wrap('after', '新值', 220)];
 
 function init(v) {
-  d.value = JSON.parse(JSON.stringify(v));
-  pk.value = (v.packages || []).map((p) => ({ ...p, title: p.title || '', xpay_product_id: p.xpay_product_id || '', yuan: Number(p.amount_fen) / 100 }));
+  const copy = JSON.parse(JSON.stringify(v));
+  copy.member_tiers = (copy.member_tiers || []).map((t) => ({ on_sale: true, xpay_product_id: '', ...t }));
+  d.value = copy;
 }
-function draft() {
-  const out = JSON.parse(JSON.stringify(d.value));
-  out.packages = pk.value.map((p) => {
-    const { yuan: _y, ...rest } = p;
-    return { ...rest, kind: rest.kind || 'beans', beans: Number(rest.beans), title: rest.title || rest.beans + ' 豆', amount_fen: amountOf(p) };
-  });
-  out.packages.forEach((p) => {
-    const old = (pricing.value.packages || []).find((x) => x.id === p.id);
-    if (old && !old.title && p.title === p.beans + ' 豆') p.title = old.title;
-  });
-  return out;
-}
-const changes = computed(() => (d.value && pricing.value ? diff(pricing.value, draft()) : []));
+const changes = computed(() => (d.value && pricing.value ? diff(pricing.value, d.value) : []));
 const hist = computed(() => {
   const list = pricing.history || [];
-  return list.slice(0, 8).map((h, i) => ({ ...h, changes: list[i + 1] ? diff(list[i + 1].value, h.value) : [] }));
+  return list.slice(0, 8).map((x, i) => ({ ...x, changes: list[i + 1] ? diff(list[i + 1].value, x.value) : [] }));
 });
-
-function move(i, dir) { const a = pk.value; [a[i], a[i + dir]] = [a[i + dir], a[i]]; }
-function remove(i) { pk.value.splice(i, 1); }
+const newId = (prefix, list) => {
+  let i = list.length + 1;
+  while (list.some((t) => t.id === prefix + i)) i += 1;
+  return prefix + i;
+};
 function addTier() {
-  const top = Math.max(0, ...pk.value.map((p) => Number(p.beans) || 0));
-  pk.value.push({ id: 'p' + Date.now().toString(36), kind: 'beans', beans: top ? top * 2 : 10, title: '', xpay_product_id: '', yuan: ((top ? top * 2 : 10) * d.value.bean_price_fen) / 100 });
+  d.value.member_tiers.push({ id: newId('t', d.value.member_tiers), title: '新档位', amount_fen: 29900, days: 30, view_quota: 10, download_quota: 10, on_sale: false, xpay_product_id: '' });
+}
+function addEvidence() {
+  d.value.evidence_tiers.push({ id: newId('e', d.value.evidence_tiers), title: '新档位', hours: 72, amount_fen: 79900 });
 }
 const discard = () => init(pricing.value);
 
 function review() {
-  if (pk.value.some((p) => !p.beans || p.beans < 1)) return MessagePlugin.warning('每档豆数至少 1');
-  if (pk.value.some((p) => amountOf(p) < 1)) return MessagePlugin.warning('每档实付金额至少 0.01 元');
-  if (new Set(pk.value.map((p) => p.beans)).size !== pk.value.length) return MessagePlugin.warning('有两档豆数相同，请调整');
-  if (pk.value.length > 8) return MessagePlugin.warning('最多 8 档');
+  if (d.value.member_tiers.some((t) => !t.title || !t.amount_fen)) return MessagePlugin.warning('会员档位要有名称和价格');
+  if (d.value.evidence_tiers.some((t) => !t.title || !t.amount_fen || !t.hours)) return MessagePlugin.warning('取证档位要有名称、时效和价格');
+  if (d.value.source_bulk_fen > d.value.source_unit_fen) return MessagePlugin.warning('同平台多条的单价不能高于单条价');
   confirmOpen.value = true;
 }
 async function save() {
-  const next = draft();
   const payload = {};
-  Object.keys(next).forEach((k) => { if (JSON.stringify(next[k]) !== JSON.stringify(pricing.value[k])) payload[k] = next[k]; });
+  Object.keys(d.value).forEach((k) => { if (JSON.stringify(d.value[k]) !== JSON.stringify(pricing.value[k])) payload[k] = d.value[k]; });
   saving.value = true;
   try {
     await call('/config/pricing', { method: 'PUT', json: { changes: payload } });
@@ -270,8 +250,6 @@ onMounted(async () => {
 .stack .card { margin-bottom: 16px; }
 .mt { margin-top: 16px; }
 .small { font-size: 12px; font-weight: 400; }
-.gap { margin-left: 6px; }
-.ops { display: flex; gap: 2px; align-items: center; }
 .hrow { padding: 8px 0; border-bottom: 1px solid var(--td-component-stroke); line-height: 1.7; }
 .hrow:last-child { border-bottom: 0; }
 </style>

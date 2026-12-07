@@ -1,4 +1,7 @@
+var api = require('../../api/v3')
 var nav = require('../../utils/nav')
+var view = require('../../utils/view')
+var text = require('../../utils/order-text')
 var contact = require('../../utils/contact')
 
 Page({
@@ -7,6 +10,8 @@ Page({
     navHeight: 64,
     orderNo: '',
     kind: 'source',
+    lead: '',
+    rows: [],
     support: { qr: '', showContact: false, contactLabel: '联系客服', faq: [], ready: false }
   },
   onLoad: function (query) {
@@ -14,14 +19,34 @@ Page({
     box.orderNo = query.no || ''
     box.kind = query.kind || 'source'
     box.support = contact.presentSupport(contact.readSupport())
+    box.lead = box.kind === 'evidence' ? '客服会通过企业微信联系你' : '查到后通知你'
+    box.rows = [
+      { k: '平台', v: '' },
+      { k: '实付', v: '' },
+      { k: '订单号', v: box.orderNo }
+    ]
     this.setData(box)
+    var self = this
+    if (box.orderNo) {
+      api.order(box.orderNo).then(function (order) {
+        var n = text.names(order)
+        var platform = n.platforms.join('、') || order.program_name || ''
+        if (order.kind === 'evidence' && order.tier_title) platform = order.tier_title
+        self.setData({
+          rows: [
+            { k: '平台', v: platform },
+            { k: '实付', v: view.yuanLabel(order.amount_fen) },
+            { k: '订单号', v: order.order_no }
+          ]
+        })
+      }, function () {})
+    }
   },
-  home: function () {
-    wx.switchTab({ url: '/pages/home/index' })
-  },
+  home: function () { nav.home() },
+  back: function () { nav.back() },
   records: function () {
-    var kind = this.data.kind === 'evidence' ? 'evidence' : 'source'
-    wx.redirectTo({ url: '/pages/orders/index?kind=' + kind })
+    if (this.data.orderNo) wx.navigateTo({ url: '/pages/order/index?no=' + this.data.orderNo })
+    else wx.switchTab({ url: '/pages/orders/index' })
   },
   openKf: function () {
     var chat = this.data.support.chat

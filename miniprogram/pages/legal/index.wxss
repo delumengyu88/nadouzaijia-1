@@ -1,1 +1,3 @@
-page { background: #F1F0EF; }
+@import "../../styles/hifi-page.wxss";
+
+.list { position: relative; z-index: 1; margin-top: var(--space-4); overflow: hidden; }

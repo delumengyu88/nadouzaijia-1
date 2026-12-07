@@ -1,1 +1,38 @@
-page { background: #F1F0EF; }
+@import "../../styles/hifi-page.wxss";
+
+.sum { position: relative; z-index: 1; margin-top: var(--space-3); }
+.gem { position: absolute; right: 24rpx; top: -40rpx; width: 140rpx; height: 140rpx; z-index: 2; }
+.cats { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.cats text { padding: var(--space-1) var(--space-3); border-radius: var(--radius-full); background: var(--color-bg-glass); color: var(--color-text-on-dark); font-size: var(--font-size-footnote); }
+.cats.dark text { background: var(--color-bg-fill); color: var(--color-text-secondary); }
+.pay { margin-top: var(--space-4); align-items: center; }
+.okdot { width: var(--size-tabbar-dot); height: var(--size-tabbar-dot); border-radius: var(--radius-full); background: var(--color-success-default); flex: none; }
+.short { margin-top: var(--space-2); }
+.short .k, .short .v { color: var(--color-danger-default); font-weight: var(--font-weight-bold); }
+.pay-only { margin-top: var(--space-4); }
+.hf-sec, .hf-card, .hf-lcard, .miss, .banner, .guest, .batch-sum, .plat-open, .plat-lock { position: relative; z-index: 1; }
+.plat-open, .plat-lock { display: flex; align-items: center; gap: var(--space-3); }
+.plat-open { margin-top: var(--space-3); padding: var(--space-4); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); }
+.plat-card { padding: var(--space-2) var(--space-4); }
+.plat-lock { padding: var(--space-3) 0; }
+.plat-lock + .plat-lock { border-top: var(--size-border-hairline) solid var(--color-border-default); }
+.plat-lock.pay { margin-top: var(--space-3); padding: var(--space-4); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); }
+.plat-thumb { width: 176rpx; height: 112rpx; border-radius: var(--radius-sm); overflow: hidden; flex: none; background: var(--color-bg-fill); }
+.plat-name { display: block; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.plat-mask { display: block; font-size: var(--font-size-body); color: var(--color-text-primary); filter: blur(8rpx); }
+.plat-type { font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.miss { margin-top: var(--space-4); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+.banner, .guest, .batch-sum { margin-top: var(--space-3); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.banner { flex-direction: row; justify-content: space-between; align-items: center; }
+.ck { width: 40rpx; height: 40rpx; border-radius: var(--radius-sm); border: 3rpx solid var(--color-border-default); display: flex; align-items: center; justify-content: center; color: var(--color-text-on-dark); }
+.ck.on { background: var(--color-brand-primary); border-color: var(--color-brand-primary); }
+.pair { display: flex; gap: var(--space-3); margin-top: var(--space-5); }
+.opt { flex: 1; padding: var(--space-4); border-radius: var(--radius-md); border: var(--size-border) solid var(--color-bg-surface); background: var(--color-bg-surface); box-shadow: var(--shadow-1); }
+.opt.on { background: var(--color-vip-subtle); border-color: var(--color-vip-base); }
+.radio { width: 44rpx; height: 44rpx; border-radius: var(--radius-full); border: 3rpx solid var(--color-border-default); box-sizing: border-box; }
+.radio.on { border: 12rpx solid var(--color-vip-base); }
+.big { display: block; font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.cancel { display: block; text-align: center; margin-top: var(--space-3); color: var(--color-text-tertiary); font-size: var(--font-size-body); }
+.agree { display: flex; gap: var(--space-2); margin-top: var(--space-3); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+.tick { width: 36rpx; height: 36rpx; border-radius: var(--radius-full); border: 3rpx solid var(--color-border-default); box-sizing: border-box; flex: none; }
+.tick.on { background: var(--color-brand-primary); border-color: var(--color-brand-primary); }

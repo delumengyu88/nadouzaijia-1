@@ -1,0 +1,10 @@
+{
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/index",
+    "vip-card": "/components/vip-card/index",
+    "tier-option": "/components/tier-option/index",
+    "xl-button": "/components/button/index",
+    "xl-tag": "/components/tag/index",
+    "bottom-sheet": "/components/bottom-sheet/index"
+  }
+}

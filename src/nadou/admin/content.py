@@ -9,6 +9,7 @@ from nadou.admin.errors import WorkbenchError
 from nadou.models import Announcement, HomepageExample, SplashConfig
 from nadou.normalize import ProgramNormalizer
 from nadou.public_home import PublicHome
+from nadou.v3.announcements import clean_jump_path, seen_counts
 
 
 class SplashBook:
@@ -81,7 +82,10 @@ class AnnouncementBook:
         rows = self.session.scalars(
             select(Announcement).order_by(Announcement.starts_at.desc(), Announcement.id)
         ).all()
-        rendered = [AnnouncementView.render(row, self.now) for row in rows]
+        counts = seen_counts(self.session)
+        rendered = [
+            AnnouncementView.render(row, self.now, seen_count=counts.get(row.id, 0)) for row in rows
+        ]
         active = [item for item in rendered if item["state"] == "生效中"]
         if len(active) > 1:
             newest = max(active, key=lambda item: item["starts_at"])
@@ -102,6 +106,7 @@ class AnnouncementBook:
         frequency: str,
         online: bool,
         announcement_id: str | None = None,
+        jump_path: str | None = None,
     ) -> Announcement:
         heading = title.strip()
         text = body.strip()
@@ -118,6 +123,10 @@ class AnnouncementBook:
             raise WorkbenchError(400, "datetime must include a timezone offset")
         if ends_at <= starts_at:
             raise WorkbenchError(400, "end time must be after the start time")
+        try:
+            path = clean_jump_path(jump_path)
+        except ValueError as exc:
+            raise WorkbenchError(400, str(exc)) from None
         if announcement_id:
             row = self.session.get(Announcement, announcement_id)
             if row is None:
@@ -142,6 +151,7 @@ class AnnouncementBook:
         row.body = text
         row.button_text = button
         row.jump_label = (jump_label or "").strip() or None
+        row.jump_path = path
         row.starts_at = starts_at
         row.ends_at = ends_at
         row.frequency = frequency
@@ -175,7 +185,7 @@ class AnnouncementBook:
 
 class AnnouncementView:
     @staticmethod
-    def render(row: Announcement, now: datetime) -> dict:
+    def render(row: Announcement, now: datetime, *, seen_count: int = 0) -> dict:
         if not row.online:
             state = "已下线"
         elif row.ends_at <= now:
@@ -190,6 +200,10 @@ class AnnouncementView:
             "body": row.body,
             "button_text": row.button_text,
             "jump_label": row.jump_label,
+            "jump_path": row.jump_path,
+            "image_key": row.image_key or "",
+            "image_preview": bool(row.image_key),
+            "seen_count": seen_count,
             "starts_at": row.starts_at.isoformat(),
             "ends_at": row.ends_at.isoformat(),
             "frequency": row.frequency,

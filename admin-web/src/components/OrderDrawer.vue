@@ -7,7 +7,10 @@
           <span class="kind">{{ KIND[o.kind] }}</span>
           <span style="flex: 1" />
           <t-button v-if="canUpload" size="small" variant="outline" @click="$emit('upload', o.order_no)">上传交付物</t-button>
-          <t-button v-if="canMiss" size="small" theme="danger" variant="outline" @click="$emit('miss', o.order_no)">标记未取回并退款</t-button>
+          <t-button v-if="canGemRefund" size="small" theme="danger" variant="outline" @click="openGem">退灵石</t-button>
+          <t-button v-if="canMemberRefund" size="small" theme="danger" variant="outline" :disabled="memberOffer && memberOffer.refundable === false" @click="openMember">退会员</t-button>
+          <t-button v-if="canMiss" size="small" theme="danger" variant="outline" @click="$emit('miss', o.order_no)">取证失败（平台已下架）</t-button>
+          <t-button v-if="canSync" size="small" variant="outline" @click="syncRefund">查询退款</t-button>
           <t-button v-if="canClose" size="small" theme="danger" variant="outline" @click="$emit('close-order', o.order_no)">关闭订单</t-button>
         </div>
 
@@ -22,6 +25,8 @@
           <t-descriptions-item label="支付方式">{{ CHANNEL[o.channel] || '其他' }}</t-descriptions-item>
           <t-descriptions-item v-if="o.wx_transaction_id" label="微信交易号"><span class="mono">{{ o.wx_transaction_id }}</span></t-descriptions-item>
           <t-descriptions-item v-if="o.refund_reason" label="退款原因">{{ o.refund_reason }}</t-descriptions-item>
+          <t-descriptions-item v-if="diffFen" label="超时差价">{{ yuan(diffFen) }}，交付完成时按实际时效退回</t-descriptions-item>
+          <t-descriptions-item v-if="memberOffer && !memberOffer.refundable" label="退会员">{{ memberOffer.reason }}</t-descriptions-item>
         </t-descriptions>
 
         <template v-if="service">
@@ -72,17 +77,31 @@
         <h3>内部备注 <span class="muted small">只有后台能看到</span></h3>
         <t-textarea v-model="note" :maxlength="500" :autosize="{ minRows: 3, maxRows: 6 }" placeholder="例如：已电话联系，用户同意顺延两天" />
         <div class="right"><t-button size="small" :disabled="note === (o.staff_note || '')" :loading="saving" @click="saveNote">保存备注</t-button></div>
+
+        <t-dialog v-model:visible="gem.open" header="退灵石" :confirm-btn="{ content: '确认退款', theme: 'danger', loading: gem.saving }" @confirm="doGem">
+          <p v-if="gem.quote">可退 {{ gem.quote.refundable_beans }} 个，截止 {{ gem.quote.deadline || '—' }}，原路退回。没有付款订单的充值灵石不会出现在这里。</p>
+          <t-form label-align="top">
+            <t-form-item label="退几个"><t-input-number v-model="gem.beans" :min="1" :max="gem.quote ? gem.quote.refundable_beans : 1" theme="normal" /></t-form-item>
+            <t-form-item label="原因"><t-input v-model="gem.note" /></t-form-item>
+          </t-form>
+          <p v-if="gem.quote">金额 {{ yuan(gemFen) }}。确认后先扣灵石，再向微信退款。</p>
+        </t-dialog>
+        <t-dialog v-model:visible="member.open" header="退会员" :confirm-btn="{ content: '确认退款', theme: 'danger', loading: member.saving }" @confirm="doMember">
+          <p v-if="memberOffer && memberOffer.refundable">全额退 {{ yuan(memberOffer.amount_fen) }}。{{ memberOffer.prior_member ? '会恢复到升级前的档位和次数。' : '会撤销这次购买加上的会员。' }}</p>
+          <p v-else>{{ memberOffer && memberOffer.reason }}</p>
+          <t-input v-model="member.note" placeholder="原因，至少 2 个字" />
+        </t-dialog>
       </template>
     </t-loading>
   </t-drawer>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { call, isAdmin } from '../api.js';
 import { ACTION, CHANNEL, KIND } from '../dict.js';
-import { copy, time, userLabel } from '../format.js';
+import { copy, time, userLabel, yuan } from '../format.js';
 import { packageTitle } from './pricing.js';
 import { paid } from './money.js';
 import OrderNo from './OrderNo.vue';
@@ -101,9 +120,17 @@ const d = computed(() => (o.value && o.value.deliverable) || {});
 const canUpload = computed(() => service.value && o.value.status === 'accepted');
 const canClose = computed(() => o.value && isAdmin() && o.value.status === 'unpaid' && o.value.channel === 'jsapi');
 const canMiss = computed(() => o.value && o.value.kind === 'evidence' && ['pending', 'accepted'].includes(o.value.status));
+const canSync = computed(() => o.value && (o.value.status === 'refunding' || (o.value.price_snapshot && o.value.price_snapshot.refund_state === 'pending_wechat')));
+const canGemRefund = computed(() => o.value && o.value.kind === 'recharge' && o.value.package_id === 'gem' && o.value.status === 'paid' && isAdmin());
+const canMemberRefund = computed(() => o.value && o.value.package_id === 'member' && o.value.status === 'paid' && isAdmin());
+const diffFen = computed(() => (o.value && o.value.price_snapshot && o.value.price_snapshot.diff_fen) || 0);
+const gem = reactive({ open: false, beans: 1, note: '客服退款', saving: false, quote: null });
+const member = reactive({ open: false, note: '客服退会员', saving: false });
+const memberOffer = ref(null);
+const gemFen = computed(() => (gem.quote ? Math.round((gem.quote.amount_fen || 0) * (gem.beans / (gem.quote.beans || gem.beans || 1))) : 0));
 const content = computed(() => {
   if (!o.value) return '';
-  if (o.value.kind === 'recharge') return packageTitle(o.value.package_id);
+  if (o.value.kind === 'recharge') return packageTitle(o.value.package_id, o.value);
   return (o.value.items || []).map((i) => `《${i.program_name}》${i.platform_name ? ' · ' + i.platform_name : ''}`).join('；') || '—';
 });
 
@@ -114,6 +141,10 @@ async function load() {
   try {
     o.value = await call('/orders/' + props.orderNo);
     note.value = o.value.staff_note || '';
+    memberOffer.value = null;
+    if (o.value.package_id === 'member' && o.value.status === 'paid') {
+      try { memberOffer.value = await call('/orders/' + props.orderNo + '/member-refund'); } catch { memberOffer.value = null; }
+    }
   } catch (e) { MessagePlugin.error(e.message); } finally { loading.value = false; }
 }
 watch(() => [props.visible, props.orderNo], load, { immediate: true });
@@ -125,6 +156,51 @@ async function reveal() {
   } catch (e) { MessagePlugin.error(e.message); }
 }
 const cp = (v, what) => copy(v, () => MessagePlugin.success(what + '已复制'));
+async function openGem() {
+  try {
+    gem.quote = await call('/orders/' + o.value.order_no + '/recharge-refund');
+    gem.beans = gem.quote.refundable_beans || 1;
+    gem.open = true;
+  } catch (e) { MessagePlugin.error(e.message); }
+}
+async function doGem() {
+  if (!gem.note || gem.note.trim().length < 2) return MessagePlugin.warning('请填写原因');
+  gem.saving = true;
+  try {
+    const quoted = await call('/orders/' + o.value.order_no + '/recharge-refund?beans=' + gem.beans);
+    await call('/orders/' + o.value.order_no + '/recharge-refund', {
+      method: 'POST',
+      json: { beans: gem.beans, expected_fen: quoted.amount_fen, confirm: true, request_id: crypto.randomUUID(), note: gem.note.trim() },
+    });
+    MessagePlugin.success('已退灵石');
+    gem.open = false;
+    await load();
+    emit('changed');
+  } catch (e) { MessagePlugin.error(e.message); } finally { gem.saving = false; }
+}
+async function openMember() {
+  if (memberOffer.value && memberOffer.value.refundable === false) return MessagePlugin.warning(memberOffer.value.reason || '不可退');
+  member.open = true;
+}
+async function doMember() {
+  if (!member.note || member.note.trim().length < 2) return MessagePlugin.warning('请填写原因');
+  member.saving = true;
+  try {
+    await call('/orders/' + o.value.order_no + '/member-refund', { method: 'POST', json: { confirm: true, reason: member.note.trim() } });
+    MessagePlugin.success('已退会员');
+    member.open = false;
+    await load();
+    emit('changed');
+  } catch (e) { MessagePlugin.error(e.message); } finally { member.saving = false; }
+}
+async function syncRefund() {
+  try {
+    await call('/orders/' + o.value.order_no + '/refund-sync', { method: 'POST' });
+    MessagePlugin.success('已查询退款');
+    await load();
+    emit('changed');
+  } catch (e) { MessagePlugin.error(e.message); }
+}
 async function saveNote() {
   saving.value = true;
   try {

@@ -1,0 +1,9 @@
+{
+  "usingComponents": {
+    "xl-icon": "/components/icon/index",
+    "xl-button": "/components/button/index",
+    "xl-tag": "/components/tag/index"
+  },
+  "component": true,
+  "styleIsolation": "isolated"
+}

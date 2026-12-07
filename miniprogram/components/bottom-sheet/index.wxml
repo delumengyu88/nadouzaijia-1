@@ -1,0 +1,14 @@
+<root-portal enable="{{show}}">
+<view wx:if="{{show}}" class="token-host mask" catchtouchmove="noop" bindtap="close">
+  <view class="sheet" catchtap="noop">
+    <view class="handle" wx:if="{{showHandle}}"></view>
+    <view class="head">
+      <text class="title">{{title}}</text>
+      <view class="x" bindtap="close"><xl-icon name="close" size="sm" tone="tertiary" /></view>
+    </view>
+    <text wx:if="{{state === 'error'}}" class="err">加载失败</text>
+    <view wx:if="{{state === 'loading'}}" class="sk"></view>
+    <slot />
+  </view>
+</view>
+</root-portal>

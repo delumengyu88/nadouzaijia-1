@@ -1,21 +1,59 @@
-<view class="nav" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar">
-    <view class="nav-back" bindtap="back">‹</view>
-    <view class="nav-title">检索记录</view>
-  </view>
-</view>
-<view style="height: {{navHeight}}px;"></view>
-<view class="note ice" wx:if="{{items.length}}">历史结果可免费回看，不含最新数据。想看最新结果，从首页重新检索。</view>
-<view class="card" wx:if="{{!items.length && loaded}}">还没有检索记录</view>
-<view class="card row sp" wx:for="{{items}}" wx:key="search_id" data-id="{{item.search_id}}" bindtap="open">
-  <view class="grow">
-    <view class="pg-nm">{{item.label}}</view>
-    <view class="small">检索于 {{item.when}}</view>
-    <view class="pg-ct">
-      <text class="chip">{{item.hitText}}</text>
-      <text class="chip ice" wx:if="{{item.unlockedText}}">{{item.unlockedText}}</text>
+<view class="tab-page hf-page">
+  <view class="hf-wash"></view>
+  <nav-bar type="tab" title="线索" />
+  <view class="hf-stack">
+    <view class="filt">
+      <view class="hf-chips">
+        <xl-chip label="全部" state="{{filter === 'all' ? 'selected' : 'default'}}" data-filter="all" bind:tap="setFilter" />
+        <xl-chip label="{{'已解锁' + (unlockedCount !== '' ? ' ' + unlockedCount : '')}}" state="{{filter === 'unlocked' ? 'selected' : 'default'}}" data-filter="unlocked" bind:tap="setFilter" />
+      </view>
+      <xl-button wx:if="{{filter === 'unlocked' && groups.length}}" size="small" type="outline" label="全部下载" showIcon="{{true}}" icon="download" bind:tap="downloadAll" />
     </view>
+    <block wx:if="{{filter === 'all'}}">
+      <empty-state wx:if="{{loaded && !days.length}}" type="empty" title="还没有检索记录" caption="查过的节目会留在这里" action="去检索" bind:action="home" />
+      <block wx:for="{{days}}" wx:key="key">
+        <text class="hf-day">{{item.day}}</text>
+        <view class="hf-lcard" wx:for="{{item.rows}}" wx:for-item="row" wx:key="search_id" data-id="{{row.search_id}}" bindtap="open">
+          <text class="hf-sm">{{row.label}}</text>
+          <text class="hf-foot hf-mt2">{{row.meta}}</text>
+        </view>
+      </block>
+    </block>
+    <block wx:else>
+      <empty-state wx:if="{{loaded && !groups.length}}" type="empty" title="还没有线索" caption="解锁节目后，平台和报告会留在这里" action="去检索" bind:action="home" />
+      <view class="hf-lcard" wx:for="{{groups}}" wx:key="key">
+        <view class="head">
+          <view class="hf-row hf-sp hf-gap3">
+            <view class="hf-row hf-gap2 hf-g">
+              <text class="hf-sm">{{item.program_name}}</text>
+              <xl-tag wx:if="{{item.badge}}" size="sm" tone="new" label="{{item.badge}}" />
+            </view>
+            <xl-button size="small" soft="{{true}}" type="secondary" label="下载报告" data-name="{{item.rawName}}" bind:tap="download" />
+          </view>
+          <text class="when" wx:if="{{item.summary}}">{{item.summary}}</text>
+          <text class="when" wx:if="{{item.when}}">{{item.when}}</text>
+        </view>
+        <view class="plat-open" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state !== 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
+          <image class="plat-thumb" src="{{row.image || '/assets/design/thumb-u.png'}}" mode="aspectFill" />
+          <view class="hf-g">
+            <text class="plat-name">{{row.platform}}</text>
+            <text class="hf-foot" wx:if="{{row.date}}">上架日期 {{row.date}}</text>
+            <view class="hf-row hf-gap2 hf-mt2">
+              <xl-tag wx:if="{{row.state === 'new'}}" size="sm" tone="new" label="新增" />
+              <text class="hf-foot">{{item.program_name}}</text>
+            </view>
+          </view>
+          <xl-icon name="right" size="sm" tone="placeholder" />
+        </view>
+        <view class="plat-lock" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state === 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" data-name="{{item.rawName}}" bindtap="openPay">
+          <image class="plat-thumb" src="/assets/design/thumb-l1.png" mode="aspectFill" />
+          <view class="hf-g">
+            <text class="plat-mask">{{row.platform}}</text>
+            <text class="hf-link">补差价查看</text>
+          </view>
+        </view>
+        <text class="hf-link more" wx:if="{{item.more}}" data-key="{{item.key}}" bindtap="toggle">展开全部 {{item.total}} 个平台</text>
+      </view>
+    </block>
   </view>
-  <text class="chev">›</text>
 </view>
-<view class="page-safe"></view>

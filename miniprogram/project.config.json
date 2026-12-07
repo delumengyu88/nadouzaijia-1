@@ -1,6 +1,22 @@
 {
-  "description": "那豆在架",
-  "packOptions": { "ignore": [], "include": [] },
+  "description": "小律飞刀",
+  "packOptions": {
+    "ignore": [
+      {
+        "type": "file",
+        "value": "assets/tab-bean.png"
+      },
+      {
+        "type": "file",
+        "value": "assets/tab-bean-on.png"
+      },
+      {
+        "type": "file",
+        "value": "assets/ico-me-bean.png"
+      }
+    ],
+    "include": []
+  },
   "setting": {
     "urlCheck": false,
     "es6": true,

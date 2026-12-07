@@ -1,1 +1,13 @@
-page { background: #F1F0EF; }
+@import "../../styles/hifi-page.wxss";
+
+.filt { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.hf-day, .hf-lcard { position: relative; z-index: 1; }
+.more { display: block; margin-top: var(--space-3); font-size: var(--font-size-footnote); }
+.head { display: flex; flex-direction: column; gap: var(--space-1); }
+.when { display: block; font-size: var(--font-size-footnote); color: var(--color-text-tertiary); white-space: nowrap; }
+.plat-open, .plat-lock { display: flex; align-items: center; gap: var(--space-3); }
+.plat-open { margin-top: var(--space-3); padding: var(--space-4); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); }
+.plat-lock { padding: var(--space-3) 0; }
+.plat-thumb { width: 176rpx; height: 112rpx; border-radius: var(--radius-sm); overflow: hidden; flex: none; background: var(--color-bg-fill); }
+.plat-name { display: block; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.plat-mask { display: block; font-size: var(--font-size-body); color: var(--color-text-primary); filter: blur(8rpx); }

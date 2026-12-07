@@ -1,1 +1,15 @@
-page { background: transparent; }
+@import "../../styles/hifi-page.wxss";
+
+.stage { position: relative; min-height: 100vh; background: var(--color-bg-page); }
+.hero { position: absolute; left: 0; right: 0; top: 0; height: 780rpx; background: var(--gradient-hero); }
+.fade { position: absolute; left: 0; right: 0; top: 480rpx; height: 300rpx; background: var(--gradient-hero-fade); }
+.runner { position: absolute; left: 180rpx; top: 180rpx; width: 400rpx; height: 420rpx; }
+.card { position: absolute; left: var(--space-page-x); right: var(--space-page-x); top: 620rpx; background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-2); padding: var(--space-6) var(--space-5) var(--space-5); }
+.ok { width: 88rpx; height: 88rpx; margin: 0 auto; border-radius: var(--radius-full); background: var(--color-success-subtle); display: flex; align-items: center; justify-content: center; }
+.h { display: block; margin-top: var(--space-3); text-align: center; font-size: var(--font-size-display); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: var(--font-line-height-tight); }
+.lead { display: block; margin-top: var(--space-2); text-align: center; font-size: var(--font-size-body); color: var(--color-text-secondary); }
+.split { margin-top: var(--space-5); padding-top: var(--space-3); border-top: var(--size-border-hairline) dashed var(--color-border-default); }
+.kv { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; }
+.k { color: var(--color-text-tertiary); font-size: var(--font-size-body); }
+.v { color: var(--color-text-primary); font-weight: var(--font-weight-medium); font-size: var(--font-size-body); }
+.hf-dock { position: absolute; left: 0; right: 0; bottom: 0; }

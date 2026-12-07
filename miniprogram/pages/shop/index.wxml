@@ -1,7 +1,4 @@
 <view class="tab-page">
-  <view class="nav" style="padding-top: {{statusBarHeight}}px;">
-    <view class="nav-bar"><view class="nav-title">豆铺</view></view>
-  </view>
-  <view style="height: {{navHeight}}px;"></view>
+  <nav-bar type="tab" title="灵石铺" />
   <include src="./body.wxml" />
 </view>

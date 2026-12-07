@@ -1,10 +1,37 @@
-<view class="tab-page">
-  <view class="nav" style="padding-top: {{statusBarHeight}}px;">
-    <view class="nav-bar">
-      <view class="nav-back" bindtap="back">‹</view>
-      <view class="nav-title">充值</view>
+<view class="hf-page">
+  <view class="hf-wash vip"></view>
+  <nav-bar type="secondary" title="购买灵石" bind:back="back" bind:home="home" />
+  <view class="hf-stack">
+    <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+    <view class="glass">
+      <view class="hf-col hf-center">
+        <text class="hf-foot">1 灵石 = {{gemPrice}} · 解锁 1 个节目</text>
+        <view class="stepper">
+          <text class="s {{qty <= 1 ? 'dis' : ''}}" bindtap="minus">−</text>
+          <text class="num">{{qty}}</text>
+          <text class="s" bindtap="plus">+</text>
+        </view>
+        <text class="hf-copy">灵石</text>
+      </view>
+      <view class="hf-row hf-sp hf-mt5">
+        <text class="hf-copy">小计</text>
+        <text class="hf-price">{{qtyPrice}}</text>
+      </view>
+    </view>
+    <view class="hf-foot">当前余额 {{balanceText}} 灵石</view>
+    <view class="agree" bindtap="toggleAgree">
+      <view class="tick {{agreed ? 'on' : ''}}"></view>
+      <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
     </view>
   </view>
-  <view style="height: {{navHeight}}px;"></view>
-  <include src="../shop/body.wxml" />
+  <view class="dock-space"></view>
+  <view class="paybar">
+    <view class="hf-g">
+      <text class="hf-foot">已选</text>
+      <text class="hf-sm">{{selectedTitle}}</text>
+    </view>
+    <view class="go">
+      <xl-button fill="{{true}}" label="{{paying ? '支付中' : '立即支付'}}" state="{{paying || frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="pay" />
+    </view>
+  </view>
 </view>

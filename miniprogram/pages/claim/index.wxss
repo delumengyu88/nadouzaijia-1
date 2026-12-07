@@ -1,0 +1,13 @@
+@import "../../styles/hifi-page.wxss";
+
+.stage { position: relative; min-height: 100vh; background: var(--color-bg-page); }
+.hero { position: absolute; left: 0; right: 0; top: 0; height: 820rpx; background: var(--gradient-hero); }
+.fade { position: absolute; left: 0; right: 0; top: 520rpx; height: 300rpx; background: var(--gradient-hero-fade); }
+.runner { position: absolute; left: 150rpx; top: 170rpx; width: 460rpx; height: 480rpx; }
+.card { position: absolute; left: var(--space-page-x); right: var(--space-page-x); top: 660rpx; background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-2); padding: var(--space-6) var(--space-5); display: flex; flex-direction: column; align-items: center; }
+.from { font-size: var(--font-size-body); color: var(--color-text-secondary); }
+.sum { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-3); }
+.num { font-size: var(--font-size-number); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); color: var(--color-vip-base); }
+.unit { font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.until { margin-top: var(--space-4); display: flex; }
+.go { position: absolute; left: 64rpx; right: 64rpx; top: 1130rpx; }

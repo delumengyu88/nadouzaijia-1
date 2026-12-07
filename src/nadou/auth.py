@@ -149,8 +149,13 @@ def user_profile(session: Session, user: User, now: datetime) -> dict:
         kind: max((g.expires_at for g in grants if g.kind == kind), default=None)
         for kind in ("vip", "regular")
     }
+    from nadou.v3.uid import ensure_uid
+
     return {
         "id": user.id,
+        # 3.9 对外用户号（SENH + 5 位），我的页展示并可复制；送灵石按它找人。
+        "uid": ensure_uid(session, user),
+        "display_name": user.display_name,
         "tier": "vip" if ends["vip"] else "regular" if ends["regular"] else "free",
         "vip_expires_at": ends["vip"].isoformat() if ends["vip"] else None,
         "regular_expires_at": ends["regular"].isoformat() if ends["regular"] else None,

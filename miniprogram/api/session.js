@@ -30,4 +30,14 @@ function me() {
   return request('/api/v1/auth/me')
 }
 
-module.exports = { login: login, wxCode: wxCode, me: me }
+function acceptanceLogin(code) {
+  return request('/api/v1/auth/acceptance-login', { code: code }, { method: 'POST', public: true }).then(function (body) {
+    if (!body || typeof body.token !== 'string' || !body.token) {
+      throw new Error('测试登录没有打开')
+    }
+    state.setSession(body)
+    return body.user || {}
+  })
+}
+
+module.exports = { login: login, wxCode: wxCode, me: me, acceptanceLogin: acceptanceLogin }

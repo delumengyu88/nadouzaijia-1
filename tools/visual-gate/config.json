@@ -1,0 +1,16 @@
+{
+  "device": "ip17-402x874@3",
+  "windowWidth": 402,
+  "windowHeight": 874,
+  "pixelRatio": 3,
+  "designWidth": 750,
+  "diffRatio": 0.005,
+  "regionArea": 3000,
+  "pixelmatchThreshold": 0.12,
+  "includeAA": false,
+  "masks": {
+    "statusBar": { "y": 0, "h": 96 },
+    "capsule": { "x": 560, "y": 108, "w": 174, "h": 64 },
+    "homeIndicator": 34
+  }
+}

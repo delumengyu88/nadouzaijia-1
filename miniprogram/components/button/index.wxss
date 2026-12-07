@@ -1,0 +1,23 @@
+@import "../../styles/token-host.wxss";
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);box-sizing:border-box;width:auto;max-width:100%;border-radius:var(--radius-md);font-size:var(--font-size-title-sm);font-weight:var(--font-weight-bold);line-height:var(--font-line-height-tight);padding:0 var(--space-6);margin:0;white-space:nowrap;}
+.btn.fill{display:flex;width:100%;}
+.btn::after{border:none;}
+.size-large{height:var(--size-button-height);min-height:var(--size-button-height);}
+.size-small{height:var(--size-button-height-sm);min-height:var(--size-button-height-sm);font-size:var(--font-size-body);padding:0 var(--space-4);}
+.type-primary{background:var(--gradient-button);color:var(--color-text-on-dark);box-shadow:var(--shadow-2);}
+.type-primary.state-pressed{background:var(--color-brand-pressed);}
+.type-primary.state-disabled{background:var(--color-brand-soft);color:var(--color-text-on-dark);box-shadow:none;}
+.type-secondary{background:var(--color-bg-fill);color:var(--color-brand-primary);}
+.type-secondary.state-pressed{background:var(--color-brand-subtle);}
+.type-secondary.state-disabled{color:var(--color-text-placeholder);}
+.type-outline{background:var(--color-bg-surface);color:var(--color-brand-primary);border:var(--size-border) solid var(--color-brand-border);}
+.type-outline.state-pressed{background:var(--color-brand-subtle);}
+.type-outline.state-disabled{color:var(--color-text-placeholder);border-color:var(--color-border-default);}
+.type-text{background:transparent;color:var(--color-brand-primary);box-shadow:none;padding:0 var(--space-3);}
+.type-text.state-disabled{color:var(--color-text-placeholder);}
+.type-white{background:var(--color-bg-surface);color:var(--color-vip-base);box-shadow:none;}
+.type-glass{background:var(--color-bg-glass);color:var(--color-text-on-dark);box-shadow:none;}
+.soft,.type-secondary.soft,.type-primary.soft{background:var(--color-brand-subtle);color:var(--color-brand-primary);box-shadow:none;border:none;}
+.state-loading{opacity:1;}
+.spin{width:var(--size-icon-sm);height:var(--size-icon-sm);border:var(--size-border) solid var(--color-text-on-dark);border-radius:var(--radius-full);box-sizing:border-box;}

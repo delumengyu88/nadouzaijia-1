@@ -361,7 +361,7 @@ def test_report_rows_follow_the_tier(session, clock):
     assert free.status_code == 200
     book = load_workbook(BytesIO(free.content))
     sheet = book["命中结果"]
-    assert sheet["A2"].value == "那豆在架 命中结果（共导出 2 条）"
+    assert sheet["A2"].value == "小律飞刀 命中结果（共导出 2 条）"
     headers, rows, _ = hit_table(sheet)
     assert headers == COLUMNS
     assert headers[2] == "网络类型" and headers[8] == "命中帧数"

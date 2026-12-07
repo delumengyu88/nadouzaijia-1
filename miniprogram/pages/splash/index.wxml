@@ -1,0 +1,12 @@
+<view class="splash">
+  <view class="glow a"></view>
+  <view class="glow b"></view>
+  <view class="streak s1"></view>
+  <view class="streak s2"></view>
+  <view class="streak s3"></view>
+  <view class="brand">小律飞刀</view>
+  <view class="slogan">侵权线索，
+免费先查</view>
+  <view class="sub">100+ 平台在架记录定期更新</view>
+  <image class="runner" src="/assets/design/mascot-run.webp" mode="widthFix" />
+</view>

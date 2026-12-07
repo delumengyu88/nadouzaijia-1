@@ -1,249 +1,334 @@
 <wxs src="../../utils/fmt.wxs" module="fmt" />
-<import src="../lock-row.wxml" />
-<view class="load-page" wx:if="{{phase === 'loading'}}">
-  <view style="height: {{statusBarHeight}}px;"></view>
-  <view class="ghost">LOADING</view>
-  <image class="deco-star" style="left: 48rpx; top: 420rpx;" src="/assets/star.png" mode="aspectFit" />
-  <image class="deco-spark" style="right: 72rpx; top: 360rpx;" src="/assets/spark.png" mode="aspectFit" />
-  <image class="mascot lg bob" style="margin-top: 180rpx;" src="/assets/mascot.png" mode="aspectFit" />
-  <view class="h2" style="margin-top: 24rpx;">正在检索{{loadingTitle}}</view>
-  <view class="sub mt">100+ 平台数据比对中</view>
-  <view class="prog mid"><view class="prog-bar"></view></view>
+<view class="hf-page" wx:if="{{phase === 'loading'}}">
+  <empty-state type="loading" title="{{'正在检索' + loadingTitle}}" caption="100+ 平台数据比对中" />
 </view>
 
 <block wx:else>
-<view class="nav" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar">
-    <view class="nav-back" bindtap="back">‹</view>
-    <view class="nav-title">{{title}}</view>
-  </view>
-</view>
-<view style="height: {{navHeight}}px;"></view>
+<view class="hf-page">
+  <view class="hf-wash vip"></view>
+  <nav-bar type="secondary" title="{{title}}" bind:back="back" bind:home="home" />
 
-<view class="empty" wx:if="{{phase === 'error'}}">
-  <view class="menu-name">检索没有完成</view>
-  <view class="small mt">{{error}}</view>
-  <view class="btn" style="margin-top: 32rpx;" bindtap="retry">重试</view>
-</view>
+  <empty-state wx:if="{{phase === 'error'}}" type="error" title="检索没有完成" caption="{{error}}" action="重试" bind:action="retry" />
 
-<view wx:if="{{phase === 'empty'}}">
-  <view class="stack">
-    <view class="search mini">
-      <view class="grow">{{queryLabel}}</view>
-      <text class="research" bindtap="again">重搜</text>
-    </view>
-  </view>
-  <view class="empty">
-    <view class="mascot-wrap">
-      <image class="mascot bob" src="/assets/mascot.png" mode="aspectFit" />
-      <view class="hi qmark">?</view>
-      <image class="deco-spark" style="left: 0; top: 280rpx;" src="/assets/spark.png" mode="aspectFit" />
-    </view>
-    <view class="h2" style="margin-top: 24rpx;">暂时没有发现</view>
-    <view class="h2">{{emptyTitle}}</view>
-    <view class="small empty-note">没命中不代表一定没有在架。换个关键词，或去掉副标题、季数再试。</view>
-    <view class="empty-actions">
-      <view class="btn lite" bindtap="again">重新搜索</view>
-    </view>
-  </view>
-</view>
+  <empty-state wx:if="{{phase === 'empty'}}" type="no-result" title="{{'没有找到' + emptyTitle}}" caption="去掉季数或副标题再试" action="换个名字再搜" link="找客服人工查" bind:action="again" bind:link="service" />
 
-<block wx:if="{{phase === 'ready' && historical}}">
-  <view class="stack">
-    <view class="hist-banner">
-      <view class="hist-bang">!</view>
-      <view class="grow">
-        <view class="hist-title">历史结果，不含新数据</view>
-        <view class="hist-sub">检索于 {{searchedText}} · 免费回看</view>
-      </view>
-    </view>
-    <view class="pg" wx:for="{{visiblePrograms}}" wx:key="program_name">
-      <view class="pg-hd" data-name="{{item.program_name}}" bindtap="toggleOpen">
-        <view class="pg-t">
-          <view class="pg-nm">{{fmt.showTitle(item.program_title)}}</view>
-          <view class="pg-ct">
-            <text class="chip">命中 {{item.platform_count}} 个平台</text>
-            <text class="chip {{item.match === 'fuzzy' ? 'line' : 'ice'}}">{{item.matchText}}</text>
+  <view class="hf-stack" wx:if="{{phase === 'ready'}}">
+    <block wx:if="{{historical && mode !== 'single'}}">
+      <block wx:for="{{visiblePrograms}}" wx:key="program_name">
+        <block wx:if="{{item.open}}">
+          <view class="sum">
+            <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+            <vip-card plain>
+              <text class="hf-lg hf-on">{{fmt.showTitle(item.program_title)}}</text>
+              <view class="hf-row hf-gap2 hf-mt3">
+                <text class="hf-num hf-on">{{item.liveCount}}</text>
+                <text class="hf-on2">个平台在架</text>
+              </view>
+              <view class="cats">
+                <text wx:for="{{item.chips}}" wx:for-item="chip" wx:key="key">{{chip.label}} {{chip.n}}</text>
+              </view>
+              <view class="hf-row hf-sp pay" wx:if="{{item.unlocked || item.paid}}">
+                <view class="hf-row hf-gap2">
+                  <view class="okdot"></view>
+                  <text class="hf-on2">已解锁</text>
+                  <text class="hf-foot hf-on2">报告免费下载</text>
+                </view>
+                <xl-button size="small" showIcon="{{true}}" icon="download" label="下载报告" bind:tap="download" />
+              </view>
+              <view class="pay-only" wx:else>
+                <xl-button type="white" fill="{{true}}" label="解锁本节目" data-name="{{item.program_name}}" bind:tap="unlockProgram" />
+              </view>
+            </vip-card>
           </view>
-        </view>
-        <text class="chip dark" wx:if="{{item.unlocked}}">已解锁</text>
-        <text class="chev">{{item.open ? '▴' : '▾'}}</text>
-      </view>
-      <view class="pg-bd" wx:if="{{item.open}}">
-        <block wx:if="{{item.unlocked}}">
-          <view class="pr" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" data-open="{{row.unlocked}}" data-match="{{row.match}}" bindtap="openRow">
-            <template is="clearShot" data="{{shot: row.shot, missing: row.missingShot}}" />
-            <view class="pr-in">
-              <view class="pg-nm">{{row.rest}}</view>
-              <view class="small">上架日期 {{row.period}}</view>
+          <view class="plat-open" wx:for="{{item.freeRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
+            <image class="plat-thumb" src="{{row.shot || '/assets/design/thumb-app.png'}}" mode="aspectFill" />
+            <view class="hf-g">
+              <text class="plat-name">{{row.name}}</text>
+              <text class="hf-foot" wx:if="{{row.first}}">上架日期 {{row.first}}</text>
+              <view class="hf-row hf-gap2 hf-mt2">
+                <xl-tag size="sm" label="{{row.matchText || '精准匹配'}}" />
+                <text class="hf-foot">{{row.program_title}}</text>
+                <xl-tag wx:if="{{row.is_new && !row.delisted}}" size="sm" tone="new" label="新增" />
+              </view>
             </view>
-            <text class="chev">›</text>
+            <xl-icon name="right" size="sm" tone="placeholder" />
+          </view>
+          <view class="hf-card plat-card" wx:if="{{item.lockRows.length}}">
+            <view class="plat-lock" wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
+              <block wx:if="{{row.unlocked || row.delisted}}">
+                <image class="plat-thumb" src="{{row.shot || '/assets/design/thumb-u.png'}}" mode="aspectFill" />
+                <view class="hf-g">
+                  <text class="plat-name">{{row.name}}</text>
+                  <text class="hf-foot" wx:if="{{row.first}}">上架日期 {{row.first}}</text>
+                  <view class="hf-row hf-gap2 hf-mt2">
+                    <xl-tag size="sm" label="{{row.matchText || '精准匹配'}}" />
+                    <text class="hf-foot">{{row.program_title}}</text>
+                  </view>
+                </view>
+                <xl-icon name="right" size="sm" tone="placeholder" />
+              </block>
+              <block wx:else>
+                <image class="plat-thumb" src="{{row.shot || '/assets/design/thumb-l1.png'}}" mode="aspectFill" />
+                <view class="hf-g">
+                  <text class="plat-mask">{{row.rest || row.typeLabel}}</text>
+                  <view class="hf-row hf-gap2">
+                    <text class="plat-type">{{row.typeLabel}}</text>
+                    <text class="hf-foot">{{row.shelf || '近 3 个月内上架'}}</text>
+                    <text class="hf-link" wx:if="{{row.is_new}}">补差价查看</text>
+                  </view>
+                </view>
+              </block>
+            </view>
           </view>
         </block>
-        <block wx:else>
-          <template is="lockRow" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data="{{shot: row.shot, missing: row.missingShot, fakeName: row.fakeName, platformType: row.platform_type, period: row.period}}" />
-        </block>
-      </view>
-      <view class="lock-foot" wx:if="{{!item.unlocked}}">
-        <view class="lock-note">平台名称和截图已隐藏 / 解锁后可查看全部 {{item.platform_count}} 个平台详情</view>
-      </view>
-    </view>
-    <view class="pg" wx:for="{{misses}}" wx:key="*this">
-      <view class="pg-hd">
-        <view class="pg-t">
-          <view class="pg-nm">{{fmt.book(item)}}</view>
-          <view class="small">没有发现，可换关键词再试</view>
-        </view>
-        <text class="chip">未命中</text>
-      </view>
-    </view>
-    <view class="note">想看最新数据？从首页重新检索，按新一次检索重新付费。</view>
-  </view>
-  <view class="dock-space"></view>
-  <view class="paybar">
-    <view class="pay-l"><text class="pay-sub">整单报告（已解锁部分）</text></view>
-    <view class="pay-go" bindtap="download">整单下载报告</view>
-  </view>
-</block>
+      </block>
+      <view class="miss" wx:if="{{misses.length}}">未命中：<text wx:for="{{misses}}" wx:key="*this">{{fmt.book(item)}} </text><text class="hf-link" bindtap="service">找客服人工查</text></view>
+    </block>
 
-<block wx:if="{{phase === 'ready' && !historical}}">
-  <view class="stack" wx:if="{{mode === 'single'}}">
-    <view class="search mini">
-      <view class="grow">{{queryLabel}}</view>
-      <text class="research" bindtap="again">重搜</text>
-    </view>
-  </view>
-  <view class="pad mt" wx:if="{{mode === 'single'}}">
-    <view class="h2">{{fmt.showTitle(visiblePrograms[0].program_title)}}</view>
-    <view class="hit-title">命中 <text class="mark">{{listingTotal}}</text> 个平台</view>
-    <view class="small" wx:if="{{unlockedSingle}}">已解锁本节目 · 点平台看线索详情。</view>
-    <block wx:else>
-      <view class="small">精准匹配 {{exactListings}} 个</view>
-      <view class="small" wx:if="{{updatedText}}">{{updatedText}}</view>
+    <block wx:if="{{!historical || mode === 'single'}}">
+      <view class="sum" wx:if="{{mode === 'single'}}">
+        <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+        <vip-card plain>
+          <text class="hf-lg hf-on">{{fmt.showTitle(visiblePrograms[0].program_title)}}</text>
+          <view class="hf-row hf-gap2 hf-mt3">
+            <text class="hf-num hf-on">{{listingTotal}}</text>
+            <text class="hf-on2">个平台在架</text>
+          </view>
+          <view class="cats">
+            <text wx:for="{{shownCounts}}" wx:key="key">{{item.label}} {{item.n}}</text>
+          </view>
+          <view class="pay-only" wx:if="{{!unlockedSingle && bar === 'unlock'}}">
+            <xl-button type="white" fill="{{true}}" label="解锁本节目" bind:tap="openUnlock" />
+          </view>
+          <view class="hf-row hf-sp pay" wx:elif="{{unlockedSingle}}">
+            <view class="hf-row hf-gap2">
+              <view class="okdot"></view>
+              <text class="hf-on2">已解锁</text>
+              <text class="hf-foot hf-on2">报告免费下载</text>
+            </view>
+            <xl-button size="small" showIcon="{{true}}" icon="download" label="下载报告" bind:tap="download" />
+          </view>
+        </vip-card>
+      </view>
+
+      <view class="hf-card batch-sum" wx:if="{{mode === 'batch'}}">
+        <text class="hf-sm">共 {{programTotal}} 个节目，命中 {{hitPrograms}} 个</text>
+        <view class="cats dark">
+          <text wx:for="{{shownCounts}}" wx:key="key">{{item.label}} {{item.n}}</text>
+        </view>
+      </view>
+      <view class="hf-card guest" wx:if="{{guest}}">
+        <text class="hf-title">登录后查看明细</text>
+        <text class="hf-copy">解锁、下载、截图和平台名称需要先登录。登录后按同样的节目名重搜，并记到你的检索记录里。</text>
+        <xl-button fill="{{true}}" label="微信一键登录" bind:tap="login" />
+      </view>
+      <block wx:if="{{!guest}}">
+        <view class="hf-card banner" wx:if="{{mode === 'batch' && lockedCount}}">
+          <text>还有 {{lockedCount}} 个节目未解锁</text>
+          <text class="hf-link" bindtap="unlockAll">全部解锁</text>
+        </view>
+        <view wx:if="{{mode === 'batch'}}">
+          <view class="hf-lcard" wx:for="{{visiblePrograms}}" wx:key="program_name">
+            <view class="hf-row hf-gap3">
+              <view class="ck {{item.selected ? 'on' : ''}}" wx:if="{{!item.unlocked}}" data-name="{{item.program_name}}" catchtap="toggleProgram">{{item.selected ? '✓' : ''}}</view>
+              <view class="hf-g" data-name="{{item.program_name}}" bindtap="toggleOpen">
+                <text class="hf-sm">{{fmt.showTitle(item.program_title)}}</text>
+                <text class="hf-foot">{{item.countText}}</text>
+              </view>
+              <xl-tag wx:if="{{item.unlocked || item.paid}}" size="sm" tone="success" label="已解锁" />
+              <text data-name="{{item.program_name}}" bindtap="toggleOpen">{{item.open ? '▴' : '▾'}}</text>
+            </view>
+            <block wx:if="{{item.open}}">
+              <view class="plat-open" wx:for="{{item.freeRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
+                <image class="plat-thumb" src="{{row.shot || '/assets/design/thumb-app.png'}}" mode="aspectFill" />
+                <view class="hf-g">
+                  <text class="plat-name">{{row.name}}</text>
+                  <text class="hf-foot" wx:if="{{row.first}}">上架日期 {{row.first}}</text>
+                  <view class="hf-row hf-gap2 hf-mt2">
+                    <xl-tag size="sm" label="{{row.matchText || '精准匹配'}}" />
+                    <text class="hf-foot">{{row.program_title}}</text>
+                  </view>
+                </view>
+                <xl-icon name="right" size="sm" tone="placeholder" />
+              </view>
+              <view class="hf-card plat-card" wx:if="{{item.lockRows.length}}">
+                <view class="plat-lock" wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openLockRow">
+                  <image class="plat-thumb" src="{{row.shot || '/assets/design/thumb-l1.png'}}" mode="aspectFill" />
+                  <view class="hf-g">
+                    <text class="plat-mask">{{row.rest || row.typeLabel}}</text>
+                    <view class="hf-row hf-gap2">
+                      <text class="plat-type">{{row.typeLabel}}</text>
+                      <text class="hf-foot">{{row.shelf || '近 3 个月内上架'}}</text>
+                    </view>
+                  </view>
+                </view>
+              </view>
+              <view class="plat-lock pay" wx:for="{{item.fresh}}" wx:for-item="row" wx:if="{{row.state === 'paywall'}}" wx:key="listing_id" data-name="{{item.program_name}}" bindtap="unlockProgram">
+                <image class="plat-thumb" src="/assets/design/thumb-l1.png" mode="aspectFill" />
+                <view class="hf-g">
+                  <text class="plat-mask">{{row.platform}}</text>
+                  <text class="hf-link">补差价查看</text>
+                </view>
+              </view>
+              <view class="plat-open" wx:for="{{item.fresh}}" wx:for-item="row" wx:if="{{row.state !== 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
+                <image class="plat-thumb" src="/assets/design/thumb-app.png" mode="aspectFill" />
+                <view class="hf-g">
+                  <text class="plat-name">{{row.platform}}</text>
+                  <view class="hf-row hf-gap2 hf-mt2"><xl-tag size="sm" tone="new" label="新增" /></view>
+                </view>
+                <xl-icon name="right" size="sm" tone="placeholder" />
+              </view>
+              <view class="hf-row hf-sp" wx:if="{{!item.unlocked}}">
+                <text class="hf-foot">解锁后看完整平台名、截图、链接和报告</text>
+                <text class="hf-link" data-name="{{item.program_name}}" bindtap="unlockProgram">解锁本节目</text>
+              </view>
+            </block>
+          </view>
+          <view class="miss" wx:if="{{misses.length}}">未命中：<text wx:for="{{misses}}" wx:key="*this">{{fmt.book(item)}} </text><text class="hf-link" bindtap="service">找客服人工查</text></view>
+        </view>
+
+        <block wx:if="{{mode === 'single'}}">
+          <view class="plat-open" wx:for="{{freeRows}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
+            <image class="plat-thumb" src="{{item.shot || '/assets/design/thumb-app.png'}}" mode="aspectFill" />
+            <view class="hf-g">
+              <text class="plat-name">{{item.name}}</text>
+              <text class="hf-foot" wx:if="{{item.first}}">上架日期 {{item.first}}</text>
+              <view class="hf-row hf-gap2 hf-mt2">
+                <xl-tag size="sm" label="{{item.matchText || '精准匹配'}}" />
+                <text class="hf-foot">{{item.program_title}}</text>
+                <xl-tag wx:if="{{item.is_new && !item.delisted}}" size="sm" tone="new" label="新增" />
+              </view>
+            </view>
+            <xl-icon name="right" size="sm" tone="placeholder" />
+          </view>
+          <view class="plat-open" wx:for="{{lockRows}}" wx:if="{{item.unlocked || item.delisted}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
+            <image class="plat-thumb" src="{{item.shot || '/assets/design/thumb-u.png'}}" mode="aspectFill" />
+            <view class="hf-g">
+              <text class="plat-name">{{item.name}}</text>
+              <text class="hf-foot" wx:if="{{item.first}}">上架日期 {{item.first}}</text>
+              <view class="hf-row hf-gap2 hf-mt2">
+                <xl-tag size="sm" label="{{item.matchText || '精准匹配'}}" />
+                <text class="hf-foot">{{item.program_title}}</text>
+              </view>
+            </view>
+            <xl-icon name="right" size="sm" tone="placeholder" />
+          </view>
+          <view class="hf-card plat-card" wx:if="{{lockRows.length && !unlockedSingle}}">
+            <view class="plat-lock" wx:for="{{lockRows}}" wx:if="{{!item.unlocked && !item.delisted}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openLockRow">
+              <image class="plat-thumb" src="{{item.shot || '/assets/design/thumb-l1.png'}}" mode="aspectFill" />
+              <view class="hf-g">
+                <text class="plat-mask">{{item.rest || item.typeLabel}}</text>
+                <view class="hf-row hf-gap2">
+                  <text class="plat-type">{{item.typeLabel}}</text>
+                  <text class="hf-foot">{{item.shelf || '近 3 个月内上架'}}</text>
+                  <text class="hf-link" wx:if="{{item.is_new}}">补差价查看</text>
+                </view>
+              </view>
+            </view>
+          </view>
+          <view class="plat-lock pay" wx:for="{{freshRows}}" wx:if="{{item.state === 'paywall'}}" wx:key="listing_id" data-name="{{item.program_name}}" bindtap="unlockProgram">
+            <image class="plat-thumb" src="/assets/design/thumb-l1.png" mode="aspectFill" />
+            <view class="hf-g">
+              <text class="plat-mask">{{item.platform}}</text>
+              <text class="hf-link">补差价查看</text>
+            </view>
+          </view>
+          <view class="plat-open" wx:for="{{freshRows}}" wx:if="{{item.state !== 'paywall'}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="openRow">
+            <image class="plat-thumb" src="/assets/design/thumb-app.png" mode="aspectFill" />
+            <view class="hf-g">
+              <text class="plat-name">{{item.platform}}</text>
+              <view class="hf-row hf-gap2 hf-mt2"><xl-tag size="sm" tone="new" label="新增" /></view>
+            </view>
+            <xl-icon name="right" size="sm" tone="placeholder" />
+          </view>
+        </block>
+      </block>
     </block>
   </view>
-  <view class="filters" wx:if="{{showFilters}}">
-    <view class="filter {{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部 {{listingTotal}}</view>
-    <view class="filter {{filter === 'exact' ? 'on' : ''}}" data-filter="exact" bindtap="setFilter">精准 {{exactListings}}</view>
-  </view>
-
-  <view class="stack" wx:if="{{mode === 'batch'}}">
-    <view class="h2">共 {{programTotal}} 个节目，命中 <text class="mark">{{hitPrograms}}</text> 个</view>
-    <view class="banner" wx:if="{{lockedCount}}">
-      <view>还有 <text>{{lockedCount}}</text> 个节目未解锁</view>
-      <view class="banner-go" bindtap="unlockAll">全部解锁</view>
-    </view>
-    <view class="pg" wx:for="{{visiblePrograms}}" wx:key="program_name">
-      <view class="pg-hd">
-        <view class="ck {{item.selected ? 'on' : ''}}" wx:if="{{!item.unlocked}}" data-name="{{item.program_name}}" catchtap="toggleProgram">{{item.selected ? '✓' : ''}}</view>
-        <view class="pg-t" data-name="{{item.program_name}}" bindtap="toggleOpen">
-          <view class="pg-nm">{{fmt.showTitle(item.program_title)}}</view>
-          <view class="pg-ct">
-            <text class="chip">命中 {{item.platform_count}} 个平台</text>
-            <text class="chip {{item.match === 'fuzzy' ? 'line' : 'ice'}}">{{item.matchText}}</text>
-          </view>
-        </view>
-        <text class="chip dark" wx:if="{{item.unlocked}}">已解锁</text>
-        <text class="chev" data-name="{{item.program_name}}" bindtap="toggleOpen">{{item.open ? '▴' : '▾'}}</text>
-      </view>
-      <view class="pg-bd" wx:if="{{item.open}}">
-        <block wx:if="{{item.unlocked}}">
-          <view class="pr" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id">
-            <view class="ck {{row.selected ? 'on' : ''}}" data-id="{{row.listing_id}}" catchtap="toggleSource">{{row.selected ? '✓' : ''}}</view>
-            <template is="clearShot" data="{{shot: row.shot, missing: row.missingShot}}" />
-            <view class="pr-in" data-id="{{row.listing_id}}" data-open="{{true}}" data-match="{{row.match}}" bindtap="openRow">
-              <view class="pg-nm">{{row.rest}}</view>
-              <view class="small">上架日期 {{row.period}}</view>
-            </view>
-            <text class="chev" data-id="{{row.listing_id}}" data-open="{{true}}" data-match="{{row.match}}" bindtap="openRow">›</text>
-          </view>
-        </block>
-        <block wx:else>
-          <template is="lockRow" wx:for="{{item.listings}}" wx:for-item="row" wx:key="listing_id" data="{{shot: row.shot, missing: row.missingShot, fakeName: row.fakeName, platformType: row.platform_type, period: row.period}}" />
-        </block>
-      </view>
-      <view class="lock-foot" wx:if="{{!item.unlocked}}">
-        <view class="lock-note">平台名称和截图已隐藏 / 解锁后可查看全部 {{item.platform_count}} 个平台详情</view>
-        <view class="lock-go" data-name="{{item.program_name}}" bindtap="unlockProgram">解锁本节目</view>
-      </view>
-    </view>
-    <view class="pg" wx:for="{{misses}}" wx:key="*this">
-      <view class="pg-hd">
-        <view class="pg-t">
-          <view class="pg-nm">{{fmt.book(item)}}</view>
-          <view class="small">没有发现，可换关键词再试</view>
-        </view>
-        <text class="chip">未命中</text>
-      </view>
-    </view>
-  </view>
-
-  <view class="lock-card" wx:if="{{mode === 'single' && !unlockedSingle}}">
-    <template is="lockRow" wx:for="{{visible}}" wx:key="listing_id" data="{{shot: item.shot, missing: item.missingShot, fakeName: item.fakeName, platformType: item.platform_type, period: item.period}}" />
-    <view class="lock-foot" wx:if="{{!historical}}">
-      <view class="lock-note">平台名称和截图已隐藏 / 解锁后可查看全部 {{visiblePrograms[0].platform_count}} 个平台详情</view>
-      <view class="lock-go" data-name="{{visiblePrograms[0].program_name}}" bindtap="unlockProgram">解锁本节目</view>
-    </view>
-  </view>
-  <block wx:if="{{mode === 'single' && unlockedSingle}}">
-    <view class="hit" wx:for="{{visible}}" wx:key="listing_id" data-id="{{item.listing_id}}" data-open="{{true}}" data-match="{{item.match}}" bindtap="openRow">
-      <template is="clearShot" data="{{shot: item.shot, missing: item.missingShot}}" />
-      <view class="grow">
-        <view class="menu-name">{{item.rest}}</view>
-        <view class="small">上架日期 {{item.period}}</view>
-        <view class="mt">
-          <text class="chip {{item.match === 'fuzzy' ? 'line' : 'ice'}}">{{item.matchText}}</text>
-          <text class="small"> {{fmt.showTitle(item.program_title)}}</text>
-        </view>
-      </view>
-      <view>›</view>
-    </view>
-  </block>
   <view class="dock-space"></view>
-</block>
+</view>
 </block>
 
-<view class="paybar" wx:if="{{bar === 'unlock'}}">
-  <view class="pay-l">
-    <text class="pay-sub">{{barSub}}</text>
-    <text class="pay-main" wx:if="{{mode === 'batch'}}">解锁后看全部平台详情</text>
+<view class="paybar" wx:if="{{bar === 'unlock' && mode !== 'single'}}">
+  <view class="hf-g">
+    <text class="hf-foot">{{barSub}}</text>
+    <text class="hf-sm">{{barMain}}</text>
   </view>
-  <view class="pay-go" bindtap="openUnlock">{{mode === 'single' ? '解锁本节目' : '解锁已选'}}</view>
+  <view class="go"><xl-button fill="{{true}}" label="{{mode === 'single' ? '解锁本节目' : '解锁已选'}}" bind:tap="openUnlock" /></view>
 </view>
-<view class="paybar" wx:if="{{bar === 'source'}}">
-  <view class="pay-l">
-    <text class="pay-sub">已选</text>
-    <text class="pay-main">{{sourceCount}} 条</text>
+<view class="paybar" wx:if="{{bar === 'download' && mode !== 'single'}}">
+  <view class="hf-g">
+    <text class="hf-foot">已解锁 {{unlockedCount}} 个节目{{downloadCharge ? ' · 剩余下载 ' + downloadsLeft + ' 次' : ''}}</text>
+    <text class="hf-sm">{{downloadCharge ? '首次下载扣 1 次' : '报告免费下载'}}</text>
   </view>
-  <text class="tag-off" wx:if="{{showDiscount}}">五折</text>
-  <view class="pay-go" bindtap="openSource">获取来源</view>
+  <view class="go"><xl-button fill="{{true}}" label="下载报告" bind:tap="download" /></view>
 </view>
 
-<view class="sheet-mask" wx:if="{{sheet}}" bindtap="closeSheet">
-  <view class="sheet" catchtap="noop">
-    <view class="sheet-close" bindtap="closeSheet">×</view>
-    <view class="sheet-title">{{sheetTitle}}</view>
-    <view class="small mb">{{sheetHint}}</view>
-    <view class="qcard">
-      <view class="qrow" wx:for="{{quoteItems}}" wx:key="key">
-        <view class="grow">
-          <view class="strong">{{item.name}}</view>
-          <view class="small" wx:if="{{item.sub}}">{{item.sub}}</view>
-        </view>
-        <view class="qprice">
-          <text class="chip ice" wx:if="{{item.tag}}" style="margin-right: 8rpx;">{{item.tag}}</text>
-          <text class="qlist" wx:if="{{item.listText}}">{{item.listText}}</text>
-          <text class="strong">{{item.priceText}}</text>
-        </view>
-      </view>
-      <view class="kv qsplit"><text class="k">合计消耗</text><text class="qtotal">{{totalBeans}} <text class="bean">豆</text></text></view>
-      <view class="kv" wx:if="{{unit === 'beans'}}"><text class="k">当前余额</text><text class="strong">{{balance}} 豆</text></view>
-      <view class="kv" wx:if="{{unit === 'beans' && !shortfall}}"><text class="k">支付后余额</text><text class="strong">{{after}} 豆</text></view>
-      <view class="kv" wx:if="{{shortfall}}"><text class="k">还差</text><text class="chip pink">{{shortfall}} 豆</text></view>
+<dialog show="{{sheet === 'unlock'}}" tone="vip" title="确认解锁" image="/assets/design/icon3d-gem.webp" bind:close="closeSheet">
+  <view class="hf-row hf-gap2 hf-mt3" wx:if="{{quoteItems.length === 1}}">
+    <text class="hf-sm">{{quoteItems[0].name}}</text>
+    <xl-tag size="sm" tone="vip" label="{{quoteItems[0].sub}}" />
+  </view>
+  <view class="banner" wx:if="{{frozen}}" bindtap="service">账户因退款冻结，请联系客服</view>
+  <text class="hf-foot" wx:if="{{!memberOk}}">{{sheetHint}}</text>
+  <view class="pair" wx:if="{{memberOk}}">
+    <view class="opt {{payWith !== 'beans' ? 'on' : ''}}" data-with="member" bindtap="choosePay">
+      <view class="hf-row hf-sp"><text class="hf-sm">会员次数</text><view class="radio {{payWith !== 'beans' ? 'on' : ''}}"></view></view>
+      <text class="hf-foot">将扣除</text>
+      <text class="big">{{need}}</text>
+      <text class="hf-foot">本期剩余查看 {{memberLeft}} 次</text>
+      <text class="hf-foot">确认后剩余 {{memberAfter}} 次</text>
     </view>
-    <view class="note" wx:if="{{quoteNote}}">{{quoteNote}}</view>
-    <include src="../contact-fields.wxml" />
-    <view class="btn" style="margin-top: 12rpx;" wx:if="{{shortfall}}" bindtap="recharge">去充值</view>
-    <view class="btn {{busy ? 'dis' : ''}}" style="margin-top: 12rpx;" wx:if="{{!shortfall}}" bindtap="confirm">{{busy ? '支付中' : '确认支付'}}</view>
+    <view class="opt {{payWith === 'beans' ? 'on' : ''}}" data-with="beans" bindtap="choosePay">
+      <view class="hf-row hf-sp"><text class="hf-sm">灵石</text><view class="radio {{payWith === 'beans' ? 'on' : ''}}"></view></view>
+      <text class="hf-foot">将扣除</text>
+      <text class="big">{{total}}</text>
+      <text class="hf-foot">当前余额 {{balance}} 灵石</text>
+      <text class="hf-foot">支付后余额 {{after}} 灵石</text>
+    </view>
   </view>
-</view>
+  <block wx:else>
+    <view class="hf-kv" wx:for="{{quoteItems}}" wx:key="key"><text class="k">{{item.name}}</text><text class="v">{{item.priceText}}</text></view>
+    <view class="hf-kv"><text class="k">合计消耗</text><text class="v">{{totalText}}</text></view>
+    <view class="hf-kv"><text class="k">当前余额</text><text class="v">{{balance}} 灵石</text></view>
+    <view class="hf-kv" wx:if="{{!shortfall}}"><text class="k">支付后余额</text><text class="v">{{after}} 灵石</text></view>
+    <view class="hf-kv short" wx:if="{{shortfall}}"><text class="k">还差</text><text class="v">{{shortfall}} 灵石</text></view>
+  </block>
+  <text class="hf-foot" wx:if="{{quoteNote}}">{{quoteNote}}</text>
+  <view class="hf-mt4" wx:if="{{memberOk}}">
+    <xl-button fill="{{true}}" label="{{busy ? '处理中' : (payWith === 'beans' ? ('用 ' + total + ' 灵石解锁') : ('用 ' + need + ' 次会员查看'))}}" state="{{busy || frozen ? 'disabled' : 'default'}}" data-with="{{payWith || 'member'}}" bind:tap="confirm" />
+    <text class="cancel" bindtap="closeSheet">取消</text>
+  </view>
+  <view class="agree" wx:if="{{shortfall && !memberOk}}" bindtap="toggleAgree">
+    <view class="tick {{agreed ? 'on' : ''}}"></view>
+    <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
+  </view>
+  <view class="hf-mt3" wx:if="{{shortfall && !memberOk}}">
+    <xl-button fill="{{true}}" label="{{'立即支付 ' + shortPrice + '，买 ' + shortfall + ' 灵石并解锁'}}" state="{{frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="buyGem" />
+    <view class="hf-mt3"><xl-button type="outline" fill="{{true}}" label="{{memberActive ? '升级会员' : '开通会员（' + memberFrom + ' 起）'}}" bind:tap="openMember" /></view>
+  </view>
+  <view class="hf-mt3" wx:if="{{!shortfall && !memberOk}}">
+    <xl-button fill="{{true}}" label="{{busy ? '处理中' : '用 ' + total + ' 灵石解锁'}}" state="{{busy || frozen ? 'disabled' : 'default'}}" data-with="beans" bind:tap="confirm" />
+  </view>
+</dialog>
+
+<bottom-sheet show="{{sheet === 'quota'}}" title="本期查看次数已用完" showHandle="{{false}}" bind:close="closeSheet">
+  <text class="hf-copy">{{quota.member}}，续费或升档后次数补上</text>
+  <view class="hf-kv"><text class="k">解锁 {{quota.what}}</text><text class="v">{{total}} 灵石</text></view>
+  <view class="hf-kv"><text class="k">当前余额</text><text class="v">{{balance}} 灵石</text></view>
+  <view class="hf-mt4" wx:if="{{!shortfall}}"><xl-button fill="{{true}}" label="{{'用 ' + total + ' 灵石解锁'}}" data-with="beans" bind:tap="confirm" /></view>
+  <view class="agree" wx:if="{{shortfall}}" bindtap="toggleAgree">
+    <view class="tick {{agreed ? 'on' : ''}}"></view>
+    <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
+  </view>
+  <view class="hf-mt3" wx:if="{{shortfall}}"><xl-button fill="{{true}}" label="{{'立即支付 ' + shortPrice + '，买 ' + shortfall + ' 灵石并解锁'}}" state="{{!agreed ? 'disabled' : 'default'}}" bind:tap="buyGem" /></view>
+  <view class="hf-mt3"><xl-button type="outline" fill="{{true}}" label="升级会员" bind:tap="openMember" /></view>
+</bottom-sheet>
+
+<bottom-sheet show="{{sheet === 'download'}}" title="确认下载" showHandle="{{false}}" bind:close="closeSheet">
+  <text class="hf-copy">用会员次数解锁的检索报告，第一次下载扣 1 次下载次数，同一检索再下载不扣。</text>
+  <view class="hf-kv"><text class="k">将扣除</text><text class="v">1 次下载</text></view>
+  <view class="hf-kv"><text class="k">本期剩余下载</text><text class="v">{{downloadsLeft}} 次</text></view>
+  <view class="hf-kv"><text class="k">确认后剩余</text><text class="v">{{downloadsAfter}} 次</text></view>
+  <view class="hf-mt4"><xl-button fill="{{true}}" label="确认并下载" bind:tap="saveReport" /></view>
+</bottom-sheet>

@@ -1,23 +1,23 @@
 <view class="login">
-  <view class="ghost">HELLO</view>
-  <view class="stage" style="margin-top: {{headerTop}}px;">
-    <image class="deco-star login-star" src="/assets/star.png" mode="aspectFit" />
-    <view class="mascot-slot">
-      <image class="deco-spark login-spark" src="/assets/spark.png" mode="aspectFit" />
-      <image class="mascot lg bob" src="/assets/mascot.png" mode="aspectFit" />
-      <view class="hi">Hi</view>
+  <view class="wash"></view>
+  <view class="glow"></view>
+  <view class="close" style="top: {{statusBarHeight}}px;" bindtap="close">
+    <xl-icon name="close" size="md" tone="primary" />
+  </view>
+  <view class="stack">
+    <image class="mascot" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+    <text class="brand">小律飞刀</text>
+    <text class="slogan">侵权线索，免费先查</text>
+    <text class="sub">100+ 平台在架记录定期更新</text>
+    <view class="actions">
+      <xl-button fill="{{true}}" label="微信一键登录" state="{{loading ? 'loading' : 'default'}}" loadingLabel="登录中" showIcon="{{true}}" icon="wechat" bind:tap="submit" />
     </view>
-  </view>
-  <view class="login-hero">
-    <view class="brand">那豆在架</view>
-    <view class="h1 center">侵权线索，<text class="mark">免费先查</text></view>
-    <view class="sub center mt">100+ 平台在架记录定期更新，一键委托取证</view>
-  </view>
-  <view class="login-foot">
-    <view class="btn {{loading ? 'dis' : ''}}" bindtap="submit">{{loading ? '登录中' : '微信一键登录'}}</view>
     <view class="agree" bindtap="toggle">
-      <view class="ck {{agreed ? 'on' : ''}}">{{agreed ? '✓' : ''}}</view>
-      <view>我已阅读并同意<text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="link" catchtap="openDoc" data-id="privacy">《隐私政策》</text></view>
+      <view class="tick {{agreed ? 'on' : ''}}"></view>
+      <text>我已阅读并同意</text>
+      <text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>
+      <text>和</text>
+      <text class="link" catchtap="openDoc" data-id="privacy">《隐私政策》</text>
     </view>
   </view>
 </view>

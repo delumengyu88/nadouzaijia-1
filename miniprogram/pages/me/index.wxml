@@ -1,31 +1,68 @@
-<view class="tab-page">
-  <view class="hero me-hero" style="padding-top: {{safeTop}}px;">
-    <view class="ghost" style="top: 8px; font-size: 160rpx;">ME</view>
-    <view class="me-row">
-      <view class="avatar">微</view>
-      <view class="grow">
-        <view class="menu-name">{{name}}</view>
-        <view class="small">微信授权登录</view>
+<view class="tab-page hf-page me-page">
+  <nav-bar type="tab" title="" />
+  <view class="hf-stack">
+    <view class="who">
+      <view class="avatar">{{initial || '微'}}</view>
+      <view class="hf-g" wx:if="{{!guest}}">
+        <text class="hf-lg">{{name}}</text>
+        <view class="hf-row hf-gap2 hf-mt2" bindtap="copyId">
+          <text class="hf-foot">ID {{uid}}</text>
+          <view class="copy">
+            <xl-icon name="copy" size="sm" tone="tertiary" />
+            <text>复制</text>
+          </view>
+        </view>
       </view>
-      <image class="me-star" src="/assets/star.png" mode="aspectFit" />
-      <image class="me-mascot" src="/assets/mascot.png" mode="aspectFit" />
-    </view>
-  </view>
-  <view class="menu me-menu">
-    <view class="menu-row" wx:for="{{rows}}" wx:key="url" data-url="{{item.url}}" bindtap="open">
-      <view class="menu-ico"><image src="{{item.icon}}" mode="aspectFit" /></view>
-      <view class="menu-main">
-        <view class="menu-name">{{item.name}}</view>
-        <view class="menu-desc">{{item.desc}}</view>
+      <view class="hf-g" wx:else>
+        <text class="hf-lg">登录后查看记录</text>
+        <view class="hf-mt3"><xl-button size="small" label="微信登录" bind:tap="login" /></view>
       </view>
-      <view class="menu-extra">{{item.extra}}</view>
     </view>
-  </view>
-  <view class="center small" style="padding-bottom: 12rpx;">
-    <text class="link" bindtap="doc" data-id="user">用户协议</text>
-    <text> · </text>
-    <text class="link" bindtap="doc" data-id="privacy">隐私政策</text>
-    <text> · </text>
-    <text class="link" bindtap="doc" data-id="recharge">充值说明</text>
+    <view class="member" wx:if="{{!guest}}" bindtap="openMember">
+      <image class="gem" src="/assets/design/icon3d-gem.webp" mode="aspectFit" />
+      <view class="vip">
+        <view class="head">
+          <view class="name">
+            <xl-icon name="gem" size="sm" tone="vip" />
+            <text>{{member.title}}</text>
+          </view>
+          <view class="pill">{{member.action}}</view>
+        </view>
+        <view class="gstrip" wx:if="{{member.active}}">
+          <view class="cell">
+            <view class="fig"><text class="count">{{member.views}}</text><text class="unit">次</text></view>
+            <text class="lab">剩余查看</text>
+          </view>
+          <view class="cell">
+            <view class="fig"><text class="count">{{member.downs}}</text><text class="unit">次</text></view>
+            <text class="lab">剩余下载</text>
+          </view>
+          <view class="cell date">
+            <text class="when">{{member.expire}}</text>
+            <text class="lab">到期</text>
+          </view>
+        </view>
+        <text class="sub" wx:else>{{member.sub}}</text>
+      </view>
+    </view>
+    <view class="hf-card menu">
+      <view class="li" wx:for="{{rows}}" wx:key="url" data-url="{{item.url}}" bindtap="open">
+        <view class="ico"><xl-icon name="{{item.icon}}" size="sm" tone="brand" /></view>
+        <text class="li-name">{{item.name}}</text>
+        <view class="n" wx:if="{{item.value !== ''}}">
+          <text class="num">{{item.value}}</text>
+          <text class="hf-foot">{{item.unit}}</text>
+        </view>
+        <xl-icon name="right" size="sm" tone="placeholder" />
+      </view>
+    </view>
+    <view class="logout shot-logout" wx:if="{{develop && !guest}}" bindtap="logout">退出测试身份</view>
+    <view class="docs">
+      <text class="hf-link" bindtap="doc" data-id="user">用户协议</text>
+      <text class="dot"> · </text>
+      <text class="hf-link" bindtap="doc" data-id="privacy">隐私政策</text>
+      <text class="dot"> · </text>
+      <text class="hf-link" bindtap="doc" data-id="member">会员说明</text>
+    </view>
   </view>
 </view>

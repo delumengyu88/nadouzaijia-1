@@ -1,13 +1,9 @@
-<view class="nav" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar">
-    <view class="nav-back" bindtap="back">‹</view>
-    <view class="nav-title">协议与隐私</view>
-  </view>
-</view>
-<view style="height: {{navHeight}}px;"></view>
-<view class="menu">
-  <view class="menu-row" wx:for="{{rows}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
-    <view class="grow menu-name">{{item.title}}</view>
-    <view class="menu-extra">›</view>
+<view class="hf-page">
+  <view class="hf-wash"></view>
+  <nav-bar type="secondary" title="协议与隐私" bind:back="back" bind:home="home" />
+  <view class="hf-stack">
+    <view class="hf-card list">
+      <list-row wx:for="{{rows}}" wx:key="id" type="nav" title="{{item.title}}" data-id="{{item.id}}" bind:tap="open" />
+    </view>
   </view>
 </view>

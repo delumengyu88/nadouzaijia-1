@@ -13,3 +13,4 @@ jobs:
         with:
           node-version: 20
       - run: node scripts/check-miniprogram.js
+      - run: node scripts/check-tokens.js

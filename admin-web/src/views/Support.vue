@@ -41,6 +41,7 @@
             </div>
           </div>
           <t-button v-if="admin" variant="dashed" :disabled="s.faq.length >= 20" @click="s.faq.push({ q: '', a: '' })">+ 新增一条</t-button>
+          <t-button v-if="admin" variant="outline" class="gap" @click="restoreFaq">恢复新默认常见问题</t-button>
           <p v-if="!s.faq.length" class="muted">还没有常见问题</p>
         </div>
         <div class="card">
@@ -126,6 +127,19 @@ async function uploadQr() {
   uploading.value = true;
   try { await call('/support/qr', { method: 'POST', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream' } }); MessagePlugin.success('二维码已上传'); load(); }
   catch (e) { MessagePlugin.error(e.message); } finally { uploading.value = false; }
+}
+async function restoreFaq() {
+  const d = DialogPlugin.confirm({
+    header: '恢复新默认常见问题？',
+    body: '会用当前版本的默认问答盖住已保存的常见问题。联系方式不变。',
+    confirmBtn: '恢复',
+    cancelBtn: '取消',
+    onConfirm: async () => {
+      try { await call('/support/restore-faq', { method: 'POST' }); MessagePlugin.success('已恢复'); d.destroy(); load(); }
+      catch (e) { MessagePlugin.error(e.message); }
+    },
+    onClose: () => d.destroy(),
+  });
 }
 function clearQr() {
   const d = DialogPlugin.confirm({

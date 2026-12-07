@@ -499,9 +499,7 @@ def test_disagreement_is_hidden_from_client_and_skipped_on_confirm(env):
     )
     assert queued.status_code == 201, queued.text
     fake.finish(next(iter(fake.jobs)))
-    done = env.client.get(
-        f"/api/v3/recognize/jobs/{queued.json()['id']}", headers=headers
-    ).json()
+    done = env.client.get(f"/api/v3/recognize/jobs/{queued.json()['id']}", headers=headers).json()
     by_raw = {i["raw_text"]: i for i in done["items"]}
     assert by_raw["狂飙"]["verdict"] == "一致" and by_raw["狂飙"]["included"] is True
     hidden = by_raw["传奇乐章"]
@@ -599,9 +597,7 @@ def test_normalize_item_maps_provider_fields_and_legacy_aliases():
     assert mapped["page"] == 1 and mapped["row"] == 2
     assert mapped["locations"] == [{"page": 1, "row": 2}, {"page": 3, "row": 1}]
     assert mapped["title_review"] == "狂飙之风"
-    legacy = normalize_item(
-        {"raw_text": "庆余年", "verdict": "未识别", "page": 1, "row": 1}
-    )
+    legacy = normalize_item({"raw_text": "庆余年", "verdict": "未识别", "page": 1, "row": 1})
     assert legacy["verdict"] == "未识别"
     assert legacy["raw_text"] == "庆余年"
     assert legacy["matrix_title"] is None
@@ -645,9 +641,7 @@ def test_provider_truncated_locations_and_split_image_pdf(env):
     assert all(fake.uploads[jid] for jid in fake.jobs)
     for jid in fake.jobs:
         fake.finish(jid)
-    done = env.client.get(
-        f"/api/v3/recognize/jobs/{queued.json()['id']}", headers=headers
-    ).json()
+    done = env.client.get(f"/api/v3/recognize/jobs/{queued.json()['id']}", headers=headers).json()
     assert done["status"] == "needs_confirm"
     assert done["truncated"] is True
     assert len(done["items"]) == 2  # one item from each provider job
@@ -781,9 +775,9 @@ def test_encode_multipart_is_stable_and_hmac_hashes_those_exact_bytes():
         ts = request.headers["X-Recognize-Timestamp"]
         nonce = request.headers["X-Recognize-Nonce"]
         canonical = f"{ts}\n{nonce}\nPOST\n/internal/recognize/jobs\n{digest}"
-        expected = __import__("hmac").new(
-            secret.encode(), canonical.encode(), hashlib.sha256
-        ).hexdigest()
+        expected = (
+            __import__("hmac").new(secret.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+        )
         assert request.headers["X-Recognize-Signature"] == expected
         return httpx.Response(202, json={"job_id": "prv-1", "status": "queued"})
 

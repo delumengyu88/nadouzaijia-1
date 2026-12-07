@@ -7,13 +7,13 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from nadou.auth import UserSessions
-from nadou.models import User
+from nadou.models import Announcement, User
 from nadou.payments.notify_io import notify_body
-from nadou.v3 import clue_shots, files
+from nadou.v3 import announcements, clue_shots, files, gifts, members, search_jobs, unlocked
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
@@ -21,9 +21,17 @@ from nadou.v3.frames_copy import blurred
 from nadou.v3.frames_source import fetch_source_frame
 from nadou.v3.ingest import data_updated_to
 from nadou.v3.models import Listing, ProgramUnlock, V3Order
-from nadou.v3.orders import Orders, handle_jsapi_notify, handle_refund_notify, order_view
+from nadou.v3.orders import (
+    Orders,
+    fulfil,
+    handle_jsapi_notify,
+    handle_refund_notify,
+    masked_contact_phone,
+    member_state,
+    order_view,
+)
 from nadou.v3.placeholder import placeholder_blur_jpeg
-from nadou.v3.policy import ConfigStore, Policy
+from nadou.v3.policy import ConfigStore, Policy, public_evidence_tiers, public_tiers
 from nadou.v3.recognize import RecognizeService, job_view
 from nadou.v3.search import (
     Access,
@@ -33,15 +41,22 @@ from nadou.v3.search import (
     history,
     listing_for_user,
     own_search,
+    type_filter,
     unlocked_listing,
     visible,
 )
 from nadou.v3.storage import storage
 from nadou.v3.support import public_view as support_view
+from nadou.v3.uid import ensure_uid
 
 NO_STORE = {"Cache-Control": "private, no-store"}
 RequestId = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
 OptionalRequestId = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
+
+
+class SearchJobIn(BaseModel):
+    names: list[str] = Field(min_length=1, max_length=200)
+    request_id: str = Field(min_length=8, max_length=64)
 
 
 class SearchIn(BaseModel):
@@ -75,6 +90,8 @@ class ProgramsIn(BaseModel):
 class UnlockIn(ProgramsIn):
     request_id: str = RequestId
     expected_total: int | None = None
+    # auto: 会员查看次数够就用会员，否则扣灵石。member / beans: 用户在弹层里指定。
+    pay_with: Literal["auto", "member", "beans"] = "auto"
 
 
 class RechargeIn(BaseModel):
@@ -83,6 +100,21 @@ class RechargeIn(BaseModel):
     return_to: str | None = Field(default=None, max_length=300)
     code: str | None = Field(default=None, max_length=256, repr=False)
     client_os: Literal["ios", "android"]
+    # 灵石按个买（package_id=gem）。
+    qty: int = Field(default=1, ge=1, le=999)
+
+
+class MemberIn(BaseModel):
+    tier_id: str = Field(min_length=1, max_length=16)
+    request_id: str = RequestId
+    code: str | None = Field(default=None, max_length=256, repr=False)
+    client_os: Literal["ios", "android"] | None = None
+
+
+class GiftIn(BaseModel):
+    to_uid: str = Field(min_length=1, max_length=16)
+    beans: int = Field(ge=1, le=100000)
+    request_id: str = RequestId
 
 
 class SourceQuoteIn(BaseModel):
@@ -100,6 +132,7 @@ class SourceIn(SourceQuoteIn):
 
 class EvidenceIn(BaseModel):
     listing_id: str = Field(min_length=1, max_length=36)
+    tier_id: str | None = Field(default=None, max_length=16)
     request_id: str | None = OptionalRequestId
     code: str | None = Field(default=None, max_length=256, repr=False)
     client_os: Literal["ios", "android"]
@@ -149,18 +182,23 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
     @app.get("/api/v3/pricing")
     def pricing(session: Session = Depends(get_session, scope="function")):
         p = Policy.load(session).c
+        data = ConfigStore.get(session, "data")
         return {
             "unlock_scope": p["unlock_scope"],
             "unlock_beans": p["unlock_beans"],
-            "source_mode": p["source_mode"],
-            "source_beans": p["source_beans"],
-            "source_fen": p["source_fen"] if p["source_mode"] == "rmb" else None,
-            "source_discount_rate": p["source_discount_rate"],
-            "source_discount_min_programs": p["source_discount_min_programs"],
-            "evidence_fen": p["evidence_fen"],
-            "evidence_price_beans": p["evidence_price_beans"],
-            "evidence_refund_days": p["evidence_refund_days"],
-            "evidence_auto_refund": p["evidence_auto_refund"],
+            "gem_fen": p["gem_fen"],
+            "gem_max_qty": p["gem_max_qty"],
+            "source_mode": "rmb",
+            "source_unit_fen": p["source_unit_fen"],
+            "source_bulk_fen": p["source_bulk_fen"],
+            "source_bulk_min": p["source_bulk_min"],
+            "evidence_tiers": public_evidence_tiers(p),
+            "evidence_default_tier": p["evidence_default_tier"],
+            "evidence_fail_fee_fen": p["evidence_fail_fee_fen"],
+            "member_tiers": public_tiers(p),
+            "member_remind_days": p["member_remind_days"],
+            "app_free": data["app_free"],
+            "non_app_mode": data["non_app_mode"],
             **Policy(p).channels_public(),
         }
 
@@ -176,6 +214,53 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         data = storage().get(key) if key else None
         if data is None:
             raise V3Error(404, "not_found", "未配置客服二维码")
+        media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+        return Response(data, media_type=media, headers={"Cache-Control": "private, max-age=300"})
+
+    def viewer(
+        authorization: str | None,
+        session: Session,
+    ) -> User | None:
+        if not (authorization or "").strip():
+            return None
+        try:
+            return UserSessions.resolve(session, authorization, clock())
+        except HTTPException as exc:
+            if exc.status_code == 401:
+                raise V3Error(401, "unauthorized", "未登录") from None
+            raise V3Error(exc.status_code, "forbidden", str(exc.detail)) from None
+
+    @app.get("/api/v3/announcements/current")
+    def announcement_current(
+        authorization: str | None = Header(default=None),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        user = viewer(authorization, session)
+        ttl = ConfigStore.get(session, "data")["signed_url_ttl"]
+        body = announcements.current_for(session, clock(), user.id if user else None, ttl)
+        return JSONResponse(body, headers=NO_STORE)
+
+    @app.post("/api/v3/announcements/{announcement_id}/seen")
+    def announcement_seen(
+        announcement_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        row = session.get(Announcement, announcement_id)
+        if row is None:
+            raise not_found("公告")
+        announcements.mark_seen(session, announcement_id, user.id, clock())
+        return JSONResponse({"ok": True}, headers=NO_STORE)
+
+    @app.get("/api/v3/announcements/{announcement_id}/image")
+    def announcement_image(
+        announcement_id: str,
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        row = session.get(Announcement, announcement_id)
+        data = storage().get(row.image_key) if row and row.image_key else None
+        if data is None:
+            raise not_found("公告插画")
         media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
         return Response(data, media_type=media, headers={"Cache-Control": "private, max-age=300"})
 
@@ -200,14 +285,131 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         body = Searcher(session, now, images(session)).run(user.id, payload.names, access)
         return JSONResponse(body, headers=NO_STORE)
 
+    @app.post("/api/v3/search/jobs", status_code=202)
+    def search_jobs_create(
+        payload: SearchJobIn,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        body = search_jobs.enqueue(session, user.id, payload.names, payload.request_id, clock())
+        return JSONResponse(body, status_code=202, headers=NO_STORE)
+
+    @app.get("/api/v3/search/jobs")
+    def search_jobs_list(
+        unnotified: int = Query(0, ge=0, le=1),
+        limit: int = Query(5, ge=1, le=20),
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        body = search_jobs.list_jobs(
+            session, user.id, clock(), unnotified=bool(unnotified), limit=limit
+        )
+        return JSONResponse(body, headers=NO_STORE)
+
+    @app.get("/api/v3/search/jobs/{job_id}")
+    def search_job_detail(
+        job_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        job = search_jobs.own_job(session, user.id, job_id)
+        search_jobs.maybe_recover(session, job, clock())
+        session.refresh(job)
+        return JSONResponse(search_jobs.job_view(job), headers=NO_STORE)
+
+    @app.post("/api/v3/search/jobs/{job_id}/notified")
+    def search_job_notified(
+        job_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        return JSONResponse(
+            search_jobs.mark_notified(session, user.id, job_id, clock()), headers=NO_STORE
+        )
+
+    @app.post("/api/v3/search/guest")
+    def search_guest(
+        payload: SearchIn,
+        request: Request,
+        session: Session = Depends(get_session, scope="function"),
+        device_id: str = Header(default="", alias="X-Device-Id"),
+    ):
+        from nadou.admin.auth import ClientAddress
+        from nadou.v3.rate import allow
+
+        now = clock()
+        if len(payload.names) > 20:
+            raise V3Error(422, "too_many", "一次最多 20 个节目，请先登录后再批量检索")
+        token = device_id.strip()
+        if len(token) < 8 or len(token) > 64:
+            raise V3Error(422, "device_required", "请更新后再检索")
+        allow(session, "guest_device", token, now, 5, "搜得太快了，请稍后再试")
+        allow(session, "guest_ip", ClientAddress.of(request), now, 5, "搜得太快了，请稍后再试")
+        access = Access(session, "", now, Policy.load(session))
+        body = Searcher(session, now, images(session)).run("", payload.names, access, save=False)
+        programs = []
+        groups: dict[str, int] = {}
+        platforms = 0
+        for block in body["results"]:
+            for program in block["programs"]:
+                programs.append(
+                    {
+                        "program_name": program["program_name"],
+                        "platform_count": program["platform_count"],
+                        "group_counts": program["group_counts"],
+                    }
+                )
+                platforms += int(program["platform_count"])
+                for key, count in (program.get("group_counts") or {}).items():
+                    groups[key] = groups.get(key, 0) + int(count)
+        return JSONResponse(
+            {
+                "hit_programs": body["hit_programs"],
+                "platform_count": platforms,
+                "group_counts": groups,
+                "programs": programs,
+            },
+            headers=NO_STORE,
+        )
+
+    @app.get("/api/v3/unlocked-programs")
+    def unlocked_programs(
+        limit: int = Query(8, ge=1, le=50),
+        offset: int = Query(0, ge=0),
+        with_listings: int = Query(0, ge=0, le=1),
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        if with_listings and limit > 20:
+            raise V3Error(422, "too_many", "带平台明细时一次最多 20 个节目")
+        body = unlocked.page(
+            session,
+            user.id,
+            clock(),
+            limit=limit,
+            offset=offset,
+            with_listings=bool(with_listings),
+        )
+        return JSONResponse(body, headers=NO_STORE)
+
+    @app.get("/api/v3/unlocked-programs/badge")
+    def unlocked_badge(
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        return JSONResponse(unlocked.badge(session, user.id, clock()), headers=NO_STORE)
+
     @app.get("/api/v3/searches")
     def searches(
         limit: int = Query(20, ge=1, le=100),
         offset: int = Query(0, ge=0),
+        unlocked: int = Query(0, ge=0, le=1),
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
-        return JSONResponse(history(session, user.id, limit, offset), headers=NO_STORE)
+        return JSONResponse(
+            history(session, user.id, limit, offset, unlocked_only=unlocked == 1), headers=NO_STORE
+        )
 
     @app.get("/api/v3/searches/{search_id}")
     def search_detail(
@@ -219,7 +421,21 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         record = own_search(session, user.id, search_id)
         access = Access(session, user.id, now, Policy.load(session), search_id=record.id)
         body = Searcher(session, now, images(session)).replay(record, access)
+        unlocked.annotate_search(session, user.id, now, body)
         body["historical"] = True
+        body["download_charge"] = members.opened_by_member(
+            session, user.id, record.id
+        ) and not members.downloaded(session, user.id, record.id)
+        body["downloads_left"] = members.downloads_left(session, user.id, now)
+        return JSONResponse(body, headers=NO_STORE)
+
+    @app.post("/api/v3/searches/{search_id}/seen")
+    def search_seen(
+        search_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        body = unlocked.mark_seen(session, user.id, search_id, clock())
         return JSONResponse(body, headers=NO_STORE)
 
     @app.get("/api/v3/searches/{search_id}/export")
@@ -233,9 +449,13 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         access = Access(session, user.id, now, Policy.load(session), search_id=record.id)
         body = Searcher(session, now, Images(None, 0)).replay(record, access)
         meta = files.report_meta(now, data_updated_to(session, now))
+        payload = files.search_report(body, meta)
+        # Deduct only after the file exists. A later download of the same search is free.
+        if members.use_download(session, user.id, record, now):
+            session.commit()
         name = f"检索结果-{files.report_stamp(record.created_at)}.xlsx"
         return Response(
-            files.search_report(body, meta),
+            payload,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={
                 **NO_STORE,
@@ -353,7 +573,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         result = Unlocker(session, user.id, clock(), payload.search_id).unlock(
-            payload.programs, payload.request_id, payload.expected_total
+            payload.programs, payload.request_id, payload.expected_total, payload.pay_with
         )
         session.commit()
         return JSONResponse(result, headers=NO_STORE)
@@ -404,6 +624,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                 else []
             )
             items = []
+            seen: set[str] = set()
             for record in records:
                 allowed = set(record.unlocked_programs or [])
                 ids: list[str] = []
@@ -418,20 +639,26 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                             if kinds.get(i) != "exact":
                                 kinds[i] = kind
                 listed = (
-                    {r.id: r for r in session.scalars(select(Listing).where(Listing.id.in_(ids)))}
+                    {
+                        r.id: r
+                        for r in session.scalars(
+                            select(Listing).where(Listing.id.in_(ids), *type_filter(data))
+                        )
+                    }
                     if ids
                     else {}
                 )
                 for lid in ids:
                     row = listed.get(lid)
-                    if row is None:
+                    if row is None or row.status != "published" or lid in seen:
                         continue
+                    seen.add(lid)
                     items.append(
                         {
                             "program_name": row.program_name,
                             "search_id": record.id,
                             "match": kinds.get(lid, "exact"),
-                            **unlocked_listing(row, img),
+                            **unlocked_listing(row, img, data),
                         }
                     )
             if limit is None:
@@ -448,14 +675,20 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             return [], None
         stmt = (
             select(Listing)
-            .where(Listing.program_name.in_(names), *visible(now, data["require_frame"]))
+            .where(
+                Listing.program_name.in_(names),
+                *visible(now, data["require_frame"]),
+                *type_filter(data),
+            )
             .order_by(Listing.program_name, Listing.platform_type, Listing.id)
             .offset(offset)
         )
         if limit is not None:
             stmt = stmt.limit(limit)
         rows = session.scalars(stmt)
-        return [{"program_name": r.program_name, **unlocked_listing(r, img)} for r in rows], None
+        return [
+            {"program_name": r.program_name, **unlocked_listing(r, img, data)} for r in rows
+        ], None
 
     @app.get("/api/v3/clues")
     def clues(
@@ -478,6 +711,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         """线索记录整单下载 / 单个节目下载 (xlsx). Only unlocked platforms, no image links."""
+        BeanBook(session, clock()).ensure_open(user.id)
         items, _ = clue_items(session, user, Images(None, 0), None, 0)
         if program_name:
             items = [i for i in items if i["program_name"] == program_name]
@@ -553,7 +787,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         return JSONResponse(
             {
                 "program_name": row.program_name,
-                **unlocked_listing(row, images(session)),
+                **unlocked_listing(row, images(session), ConfigStore.get(session, "data")),
                 "source_order": open_source,
                 "evidence_order": open_orders.get("evidence"),
             },
@@ -618,7 +852,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         book = BeanBook(session, clock())
         return JSONResponse(
             {
-                "balance": book.balance(user.id),
+                **book.split(user.id),
                 "ledger": [ledger_view(r) for r in book.ledger(user.id, limit, before_id)],
             },
             headers=NO_STORE,
@@ -626,13 +860,119 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
 
     @app.get("/api/v3/recharge/packages")
     def packages(session: Session = Depends(get_session, scope="function")):
+        """灵石铺：1 灵石按个买 + 会员档位。游客可看价格，付款时才登录。"""
         policy = Policy.load(session)
         return {
             "channel": policy.c["recharge_channel"],
             "channels": policy.channels_public(),
-            "bean_price_fen": policy.c["bean_price_fen"],
-            "packages": policy.public_packages(),
+            "gem_fen": policy.c["gem_fen"],
+            "gem_max_qty": policy.c["gem_max_qty"],
+            "packages": [
+                {
+                    "id": "gem",
+                    "kind": "beans",
+                    "title": "灵石",
+                    "beans": 1,
+                    "amount_fen": policy.c["gem_fen"],
+                }
+            ],
+            "member_tiers": public_tiers(policy.c),
         }
+
+    # ------------------------------------------------------------ 会员
+
+    @app.post("/api/v3/member/orders")
+    def member_order(
+        payload: MemberIn,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        result = Orders(session, user, clock()).create_member(
+            payload.tier_id, payload.request_id, payload.code, payload.client_os
+        )
+        return JSONResponse(result, headers=NO_STORE)
+
+    @app.get("/api/v3/member")
+    def member(
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        return JSONResponse(
+            member_state(session, user.id, clock(), Policy.load(session).c), headers=NO_STORE
+        )
+
+    # ------------------------------------------------------------ 送灵石（按 SENH ID 的红包）
+
+    @app.get("/api/v3/me")
+    def me_v3(
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        uid = ensure_uid(session, user)
+        session.commit()
+        return JSONResponse(
+            {
+                "uid": uid,
+                "display_name": user.display_name,
+                "contact_phone_masked": masked_contact_phone(session, user.id),
+                **BeanBook(session, clock()).split(user.id),
+            },
+            headers=NO_STORE,
+        )
+
+    @app.get("/api/v3/users/lookup")
+    def user_lookup(
+        uid: str = Query(min_length=1, max_length=16),
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """送灵石前核对：按 SENH ID 查对方，只返回打码昵称。"""
+        return JSONResponse(gifts.lookup(session, user, uid, clock()), headers=NO_STORE)
+
+    @app.post("/api/v3/gifts")
+    def gift_create(
+        payload: GiftIn,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        result = gifts.Gifts(session, user, clock()).send(
+            payload.to_uid, payload.beans, payload.request_id
+        )
+        session.commit()
+        return JSONResponse(result, headers=NO_STORE)
+
+    @app.get("/api/v3/gifts")
+    def gift_list(
+        box: Literal["sent", "received"] = Query("sent"),
+        limit: int = Query(20, ge=1, le=100),
+        offset: int = Query(0, ge=0),
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        g = gifts.Gifts(session, user, clock())
+        result = g.mine(box, limit, offset)
+        session.commit()
+        return JSONResponse(result, headers=NO_STORE)
+
+    @app.get("/api/v3/gifts/{gift_id}")
+    def gift_peek(
+        gift_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        result = gifts.Gifts(session, user, clock()).view(gift_id)
+        session.commit()
+        return JSONResponse(result, headers=NO_STORE)
+
+    @app.post("/api/v3/gifts/{gift_id}/claim")
+    def gift_claim(
+        gift_id: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        result = gifts.Gifts(session, user, clock()).claim(gift_id)
+        session.commit()
+        return JSONResponse(result, headers=NO_STORE)
 
     @app.post("/api/v3/recharge/orders")
     def recharge(
@@ -646,6 +986,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             payload.return_to,
             payload.code,
             payload.client_os,
+            payload.qty,
         )
         return JSONResponse(result, headers=NO_STORE)
 
@@ -692,6 +1033,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             payload.request_id,
             payload.code,
             payload.client_os,
+            tier_id=payload.tier_id,
             contact_phone=payload.contact_phone,
             contact_wechat=payload.contact_wechat,
             contact_note=payload.contact_note,
@@ -704,14 +1046,25 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
 
     @app.get("/api/v3/orders")
     def orders(
-        kind: str = Query(..., pattern="^(recharge|unlock|source|evidence)$"),
+        kind: str = Query("all", pattern="^(all|recharge|gem|member|unlock|source|evidence)$"),
         limit: int = Query(20, ge=1, le=100),
         offset: int = Query(0, ge=0),
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
-        q = select(V3Order).where(V3Order.user_id == user.id, V3Order.kind == kind)
-        if kind in ("source", "evidence"):
+        """订单记录（3.9 合成一页）：all | unlock | source | evidence | member | gem。
+        recharge = member + gem（旧客户端）。未支付和已关闭的单不列。"""
+        q = select(V3Order).where(V3Order.user_id == user.id)
+        if kind == "member":
+            q = q.where(V3Order.kind == "recharge", V3Order.package_id == "member")
+        elif kind == "gem":
+            q = q.where(
+                V3Order.kind == "recharge",
+                or_(V3Order.package_id.is_(None), V3Order.package_id != "member"),
+            )
+        elif kind != "all":
+            q = q.where(V3Order.kind == kind)
+        if kind in ("all", "source", "evidence", "member", "gem"):
             q = q.where(V3Order.status != "unpaid", V3Order.status != "closed")
         rows = session.scalars(q.order_by(V3Order.created_at.desc()).limit(limit).offset(offset))
         return JSONResponse({"items": [order_view(o) for o in rows]}, headers=NO_STORE)
@@ -765,6 +1118,28 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         result = Orders(session, user, clock()).sync(order_no)
         session.commit()
         return JSONResponse(result, headers=NO_STORE)
+
+    class AcceptanceSettleIn(BaseModel):
+        order_no: str = Field(min_length=4, max_length=32)
+
+    @app.post("/api/v3/pay/acceptance-settle")
+    def acceptance_settle(
+        payload: AcceptanceSettleIn,
+        authorization: str | None = Header(default=None),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """Pretend the order was paid. Always registered; 404 unless acceptance mode is on."""
+        from nadou.acceptance import enabled
+
+        if not enabled():
+            raise V3Error(404, "not_found", "没有这个接口")
+        user = user_dep(authorization, session)
+        order = session.get(V3Order, payload.order_no)
+        if order is None or order.user_id != user.id:
+            raise not_found("订单")
+        if order.status == "unpaid":
+            fulfil(session, order, clock(), ("ACC" + order.order_no)[:32])
+        return JSONResponse({"order": order_view(order)}, headers=NO_STORE)
 
     # ------------------------------------------------------------ WeChat Pay notifications
 

@@ -13,6 +13,11 @@ function yuanLabel(fen) {
   return '¥' + yuan(fen)
 }
 
+// 档位名统一去掉结尾的「会员」：后台可能填「标准」也可能填「标准会员」，页面里自己再拼「会员」，避免出现「标准会员会员」。
+function tierName(title) {
+  return String(title || '').replace(/\s*会员\s*$/, '')
+}
+
 function monthDay(value) {
   var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''))
   if (!m) return ''
@@ -114,7 +119,9 @@ function periodText(listing, unlocked) {
 }
 
 function decorateListing(listing, program) {
-  var unlocked = !!program.unlocked
+  // 3.9.0：逐行判断。APP 平台行后端直接给明文（unlocked: true），其余行付费后才有平台名和截图。
+  // 老接口没有逐行字段时，沿用节目级 unlocked。
+  var unlocked = listing.unlocked === undefined ? !!program.unlocked : !!listing.unlocked
   var title = programTitle(program)
   var base = {
     listing_id: listing.listing_id,
@@ -123,21 +130,48 @@ function decorateListing(listing, program) {
     program_title: title,
     match: program.match || 'exact',
     matchText: matchText(program.match),
-    period: periodText(listing, unlocked),
+    // 3.9：不再显示「近 X 个月上架」；分组按 APP / 其他（IPTV、OTT、有线）
+    group: listing.group || (listing.platform_type === 'APP' ? 'APP' : '其他'),
+    app: (listing.group || (listing.platform_type === 'APP' ? 'APP' : '')) === 'APP',
+    carrier: listing.carrier || '',
     platform_type: listing.platform_type || '',
-    selected: false
+    first: listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : '',
+    last: listing.last_seen_on ? String(listing.last_seen_on).slice(0, 10) : '',
+    is_new: !!listing.is_new,
+    selected: false,
+    delisted: false,
+    typeLabel: listing.platform_type || (listing.group || (listing.platform_type === 'APP' ? 'APP' : '其他')),
+    shelf: ''
+  }
+  if (listing.delisted) {
+    var shown = listing.platform_name || listing.platform_label || '已下架'
+    base.delisted = true
+    base.unlocked = false
+    base.name = shown
+    base.title = shown
+    base.rest = shown
+    base.app = (listing.group || '') === 'APP'
+    base.shot = ''
+    base.thumb_url = ''
+    base.missingShot = true
+    base.first = listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : ''
+    return base
   }
   if (!unlocked) {
     var blurUrl = String(listing.thumb_url || '')
     if (isPlaceholderShot(blurUrl) || isClearShot(blurUrl)) blurUrl = ''
     base.fakeName = fakeName(listing.listing_id)
-    base.rest = listing.platform_type || ''
+    // 遮挡名：「XXXX 移动 IPTV」「XXXX 厂商应用」，XXXX 单独加样式
+    base.rest = String(listing.platform_label || ('XXXX ' + (listing.platform_type || ''))).replace('XXXX', '').trim()
+    base.name = ''
+    base.app = false
     base.masked = false
     base.mask = ''
     base.title = ''
     base.shot = ''
     base.thumb_url = blurUrl
     base.missingShot = !blurUrl
+    base.shelf = periodText(listing, false)
     base.platform_key = listing.listing_id
     return base
   }
@@ -145,6 +179,7 @@ function decorateListing(listing, program) {
   if (!clear || isBlurShot(clear)) clear = ''
   var name = listing.platform_name || ''
   base.title = name
+  base.name = name
   base.masked = false
   base.mask = ''
   base.rest = name
@@ -162,6 +197,57 @@ function shotSource(row) {
   return row.thumb_url || ''
 }
 
+function lockedOf(program) {
+  if (typeof program.locked_count === 'number') return program.locked_count
+  if (program.unlocked) return 0
+  return program.platform_count || (program.listings || []).length
+}
+
+function lockedText(program) {
+  var locked = lockedOf(program)
+  var total = program.platform_count || (program.listings || []).length
+  if (locked >= total) return '平台名称和截图已隐藏 / 购买完整报告或开通会员后查看全部 ' + total + ' 个平台'
+  return 'APP 平台已直接展示 / 另有 ' + locked + ' 个平台（有线、IPTV、OTT 等）需购买完整报告或开通会员后查看'
+}
+
+// 头部统计的顺序和名称（0 不显示）
+var GROUPS = [
+  { key: 'APP', label: 'APP' },
+  { key: '联通', label: '联通' },
+  { key: '移动', label: '移动' },
+  { key: '电信', label: '电信' },
+  { key: '有线', label: '有线' },
+  { key: 'OTT', label: 'OTT' },
+  { key: '其他', label: '其他' }
+]
+
+function groupCountsOf(program) {
+  if (program.group_counts) return program.group_counts
+  var out = {}
+  ;(program.listings || []).forEach(function (row) {
+    var g = row.group || (row.platform_type === 'APP' ? 'APP' : '其他')
+    out[g] = (out[g] || 0) + 1
+  })
+  return out
+}
+
+function shownCounts(list) {
+  var sum = {}
+  ;(list || []).forEach(function (counts) {
+    Object.keys(counts || {}).forEach(function (k) {
+      var key = GROUPS.some(function (g) { return g.key === k }) ? k : '其他'
+      sum[key] = (sum[key] || 0) + (Number(counts[k]) || 0)
+    })
+  })
+  return GROUPS.filter(function (g) { return sum[g.key] > 0 }).map(function (g) {
+    return { key: g.key === 'APP' ? 'app' : g.key, label: g.label, n: sum[g.key] }
+  })
+}
+
+function countText(counts) {
+  return shownCounts([counts]).map(function (c) { return c.label + ' ' + c.n }).join(' · ')
+}
+
 function decorateProgram(program, query) {
   var unlocked = !!program.unlocked
   var titled = Object.assign({}, program, { program_title: programTitle(program) })
@@ -172,13 +258,26 @@ function decorateProgram(program, query) {
     match: program.match === 'fuzzy' ? 'fuzzy' : 'exact',
     matchText: matchText(program.match),
     unlocked: unlocked,
+    paid: !!program.paid,
     platform_count: program.platform_count || (program.listings || []).length,
+    locked_count: lockedOf(program),
+    lockedText: lockedText(program),
+    new_count: Number(program.new_count) || 0,
     selected: false,
     open: false,
     listings: (program.listings || []).map(function (row) {
       return decorateListing(row, titled)
-    })
+    }),
+    group_counts: groupCountsOf(program),
+    countText: countText(groupCountsOf(program))
   }
+}
+
+// 每个节目的行拆成 APP 组和 IPTV / OTT / 有线 组（引用同一行对象，选中状态共用）
+function splitRows(program) {
+  program.freeRows = program.listings.filter(function (row) { return row.app })
+  program.lockRows = program.listings.filter(function (row) { return !row.app })
+  return program
 }
 
 function presentSearch(body, opts) {
@@ -234,6 +333,18 @@ function lockedPrograms(programs) {
   return (programs || []).filter(function (program) { return !program.unlocked })
 }
 
+// A program can still be topped up after it was unlocked, when later platforms are locked.
+function canUnlock(program) {
+  if (!program) return false
+  if (program.new_count) return true
+  var rows = program.listings || []
+  var i
+  for (i = 0; i < rows.length; i++) {
+    if (!rows[i].unlocked && !rows[i].delisted) return true
+  }
+  return !program.unlocked
+}
+
 function selectedLocked(programs) {
   return lockedPrograms(programs).filter(function (program) { return program.selected })
 }
@@ -241,9 +352,8 @@ function selectedLocked(programs) {
 function selectedSources(programs) {
   var rows = []
   ;(programs || []).forEach(function (program) {
-    if (!program.unlocked) return
     program.listings.forEach(function (row) {
-      if (row.selected) rows.push(row)
+      if (row.unlocked && row.selected) rows.push(row)
     })
   })
   return rows
@@ -267,14 +377,20 @@ function messageOf(error) {
   var contactText = contact.message(code)
   if (contactText) return contactText
   if (code === 'unauthorized' || error.status === 401) return '请先登录'
-  if (code === 'insufficient_beans') return '豆不足，请先充值'
+  if (code === 'insufficient_beans') return '灵石不足，可以去灵石铺购买或开通会员'
   if (code === 'quote_changed') return '价格已变化，请重新确认'
   if (code === 'duplicate_open_order') return error.message || '已有处理中的订单'
-  if (code === 'nothing_to_unlock') return '所选节目已解锁或没有结果'
+  if (code === 'nothing_to_unlock') return '本次结果都已可查看，无需购买'
+  if (code === 'member_views_used_up') return '本期会员查看次数已用完，可以用灵石解锁或升级会员'
+  if (code === 'member_required') return '还没有开通会员'
+  if (code === 'no_downgrade') return '会员不支持降档，可以续费当前档位或升级'
+  if (code === 'package_off_sale') return '这个商品已下架'
+  if (code === 'gift_not_for_you') return '这个红包不是发给你的'
+  if (code === 'gift_refunded') return '红包已过期，灵石已退回'
   if (code === 'search_id_required') return '请从本次检索结果里解锁'
   if (code === 'pay_not_configured' || code === 'xpay_unavailable' || code === 'xpay_item_missing') return '支付暂未开通'
   if (code === 'cancel') return '已取消支付'
-  if (code === 'bean_refund_unavailable' || code === 'clue_export_unavailable') return error.message
+  if (code === 'clue_export_unavailable') return error.message
   if (code === 'network') return '网络异常，请重试'
   if (error.message) return error.message
   return '服务暂不可用'
@@ -318,22 +434,26 @@ function statusTone(status) {
 }
 
 function kindText(kind) {
-  if (kind === 'recharge') return '充值'
+  if (kind === 'recharge') return '购买'
   if (kind === 'unlock') return '解锁'
   if (kind === 'source') return '获取来源'
   if (kind === 'adjust') return '调整'
   if (kind === 'refund') return '退款'
   if (kind === 'legacy') return '折算'
+  if (kind === 'gift') return '红包'
+  if (kind === 'gift_send') return '送出红包'
+  if (kind === 'gift_back') return '红包退回'
   return kind || ''
 }
 
 function ledgerSide(kind) {
-  if (kind === 'recharge') return 'in'
-  if (kind === 'unlock' || kind === 'source') return 'out'
+  if (kind === 'recharge' || kind === 'gift' || kind === 'gift_back' || kind === 'legacy') return 'in'
+  if (kind === 'unlock' || kind === 'source' || kind === 'gift_send') return 'out'
   return 'other'
 }
 
 module.exports = {
+  tierName: tierName,
   yuan: yuan,
   yuanLabel: yuanLabel,
   monthDay: monthDay,
@@ -350,6 +470,7 @@ module.exports = {
   presentSearch: presentSearch,
   applyFilter: applyFilter,
   lockedPrograms: lockedPrograms,
+  canUnlock: canUnlock,
   selectedLocked: selectedLocked,
   selectedSources: selectedSources,
   samePlatformDiscount: samePlatformDiscount,
@@ -358,5 +479,8 @@ module.exports = {
   statusTone: statusTone,
   kindText: kindText,
   ledgerSide: ledgerSide,
-  matchText: matchText
+  matchText: matchText,
+  shownCounts: shownCounts,
+  countText: countText,
+  splitRows: splitRows
 }

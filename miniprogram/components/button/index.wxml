@@ -1,0 +1,6 @@
+<button id="{{buttonId}}" class="token-host btn type-{{type}} state-{{state}} size-{{size}} {{fill ? 'fill' : ''}} {{soft ? 'soft' : ''}}" style="{{fill ? 'display:flex;width:100%;' : ''}}"
+  hover-class="none" open-type="{{openType}}" bindtap="onTap" bindagreeprivacyauthorization="onAgree">
+  <xl-icon wx:if="{{showIcon && state !== 'loading'}}" name="{{icon}}" tone="{{type === 'primary' ? 'onDark' : 'brand'}}" size="sm" />
+  <view wx:if="{{state === 'loading'}}" class="spin"></view>
+  <text>{{state === 'loading' ? loadingLabel : label}}</text>
+</button>

@@ -1,0 +1,25 @@
+<view class="stage">
+  <view class="hero"></view>
+  <view class="fade"></view>
+  <nav-bar type="dark" title="" bind:back="back" bind:home="home" />
+  <image class="runner" src="/assets/design/mascot-run.webp" mode="aspectFit" />
+  <view class="card" wx:if="{{ready}}">
+    <text class="from">{{from}}送你的灵石红包</text>
+    <view class="sum">
+      <text class="num">{{amount}}</text>
+      <text class="unit">灵石</text>
+    </view>
+    <view class="until">
+      <xl-tag size="sm" tone="mute" label="{{note}}" />
+    </view>
+  </view>
+  <view class="card" wx:elif="{{error}}">
+    <text class="from">{{error}}</text>
+  </view>
+  <view class="go" wx:if="{{ready}}">
+    <xl-button fill="{{true}}" label="{{busy ? '领取中' : (primary || '领取')}}" state="{{busy ? 'loading' : 'default'}}" loadingLabel="领取中" bind:tap="primary" />
+  </view>
+  <view class="go" wx:elif="{{error}}">
+    <xl-button fill="{{true}}" label="返回首页" bind:tap="home" />
+  </view>
+</view>

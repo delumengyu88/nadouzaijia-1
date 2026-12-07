@@ -1,0 +1,21 @@
+@import "../../styles/token-host.wxss";
+
+.opt{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);box-sizing:border-box;padding:var(--space-4);border-radius:var(--radius-md);background:var(--color-bg-surface);border:var(--size-border) solid var(--color-bg-surface);box-shadow:var(--shadow-1);}
+.state-selected{background:var(--color-brand-subtle);border-color:var(--color-brand-primary);}
+.tone-vip.state-selected{background:var(--color-vip-subtle);border-color:var(--color-vip-base);}
+.radio{width:44rpx;height:44rpx;flex:none;border-radius:var(--radius-full);border:3rpx solid var(--color-border-default);background:var(--color-bg-surface);box-sizing:border-box;}
+.radio.on{border:12rpx solid var(--color-brand-primary);}
+.tone-vip .radio.on{border-color:var(--color-vip-base);}
+.state-disabled{background:var(--color-bg-fill);color:var(--color-text-placeholder);}
+.main{display:flex;flex-direction:column;gap:var(--space-1);min-width:0;flex:1;}
+.name-row{display:flex;align-items:center;gap:var(--space-2);min-width:0;}
+.name{font-size:var(--font-size-footnote);color:var(--color-text-secondary);}
+.badge{flex:none;font-size:var(--font-size-caption);color:var(--color-vip-text);background:var(--color-vip-subtle);border-radius:var(--radius-sm);padding:0 var(--space-2);white-space:nowrap;}
+.cap{font-size:var(--font-size-caption);color:var(--color-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.price{font-size:var(--font-size-title-sm);font-weight:var(--font-weight-bold);color:var(--color-text-primary);}
+.state-selected .price{color:var(--color-brand-primary);}
+.layout-inline{flex-direction:row;align-items:center;min-height:80rpx;padding:0 var(--space-4);gap:var(--space-2);box-shadow:none;border-color:var(--color-border-default);}
+.layout-inline .main{flex-direction:row;align-items:center;}
+.layout-inline .name{white-space:nowrap;color:var(--color-text-primary);font-size:var(--font-size-footnote);}
+.layout-inline .price{flex:none;font-size:var(--font-size-title-sm);}
+.layout-inline.state-selected{border-color:var(--color-brand-primary);background:var(--color-brand-subtle);}

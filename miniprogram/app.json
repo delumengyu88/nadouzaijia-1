@@ -1,5 +1,6 @@
 {
   "pages": [
+    "pages/splash/index",
     "pages/home/index",
     "pages/shop/index",
     "pages/me/index",
@@ -13,9 +14,14 @@
     "pages/order/index",
     "pages/beans/index",
     "pages/recharge/index",
+    "pages/member/index",
+    "pages/give/index",
+    "pages/claim/index",
+    "pages/gifts/index",
     "pages/service/index",
     "pages/legal/index",
-    "pages/legal-doc/index"
+    "pages/legal-doc/index",
+    "pages/dev-components/index"
   ],
   "window": {
     "navigationStyle": "custom",
@@ -32,16 +38,28 @@
     "borderStyle": "white",
     "list": [
       {
+        "pagePath": "pages/searches/index",
+        "text": "线索",
+        "iconPath": "assets/tab-clue.png",
+        "selectedIconPath": "assets/tab-clue-on.png"
+      },
+      {
+        "pagePath": "pages/orders/index",
+        "text": "订单",
+        "iconPath": "assets/tab-orders.png",
+        "selectedIconPath": "assets/tab-orders-on.png"
+      },
+      {
         "pagePath": "pages/home/index",
-        "text": "找线索",
+        "text": "检索",
         "iconPath": "assets/tab-search.png",
         "selectedIconPath": "assets/tab-search-on.png"
       },
       {
         "pagePath": "pages/shop/index",
-        "text": "豆铺",
-        "iconPath": "assets/tab-bean.png",
-        "selectedIconPath": "assets/tab-bean-on.png"
+        "text": "灵石",
+        "iconPath": "assets/tab-gem.png",
+        "selectedIconPath": "assets/tab-gem-on.png"
       },
       {
         "pagePath": "pages/me/index",

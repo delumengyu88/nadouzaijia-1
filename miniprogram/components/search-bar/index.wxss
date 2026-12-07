@@ -1,0 +1,12 @@
+@import "../../styles/token-host.wxss";
+
+.wrap{display:flex;flex-direction:column;gap:var(--space-2);}
+.box{display:flex;align-items:center;gap:var(--space-3);height:var(--size-search);padding:0 var(--space-4);border-radius:var(--radius-md);background:var(--color-bg-surface);box-shadow:var(--shadow-2);box-sizing:border-box;}
+.state-focused{border:var(--size-border) solid var(--color-brand-primary);}
+.state-error{border:var(--size-border) solid var(--color-danger-default);}
+.state-disabled{background:var(--color-bg-fill);box-shadow:none;}
+.input{flex:1;font-size:var(--font-size-title-sm);color:var(--color-text-primary);height:var(--size-button-height-sm);}
+.ph{color:var(--color-text-placeholder);}
+.go{height:72rpx;padding:0 var(--space-4);border-radius:var(--radius-md);background:var(--gradient-button);color:var(--color-text-on-dark);display:flex;align-items:center;font-size:var(--font-size-body);font-weight:var(--font-weight-bold);}
+.helper{font-size:var(--font-size-footnote);color:var(--color-text-tertiary);}
+.helper.bad{color:var(--color-danger-default);}

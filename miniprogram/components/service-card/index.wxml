@@ -1,0 +1,10 @@
+<view class="token-host card state-{{state}}">
+  <view class="head">
+    <text class="title">{{title}}</text>
+    <text wx:if="{{price}}" class="price">{{price}}</text>
+  </view>
+  <text wx:if="{{rule}}" class="rule">{{rule}}</text>
+  <view wx:if="{{state === 'loading'}}" class="sk"></view>
+  <text wx:if="{{state === 'error'}}" class="err">{{error}}</text>
+  <slot />
+</view>

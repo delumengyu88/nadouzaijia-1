@@ -4,6 +4,11 @@ var media = require('../../utils/media')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
+var text = require('../../utils/order-text')
+
+function stepList(labels, cur) {
+  return labels.map(function (label, i) { return { label: label, done: i <= cur, current: i === cur } })
+}
 
 Page({
   data: {
@@ -34,95 +39,118 @@ Page({
   },
   load: function () {
     var self = this
-    api.order(this.no).then(function (order) {
-      var progress = order.kind === 'evidence' ? view.evidenceSteps(order.status) : { steps: [], refund: false }
-      if (order.kind === 'source') {
-        var orderSteps = ['pending', 'accepted', 'done']
-        var labels = ['待处理', '已接单', '已完成']
-        var index = orderSteps.indexOf(order.status)
-        if (index < 0) index = 0
-        progress = {
-          refund: false,
-          steps: labels.map(function (label, i) {
-            return { label: label, done: i < index, current: i === index }
-          })
+    if (!this.no) {
+      this.setData({ loaded: true, title: '订单详情', headline: '没有订单号' })
+      return
+    }
+    api.order(this.no).then(function (order) { self.render(order || {}) }, ui.fail)
+  },
+  render: function (order) {
+    var n = text.names(order)
+    var books = n.programs.map(function (name) { return view.book(name) }).join('')
+    var paid = view.yuanLabel(order.amount_fen)
+    var s = order.status
+    var steps = []
+    var note = ''
+    var stepTone = ''
+    var headline = text.statusText(order)
+    var kindLabel = ''
+    var title = '订单详情'
+    var infos = []
+    if (books) infos.push({ k: '节目', v: books })
+    if (n.platforms.length) infos.push({ k: '平台', v: n.platforms.join('、') })
+    if (order.kind === 'evidence') {
+      title = '取证详情'
+      kindLabel = order.tier_title || '委托取证'
+      if (s === 'refunding' || s === 'refunded') {
+        var r = text.refundParts(order)
+        stepTone = 'refund'
+        headline = s === 'refunded' ? '取证失败 · 已退款' : '取证失败 · 退款中'
+        steps = stepList(['已付款', '未取回', s === 'refunded' ? '已退款' : '退款中'], 2)
+        note = r.fee
+          ? '平台已下架，无法完成录屏公证。扣 ' + view.yuanLabel(r.fee) + '，其余 ' + view.yuanLabel(r.back) + (s === 'refunded' ? ' 已原路退回微信。' : ' 正在原路退回微信。')
+          : '平台已下架，无法完成录屏公证。' + view.yuanLabel(r.back) + (s === 'refunded' ? ' 已全额原路退回微信。' : ' 正在全额原路退回微信。')
+        infos.push({ k: '实付', v: paid })
+        if (r.fee) infos.push({ k: '扣除', v: view.yuanLabel(r.fee) })
+        infos.push({ k: '退回', v: view.yuanLabel(r.back) })
+        if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
+      } else {
+        var diff = Number(order.refund_fen) || 0
+        headline = s === 'done' ? (diff ? '已交付 · 超时退差价' : '已交付') : s === 'accepted' ? '取证中' : '待接单'
+        steps = stepList(['已付款', '取证中', '已交付'], s === 'done' ? 2 : s === 'accepted' ? 1 : 0)
+        if (s === 'done' && diff) note = '超时退回 ' + view.yuanLabel(diff) + '。一周档超时不退；本单按实际交付时效退差价。'
+        else if (s !== 'done') note = '客服会通过企业微信联系你，交付物会放在这里'
+        if (order.tier_title) infos.push({ k: '时效', v: String(order.tier_title).replace('交付', '') })
+        infos.push({ k: '实付', v: paid })
+        if (diff) {
+          infos.push({ k: '退回', v: view.yuanLabel(diff) })
+          if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
         }
       }
-      var names = []
-      var platforms = []
-      ;(order.items || []).forEach(function (item) {
-        if (item.program_name && names.indexOf(item.program_name) < 0) names.push(item.program_name)
-        var platform = item.platform_name || ''
-        if (platform && platforms.indexOf(platform) < 0) platforms.push(platform)
-      })
-      var books = names.map(function (name) { return view.book(name) }).join('')
-      var note = ''
-      if (order.kind === 'source' && order.status === 'pending') note = '已提交，等客服接单，会通过企业微信联系你。完成后交付物会放在这里。'
-      if (order.kind === 'source' && order.status === 'accepted') note = '客服已接单，会通过企业微信联系你。完成后交付物会放在这里。'
-      if (order.kind === 'evidence' && order.status === 'pending') note = '已支付，等客服接单，会通过企业微信联系你。完成后交付物会放在这里。'
-      if (order.kind === 'evidence' && order.status === 'accepted') note = '客服已接单，会通过企业微信联系你。完成后交付物会放在这里。'
-      if (order.kind === 'evidence' && order.status === 'refunding') note = '没有取回，订单已按全额退款处理，原路退回微信，到账后状态变为“已退款”。'
-      if (order.kind === 'evidence' && order.status === 'refunded') note = '未取回，已全额原路退回微信。'
-      var infos = []
-      if (books) infos.push({ k: '节目', v: books })
-      if (platforms.length) infos.push({ k: '平台', v: platforms.join('、') })
-      if (order.kind === 'unlock' || order.kind === 'source') {
-        var cost = (order.beans || 0) + ' 豆'
-        var same = platforms.length === 1 && names.length >= 2
-        if (order.kind === 'source' && same) cost += '（同平台多节目五折）'
-        infos.push({ k: order.kind === 'source' ? '消耗' : '消耗', v: cost })
+    } else if (order.kind === 'source') {
+      title = '来源详情'
+      kindLabel = '获取来源'
+      headline = s === 'done' ? '已完成' : s === 'accepted' ? '处理中' : '待接单'
+      steps = stepList(['已付款', '处理中', '已完成'], s === 'done' ? 2 : s === 'accepted' ? 1 : 0)
+      if (s !== 'done') note = '查到后会通知你，交付物会放在这里'
+      infos.push({ k: '实付', v: paid })
+    } else if (order.kind === 'unlock') {
+      title = '解锁详情'
+      kindLabel = '解锁'
+      infos.push({ k: '消耗', v: text.price(order) })
+    } else {
+      title = text.isMember(order) ? '订单详情' : '灵石订单'
+      kindLabel = text.kindText(order)
+      if (text.isMember(order) && s === 'refunded') {
+        headline = '会员已撤销'
+        note = '会员已撤销，本单实付 ' + paid + ' 已原路退回。'
+        infos.push({ k: '商品', v: String(text.title(order) || '').replace(/^购买 /, '') })
+        infos.push({ k: '实付', v: paid })
+        infos.push({ k: '退款', v: '会员已撤销 · ' + paid })
+        if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
+      } else if (!text.isMember(order) && Number(order.refunded_beans) > 0) {
+        var beans = Number(order.refunded_beans)
+        var back = view.yuanLabel(order.refunded_fen)
+        headline = '已退款：' + beans + ' 个灵石'
+        note = '已从充值账收回 ' + beans + ' 个灵石，退回金额 ' + back + '，原路退回。'
+        infos.push({ k: '商品', v: String(text.title(order) || '').replace(/^购买 /, '') })
+        infos.push({ k: '实付', v: paid })
+        infos.push({ k: '已退款', v: beans + ' 个灵石 · ' + back })
+        if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
+      } else {
+        infos.push({ k: text.isMember(order) ? '档位' : '商品', v: String(text.title(order) || '').replace(/^购买 /, '') })
+        infos.push({ k: '实付', v: paid })
       }
-      if (order.kind === 'evidence') infos.push({ k: '金额', v: view.yuanLabel(order.amount_fen) })
-      infos.push({ k: '订单号', v: order.order_no })
-      if (order.kind === 'evidence' && order.status === 'refunded' && order.refunded_at) {
-        infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
-      }
-      if (order.created_at) infos.push({ k: '下单时间', v: view.dateTime(order.created_at) })
-      if (order.kind === 'source' || order.kind === 'evidence') {
-        var phone = String(order.contact_phone || '').trim()
-        var wechat = String(order.contact_wechat || '').trim()
-        var noteText = String(order.contact_note || '').trim()
-        if (phone || wechat || noteText || order.contact_phone != null || order.contact_wechat != null || order.contact_note != null) {
-          infos.push({ k: '联系手机', v: phone || '未填' })
-          infos.push({ k: '微信号', v: wechat || '未填' })
-          infos.push({ k: '备注', v: noteText || '未填' })
-        }
-      }
-      var file = order.deliverable && (order.deliverable.link || order.deliverable.pdf_url) ? order.deliverable : null
-      if (file) {
-        var meta = []
-        var size = view.fileSize(file.pdf_size)
-        if (size) meta.push(size)
-        if (order.completed_at) meta.push(view.dateTime(order.completed_at))
-        file = {
-          link: file.link || '',
-          code: file.code || '',
-          pdf_url: file.pdf_url || '',
-          pdf_name: file.pdf_name || '',
-          meta: meta.join(' · ')
-        }
-      }
-      var headline = progress.label || order.status_text || ''
-      if (order.kind === 'unlock') headline = order.status_text || '已支付'
-      self.setData({
-        loaded: true,
-        title: order.kind === 'evidence' ? '取证详情' : order.kind === 'source' ? '来源详情' : '解锁详情',
-        headline: headline,
-        kindLabel: order.kind === 'evidence' ? '委托取证' : order.kind === 'source' ? '获取来源' : '解锁',
-        kindTone: progress.refund ? 'pink' : order.kind === 'source' ? 'ice' : order.kind === 'evidence' ? 'dark' : '',
-        stepTone: progress.refund ? 'refund' : '',
-        statusText: headline,
-        tone: view.statusTone(order.status),
-        orderNo: order.order_no,
-        steps: progress.steps || [],
-        note: note,
-        infos: infos,
-        disclaimer: order.kind === 'source' && order.status === 'done',
-        showService: order.kind !== 'unlock' && order.status !== 'done',
-        deliverable: file
-      })
-    }, function (error) {
-      ui.fail(error)
+    }
+    if (order.created_at) infos.push({ k: '下单时间', v: view.dateTime(order.created_at) })
+    infos.push({ k: '订单号', v: order.order_no })
+    if (order.kind === 'source' || order.kind === 'evidence') {
+      var phone = String(order.contact_phone || '').trim()
+      var wechat = String(order.contact_wechat || '').trim()
+      if (phone) infos.push({ k: '联系手机', v: phone })
+      if (wechat) infos.push({ k: '微信号', v: wechat })
+    }
+    var file = order.deliverable && (order.deliverable.link || order.deliverable.pdf_url) ? order.deliverable : null
+    if (file) {
+      var meta = []
+      var size = view.fileSize(file.pdf_size)
+      if (size) meta.push(size)
+      if (order.completed_at) meta.push(view.dateTime(order.completed_at))
+      file = { link: file.link || '', code: file.code || '', pdf_url: file.pdf_url || '', pdf_name: file.pdf_name || '', meta: meta.join(' · ') }
+    }
+    this.setData({
+      loaded: true,
+      title: title,
+      headline: headline,
+      kindLabel: kindLabel,
+      stepTone: stepTone,
+      orderNo: order.order_no,
+      steps: steps,
+      note: note,
+      infos: infos,
+      disclaimer: order.kind === 'source' && s === 'done',
+      showService: order.kind === 'source' || order.kind === 'evidence',
+      deliverable: file
     })
   },
   service: function () {
@@ -142,5 +170,7 @@ Page({
       ui.fail(error)
     })
   },
-  back: function () { nav.back('/pages/me/index') }
+  home: function () { nav.home() },
+  back: function () { nav.back('/pages/orders/index') },
+  home: function () { nav.home() }
 })

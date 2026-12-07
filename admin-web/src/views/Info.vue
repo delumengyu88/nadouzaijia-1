@@ -21,7 +21,7 @@
       <div class="card">
         <t-collapse :default-value="['1']" borderless expand-mutex>
           <t-collapse-panel value="1" header="1 · 数据从哪来">
-            <p>在架数据来自「视频消消乐」对各平台菜单的录屏和截图检测。检测结果经过延迟、复核后进入那豆在架自己的数据库，再供小程序检索和交付。那豆只读检测方导出的文件，不改对方的规则和数据。</p>
+            <p>在架数据来自「视频消消乐」对各平台菜单的录屏和截图检测。检测结果经过延迟、复核后进入小律飞刀自己的数据库，再供小程序检索和交付。那灵石只读检测方导出的文件，不改对方的规则和数据。</p>
           </t-collapse-panel>
           <t-collapse-panel value="2" header="2 · 入库规则">
             <ol><li>只用已完成的检测任务，测试任务不入库。</li>
@@ -91,13 +91,12 @@ const lastText = computed(() => (d.value.last_import ? `最近一次成功入库
 const priceCols = [C.tag('a', '动作', 120), C.wrap('b', '计费', 220), C.wrap('c', '说明', 420)];
 const priceRows = computed(() => {
   const p = d.value.pricing || {};
-  const evBeans = p.evidence_channel_ios === 'beans' && p.evidence_channel_android === 'beans';
   return [
     { a: '搜索', b: '免费', c: '按片单或节目名匹配。' },
-    { a: '解锁', b: `每个节目 ${p.unlock_beans} 豆`, c: optionLabel(UNLOCK_SCOPE, p.unlock_scope) },
-    { a: '获取来源', b: `每条 ${p.source_beans} 豆`, c: `按「节目 × 平台」计；同一平台 ${p.source_discount_min_programs} 个及以上节目打 ${Math.round(p.source_discount_rate * 100) / 10} 折。` },
-    { a: '委托取证', b: evBeans ? `每条 ${p.evidence_price_beans} 豆` : `每条 ${yuanFen(p.evidence_fen || 0)}（${CHANNEL[p.evidence_channel_ios] || '微信支付'}）`, c: '交付网盘链接、提取码和 PDF；取不回的全额退款。' },
-    { a: '充值', b: `1 豆 = ${yuanFen(p.bean_price_fen || 0)}`, c: `苹果 ${CHANNEL[p.recharge_channel_ios] || '—'}，安卓 ${CHANNEL[p.recharge_channel_android] || '—'}；套餐见「价格配置」。` },
+    { a: '解锁', b: `每个节目 1 次会员查看或 ${p.unlock_beans} 灵石`, c: `APP 平台免费看；先扣会员次数，没有再扣灵石。${optionLabel(UNLOCK_SCOPE, p.unlock_scope)}` },
+    { a: '查看来源', b: `每条 ${yuanFen(p.source_unit_fen || 0)}，同平台 ${p.source_bulk_min || 2} 条起每条 ${yuanFen(p.source_bulk_fen || 0)}`, c: '只走微信支付，灵石和会员次数不能抵，不退款。' },
+    { a: '委托取证', b: (p.evidence_tiers || []).map((t) => `${t.title} ${yuanFen(t.amount_fen)}`).join('；'), c: `只走微信支付；取证失败扣 ${yuanFen(p.evidence_fail_fee_fen || 0)}，其余原路退回。` },
+    { a: '灵石 / 会员', b: `1 灵石 = ${yuanFen(p.gem_fen || 0)}；会员 ${(p.member_tiers || []).map((t) => yuanFen(t.amount_fen)).join(' / ')}`, c: `苹果 ${CHANNEL[p.recharge_channel_ios] || '—'}，安卓 ${CHANNEL[p.recharge_channel_android] || '—'}。` },
   ];
 });
 async function load(refresh) {

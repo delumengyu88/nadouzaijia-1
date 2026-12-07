@@ -1,4 +1,4 @@
-// 那豆在架 后台 v3 — talks to /api/v1/admin/v3 with the staff session cookie.
+// 小律飞刀 后台 v3 — talks to /api/v1/admin/v3 with the staff session cookie.
 const API = '/api/v1/admin/v3';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -8,8 +8,8 @@ let me = null, kind = 'evidence', page = 0;
 
 const FIELD_ZH = {
   link: '网盘链接', code: '提取码', note: '备注', reason: '原因', confirm: '确认',
-  platform_type: '平台类型', status: '状态', delta: '调整豆数', request_id: '请求编号',
-  beans: '豆数', expected_fen: '金额', changes: '修改内容', username: '账号', password: '密码',
+  platform_type: '平台类型', status: '状态', delta: '调整灵石数', request_id: '请求编号',
+  beans: '灵石数', expected_fen: '金额', changes: '修改内容', username: '账号', password: '密码',
 };
 function fieldLabel(loc) {
   const parts = Array.isArray(loc) ? loc : [];
@@ -120,7 +120,7 @@ function contactCell(o) {
 
 // ---------------------------------------------------------------- orders
 const NOTES = {
-  evidence: '客服依次点「接单 → 上传交付物 → 完成」。未取回时点「标记未取回」，二次确认后按通道退回：<b>豆订单退豆，微信订单原路退回</b>；退款只适用于委托取证，30 天内有效。自动退款开关默认关闭。',
+  evidence: '客服依次点「接单 → 上传交付物 → 完成」。未取回时点「标记未取回」，二次确认后按通道退回：<b>灵石订单退灵石，微信订单原路退回</b>；退款只适用于委托取证，30 天内有效。自动退款开关默认关闭。',
   source: '来源订单：接单后上传<b>百度网盘链接 + 提取码，以及一份 PDF</b>，传完才能点完成。来源不退款。',
   unlock: '解锁订单只有「已支付」，没有状态操作。', recharge: '充值订单：支付成功即到账。',
 };
@@ -144,7 +144,7 @@ async function loadOrders() {
     if (o.status === 'done') act = `<button class="b" data-a="up" data-o="${o.order_no}">查看交付物</button>`;
     if (kind === 'evidence' && (o.status === 'pending' || o.status === 'accepted')) act += ` <button class="b" data-a="miss" data-o="${o.order_no}">标记未取回</button>`;
     if (o.status === 'refunding' && o.channel === 'jsapi') act += ` <button class="b" data-a="rsync" data-o="${o.order_no}">查询退款</button>`;
-    const amount = (kind === 'evidence' && o.channel === 'beans') || !money ? o.beans + ' 豆' : '¥' + (o.amount_fen / 100).toFixed(0);
+    const amount = (kind === 'evidence' && o.channel === 'beans') || !money ? o.beans + ' 灵石' : '¥' + (o.amount_fen / 100).toFixed(0);
     const extra = kind === 'evidence' || kind === 'source' ? `<td>${has ? '<span class="chip i">已上传</span>' : '<span class="mut">未上传</span>'}</td><td>${act || '<span class="mut">—</span>'}</td>` : '';
     const ch = showCh ? `<td>${o.channel}</td>` : '';
     const contact = kind === 'evidence' || kind === 'source' ? `<td class="w">${contactCell(o)}</td>` : '';
@@ -156,7 +156,7 @@ async function loadOrders() {
 }
 async function loadExpiring() {
   const data = await call('/orders/evidence-expiring?within_days=7').catch(fail); if (!data) return;
-  const row = (o, tag) => `<tr><td>${o.order_no}</td><td>${esc(o.display_name || o.user_id)}</td><td class="w">${contactCell(o)}</td><td>${content(o)}</td><td>${o.channel === 'beans' ? (o.beans + ' 豆') : ('¥' + (o.amount_fen/100).toFixed(0))}</td><td>${T(o.deadline_at)}</td><td>${chip(o.status)} <span class="chip ${tag==='已超时'?'p':'o'}">${tag}</span></td></tr>`;
+  const row = (o, tag) => `<tr><td>${o.order_no}</td><td>${esc(o.display_name || o.user_id)}</td><td class="w">${contactCell(o)}</td><td>${content(o)}</td><td>${o.channel === 'beans' ? (o.beans + ' 灵石') : ('¥' + (o.amount_fen/100).toFixed(0))}</td><td>${T(o.deadline_at)}</td><td>${chip(o.status)} <span class="chip ${tag==='已超时'?'p':'o'}">${tag}</span></td></tr>`;
   const rows = (data.overdue || []).map((o) => row(o, '已超时')).concat((data.soon || []).map((o) => row(o, '即将超时')));
   if (!rows.length) { $('expiring').innerHTML = ''; return; }
   $('expiring').innerHTML = `<div class="card" style="margin-bottom:12px"><div style="font-weight:800;padding:8px 0">即将超时 / 已超时（${data.evidence_refund_days} 天未交付；自动退款开关${data.evidence_auto_refund ? '已开' : '关闭'}）</div>
@@ -176,7 +176,7 @@ $('otb').addEventListener('click', async (ev) => {
 async function askMiss(no) {
   const o = await call('/orders/' + no);
   const beansOrder = o.channel === 'beans';
-  const refundText = beansOrder ? '全额退回豆余额（记入流水）' : '全额原路退回微信';
+  const refundText = beansOrder ? '全额退回灵石余额（记入流水）' : '全额原路退回微信';
   const afterText = beansOrder ? '标记后订单变为「已退款」，<b>' + refundText + '</b>。此操作不可撤销。' : '标记后订单变为「退款中」，<b>' + refundText + '</b>，退款完成后变「已退款」。此操作不可撤销。';
   dialog(`<h3>确认标记未取回？</h3><p>${afterText}</p>
   <div class="kv"><span class="mut">订单</span><b>${no}</b></div><div class="kv"><span class="mut">节目 · 平台</span><b>${content(o)}</b></div>${contactBlock(o)}<div class="kv"><span class="mut">退款</span><b>${refundText}</b></div>
@@ -242,26 +242,26 @@ $('oe').onclick = () => { const q = new URLSearchParams({ kind }); if ($('os').v
 
 // ---------------------------------------------------------------- price & data config
 const PRICE_FIELDS = [
-  ['bean_price_fen', '豆单价', '1 豆 = 18 元，仅用于对账和充值定价，不在用户端展示', '元/豆'],
-  ['unlock_beans', '解锁', '按节目计费；多个或全部解锁按节目数累加，无折扣', '豆/节目'],
-  ['source_beans', '获取来源（原价）', '按「节目 × 平台」计费', '豆/条'],
+  ['bean_price_fen', '灵石单价', '1 灵石 = 18 元，仅用于对账和充值定价，不在用户端展示', '元/灵石'],
+  ['unlock_beans', '解锁', '按节目计费；多个或全部解锁按节目数累加，无折扣', '灵石/节目'],
+  ['source_beans', '获取来源（原价）', '按「节目 × 平台」计费', '灵石/条'],
   ['source_discount_rate', '同平台多节目折扣', '一笔订单只含 1 个平台、2 个及以上节目时每条打折；含 2 个及以上平台时全部原价', '折'],
-  ['evidence_price_beans', '委托取证（扣豆）', '按「节目 × 平台」单条从豆余额扣除，可改；默认 28 豆', '豆/条'],
+  ['evidence_price_beans', '委托取证（扣灵石）', '按「节目 × 平台」单条从灵石余额扣除，可改；默认 28 灵石', '灵石/条'],
   ['evidence_fen', '委托取证（微信支付，兼容旧单）', '仅 jsapi / xpay 通道使用；存量微信取证单仍按此金额原路退', '元/条'],
-  ['evidence_refund_days', '取证退款有效期', '未取回后 1 个月内有效（豆订单退豆，微信订单原路退）；固定，不可改', '天'],
+  ['evidence_refund_days', '取证退款有效期', '未取回后 1 个月内有效（灵石订单退灵石，微信订单原路退）；固定，不可改', '天'],
 ];
 const PRICE_CHAN = [
   ['source_discount_min_programs', '折扣起点', '同一平台节目数达到此值才打折'],
   ['recharge_channel', '充值通道（兜底）', '未传 client_os 时使用；前端应传 ios / android'],
   ['recharge_channel_ios', '充值 · iOS', '现用 jsapi（微信支付）；审核受阻时改 xpay，不用发版'],
   ['recharge_channel_android', '充值 · 安卓', '现用 jsapi'],
-  ['evidence_channel', '取证通道（兜底）', 'jsapi（¥ 金额见取证价）/ xpay / beans（扣豆）'],
+  ['evidence_channel', '取证通道（兜底）', 'jsapi（¥ 金额见取证价）/ xpay / beans（扣灵石）'],
   ['evidence_channel_ios', '取证 · iOS', '现用 jsapi'],
   ['evidence_channel_android', '取证 · 安卓', '现用 jsapi'],
-  ['evidence_auto_refund', '取证超时自动退款', '超过有效期仍未交付时自动退回（豆订单退豆，微信订单原路退）；默认关闭'],
+  ['evidence_auto_refund', '取证超时自动退款', '超过有效期仍未交付时自动退回（灵石订单退灵石，微信订单原路退）；默认关闭'],
   ['evidence_xpay_product_id', '取证虚拟支付道具 id', 'xpay 时必填'],
   ['unlock_scope', '解锁口径', 'search / permanent / pass / free'],
-  ['source_mode', '来源计价', 'beans / rmb；来源扣豆，不走支付通道'],
+  ['source_mode', '来源计价', 'beans / rmb；来源扣灵石，不走支付通道'],
 ];
 const DATA_FIELDS = [
   ['delay_days', '维权片单命中延迟', '天'], ['rights_action', '维权命中处理', 'delay=延迟 / exclude=不入库'],
@@ -344,7 +344,7 @@ $('padd').onclick = () => {
   const n = (pricing.packages || []).length + 1;
   const beans = 10;
   pricing.packages = pricing.packages || [];
-  pricing.packages.push({ id: 'p' + n, beans, amount_fen: beans * (pricing.bean_price_fen || 0), title: beans + ' 豆', xpay_product_id: '' });
+  pricing.packages.push({ id: 'p' + n, beans, amount_fen: beans * (pricing.bean_price_fen || 0), title: beans + ' 灵石', xpay_product_id: '' });
   renderPackages();
 };
 $('psave').onclick = async () => {
@@ -406,9 +406,9 @@ $('ub').onclick = loadUsers;
 $('utb').addEventListener('click', async (ev) => {
   const b = ev.target.closest('button[data-u]'); if (!b) return;
   const u = await call('/users/' + b.dataset.u).catch(fail); if (!u) return;
-  $('ud').innerHTML = `<b>${esc(u.display_name || u.id)}</b><div class="kv"><span class="mut">豆余额</span><b>${u.balance}</b></div>
-  ${me && me.role === 'admin' ? `<div style="display:flex;gap:6px;margin:8px 0"><input class="fi2" id="ad" style="width:80px" placeholder="±豆"><input class="fi2" id="an" style="flex:1" placeholder="原因（必填）"><button class="b k" id="ab">调整</button></div>
-  <div style="display:flex;gap:6px;margin:8px 0"><input class="fi2" id="rb" style="width:80px" placeholder="退豆数"><input class="fi2" id="rn" style="flex:1" placeholder="退款原因（必填）"><button class="b" id="rf">按实付价退款</button></div>` : ''}
+  $('ud').innerHTML = `<b>${esc(u.display_name || u.id)}</b><div class="kv"><span class="mut">灵石余额</span><b>${u.balance}</b></div>
+  ${me && me.role === 'admin' ? `<div style="display:flex;gap:6px;margin:8px 0"><input class="fi2" id="ad" style="width:80px" placeholder="±灵石"><input class="fi2" id="an" style="flex:1" placeholder="原因（必填）"><button class="b k" id="ab">调整</button></div>
+  <div style="display:flex;gap:6px;margin:8px 0"><input class="fi2" id="rb" style="width:80px" placeholder="退灵石数"><input class="fi2" id="rn" style="flex:1" placeholder="退款原因（必填）"><button class="b" id="rf">按实付价退款</button></div>` : ''}
   <div style="font-weight:700;margin-top:8px">流水</div><table>${u.ledger.map((l) => `<tr><td>${T(l.created_at)}</td><td>${esc(l.kind)}</td><td><b>${l.delta > 0 ? '+' : ''}${l.delta}</b></td><td>${l.balance_after}</td><td class="w mut">${esc(l.note)}</td></tr>`).join('')}</table>
   <div style="font-weight:700;margin-top:8px">订单</div><table>${u.orders.map((o) => `<tr><td>${o.order_no}</td><td>${o.kind}</td><td>${chip(o.status)}</td><td>${T(o.created_at)}</td></tr>`).join('')}</table>`;
   if ($('ab')) $('ab').onclick = async () => { try { await call(`/users/${u.id}/adjust`, { method: 'POST', json: { delta: Number($('ad').value), note: $('an').value, request_id: crypto.randomUUID() } }); toast('已调整'); b.click(); loadUsers(); } catch (e) { fail(e); } };
@@ -416,9 +416,9 @@ $('utb').addEventListener('click', async (ev) => {
     try {
       const beans = Number($('rb').value);
       const pre = await call(`/users/${u.id}/bean-refund?beans=${beans}`);
-      if (!confirm(`确认退 ${pre.beans} 豆，按实付价 ¥${(pre.amount_fen/100).toFixed(2)} 记录退款？此操作不可撤销。`)) return;
+      if (!confirm(`确认退 ${pre.beans} 灵石，按实付价 ¥${(pre.amount_fen/100).toFixed(2)} 记录退款？此操作不可撤销。`)) return;
       await call(`/users/${u.id}/bean-refund`, { method: 'POST', json: { beans: pre.beans, expected_fen: pre.amount_fen, confirm: true, request_id: crypto.randomUUID(), note: $('rn').value } });
-      toast('已退豆'); b.click(); loadUsers();
+      toast('已退灵石'); b.click(); loadUsers();
     } catch (e) { fail(e); }
   };
 });
@@ -434,16 +434,16 @@ const N = (n) => (n == null ? '—' : Number(n).toLocaleString('zh-CN'));
 const W = (n) => (n == null ? '—' : n >= 10000 ? '约 ' + (n / 10000).toFixed(n >= 1000000 ? 0 : 1).replace(/\.0$/, '') + ' 万' : N(n));
 const stat = (v, l, title) => `<div title="${esc(title || '')}"><b>${v}</b><span>${l}</span></div>`;
 const yuanFen = (fen) => '¥' + (fen / 100).toFixed(fen % 100 ? 2 : 0);
-const CH = { jsapi: '微信支付', xpay: '虚拟支付', beans: '扣豆' };
+const CH = { jsapi: '微信支付', xpay: '虚拟支付', beans: '扣灵石' };
 async function loadInfo(refresh) {
   const d = await call('/data-overview' + (refresh ? '?refresh=true' : '')).catch(fail); if (!d) return;
   const p = d.pricing, t = d.by_type, rc = d.recognize;
   $('igen').textContent = `数字取自生产库，统计于 ${T(d.generated_at)}（北京时间），5 分钟内重复打开用缓存。`;
-  const evPay = p.evidence_channel_ios === 'beans' && p.evidence_channel_android === 'beans' ? `${p.evidence_price_beans} 豆` : `${yuanFen(p.evidence_fen)}，${CH[p.evidence_channel_ios] || p.evidence_channel_ios}`;
+  const evPay = p.evidence_channel_ios === 'beans' && p.evidence_channel_android === 'beans' ? `${p.evidence_price_beans} 灵石` : `${yuanFen(p.evidence_fen)}，${CH[p.evidence_channel_ios] || p.evidence_channel_ios}`;
   const last = d.last_import ? `最近一次成功入库：${T(d.last_import.finished_at)}，新增 ${N(d.last_import.rows_new)}、更新 ${N(d.last_import.rows_updated)}。` : '还没有成功的入库批次。';
   $('ibody').innerHTML = `
   <div class="ic"><h3>1 · 数据从哪来</h3>
-   <p>在架数据来自 W3「视频消消乐」对各平台菜单的录屏和截图检测。检测结果经过延迟、复核后进入那豆在架自己的数据库，再供小程序检索和交付。那豆只读 W3 导出的文件，不改 W3 的规则和数据。</p>
+   <p>在架数据来自 W3「视频消消乐」对各平台菜单的录屏和截图检测。检测结果经过延迟、复核后进入小律飞刀自己的数据库，再供小程序检索和交付。那灵石只读 W3 导出的文件，不改 W3 的规则和数据。</p>
    <div class="st">${stat(W(d.listings_visible), '「节目 × 平台」在架记录', N(d.listings_visible))}${stat(W(d.programs), '节目', N(d.programs))}${stat(N(d.platforms), '平台')}${stat(N(d.tasks), '检测任务')}${stat(esc((d.detect_since || '—').slice(0, 7)), '检测起始')}${stat(esc(d.data_updated_to || '—'), '数据更新至')}</div>
    <b>五类分布</b>
    <div class="st">${['IPTV', 'OTT', 'APP', '有线', '小程序'].map((k) => stat(t[k] ? W(t[k]) : '—', k + (t[k] ? '' : '（暂无记录）'), N(t[k]))).join('')}${t['待分类'] ? stat(N(t['待分类']), '待分类') : ''}</div>
@@ -467,13 +467,13 @@ async function loadInfo(refresh) {
   <div class="ic"><h3>5 · 维权片单</h3>
    <p>维权片单共 <b>${N(d.rights_titles)}</b> 部。命中的记录照常入库，但${d.rights_action === 'exclude' ? '<b>不公开</b>' : `<b>延迟 ${d.delay_days} 天</b>后才公开`}；未到时间的不出现在搜索结果里，到期自动可见。当前等待公开 <b>${N(d.listings_delayed)}</b> 条。</p></div>
   <div class="ic"><h3>6 · 怎么用</h3>
-   <div class="flw"><span>提交片单或节目名</span><i>→</i><span>免费搜索</span><i>→</i><span>未解锁：XXXX + 平台类型 + 近 N 个月内 + 打码图</span><i>→</i><span>扣豆解锁（仅当次搜索）</span><i>→</i><span>真实平台名和截图</span></div>
+   <div class="flw"><span>提交片单或节目名</span><i>→</i><span>免费搜索</span><i>→</i><span>未解锁：XXXX + 平台类型 + 近 N 个月内 + 打码图</span><i>→</i><span>扣灵石解锁（仅当次搜索）</span><i>→</i><span>真实平台名和截图</span></div>
    <table><thead><tr><th>动作</th><th>计费</th><th>说明</th></tr></thead><tbody>
     <tr><td>搜索</td><td>免费</td><td>按片单或节目名匹配。</td></tr>
-    <tr><td>解锁</td><td>每个节目 ${p.unlock_beans} 豆</td><td>${p.unlock_scope === 'search' ? '只对当次搜索有效；历史结果只能回看已解锁的内容，想看别的要重新搜索。' : '口径：' + esc(p.unlock_scope)}</td></tr>
-    <tr><td>获取来源</td><td>${p.source_mode === 'beans' ? `每条 ${p.source_beans} 豆` : '按条付费'}</td><td>按「节目 × 平台」计。同一平台 ${p.source_discount_min_programs} 个及以上节目打 ${Math.round(p.source_discount_rate * 10)} 折。</td></tr>
+    <tr><td>解锁</td><td>每个节目 ${p.unlock_beans} 灵石</td><td>${p.unlock_scope === 'search' ? '只对当次搜索有效；历史结果只能回看已解锁的内容，想看别的要重新搜索。' : '口径：' + esc(p.unlock_scope)}</td></tr>
+    <tr><td>获取来源</td><td>${p.source_mode === 'beans' ? `每条 ${p.source_beans} 灵石` : '按条付费'}</td><td>按「节目 × 平台」计。同一平台 ${p.source_discount_min_programs} 个及以上节目打 ${Math.round(p.source_discount_rate * 10)} 折。</td></tr>
     <tr><td>委托取证</td><td>每条 ${evPay}</td><td>交付百度网盘链接、提取码和 PDF。取不回的全额退款（微信支付原路退回）。</td></tr>
-    <tr><td>充值</td><td>1 豆 = ${yuanFen(p.bean_price_fen)}</td><td>iOS ${CH[p.recharge_channel_ios] || p.recharge_channel_ios}，安卓 ${CH[p.recharge_channel_android] || p.recharge_channel_android}。档位在「价格配置」。</td></tr>
+    <tr><td>充值</td><td>1 灵石 = ${yuanFen(p.bean_price_fen)}</td><td>iOS ${CH[p.recharge_channel_ios] || p.recharge_channel_ios}，安卓 ${CH[p.recharge_channel_android] || p.recharge_channel_android}。档位在「价格配置」。</td></tr>
    </tbody></table></div>
   <div class="ic"><h3>7 · 片单识别</h3>
    <div class="flw"><span>上传片单</span><i>→</i><span>截图 / PDF：识别服务</span><span>Excel / 手输：本地解析</span><i>→</i><span>逐条比对片名库</span><i>→</i><span>用户确认</span><i>→</i><span>检索</span></div>

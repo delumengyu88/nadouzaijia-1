@@ -2,9 +2,9 @@ var config = require('../config')
 var session = require('../api/session')
 var v3 = require('../api/v3')
 
-// TODO(api): 已定规则是 iOS 走虚拟支付、安卓和电脑走 JSAPI。
-// 充值和取证下单要带 client_os（只能是 ios 或 android）。电脑和开发者工具按 android 送。
-// 是否先取 wx.login 的 code，看定价里该系统的 channel。真正拉起哪种支付，只看响应里的 wechat_pay 或 virtual_payment。
+// 灵石和会员两端都走虚拟支付。取证和来源仍走微信支付。
+// 充值下单要带 client_os（只能是 ios 或 android）。电脑和开发者工具按 android 送。
+// 真正拉起哪种支付，只看响应里的 wechat_pay 或 virtual_payment。
 
 function device() {
   try {
@@ -40,7 +40,9 @@ function clientOs() {
 function channelFor(channels, kind) {
   var map = channels || {}
   var os = clientOs()
-  return map[kind + '_channel_' + os] || map[kind + '_channel'] || 'jsapi'
+  var found = map[kind + '_channel_' + os] || map[kind + '_channel']
+  if (found) return found
+  return kind === 'recharge' ? 'xpay' : 'jsapi'
 }
 
 function codeFor(channel) {

@@ -80,7 +80,7 @@ function quad(rel) {
   })
 }
 app.pages.forEach(quad)
-if ((app.tabBar.list || []).map(function (item) { return item.text }).join('/') !== '找线索/豆铺/我的') {
+if ((app.tabBar.list || []).map(function (item) { return item.text }).join('/') !== '线索/订单/检索/灵石/我的') {
   fail('tab bar texts changed')
 }
 app.tabBar.list.forEach(function (item) {
@@ -92,7 +92,7 @@ app.tabBar.list.forEach(function (item) {
 if (app.tabBar.custom) quad('custom-tab-bar/index')
 
 function ruleBody(css, selector) {
-  var text = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  var text = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@import[^;]+;/g, '')
   var i = 0
   while (i < text.length) {
     var open = text.indexOf('{', i)
@@ -130,8 +130,8 @@ var iconRule = declMap(ruleBody(tabCss, '.icon'))
 var labelRule = declMap(ruleBody(tabCss, '.label'))
 var labelOnRule = declMap(ruleBody(tabCss, '.label.on'))
 if (barRule['box-sizing'] !== 'border-box') fail('tab bar must set box-sizing:border-box')
-if (barRule.height !== 'calc(52px + env(safe-area-inset-bottom))') {
-  fail('tab bar height must be calc(52px + env(safe-area-inset-bottom)), got ' + barRule.height)
+if ((barRule.height || '').indexOf('var(--size-tabbar)') === -1) {
+  fail('tab bar height must use the tabbar size token, got ' + barRule.height)
 }
 if (barRule['padding-bottom'] !== 'env(safe-area-inset-bottom)') {
   fail('tab bar padding-bottom must be the safe area, got ' + barRule['padding-bottom'])
@@ -143,23 +143,25 @@ if (itemRule['flex-direction'] !== 'column') fail('tab icon must sit above the l
 if (itemRule['justify-content'] !== 'center' || itemRule['align-items'] !== 'center') {
   fail('tab icon and label must be centered in the content area')
 }
-if (itemRule.height !== '52px') fail('tab item content height must be 52px, got ' + itemRule.height)
-if (iconRule.width !== '22px' || iconRule.height !== '22px') fail('tab icon box must be 22px')
-if (iconRule['flex-shrink'] !== '0' || labelRule['flex-shrink'] !== '0') fail('tab icon and label must not shrink')
-if (labelRule['font-size'] !== '11px') fail('tab label must stay 11px')
-if ((labelRule.color || '').toLowerCase() !== '#9a9a9a') fail('tab label color changed')
-if ((labelOnRule.color || '').toLowerCase() !== '#2f2f2f') fail('tab selected color changed')
+if ((itemRule.height || '').indexOf('var(--size-nav)') === -1) {
+  fail('tab item content height must use the nav size token, got ' + itemRule.height)
+}
+if (labelRule['flex-shrink'] !== '0') fail('tab label must not shrink')
+if (labelRule['font-size'] !== 'var(--font-size-caption)') fail('tab label must use the caption size token')
+if (labelRule.color !== 'var(--color-text-placeholder)') fail('tab label must use the placeholder color token')
+if (labelOnRule.color !== 'var(--color-brand-primary)') fail('tab selected color must use the brand token')
 var tabWxml = fs.readFileSync(path.join(root, 'custom-tab-bar/index.wxml'), 'utf8')
-var imageAt = tabWxml.indexOf('<image')
+var iconAt = tabWxml.indexOf('xl-icon')
 var textAt = tabWxml.indexOf('<text')
-if (imageAt < 0 || textAt < 0 || imageAt > textAt) fail('tab icon must be above the label in wxml')
-if (tabWxml.indexOf('mode="aspectFit"') < 0) fail('tab icon must use aspectFit so the asset is not cropped')
+if (iconAt < 0 || textAt < 0 || iconAt > textAt) fail('tab icon must be above the label in wxml')
 var tabJs = fs.readFileSync(path.join(root, 'custom-tab-bar/index.js'), 'utf8')
+if (tabJs.indexOf('灵石铺') === -1 || tabJs.indexOf('豆铺') !== -1) fail('custom tab bar must say 灵石铺')
 var iconSpecs = []
 var iconSpecRe = /icon(?:On)?:\s*'([^']+)'/g
 var iconSpec
 while ((iconSpec = iconSpecRe.exec(tabJs))) iconSpecs.push(iconSpec[1])
-if (iconSpecs.length !== 6) fail('custom tab bar must reference 6 icon files, got ' + iconSpecs.length)
+var expectedIcons = (app.tabBar.list || []).length * 2
+if (iconSpecs.length !== expectedIcons) fail('custom tab bar must reference ' + expectedIcons + ' icon files, got ' + iconSpecs.length)
 iconSpecs.forEach(function (spec) {
   var file = path.join(root, spec.replace(/^\//, ''))
   if (!fs.existsSync(file)) {
@@ -174,8 +176,8 @@ iconSpecs.forEach(function (spec) {
 var appCss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
 var tabPageRule = declMap(ruleBody(appCss, '.tab-page'))
 if (tabPageRule['box-sizing'] !== 'border-box') fail('tab page must keep border-box')
-if (tabPageRule['padding-bottom'] !== 'calc(52px + env(safe-area-inset-bottom))') {
-  fail('tab page bottom space must be calc(52px + env(safe-area-inset-bottom)), got ' + tabPageRule['padding-bottom'])
+if (tabPageRule['padding-bottom'] !== 'calc(var(--size-tabbar) + var(--size-tabbar-fab-rise) + env(safe-area-inset-bottom))') {
+  fail('tab page bottom space must clear the tab bar, its rise and the safe area once, got ' + tabPageRule['padding-bottom'])
 }
 if (app.sitemapLocation && !fs.existsSync(path.join(root, app.sitemapLocation))) fail('missing sitemap')
 
@@ -204,7 +206,7 @@ var WXML_TAGS = {
   'cover-view': 1, 'cover-image': 1, 'rich-text': 1, slot: 1, template: 1,
   wxs: 1, import: 1, include: 1, camera: 1, map: 1, 'web-view': 1, audio: 1,
   'swiper': 1, 'swiper-item': 1, 'movable-view': 1, 'movable-area': 1,
-  'official-account': 1, 'open-data': 1, ad: 1, page: 1
+  'official-account': 1, 'open-data': 1, ad: 1, page: 1, 'root-portal': 1
 }
 var VOID_TAGS = { input: 1, image: 1, import: 1, include: 1, progress: 1, checkbox: 1, radio: 1, slider: 1, switch: 1, camera: 1, icon: 1, wxs: 1 }
 
@@ -548,15 +550,25 @@ var v3 = fs.readFileSync(path.join(root, 'api/v3.js'), 'utf8')
 ;['/api/v3/search', '/api/v3/unlock', '/api/v3/source/orders', '/api/v3/evidence/orders', '/api/v3/beans', '/api/v3/recharge/orders', 'search_id', 'client_os'].forEach(function (needle) {
   if (v3.indexOf(needle) === -1) fail('v3 client missing ' + needle)
 })
-if (v3.indexOf('TODO(api): 未使用的豆') === -1) fail('bean refund must stay a marked stub')
-if (v3.indexOf('TODO(api): 线索记录整单下载') === -1) fail('clue export must stay a marked stub')
+if (v3.indexOf('TODO(api): 未使用的豆') !== -1 || v3.indexOf('requestBeanRefund') !== -1) {
+  fail('unused gem refund must stay out of the v3 client')
+}
+if (v3.indexOf('/api/v3/clues/export') === -1 || v3.indexOf('function exportClues') === -1) {
+  fail('clue export must call /api/v3/clues/export')
+}
+if (v3.indexOf('TODO(api): 线索记录整单下载') !== -1) fail('clue export must not stay a stub')
+var searchesJs = fs.readFileSync(path.join(root, 'pages/searches/index.js'), 'utf8')
+var searchesWxml = fs.readFileSync(path.join(root, 'pages/searches/index.wxml'), 'utf8')
+if (searchesJs.indexOf('exportClues') === -1 || searchesWxml.indexOf('下载报告') === -1) {
+  fail('clue records must download the real export')
+}
 var paySrc = fs.readFileSync(path.join(root, 'utils/pay.js'), 'utf8')
-if (paySrc.indexOf('TODO(api): 已定规则是 iOS') === -1) fail('payment channel stub missing')
+if (paySrc.indexOf('两端都走虚拟支付') === -1) fail('gem and membership must use virtual pay on both phones')
 if (paySrc.indexOf('requestVirtualPayment') === -1 || paySrc.indexOf('requestPayment') === -1) {
   fail('pay client must follow wechat_pay and virtual_payment')
 }
 
-var removed = ['会员中心', '邀请码', '开通会员', '输入邀请码']
+var removed = ['会员中心', '邀请码', '输入邀请码']
 walk(root, []).forEach(function (file) {
   var ext = path.extname(file)
   if (['.wxml', '.js', '.wxss'].indexOf(ext) === -1) return
@@ -574,18 +586,57 @@ var joined = app.pages.join('\n')
 ;['pages/home/index', 'pages/shop/index', 'pages/me/index', 'pages/login/index', 'pages/result/index', 'pages/listing/index', 'pages/beans/index', 'pages/service/index'].forEach(function (rel) {
   if (joined.indexOf(rel) === -1) fail('missing page ' + rel)
 })
-if (joined.indexOf('pages/member/') !== -1 || joined.indexOf('pages/invite/') !== -1) fail('membership pages still registered')
+if (joined.indexOf('pages/member/index') === -1) fail('membership page must be registered')
+if (joined.indexOf('pages/invite/') !== -1) fail('invite pages must stay unregistered')
+var memberPage = fs.readFileSync(path.join(root, 'pages/member/index.wxml'), 'utf8')
+if (memberPage.indexOf('立即支付') === -1 || memberPage.indexOf('不自动续费') === -1 || memberPage.indexOf('到期日往后延 30 天') === -1) {
+  fail('member page must sell a paid 30-day tier without auto-renew')
+}
+if (memberPage.indexOf('已下架档位到期后不可续费') === -1) fail('member page must show delisted tiers cannot be renewed')
+var resultPage = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
+if (resultPage.indexOf('开通会员') === -1) fail('result page must offer 开通会员')
 
 var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
-;['侵权线索', '免费先查', '免费搜索', '解锁线索', '获取来源', '委托取证', '开始检索'].forEach(function (word) {
+;['侵权线索', '免费先查', '免费搜索', '解锁报告', '获取来源', '委托取证', '开始检索'].forEach(function (word) {
   if (home.indexOf(word) === -1) fail('home missing ' + word)
 })
 var login = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8')
 if (login.indexOf('微信一键登录') === -1 || login.indexOf('用户协议') === -1) fail('login copy')
 var shop = fs.readFileSync(path.join(root, 'pages/shop/body.wxml'), 'utf8')
-if (shop.indexOf('微信支付') === -1 || shop.indexOf('豆不过期') === -1) fail('shop copy')
+if (shop.indexOf('微信支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
+if (shop.indexOf('豆') !== -1 || shop.indexOf('申请退还') !== -1 || shop.indexOf('不过期') !== -1) {
+  fail('shop must sell 灵石 and must not offer an unused-gem refund')
+}
+if (shop.indexOf('position: fixed') !== -1 || shop.indexOf('position:fixed') !== -1) {
+  fail('shop agree and freeze banner must stay in flow, above the pay bar')
+}
+var resultJs = fs.readFileSync(path.join(root, 'pages/result/index.js'), 'utf8')
+if (resultJs.indexOf('canUnlock') === -1) fail('top-up unlock must include an already-unlocked program')
+var orderText = require(path.join(root, 'utils/order-text.js'))
+var kept = orderText.title({
+  kind: 'recharge',
+  item_kind: 'pass',
+  package_id: 'member',
+  title: '会员',
+  items: [{ kind: 'pass', title: '标准会员', days: 30 }]
+})
+if (kept.indexOf('标准') === -1) fail('member order title dropped the tier name: ' + kept)
+var viewUtil = require(path.join(root, 'utils/view.js'))
+if (!viewUtil.canUnlock({ unlocked: true, new_count: 2, listings: [] })) {
+  fail('an unlocked program with new platforms must still be selectable')
+}
+walk(root, []).forEach(function (file) {
+  var ext = path.extname(file)
+  if (ext !== '.wxml' && ext !== '.js') return
+  var body = fs.readFileSync(file, 'utf8')
+  if (body.indexOf('申请退还') !== -1 || body.indexOf('未使用的豆') !== -1 || body.indexOf('未使用的灵石') !== -1) {
+    fail('unused gem refund copy in ' + path.relative(root, file))
+  }
+})
 var listing = fs.readFileSync(path.join(root, 'pages/listing/index.wxml'), 'utf8')
 if (listing.indexOf('视频提供方来源') === -1 || listing.indexOf('委托取证') === -1) fail('listing copy')
+if (listing.indexOf('微信支付') === -1) fail('source and evidence stay on WeChat Pay')
+if (listing.indexOf('第 2 条起每条') === -1) fail('source sheet must price the first row and later rows separately')
 
 var screenCss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
 var dockRule = screenCss.match(/\.dock-space\s*\{[^}]*\}/)

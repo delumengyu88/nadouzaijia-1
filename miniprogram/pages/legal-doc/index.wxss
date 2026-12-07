@@ -1,1 +1,7 @@
-page { background: #F1F0EF; }
+@import "../../styles/hifi-page.wxss";
+
+.chips, .doc { position: relative; z-index: 1; }
+.doc-scroll { height: 1200rpx; margin-top: var(--space-4); }
+.sec { margin-top: var(--space-5); }
+.bar { width: 8rpx; height: 32rpx; border-radius: var(--radius-full); background: var(--gradient-button); }
+.para { display: block; margin-top: var(--space-2); line-height: var(--font-line-height-relaxed); }

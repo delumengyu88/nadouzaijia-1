@@ -1,0 +1,48 @@
+<view class="hf-page">
+  <view class="hf-wash vip"></view>
+  <nav-bar type="secondary" title="送灵石" bind:back="back" bind:home="home" />
+  <view class="hf-stack" wx:if="{{!made}}">
+    <view class="banner" wx:if="{{frozen}}" bindtap="service">账户因退款冻结，请联系客服</view>
+    <view class="strip">
+      <vip-card plain compact="{{true}}">
+        <view class="hf-row hf-sp strip-in">
+          <text class="hf-on2">可送余额</text>
+          <view class="hf-row hf-gap2"><text class="strip-num">{{recharge}}</text><text class="hf-on2">灵石</text></view>
+        </view>
+      </vip-card>
+    </view>
+    <view class="hf-card pad form">
+      <text class="lb">对方 ID</text>
+      <view class="in {{toName ? 'ok' : ''}}">
+        <input class="hf-g" placeholder="SENH 开头" value="{{toId}}" maxlength="16" bindinput="onId" bindblur="lookup" />
+        <view class="mark" wx:if="{{toName}}"><xl-icon name="check" size="sm" tone="success" /><text>{{toName}}</text></view>
+      </view>
+      <text class="err" wx:if="{{idErr}}">{{idErr}}</text>
+      <text class="lb">赠送数量</text>
+      <view class="hf-row hf-sp qty">
+        <text class="hf-foot">灵石</text>
+        <view class="stepper">
+          <text class="s" data-dir="-1" bindtap="step">−</text>
+          <input class="n" type="number" value="{{amount}}" bindinput="onAmount" />
+          <text class="s" data-dir="1" bindtap="step">+</text>
+        </view>
+      </view>
+      <text class="err" wx:if="{{amountErr}}">{{amountErr}}</text>
+      <view class="notice"><xl-icon name="clock" size="sm" tone="warning" /><text>只有这个 ID 能领。24 小时没领，灵石自动退回给你。</text></view>
+    </view>
+    <view class="go dock">
+      <xl-button fill="{{true}}" showIcon="{{true}}" icon="gift" label="{{busy ? '生成中' : '生成红包，发给对方'}}" state="{{busy || frozen ? 'disabled' : 'default'}}" bind:tap="make" />
+    </view>
+  </view>
+  <view class="hf-stack" wx:else>
+    <view class="hf-card pad made">
+      <text class="hf-lg">红包已生成</text>
+      <text class="hf-copy">{{made.beans}} 灵石 · 仅 {{made.to_uid}}（{{made.to_masked_name}}）可领</text>
+      <text class="hf-foot">{{made.expiresText}} 前没领自动退回</text>
+    </view>
+    <view class="go">
+      <button class="share" open-type="share">发给对方</button>
+      <view class="hf-mt3"><xl-button type="outline" fill="{{true}}" label="查看红包记录" bind:tap="records" /></view>
+    </view>
+  </view>
+</view>

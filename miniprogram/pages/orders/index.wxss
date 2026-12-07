@@ -1,1 +1,5 @@
-page { background: #F1F0EF; }
+@import "../../styles/hifi-page.wxss";
+
+.filters { position: relative; z-index: 1; white-space: nowrap; }
+.hf-lcard { position: relative; z-index: 1; }
+.title { display: block; margin-top: var(--space-3); }

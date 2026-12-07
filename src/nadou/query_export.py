@@ -361,7 +361,7 @@ class HitWorkbook:
 
     HITS = "命中结果"
     REST = "未命中与待处理"
-    TITLE = "那豆在架 命中结果"
+    TITLE = "小律飞刀 命中结果"
     REST_COLUMNS = ("上传节目名", "状态", "说明")
 
     def __init__(self, max_bytes: int = ExportLimits.MAX_BYTES) -> None:
@@ -470,7 +470,7 @@ class HitWorkbook:
         part_label: str | None,
     ) -> bytes:
         workbook = Workbook()
-        workbook.properties.creator = "那豆在架"
+        workbook.properties.creator = "小律飞刀"
         workbook.properties.title = self.TITLE
         sheet = workbook.active
         sheet.title = self.HITS

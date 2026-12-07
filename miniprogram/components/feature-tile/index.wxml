@@ -1,0 +1,6 @@
+<view class="token-host tile size-{{size}} state-{{state}} tone-{{tone}} {{fluid ? 'fluid' : ''}}" bindtap="onTap">
+  <text class="title">{{title}}</text>
+  <text wx:if="{{caption}}" class="caption">{{caption}}</text>
+  <image wx:if="{{image}}" class="pic" src="{{image}}" mode="aspectFit" />
+  <view wx:else class="art"><xl-icon name="{{icon}}" size="lg" tone="brand" /></view>
+</view>

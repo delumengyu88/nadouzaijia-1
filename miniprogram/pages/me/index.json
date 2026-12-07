@@ -1,4 +1,8 @@
 {
-  "usingComponents": {},
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/index",
+    "xl-button": "/components/button/index",
+    "xl-icon": "/components/icon/index"
+  },
   "enablePullDownRefresh": true
 }

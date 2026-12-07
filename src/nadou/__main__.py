@@ -112,6 +112,10 @@ class NadouCommand:
             raise SystemExit(IndexRunCommand.run())
         if args == ["seed-demo"]:
             raise SystemExit(DemoCommand.run())
+        if args == ["seed-acceptance"]:
+            from nadou.acceptance_seed import run as seed_acceptance
+
+            raise SystemExit(seed_acceptance())
         if args == ["export-review"]:
             raise SystemExit(ReviewExportCommand.run())
         if args[:1] == ["create-admin"]:

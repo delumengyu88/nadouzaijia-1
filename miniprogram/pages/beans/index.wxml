@@ -1,33 +1,38 @@
-<view class="nav" style="padding-top: {{statusBarHeight}}px;">
-  <view class="nav-bar">
-    <view class="nav-back" bindtap="back">‹</view>
-    <view class="nav-title">我的豆</view>
+<view class="beans">
+  <view class="hf-wash vip"></view>
+  <nav-bar type="plain" title="我的灵石" bind:back="back" bind:home="home" />
+  <view class="balance">
+    <vip-card plain image="/assets/design/icon3d-gem.webp">
+      <text class="hf-foot hf-on2">当前余额</text>
+      <view class="hf-row hf-gap2 hf-mt2">
+        <text class="hf-num hf-on">{{balanceText}}</text>
+        <text class="hf-on2">灵石</text>
+      </view>
+      <view class="acts">
+        <xl-button type="glass" size="small" label="购买" bind:tap="recharge" />
+        <xl-button type="glass" size="small" label="送灵石" bind:tap="give" />
+      </view>
+    </vip-card>
+  </view>
+  <view class="panel">
+    <view class="utabs">
+      <text class="{{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部</text>
+      <text class="{{filter === 'in' ? 'on' : ''}}" data-filter="in" bindtap="setFilter">获得</text>
+      <text class="{{filter === 'out' ? 'on' : ''}}" data-filter="out" bindtap="setFilter">消费</text>
+    </view>
+    <view class="empty" wx:if="{{loaded && !shown.length}}">
+      <image class="empty-pic" src="/assets/design/icon3d-empty.webp" mode="aspectFit" />
+      <text>还没有明细</text>
+    </view>
+    <view class="li" wx:for="{{shown}}" wx:key="id">
+      <view class="ico {{item.plus ? 'ok' : ''}}">
+        <xl-icon name="{{item.icon}}" size="sm" tone="{{item.plus ? 'success' : 'brand'}}" />
+      </view>
+      <view class="hf-g">
+        <text class="name">{{item.title}}</text>
+        <text class="hf-foot">{{item.when}}</text>
+      </view>
+      <text class="amt {{item.plus ? 'in' : ''}}">{{item.delta}}</text>
+    </view>
   </view>
 </view>
-<view style="height: {{navHeight}}px;"></view>
-<view class="bal">
-  <image class="bal-star" src="/assets/star.png" mode="aspectFit" />
-  <image class="bal-spark" src="/assets/spark.png" mode="aspectFit" />
-  <view class="small">当前余额</view>
-  <view><text class="bal-num">{{balanceText}}</text> 豆</view>
-  <button class="btn sm" style="width: 180rpx; margin-top: 24rpx; background: #fff; color: #0A7F96; box-shadow: none;" bindtap="recharge">充值</button>
-  <image class="bal-mascot" src="/assets/mascot.png" mode="aspectFit" />
-</view>
-<view class="filters">
-  <view class="filter {{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部</view>
-  <view class="filter {{filter === 'in' ? 'on' : ''}}" data-filter="in" bindtap="setFilter">充值</view>
-  <view class="filter {{filter === 'out' ? 'on' : ''}}" data-filter="out" bindtap="setFilter">消费</view>
-</view>
-<view class="card" wx:if="{{loaded && !shown.length}}">还没有明细。取证不记入豆明细。</view>
-<view class="ledger" wx:for="{{shown}}" wx:key="id">
-  <view class="grow">
-    <view class="menu-name">{{item.title}}</view>
-    <view class="small" wx:if="{{item.when}}">{{item.when}}</view>
-  </view>
-  <view class="chip delta {{item.plus ? 'ice' : 'dark'}}">{{item.delta}}</view>
-</view>
-<view class="pad">
-  <view class="note">豆不过期。未使用的豆可按实付金额申请退还。取证费用不在这里。</view>
-  <button class="btn lite" style="margin-top: 20rpx;" bindtap="refund">申请退还未使用的豆</button>
-</view>
-<view class="page-safe"></view>

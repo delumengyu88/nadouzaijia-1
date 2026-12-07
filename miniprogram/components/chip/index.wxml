@@ -1,0 +1,5 @@
+<view class="token-host chip state-{{state}} {{filled ? 'filled' : ''}}" bindtap="onTap">
+  <xl-icon wx:if="{{icon}}" name="{{icon}}" size="sm" tone="placeholder" />
+  <text class="label">{{label}}</text>
+  <text wx:if="{{showCount}}" class="count">{{count}}</text>
+</view>

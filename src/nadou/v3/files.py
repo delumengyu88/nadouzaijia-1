@@ -124,7 +124,7 @@ def search_report(result: dict, meta: str | None = None) -> bytes:
                             x["platform_label"],
                             x["platform_type"],
                             "",
-                            x["period"],
+                            "",
                         ]
                     )
     for col, width in zip("ABCDEFGH", (22, 22, 8, 10, 22, 10, 14, 14), strict=True):
