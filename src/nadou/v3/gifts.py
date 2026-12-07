@@ -320,7 +320,10 @@ def staff_page(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``python -m nadou.v3.gifts sweep``：把过期未领的红包退回发送人（每天 03:00，Asia/Shanghai）。"""
+    """把过期未领的红包退回发送人。
+
+    ``python -m nadou.v3.gifts sweep``，每天 03:00（Asia/Shanghai）。
+    """
     import sys
     from datetime import UTC
 
