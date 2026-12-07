@@ -11,6 +11,13 @@ Component({
     date: { type: String, value: '' },
     image: { type: String, value: '' }
   },
+  data: { pic: '' },
+  observers: {
+    image: function (image) {
+      var pic = typeof image === 'string' ? image : ''
+      if (pic !== this.data.pic) this.setData({ pic: pic })
+    }
+  },
   methods: {
     onTap: function () {
       if (this.data.state === 'disabled' || this.data.state === 'loading') return

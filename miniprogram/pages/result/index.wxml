@@ -127,8 +127,8 @@
               <text data-name="{{item.program_name}}" bindtap="toggleOpen">{{item.open ? '▴' : '▾'}}</text>
             </view>
             <block wx:if="{{item.open}}">
-              <list-row wx:for="{{item.freeRows}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.is_new && !row.delisted ? 'new' : 'default'}}" platform="{{row.name}}" date="{{row.delisted ? '已下架' : '在架'}}" image="{{row.shot}}" data-id="{{row.listing_id}}" bind:tap="openRow" />
-              <list-row wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.unlocked ? 'default' : 'paywall'}}" platform="{{row.unlocked || row.delisted ? row.name : row.rest}}" date="{{row.delisted ? '已下架' : '在架'}}" image="{{row.shot}}" data-id="{{row.listing_id}}" bind:tap="openRow" bind:paywall="openRow" />
+              <list-row wx:for="{{item.freeRows}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.is_new && !row.delisted ? 'new' : 'default'}}" platform="{{row.name}}" date="{{row.delisted ? '已下架' : '在架'}}" image="{{row.shot || ''}}" data-id="{{row.listing_id}}" bind:tap="openRow" />
+              <list-row wx:for="{{item.lockRows}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.unlocked ? 'default' : 'paywall'}}" platform="{{row.unlocked || row.delisted ? row.name : row.rest}}" date="{{row.delisted ? '已下架' : '在架'}}" image="{{row.shot || ''}}" data-id="{{row.listing_id}}" bind:tap="openRow" bind:paywall="openRow" />
               <list-row wx:for="{{item.fresh}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.state}}" platform="{{row.platform}}" date="{{row.date}}" data-id="{{row.listing_id}}" data-name="{{item.program_name}}" bind:tap="openRow" bind:paywall="unlockProgram" />
               <view class="hf-row hf-sp" wx:if="{{!item.unlocked}}">
                 <text class="hf-foot">解锁后看完整平台名、截图、链接和报告</text>

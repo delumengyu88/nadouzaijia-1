@@ -3,10 +3,10 @@
     <view class="sk sk-a"></view><view class="sk sk-b"></view>
   </block>
   <block wx:elif="{{type === 'platform'}}">
-    <view class="thumb {{image ? 'shot' : ''}}">
-      <image wx:if="{{image}}" class="shot-img" src="{{image}}" mode="aspectFill" />
+    <view class="thumb {{pic ? 'shot' : ''}}">
+      <image wx:if="{{pic}}" class="shot-img" src="{{pic}}" mode="aspectFill" />
       <xl-icon wx:else name="{{state === 'paywall' ? 'lock' : 'file'}}" size="sm" tone="brand" />
-      <view wx:if="{{image && state === 'paywall'}}" class="lock"><xl-icon name="lock" size="sm" tone="onDark" /></view>
+      <view wx:if="{{pic && state === 'paywall'}}" class="lock"><xl-icon name="lock" size="sm" tone="onDark" /></view>
     </view>
     <view class="main">
       <text class="title">{{platform}}</text>

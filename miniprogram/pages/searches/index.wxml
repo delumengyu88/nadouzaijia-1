@@ -32,7 +32,7 @@
           </view>
           <xl-button size="small" soft="{{true}}" type="secondary" label="下载报告" data-name="{{item.rawName}}" bind:tap="download" />
         </view>
-        <list-row wx:for="{{item.shown}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.state}}" platform="{{row.platform}}" date="{{row.date}}" image="{{row.image}}" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" data-name="{{item.rawName}}" bind:tap="openRow" bind:paywall="openPay" />
+        <list-row wx:for="{{item.shown}}" wx:for-item="row" wx:key="listing_id" type="platform" state="{{row.state}}" platform="{{row.platform}}" date="{{row.date}}" image="{{row.image || ''}}" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" data-name="{{item.rawName}}" bind:tap="openRow" bind:paywall="openPay" />
         <text class="hf-link more" wx:if="{{item.more}}" data-key="{{item.key}}" bindtap="toggle">展开全部 {{item.total}} 个平台</text>
       </view>
     </block>

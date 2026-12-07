@@ -21,16 +21,17 @@ function rowView(row) {
   var app = row.platform_type === 'APP' || row.group === 'APP'
   var date = String(row.first_seen_on || row.last_seen_on || '').slice(0, 10)
   if (isNew && unlocked && app) {
-    return { listing_id: row.listing_id, state: 'new', platform: row.platform_name || '', date: date || '新增' }
+    return { listing_id: row.listing_id, state: 'new', platform: row.platform_name || '', date: date || '新增', image: '' }
   }
   if (isNew && !unlocked) {
-    return { listing_id: row.listing_id, state: 'paywall', platform: row.platform_label || row.platform_type || '', date: '' }
+    return { listing_id: row.listing_id, state: 'paywall', platform: row.platform_label || row.platform_type || '', date: '', image: '' }
   }
   return {
     listing_id: row.listing_id,
     state: 'default',
     platform: unlocked ? (row.platform_name || '') : (row.platform_label || row.platform_type || ''),
-    date: unlocked ? date : ''
+    date: unlocked ? date : '',
+    image: ''
   }
 }
 
