@@ -21,10 +21,11 @@ from nadou.text import RecordAge
 from nadou.v3.beans import BeanBook, Insufficient
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
+from nadou.v3.free_platforms import is_free_platform
 from nadou.v3.matching import compact, core, fold, masked_label, match_kind
 from nadou.v3.models import AccessPass, Listing, ProgramUnlock, SearchRecord, V3Order
 from nadou.v3.placeholder import PLACEHOLDER_BLUR_PATH
-from nadou.v3.policy import ConfigStore, Policy, app_excluded
+from nadou.v3.policy import ConfigStore, Policy
 
 MAX_NAMES = 200
 LOCKED_KEYS = frozenset(
@@ -49,23 +50,15 @@ def visible(now: datetime, require_frame: bool = False):
 
 
 def listing_free(data: dict, platform_type: str | None, platform_name: str | None = None) -> bool:
-    """Display rule (2026-12-05): APP platforms are shown in full without payment.
+    """免费展示只看平台名白名单，不看类型是不是 APP。
 
-    ``platform_type`` is the listing's current type, i.e. what the workbench
-    「已归类平台」 shows; a reclassification rewrites it, so the next search follows.
-    Non-APP rows depend on ``non_app_mode``: ``paid`` (locked until paid), ``hidden``
-    (not returned at all) or ``free``.
-
-    3.9: APP rows whose platform name hits ``app_exclude`` (手机厂商应用：OPPO / vivo / 华为)
-    are not free; they are shown in the paid group as 「厂商应用」.
+    ``non_app_mode=free`` 仍表示全部直接展示。
+    类型为 APP 但不在名单里的，和有线、IPTV 一样付费后才看。
     """
+    del platform_type
     if data.get("non_app_mode") == "free":
         return True
-    return (
-        bool(data.get("app_free", True))
-        and platform_type == "APP"
-        and not app_excluded(data, platform_name)
-    )
+    return is_free_platform(platform_name)
 
 
 def carrier_of(platform_name: str | None) -> str:
@@ -77,11 +70,12 @@ def carrier_of(platform_name: str | None) -> str:
 
 
 def group_of(data: dict, platform_type: str | None, platform_name: str | None) -> str:
-    """Result-page category: APP → 联通/移动/电信 (by name) → 有线 → OTT → 其他.
+    """Result-page category. Only the free-name list is group APP.
 
-    Vendor apps (app_exclude) count as 其他. IPTV/小程序/待分类 without a carrier are 其他.
+    Every other platform, including type APP, is 其他 unless it is 有线, OTT, or a carrier.
     """
-    if platform_type == "APP" and not app_excluded(data, platform_name):
+    del data
+    if is_free_platform(platform_name):
         return "APP"
     carrier = carrier_of(platform_name)
     if carrier:
@@ -150,9 +144,8 @@ class Images:
 
 
 def locked_label(data: dict, listing: Listing) -> str:
-    """XXXX + type; the carrier word stays visible; vendor apps read 「XXXX 厂商应用」."""
-    if listing.platform_type == "APP" and app_excluded(data, listing.platform_name):
-        return "XXXX 厂商应用"
+    """XXXX + type; the carrier word stays visible."""
+    del data
     label = masked_label(listing.platform_type)
     carrier = carrier_of(listing.platform_name)
     if carrier:

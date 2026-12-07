@@ -158,7 +158,7 @@ function decorateListing(listing, program) {
     matchText: matchText(program.match),
     // 3.9：不再显示「近 X 个月上架」；分组按 APP / 其他（IPTV、OTT、有线）
     group: listing.group || (listing.platform_type === 'APP' ? 'APP' : '其他'),
-    app: (listing.group || (listing.platform_type === 'APP' ? 'APP' : '')) === 'APP',
+    app: listing.group === 'APP',
     carrier: listing.carrier || '',
     platform_type: listing.platform_type || '',
     first: listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : '',
@@ -195,7 +195,6 @@ function decorateListing(listing, program) {
     base.visible = lockedVisible(listing)
     base.rest = base.visible
     base.name = ''
-    base.app = false
     base.masked = true
     base.mask = ''
     base.title = ''

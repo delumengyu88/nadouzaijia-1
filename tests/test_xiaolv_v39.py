@@ -60,16 +60,15 @@ def test_app_rows_are_open_and_other_rows_stay_locked(env):  # noqa: F811
     for row in program["listings"]:
         by_type.setdefault(row["platform_type"], []).append(row)
     app_rows = by_type.pop("APP")
-    assert all(r["platform_name"] == "腾讯视频APP" and r["image_url"] for r in app_rows)
+    assert all("platform_name" not in r and r["group"] == "其他" for r in app_rows)
     assert by_type, "non-APP rows still appear"
     for rows in by_type.values():
         for row in rows:
             assert "platform_name" not in row and row["platform_label"]
-    assert program["locked_count"] == sum(len(v) for v in by_type.values())
+    assert program["locked_count"] == program["platform_count"]
     assert body["locked_programs"] == ["狂飙"]
-    # APP detail is readable without paying, a locked row is 403
     app_id = app_rows[0]["listing_id"]
-    assert env.client.get(f"/api/v3/listings/{app_id}", headers=headers).status_code == 200
+    assert env.client.get(f"/api/v3/listings/{app_id}", headers=headers).status_code == 403
     locked_id = next(iter(by_type.values()))[0]["listing_id"]
     assert env.client.get(f"/api/v3/listings/{locked_id}", headers=headers).status_code == 403
 
@@ -85,7 +84,7 @@ def test_hidden_mode_drops_non_app_rows_everywhere(env):  # noqa: F811
     body = _search(env, headers, ["狂飙"])
     program = _program(body)
     assert {r["platform_type"] for r in program["listings"]} == {"APP"}
-    assert program["unlocked"] is True and body["locked_programs"] == []
+    assert program["unlocked"] is False and body["locked_programs"] == ["狂飙"]
     assert env.client.get(f"/api/v3/listings/{locked_id}", headers=headers).status_code == 404
     history = env.client.get(f"/api/v3/searches/{before['search_id']}", headers=headers).json()
     assert {r["platform_type"] for r in _program(history)["listings"]} == {"APP"}
@@ -106,7 +105,7 @@ def test_reclassifying_a_platform_applies_to_the_next_search(env):  # noqa: F811
     assert r.status_code == 200, r.text
     again = _program(_search(env, headers, ["狂飙"]))
     names = {row.get("platform_name") for row in again["listings"] if row["platform_type"] == "APP"}
-    assert raw in names
+    assert raw not in names
 
 
 def test_free_mode_and_config_validation(env):  # noqa: F811
@@ -134,7 +133,8 @@ def test_bean_unlock_skips_programs_that_are_only_app(env):  # noqa: F811
         json={"programs": ["狂飙"], "search_id": body["search_id"]},
         headers=headers,
     ).json()
-    assert quote_["total"] == 0 and quote_["already_unlocked"] == ["狂飙"]
+    assert quote_["total"] > 0 and quote_["already_unlocked"] == []
+    assert quote_["items"][0]["program_name"] == "狂飙"
 
 
 # ---------------------------------------------------------------- APP 排除名单 / 运营商露出
@@ -144,23 +144,21 @@ def test_vendor_apps_are_excluded_from_free_and_carrier_stays_visible(env):  # n
     _ingest(env.session, env.clock.now, env.store)
     _, headers = env.user()
     program = _program(_search(env, headers, ["狂飙"]))
-    rows = {r.get("platform_name") or r["platform_label"]: r for r in program["listings"]}
     iptv = next(r for r in program["listings"] if r["platform_type"] == "IPTV")
     assert iptv["unlocked"] is False and "platform_name" not in iptv
     assert iptv["carrier"] == "移动" and iptv["group"] == "移动"
     assert iptv["platform_label"] == "XXXX 移动 IPTV"
     ott = next(r for r in program["listings"] if r["platform_type"] == "OTT")
     assert ott["group"] == "OTT" and ott["carrier"] == ""
-    assert "腾讯视频APP" in rows and rows["腾讯视频APP"]["group"] == "APP"
+    apps = [r for r in program["listings"] if r["platform_type"] == "APP"]
+    assert apps and all(r["unlocked"] is False and r["group"] == "其他" for r in apps)
+    assert all(r["platform_label"] != "XXXX 厂商应用" for r in apps)
     assert sum(program["group_counts"].values()) == program["platform_count"]
-    # default list: OPPO / vivo / 华为
     assert ConfigStore.get(env.session, "data")["app_exclude"] == ["OPPO", "vivo", "华为"]
-    # a vendor app (here: list edited to hit 腾讯) is paid and reads 「XXXX 厂商应用」
     _data(env, app_exclude=["OPPO", "vivo", "华为", "腾讯"])
     program = _program(_search(env, headers, ["狂飙"]))
     vendor = [r for r in program["listings"] if r["platform_type"] == "APP"]
-    assert vendor and all(r["unlocked"] is False for r in vendor)
-    assert all(r["platform_label"] == "XXXX 厂商应用" and r["group"] == "其他" for r in vendor)
+    assert vendor and all(r["unlocked"] is False and r["group"] == "其他" for r in vendor)
     assert all("platform_name" not in r for r in vendor)
     lid = vendor[0]["listing_id"]
     assert env.client.get(f"/api/v3/listings/{lid}", headers=headers).status_code == 403
@@ -178,7 +176,57 @@ def test_vendor_apps_are_excluded_from_free_and_carrier_stays_visible(env):  # n
     )
     assert r.status_code == 200, r.text
     program = _program(_search(env, headers, ["狂飙"]))
-    assert all(r["unlocked"] for r in program["listings"] if r["platform_type"] == "APP")
+    assert all(not r["unlocked"] for r in program["listings"] if r["platform_type"] == "APP")
+
+
+def test_free_name_list_stays_open_and_is_not_charged(env):  # noqa: F811
+    now = env.clock.now
+
+    def add(program, platform, kind):
+        env.session.add(
+            Listing(
+                id=str(uuid4()),
+                program_name=program,
+                program_title=program,
+                platform_raw=platform,
+                platform_name=platform,
+                platform_type=kind,
+                rights_hit=False,
+                status="published",
+                ingested_at=now,
+                publish_at=now,
+                first_seen_on=now,
+                last_seen_on=now,
+                batch_id="free-names",
+                updated_at=now,
+                source_frame_key="frames/free.jpg",
+            )
+        )
+
+    add("免费剧", "搜狐视频", "APP")
+    add("免费剧", "电影网(1905)", "OTT")
+    add("免费剧", "腾讯视频APP", "APP")
+    add("只有名单", "人人剧场", "OTT")
+    env.session.commit()
+    _, headers = env.user()
+    body = _search(env, headers, ["免费剧", "只有名单"])
+    mixed = next(p for b in body["results"] for p in b["programs"] if p["program_name"] == "免费剧")
+    free = [r for r in mixed["listings"] if r.get("platform_name") in ("搜狐视频", "电影网(1905)")]
+    assert len(free) == 2
+    assert all(r["unlocked"] and r["group"] == "APP" and r["image_url"] for r in free)
+    paid_app = next(
+        r for r in mixed["listings"] if r["platform_type"] == "APP" and not r["unlocked"]
+    )
+    assert "platform_name" not in paid_app and paid_app["group"] == "其他"
+    assert paid_app["platform_label"].startswith("XXXX")
+    quote = env.client.post(
+        "/api/v3/unlock/quote",
+        json={"programs": ["免费剧", "只有名单"], "search_id": body["search_id"]},
+        headers=headers,
+    ).json()
+    assert [item["program_name"] for item in quote["items"]] == ["免费剧"]
+    assert quote["already_unlocked"] == ["只有名单"]
+    assert quote["member_views_need"] == 1
 
 
 def test_rights_delay_default_is_30_days():
