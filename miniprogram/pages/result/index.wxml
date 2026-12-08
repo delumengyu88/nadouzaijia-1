@@ -135,8 +135,8 @@
           <block wx:if="{{item.open}}">
             <template is="platRows" data="{{rows: item.rows}}" />
             <view class="prog-foot" wx:if="{{!item.settled}}">
-              <text class="prog-note">解锁后看完整平台名和截图</text>
-              <view class="prog-go"><xl-button size="small" fit="{{true}}" label="解锁本节目" data-name="{{item.program_name}}" bind:tap="unlockProgram" /></view>
+              <text class="prog-note">{{item.topup ? '新增平台解锁后看名称和截图' : '解锁后看完整平台名和截图'}}</text>
+              <view class="prog-go"><xl-button size="small" fit="{{true}}" label="{{item.topup ? '解锁新增平台' : '解锁本节目'}}" data-name="{{item.program_name}}" bind:tap="unlockProgram" /></view>
             </view>
           </block>
         </view>

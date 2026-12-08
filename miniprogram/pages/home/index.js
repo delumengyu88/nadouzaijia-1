@@ -27,7 +27,7 @@ Page({
     unlocked: [],
     sheet: false,
     searchOn: false,
-    paste: '',
+    pasteInit: '',
     recognized: 0,
     invalidCount: 0,
     fileName: '',
@@ -194,8 +194,11 @@ Page({
     this.setData({ batchFocus: true })
   },
   onKeyboard: function (e) {
-    var height = Number(e.detail && e.detail.height) || 0
-    if (height !== this.data.keyboardHeight) this.setData({ keyboardHeight: height })
+    // 键盘动画期间会连发多次，只在高度真的变了才改一次容器位置；输入框本身不动。
+    var height = Math.round(Number(e.detail && e.detail.height) || 0)
+    if (height === this._kb) return
+    this._kb = height
+    this.setData({ keyboardHeight: height })
   },
   loadRecent: function () {
     var self = this
@@ -275,16 +278,19 @@ Page({
   },
   noop: function () {},
   onPaste: function (e) {
+    // 输入框不受控：文字只记在实例上，不回写 value，避免每敲一个字就重设输入框、光标乱跳。
     var text = e.detail.value || ''
+    this._paste = text
     var count = splitTitles(text).length
-    this.setData({
-      paste: text,
-      recognized: count,
-      parsed: null,
-      invalidCount: 0,
-      fileName: '',
-      batchLabel: count ? ('检索 ' + count + ' 个节目') : '开始检索'
-    })
+    var label = count ? ('检索 ' + count + ' 个节目') : '开始检索'
+    var d = this.data
+    var patch = {}
+    if (d.recognized !== count) patch.recognized = count
+    if (d.batchLabel !== label) patch.batchLabel = label
+    if (d.parsed) patch.parsed = null
+    if (d.invalidCount) patch.invalidCount = 0
+    if (d.fileName) patch.fileName = ''
+    if (Object.keys(patch).length) this.setData(patch)
   },
   submitJob: function (names) {
     var self = this
@@ -324,7 +330,7 @@ Page({
       self.submitJob(self.data.parsed)
       return
     }
-    var text = (self.data.paste || '').trim()
+    var text = (self._paste || '').trim()
     if (!text) {
       ui.tell('请粘贴节目名或上传文件')
       return
@@ -416,13 +422,14 @@ Page({
       items.forEach(function (job) {
         if (!live && (job.status === 'queued' || job.status === 'running')) live = job
       })
-      self.setData({
-        liveJob: live ? {
-          id: live.job_id,
-          done: Number(live.done_count) || 0,
-          total: Number(live.name_count) || 0
-        } : null
-      })
+      var next = live ? {
+        id: live.job_id,
+        done: Number(live.done_count) || 0,
+        total: Number(live.name_count) || 0
+      } : null
+      var cur = self.data.liveJob
+      var same = (!cur && !next) || (cur && next && cur.id === next.id && cur.done === next.done && cur.total === next.total)
+      if (!same) self.setData({ liveJob: next })
       if (live) self._jobTimer = setTimeout(function () { self.watchJobs() }, 2000)
     }, function () {})
   },
@@ -476,13 +483,14 @@ Page({
     if (mode === 'batch') {
       var sample = '小当家\n中华小当家 第二季，中华一番\n神厨小福贵、不存在的片名'
       var sampleCount = splitTitles(sample).length
+      this._paste = sample
       this.cover({
         sheet: true,
         searchOn: false,
         noticeOn: false,
         privacyShot: false,
         batchFocus: false,
-        paste: sample,
+        pasteInit: sample,
         recognized: sampleCount,
         batchLabel: '检索 ' + sampleCount + ' 个节目',
         invalidCount: 0

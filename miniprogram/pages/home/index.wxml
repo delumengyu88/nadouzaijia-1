@@ -50,8 +50,8 @@
   <view class="tab-gap"></view>
   <!-- 关掉 adjust-position。弹层按键盘高度上移，底边留出 var(--space-3)，cursor-spacing 置 0，避免和上移叠出空白。 -->
   <bottom-sheet show="{{searchOn}}" title="检索节目" showHandle="{{false}}" keyboard-height="{{keyboardHeight}}" bind:opened="onSearchOpened" bind:close="closeSearch">
-    <view class="hf-inbox {{keyboardHeight ? 'tight' : ''}}">
-      <input class="hf-inbox-input" value="{{keyword}}" placeholder="输入节目名" focus="{{searchFocus}}" adjust-position="{{false}}" cursor-spacing="{{0}}" bindkeyboardheightchange="onKeyboard" bindinput="onInput" bindconfirm="go" />
+    <view class="hf-inbox">
+      <input class="hf-inbox-input" value="{{keyword}}" hold-keyboard="{{true}}" placeholder="输入节目名" focus="{{searchFocus}}" adjust-position="{{false}}" cursor-spacing="{{0}}" bindkeyboardheightchange="onKeyboard" bindinput="onInput" bindconfirm="go" />
       <view class="hf-inbox-tools">
         <view class="hf-mini shot-batch" bindtap="openSheet"><xl-icon name="file" size="sm" tone="secondary" /><text>粘贴批量</text></view>
         <view class="hf-mini" bindtap="pickFile"><xl-icon name="upload" size="sm" tone="secondary" /><text>表格上传</text></view>
@@ -69,8 +69,8 @@
     </view>
   </bottom-sheet>
   <bottom-sheet show="{{sheet}}" title="批量检索" showHandle="{{false}}" keyboard-height="{{keyboardHeight}}" bind:opened="onBatchOpened" bind:close="closeSheet">
-    <view class="hf-inbox tall {{keyboardHeight ? 'tight' : ''}}">
-      <textarea class="hf-inbox-area" placeholder="粘贴多个节目名，换行或逗号分隔" value="{{paste}}" focus="{{batchFocus}}" adjust-position="{{false}}" cursor-spacing="{{0}}" bindkeyboardheightchange="onKeyboard" bindinput="onPaste" maxlength="8000" />
+    <view class="hf-inbox tall">
+      <textarea class="hf-inbox-area" placeholder="粘贴多个节目名，换行或逗号分隔" value="{{pasteInit}}" focus="{{batchFocus}}" adjust-position="{{false}}" hold-keyboard="{{true}}" cursor-spacing="{{0}}" bindkeyboardheightchange="onKeyboard" bindinput="onPaste" maxlength="8000" />
       <view class="hf-inbox-foot">
         <text class="hf-copy">已识别 <text class="hf-link">{{recognized}}</text> 个节目</text>
         <view class="hf-mini">

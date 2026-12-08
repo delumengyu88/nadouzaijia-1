@@ -812,7 +812,7 @@ walk(root, []).forEach(function (file) {
   if (body.indexOf('补差价查看') !== -1) fail('补差价查看 remains in ' + path.relative(root, file))
 })
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
-if (readme.indexOf('4.0.3') === -1) fail('miniprogram readme must say 4.0.3')
+if (readme.indexOf('4.0.4') === -1) fail('miniprogram readme must say 4.0.4')
 
 if (failed) process.exit(1)
 console.log('miniprogram check ok')

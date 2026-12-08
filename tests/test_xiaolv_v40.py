@@ -614,3 +614,46 @@ def test_old_search_job_without_progress_still_reads(env):  # noqa: F811
     assert body["done_count"] == 0
     assert body["items"] == []
     assert body["status"] == "queued"
+
+
+def test_single_search_marks_new_rows_like_the_detail(env, monkeypatch):  # noqa: F811
+    """已解锁的节目，单搜和历史详情用同一套 is_new；扣费报价不变。"""
+    from nadou.acceptance_seed import load
+
+    monkeypatch.setenv("NADOU_ACCEPTANCE", "1")
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("NADOU_ACCEPTANCE_ADMIN_PASSWORD", "acceptance-admin-pass")
+    monkeypatch.setenv("NADOU_ACCEPTANCE_STAFF_PASSWORD", "acceptance-staff-pass")
+    get_settings.cache_clear()
+    try:
+        load(env.session, env.clock.now)
+        env.session.commit()
+        logged = env.client.post("/api/v1/auth/acceptance-login", json={"code": "luming"})
+        headers = {"Authorization": "Bearer " + logged.json()["token"]}
+
+        def rows(body):
+            return [
+                row
+                for block in body["results"]
+                for program in block["programs"]
+                if program.get("program_name") == "小当家"
+                for row in program.get("listings") or []
+            ]
+
+        single = env.client.post("/api/v3/search", headers=headers, json={"names": ["小当家"]})
+        assert single.status_code == 200, single.text
+        batch = env.client.post(
+            "/api/v3/search", headers=headers, json={"names": ["小当家", "中华一番"]}
+        )
+        assert batch.status_code == 200, batch.text
+        detail = env.client.get(f"/api/v3/searches/{batch.json()['search_id']}", headers=headers)
+        marks = lambda body: sorted(  # noqa: E731
+            (r["platform_type"], bool(r.get("is_new")), bool(r.get("unlocked"))) for r in rows(body)
+        )
+        assert any(r.get("is_new") for r in rows(single.json()))
+        assert marks(single.json()) == marks(batch.json()) == marks(detail.json())
+        for r in rows(single.json()):
+            if r.get("is_new") and not r.get("unlocked"):
+                assert "platform_name" not in r
+    finally:
+        get_settings.cache_clear()

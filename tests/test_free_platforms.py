@@ -36,3 +36,14 @@ def test_each_name_has_its_own_app_rule():
     for rejected in ("pptv", "小米电视", "PP", "风行TV", "暴风TV", "OPPO"):
         assert is_free_platform(rejected) is False, rejected
     assert is_free_platform("") is False
+
+
+def test_haqu_is_free_only_as_app():
+    for name in ("哈趣", "哈趣视频", "哈趣影视", "哈趣电影", "哈趣APP", "哈趣app", "哈 趣"):
+        assert is_free_platform(name) is True, name
+        assert requires_app(name) is True, name
+        assert qualifies_as_free("APP", name) is True, name
+        assert qualifies_as_free("OTT", name) is False, name
+    assert free_platform_name("哈趣视频") == "哈趣视频"
+    for rejected in ("哈趣TV", "哈趣电视", "哈"):
+        assert is_free_platform(rejected) is False, rejected
