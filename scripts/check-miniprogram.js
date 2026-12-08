@@ -837,7 +837,7 @@ if (!/<xl-button[^>]*wx:if="\{\{shareAgain\}\}"[^>]*openType="share"/.test(claim
 }
 
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
-if (readme.indexOf('4.0.4') === -1) fail('miniprogram readme must say 4.0.4')
+if (readme.indexOf('4.0.5') === -1) fail('miniprogram readme must say 4.0.5')
 
 if (failed) process.exit(1)
 console.log('miniprogram check ok')
