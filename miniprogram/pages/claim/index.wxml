@@ -17,7 +17,8 @@
     <text class="from">{{error}}</text>
   </view>
   <view class="go" wx:if="{{ready}}">
-    <xl-button fill="{{true}}" label="{{busy ? '领取中' : (primary || '领取')}}" state="{{busy ? 'loading' : 'default'}}" loadingLabel="领取中" bind:tap="primary" />
+    <xl-button wx:if="{{shareAgain}}" fill="{{true}}" openType="share" label="{{primary}}" />
+    <xl-button wx:else fill="{{true}}" label="{{busy ? '领取中' : (primary || '领取')}}" state="{{busy ? 'loading' : 'default'}}" loadingLabel="领取中" bind:tap="primary" />
   </view>
   <view class="go" wx:elif="{{error}}">
     <xl-button fill="{{true}}" label="返回首页" bind:tap="home" />
