@@ -329,7 +329,7 @@ def test_locked_results_carry_only_type_and_no_real_names(env):
     for word in ("广东", "北京", "歌华", "腾讯", "奇异果", "四川", "专网", "公网"):
         assert word not in raw
     for row in program["listings"]:
-        assert set(row) == LOCKED_KEYS | {"unlocked"} and row["unlocked"] is False
+        assert set(row) == LOCKED_KEYS | {"unlocked", "is_new"} and row["unlocked"] is False
         assert row["platform_label"].startswith(("XXXX", "██"))
         assert "period" not in row
     assert body["results"][1]["hit"] is False
@@ -1515,7 +1515,7 @@ def test_listings_without_frames_are_searchable_and_use_placeholder_thumb(env):
     assert found["results"][0]["hit"] is True
     program = found["results"][0]["programs"][0]
     item = next(x for x in program["listings"] if x["listing_id"] == row.id)
-    assert set(item) == LOCKED_KEYS | {"unlocked"}
+    assert set(item) == LOCKED_KEYS | {"unlocked", "is_new"}
     assert item["thumb_url"]
     assert "placeholder-blur" in item["thumb_url"]
     assert "平台" not in item["thumb_url"]

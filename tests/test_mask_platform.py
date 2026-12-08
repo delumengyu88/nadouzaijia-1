@@ -52,12 +52,14 @@ def test_locked_search_response_has_no_place_name(env):  # noqa: F811
     _, headers = env.user()
     body = _search(env, headers, ["打码样例"])
     program = next(p for block in body["results"] for p in block["programs"])
-    labels = [row["platform_label"] for row in program["listings"]]
+    # APP 的哈趣从 4.0.4 起在免费名单里，直接展示；其余锁定行仍按原规则打码。
+    free_rows = [row for row in program["listings"] if row.get("platform_name") == "哈趣视频"]
+    assert len(free_rows) == 1 and free_rows[0]["unlocked"] is True
+    labels = [row["platform_label"] for row in program["listings"] if row not in free_rows]
     assert labels.count("██移动") == 2
     assert "███电信" in labels and "███联通" in labels
-    plain = next(row for row in program["listings"] if row["platform_label"] == "移动")
+    plain = next(row for row in program["listings"] if row.get("platform_label") == "移动")
     assert plain["unlocked"] is False and "platform_name" not in plain
-    assert "XXXX APP" in labels
     raw = json.dumps(program, ensure_ascii=False)
-    for place in ("新疆", "黑龙江", "哈尔滨", "重庆", "哈趣"):
+    for place in ("新疆", "黑龙江", "哈尔滨", "重庆"):
         assert place not in raw
