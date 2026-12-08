@@ -509,11 +509,11 @@ Page({
     delete patch.rows
     delete patch.missCards
     var data = this.data
+    // this.data 里的节目对象可能和 model 是同一个引用，改完 model 后比对不出变化，所以这两个字段总是写。
     programs.forEach(function (p, i) {
-      var shown = data.visiblePrograms && data.visiblePrograms[i]
-      if (!shown) return
-      if (!!shown.selected !== !!p.selected) patch['visiblePrograms[' + i + '].selected'] = !!p.selected
-      if (!!shown.open !== !!p.open) patch['visiblePrograms[' + i + '].open'] = !!p.open
+      if (!(data.visiblePrograms && data.visiblePrograms[i])) return
+      patch['visiblePrograms[' + i + '].selected'] = !!p.selected
+      patch['visiblePrograms[' + i + '].open'] = !!p.open
     })
     Object.keys(patch).forEach(function (key) {
       if (sameValue(data[key], patch[key])) delete patch[key]
