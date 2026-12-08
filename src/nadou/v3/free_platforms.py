@@ -23,6 +23,11 @@ FREE_RULES: dict[str, bool] = {
     "暴风": True,
     "暴风影音": True,
     "爱电影视": True,
+    "哈趣": True,
+    "哈趣视频": True,
+    "哈趣影视": True,
+    "哈趣电影": True,
+    "哈趣APP": True,
     "影视大全": False,
     "人人剧场": False,
 }

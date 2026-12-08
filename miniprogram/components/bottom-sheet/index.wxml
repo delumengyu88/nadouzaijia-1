@@ -1,6 +1,6 @@
 <root-portal enable="{{show}}">
 <view wx:if="{{show}}" class="token-host mask" catchtouchmove="noop" bindtap="close">
-  <view class="sheet {{keyboardHeight ? 'raised' : ''}}" style="{{keyboardHeight ? ('transform: translateY(-' + keyboardHeight + 'px);') : ''}}" catchtap="noop">
+  <view class="sheet {{keyboardHeight ? 'raised' : ''}}" style="{{keyboardHeight ? ('bottom: ' + keyboardHeight + 'px;') : ''}}" catchtap="noop">
     <view class="handle" wx:if="{{showHandle}}"></view>
     <view class="head">
       <text class="title">{{title}}</text>

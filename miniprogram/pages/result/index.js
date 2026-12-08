@@ -23,6 +23,15 @@ function newLockedCount(program) {
   return marked || locked
 }
 
+// 这个节目以前解锁过，这次检索里又有后端标了「新增」且仍打码的平台。单搜、批量、历史都用它。
+function hasTopup(program) {
+  var found = false
+  ;((program && program.listings) || []).forEach(function (row) {
+    if (row && row.is_new && !row.unlocked && !row.delisted) found = true
+  })
+  return found
+}
+
 function topupCopy(program) {
   var n = newLockedCount(program) || 1
   return view.book(program.program_title || program.program_name) + '新增 ' + n + ' 个平台，再解锁需 1 次会员查看 或 1 灵石'
@@ -421,6 +430,7 @@ Page({
     }
     markFresh(model, body)
     model.programs.forEach(function (p) {
+      p.topup = hasTopup(p)
       view.listRows(p)
       var kept = []
       var seenName = {}
@@ -520,7 +530,7 @@ Page({
       })
     }
     if (single && first && !(this.guestMode || this.data.guest)) {
-      if ((first.paid || first.unlocked) && newLockedCount(first)) {
+      if (first.topup || ((first.paid || first.unlocked) && newLockedCount(first))) {
         patch.headMode = 'topup'
         patch.priceLine = '1 次会员查看 或 1 灵石'
       } else if (!first.unlocked && !first.paid) {
@@ -708,7 +718,7 @@ Page({
     var first = this.model.programs[0] || {}
     var tops = names.filter(function (name) {
       var program = counts[name]
-      return program && program.settled && newLockedCount(program)
+      return program && (program.topup || (program.settled && newLockedCount(program)))
     })
     var sheetTopup = tops.length > 0 && tops.length === names.length
     var hint = names.length === 1

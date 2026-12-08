@@ -283,6 +283,8 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         now = clock()
         access = Access(session, user.id, now, Policy.load(session))
         body = Searcher(session, now, images(session)).run(user.id, payload.names, access)
+        # 新增标记和历史详情、批量完成后的详情用同一个函数，单搜和批量不再两套。
+        unlocked.annotate_search(session, user.id, now, body)
         return JSONResponse(body, headers=NO_STORE)
 
     @app.post("/api/v3/search/jobs", status_code=202)
