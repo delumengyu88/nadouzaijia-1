@@ -4,9 +4,14 @@ var media = require('../../utils/media')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
+var shots = require('../../utils/shot-cache')
 var buy = require('../../utils/buy')
 
 var POLL_MS = 1500
+
+function sameValue(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
 
 function plainProgram(value) {
   return String(value || '').replace(/[《》\s]/g, '')
@@ -110,16 +115,6 @@ function markFresh(model, body) {
       }
     })
   })
-}
-
-function programFresh(page, listingId) {
-  var found = []
-  ;(((page.model && page.model.programs) || [])).forEach(function (program) {
-    ;(program.fresh || []).forEach(function (item) {
-      if (item.listing_id === listingId) found.push(item)
-    })
-  })
-  return found
 }
 
 function stamp(iso) {
@@ -455,6 +450,7 @@ Page({
       p.rows = kept.concat(locked)
     })
     this.model = model
+    this.restoreShots()
     var names = this.names || []
     this.setData({
       phase: model.empty ? 'empty' : 'ready',
@@ -504,8 +500,32 @@ Page({
     try { wx.removeStorageSync('nadou.resultUnlock') } catch (err) {}
     this.unlockProgram({ currentTarget: { dataset: { name: name } } })
   },
+  // 勾选、展开/收起只改选中、展开和底栏；列表行（含截图）不重发。
+  publishChrome: function () {
+    if (!this.model) return
+    var patch = this.publishPatch()
+    var programs = this.model.programs
+    delete patch.visiblePrograms
+    delete patch.rows
+    delete patch.missCards
+    var data = this.data
+    programs.forEach(function (p, i) {
+      var shown = data.visiblePrograms && data.visiblePrograms[i]
+      if (!shown) return
+      if (!!shown.selected !== !!p.selected) patch['visiblePrograms[' + i + '].selected'] = !!p.selected
+      if (!!shown.open !== !!p.open) patch['visiblePrograms[' + i + '].open'] = !!p.open
+    })
+    Object.keys(patch).forEach(function (key) {
+      if (sameValue(data[key], patch[key])) delete patch[key]
+    })
+    if (Object.keys(patch).length) this.setData(patch)
+  },
   publish: function () {
     if (!this.model) return
+    this.setData(this.publishPatch())
+  },
+  publishPatch: function () {
+    if (!this.model) return {}
     var programs = this.model.programs
     var single = this.model.single
     var first = programs[0] || null
@@ -544,8 +564,7 @@ Page({
       patch.priceLine = unsettled.length + ' 次会员查看 或 ' + unsettled.length + ' 灵石'
     }
     if (this.guestMode || this.data.guest) {
-      this.setData(patch)
-      return
+      return patch
     }
     if (!single && picked.length) {
       patch.bar = 'unlock'
@@ -554,29 +573,90 @@ Page({
     } else if (!single && unlockedCount && !unsettled.length) {
       patch.bar = 'download'
     }
-    this.setData(patch)
+    return patch
+  },
+  shotCache: function () {
+    if (!this._shots) this._shots = {}
+    return this._shots
+  },
+  // 重新生成的行 shot 为空：从本页缓存里拿回已经显示过的那张图。
+  restoreShots: function () {
+    var cache = this.shotCache()
+    if (!this.model) return
+    this.model.programs.forEach(function (program) {
+      ;(program.listings || []).forEach(function (row) {
+        var key = shots.shotKey(row)
+        if (key && !row.shot && cache[key]) row.shot = cache[key]
+      })
+      ;(program.fresh || []).forEach(function (item) {
+        if (item.shot) return
+        ;(program.listings || []).forEach(function (row) {
+          if (row.listing_id === item.listing_id && row.shot) item.shot = row.shot
+        })
+      })
+    })
+  },
+  // 只更新这一行截图所在的数据路径，不整表重发。
+  shotPatch: function (row, patch) {
+    var programs = (this.model && this.model.programs) || []
+    var data = this.data
+    var first = programs[0] || null
+    programs.forEach(function (program, pi) {
+      ;(program.rows || []).forEach(function (item, ri) {
+        if (item !== row) return
+        var path = 'visiblePrograms[' + pi + '].rows[' + ri + '].shot'
+        if (data.visiblePrograms && data.visiblePrograms[pi]) patch[path] = row.shot
+      })
+      ;(program.fresh || []).forEach(function (item, fi) {
+        if (item.listing_id !== row.listing_id) return
+        item.shot = row.shot
+        var path = 'visiblePrograms[' + pi + '].fresh[' + fi + '].shot'
+        if (data.visiblePrograms && data.visiblePrograms[pi] && data.visiblePrograms[pi].fresh) patch[path] = row.shot
+      })
+    })
+    if (this.model && this.model.single && first) {
+      ;(first.rows || []).forEach(function (item, ri) {
+        if (item === row) patch['rows[' + ri + '].shot'] = row.shot
+      })
+    }
   },
   fillThumbs: function () {
     var self = this
+    var cache = this.shotCache()
     var jobs = []
     this.model.programs.forEach(function (program) {
       program.listings.forEach(function (row) {
         if (view.shotSource(row) && !row.shot) jobs.push(row)
       })
     })
+    if (!jobs.length) return
     var cursor = 0
+    var pending = {}
+    var dirty = false
     var timer = null
     function flush() {
       if (timer) return
-      timer = setTimeout(function () { timer = null; self.publish() }, 120)
+      timer = setTimeout(function () {
+        timer = null
+        var patch = pending
+        pending = {}
+        if (dirty) {
+          dirty = false
+          self.setData(patch)
+        }
+      }, 120)
     }
     function next() {
       if (cursor >= jobs.length) return
       var row = jobs[cursor++]
+      var key = shots.shotKey(row)
       media.download(view.shotSource(row)).then(function (path) {
         if (path) {
+          if (key && cache[key]) path = cache[key]
+          else if (key) cache[key] = path
           row.shot = path
-          ;(programFresh(self, row.listing_id) || []).forEach(function (item) { item.shot = path })
+          self.shotPatch(row, pending)
+          dirty = true
           flush()
         }
         next()
@@ -593,14 +673,14 @@ Page({
         program.selected = !program.selected
       }
     })
-    this.publish()
+    this.publishChrome()
   },
   toggleOpen: function (e) {
     var name = e.currentTarget.dataset.name
     this.model.programs.forEach(function (program) {
       if (program.program_name === name) program.open = !program.open
     })
-    this.publish()
+    this.publishChrome()
   },
   unlockProgram: function (e) {
     var name = e.currentTarget.dataset.name
@@ -641,7 +721,7 @@ Page({
     this.model.programs.forEach(function (program) {
       program.selected = program.program_name === name && view.canUnlock(program)
     })
-    this.publish()
+    this.publishChrome()
     this.openUnlock()
   },
   openRow: function (e) {

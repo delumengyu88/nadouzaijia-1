@@ -811,6 +811,31 @@ walk(root, []).forEach(function (file) {
   var body = fs.readFileSync(file, 'utf8')
   if (body.indexOf('补差价查看') !== -1) fail('补差价查看 remains in ' + path.relative(root, file))
 })
+// 4.0.5 待发布：截图不再「图标↔图片」互换；领取页发送人「再发一次」是分享按钮
+var platRowsTpl = resultPage.slice(resultPage.indexOf('<template name="platRows">'), resultPage.indexOf('</template>'))
+if (/<image[^>]*wx:if="\{\{item\.shot\}\}"/.test(platRowsTpl) || /wx:else[^>]*plat-thumb bare/.test(platRowsTpl)) {
+  fail('result rows must keep one image node with the placeholder icon beneath, not swap icon and image')
+}
+if (platRowsTpl.indexOf('plat-thumb-img') === -1) fail('result rows must render the screenshot image over the placeholder icon')
+var shotCache = require(path.join(root, 'utils/shot-cache.js'))
+var signedA = shotCache.shotKey({ listing_id: 'L1', unlocked: true, image_url: 'https://bucket.example/s/L1.jpg?q-sign-algorithm=sha1&q-ak=AK&q-sign-time=1;2&q-key-time=1;2&q-header-list=host&q-url-param-list=&q-signature=aaa' })
+var signedB = shotCache.shotKey({ listing_id: 'L1', unlocked: true, image_url: 'https://bucket.example/s/L1.jpg?q-sign-algorithm=sha1&q-ak=AK&q-sign-time=8;9&q-key-time=8;9&q-header-list=host&q-url-param-list=&q-signature=bbb' })
+if (!signedA || signedA !== signedB) fail('screenshot cache key must ignore signature params: ' + signedA + ' vs ' + signedB)
+var blurKey = shotCache.shotKey({ listing_id: 'L1', unlocked: false, thumb_url: '/api/v3/listings/L1/image?variant=blur' })
+if (blurKey === signedA || blurKey.indexOf('variant=blur') === -1) fail('clear and blurred screenshots must have different cache keys')
+if (resultJs.indexOf('this.restoreShots()') === -1) fail('result page must restore cached screenshots when results are shown again')
+;['toggleProgram', 'toggleOpen', 'openLockRow'].forEach(function (name) {
+  var at = resultJs.indexOf('  ' + name + ': function (e) {')
+  var end = resultJs.indexOf('\n  },', at)
+  if (at < 0 || resultJs.slice(at, end).indexOf('this.publishChrome()') === -1) {
+    fail(name + ' must update only selection, open state and bottom bar')
+  }
+})
+var claimPage = fs.readFileSync(path.join(root, 'pages/claim/index.wxml'), 'utf8')
+if (!/<xl-button[^>]*wx:if="\{\{shareAgain\}\}"[^>]*openType="share"/.test(claimPage)) {
+  fail('claim page 再发一次 must be a share button for the sender')
+}
+
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
 if (readme.indexOf('4.0.4') === -1) fail('miniprogram readme must say 4.0.4')
 

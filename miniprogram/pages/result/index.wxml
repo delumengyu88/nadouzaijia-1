@@ -1,8 +1,10 @@
 <wxs src="../../utils/fmt.wxs" module="fmt" />
 <template name="platRows">
   <view class="lrow" wx:for="{{rows}}" wx:key="listing_id" data-id="{{item.listing_id}}" data-open="{{item.unlocked || item.delisted ? 1 : 0}}" bindtap="openLine">
-    <image wx:if="{{item.shot}}" class="plat-thumb" src="{{item.shot}}" mode="aspectFill" />
-    <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
+    <view class="plat-thumb bare">
+      <xl-icon name="file" size="sm" tone="placeholder" />
+      <image class="plat-thumb-img {{item.shot ? '' : 'blank'}}" src="{{item.shot || '/assets/blank.png'}}" mode="aspectFill" />
+    </view>
     <view class="hf-g hf-col">
       <block wx:if="{{item.unlocked || item.delisted}}">
         <text class="plat-name">{{item.name}}</text>
