@@ -203,7 +203,7 @@ function shell(title, body, screen) {
   const initial = escapeHtml((state.me.username || "客").slice(0, 1));
   app.innerHTML = `
     <aside class="sidebar">
-      <div class="logo">小律飞刀 工作台</div>
+      <div class="logo">飞刀帮 工作台</div>
       <nav class="nav"><div class="nav-label">工作台</div>${nav}</nav>
     </aside>
     <div class="main">
@@ -228,11 +228,11 @@ function shell(title, body, screen) {
 
 function renderLogin(message) {
   document.body.classList.remove("screen");
-  document.title = "登录 · 小律飞刀 工作台";
+  document.title = "登录 · 飞刀帮 工作台";
   app.innerHTML = `
     <div class="login-page">
       <div class="login-left">
-        <div class="brand">小律飞刀 工作台</div>
+        <div class="brand">飞刀帮 工作台</div>
       </div>
       <div class="login-right">
         <form class="login-card" data-act="login">
@@ -1094,7 +1094,7 @@ async function draw() {
   }
   await refreshAlerts();
   if (token !== generation) return;
-  document.title = "小律飞刀 工作台";
+  document.title = "飞刀帮 工作台";
   if (route === "#/w03") await renderInvites();
   else if (route === "#/w04") await renderUsers();
   else if (route === "#/w05") await renderOrders();

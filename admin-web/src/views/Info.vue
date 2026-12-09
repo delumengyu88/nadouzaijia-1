@@ -21,7 +21,7 @@
       <div class="card">
         <t-collapse :default-value="['1']" borderless expand-mutex>
           <t-collapse-panel value="1" header="1 · 数据从哪来">
-            <p>在架数据来自「视频消消乐」对各平台菜单的录屏和截图检测。检测结果经过延迟、复核后进入小律飞刀自己的数据库，再供小程序检索和交付。那灵石只读检测方导出的文件，不改对方的规则和数据。</p>
+            <p>在架数据来自「视频消消乐」对各平台菜单的录屏和截图检测。检测结果经过延迟、复核后进入飞刀帮自己的数据库，再供小程序检索和交付。那灵石只读检测方导出的文件，不改对方的规则和数据。</p>
           </t-collapse-panel>
           <t-collapse-panel value="2" header="2 · 入库规则">
             <ol><li>只用已完成的检测任务，测试任务不入库。</li>

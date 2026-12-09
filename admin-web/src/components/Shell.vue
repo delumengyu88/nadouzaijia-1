@@ -1,7 +1,7 @@
 <template>
   <t-layout class="shell">
     <t-aside width="232px" class="aside">
-      <div class="logo"><span class="mark">律</span>小律飞刀 · 后台</div>
+      <div class="logo"><span class="mark">刀</span>飞刀帮 · 后台</div>
       <t-menu :value="active" theme="dark" @change="go">
         <t-menu-item v-for="m in menus" :key="m.path" :value="m.path">
           <template #icon><component :is="m.icon" /></template>

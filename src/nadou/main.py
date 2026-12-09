@@ -66,7 +66,7 @@ def create_app(
             frames = CosFrameSource.from_settings(get_settings(), database)
     clock = now or (lambda: datetime.now(_BEIJING))
     alerts = notifier if notifier is not None else NotifierFactory.from_settings(get_settings())
-    app = FastAPI(title="小律飞刀")
+    app = FastAPI(title="飞刀帮")
 
     # Function-scoped dependencies commit before sending success to the client.
     # Follow-up reads (login/me, payment/list) must see the committed transaction.

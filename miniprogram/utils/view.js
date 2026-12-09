@@ -191,6 +191,7 @@ function decorateListing(listing, program) {
     app: listing.group === 'APP',
     carrier: listing.carrier || '',
     platform_type: listing.platform_type || '',
+    isApp: String(listing.platform_type || '').trim() === 'APP',
     first: listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : '',
     last: listing.last_seen_on ? String(listing.last_seen_on).slice(0, 10) : '',
     is_new: !!listing.is_new,

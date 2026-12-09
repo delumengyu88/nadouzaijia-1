@@ -3,7 +3,7 @@
   <view class="hf-glow"></view>
   <nav-bar type="tab" title="" />
   <view class="hf-head">
-    <view class="hf-brand hf-on">小律飞刀</view>
+    <view class="hf-brand hf-on">飞刀帮</view>
     <view class="hf-slogan hf-on">侵权线索，</view>
     <view class="hf-slogan hf-on">免费先查</view>
     <view class="hf-sub hf-on2">100+ 平台定期更新</view>

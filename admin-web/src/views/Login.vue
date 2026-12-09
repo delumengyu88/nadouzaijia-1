@@ -1,7 +1,7 @@
 <template>
   <div class="wrap">
     <div class="box">
-      <div class="brand"><span class="mark">律</span>小律飞刀 · 后台</div>
+      <div class="brand"><span class="mark">刀</span>飞刀帮 · 后台</div>
       <t-form :data="f" label-align="top" @submit="login">
         <t-form-item label="账号"><t-input v-model="f.username" autocomplete="username" placeholder="员工账号" /></t-form-item>
         <t-form-item label="密码"><t-input v-model="f.password" type="password" autocomplete="current-password" placeholder="密码" @enter="login" /></t-form-item>
