@@ -860,6 +860,12 @@ var viewUtil406 = require(path.join(root, 'utils/view.js'))
 if (!viewUtil406.decorateListing({ listing_id: 'a', unlocked: false, platform_type: 'APP', platform_label: 'XXXX APP' }, {}).isApp) fail('locked APP row must be marked isApp')
 if (viewUtil406.decorateListing({ listing_id: 'b', unlocked: true, platform_type: 'IPTV', platform_name: 'x' }, {}).isApp) fail('non-APP row must not be marked isApp')
 
+// 4.0.6：线索详情「联系手机号」——输入框的 value 不能在 editing 状态下被清空
+var fieldWxml406 = fs.readFileSync(path.join(root, 'components/field/index.wxml'), 'utf8')
+if (/value="\{\{\s*state === 'editing' \? ''/.test(fieldWxml406) || fieldWxml406.indexOf('value="{{value}}"') === -1) {
+  fail('field input must bind value="{{value}}" so typing is not cleared when the state becomes editing')
+}
+
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
 if (readme.indexOf('4.0.6') === -1) fail('miniprogram readme must say 4.0.6')
 
