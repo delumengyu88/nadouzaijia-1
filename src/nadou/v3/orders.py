@@ -624,9 +624,7 @@ class Orders:
             contact_wechat=wechat,
             contact_note=note,
         )
-        payload = self._start_payment(
-            order, f"飞刀帮-委托取证 {listing.program_name}", code, None
-        )
+        payload = self._start_payment(order, f"飞刀帮-委托取证 {listing.program_name}", code, None)
         return {"order": order_view(order), **payload}
 
     # ------------------------------------------------------------ sync
