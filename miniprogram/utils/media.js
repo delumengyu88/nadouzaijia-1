@@ -12,26 +12,39 @@ function needsAuth(url) {
   return url.indexOf('/api/') !== -1
 }
 
-function download(url) {
+// 指定了文件名时，下载到 USER_DATA_PATH/文件名，这样打开和转发时显示统一的文件名。
+// 同名旧文件先删掉，避免 downloadFile 因文件已存在而失败。
+function namedPath(fileName) {
+  if (!fileName) return ''
+  var path = wx.env.USER_DATA_PATH + '/' + fileName
+  try { wx.getFileSystemManager().unlinkSync(path) } catch (e) {}
+  return path
+}
+
+function download(url, fileName) {
   var target = absolute(url)
   if (!target) return Promise.resolve('')
   if (!needsAuth(target)) return Promise.resolve(target)
   var token = state.token()
   return new Promise(function (resolve) {
-    wx.downloadFile({
+    var opts = {
       url: target,
       header: token ? { Authorization: 'Bearer ' + token } : {},
       success: function (res) {
-        if (res.statusCode >= 200 && res.statusCode < 300 && res.tempFilePath) resolve(res.tempFilePath)
+        var path = res.filePath || res.tempFilePath
+        if (res.statusCode >= 200 && res.statusCode < 300 && path) resolve(path)
         else resolve('')
       },
       fail: function () { resolve('') }
-    })
+    }
+    var local = namedPath(fileName)
+    if (local) opts.filePath = local
+    wx.downloadFile(opts)
   })
 }
 
-function openDoc(url, fileType) {
-  return download(url).then(function (path) {
+function openDoc(url, fileType, fileName) {
+  return download(url, fileName).then(function (path) {
     if (!path) throw new Error('文件暂时无法打开')
     return new Promise(function (resolve, reject) {
       wx.openDocument({

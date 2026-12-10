@@ -22,7 +22,7 @@ function overlayOf(data) {
   return !!(data.sheet || data.searchOn || data.noticeOn || data.privacyOn || data.privacyShot)
 }
 
-var TEMPLATE_NAME = '节目名模板.xlsx'
+var TEMPLATE_NAME = '飞刀帮-节目名模板.xlsx'
 
 function platform() {
   try {

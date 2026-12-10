@@ -89,6 +89,11 @@ def report_stamp(when: datetime) -> str:
     return when.astimezone(BEIJING).strftime("%Y%m%d%H%M")
 
 
+def download_name(kind: str, ext: str, when: datetime) -> str:
+    """下载文件统一命名：飞刀帮-YYYYMMDD-HHMM-类型.扩展名（下载那一刻，北京时间）。"""
+    return f"飞刀帮-{when.astimezone(BEIJING).strftime('%Y%m%d-%H%M')}-{kind}.{ext}"
+
+
 def _meta_row(ws, meta: str | None, ncols: int) -> None:
     if not meta:
         return

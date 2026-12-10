@@ -18,7 +18,7 @@ from nadou.config import get_settings
 from nadou.db import Database
 from nadou.main import create_app
 from nadou.models import User
-from nadou.v3 import samples
+from nadou.v3 import files, samples
 from nadou.v3.files import search_report
 from nadou.v3.frames_copy import copy_frames
 from nadou.v3.ingest import (
@@ -504,7 +504,7 @@ def test_hit_programs_counts_exact_only_and_history_recomputes_old_rows(env):
     exported = env.client.get(f"/api/v3/searches/{sid}/export", headers=headers)
     assert exported.status_code == 200, exported.text
     # 2026-11-21 12:00 Beijing: the file name is local time, not UTC
-    assert "202611211200" in exported.headers["content-disposition"]
+    assert quote("飞刀帮-20261121-1200-检索结果表.xlsx") in exported.headers["content-disposition"]
     rows = _report_rows(exported.content)
     assert rows[0][0].startswith("导出时间：2026-11-21 12:00（北京时间）")
     assert "数据更新至：" in rows[0][0] and "线索仅供参考，以平台实际为准" in rows[0][0]
@@ -699,10 +699,7 @@ def test_clue_export_lists_unlocked_platforms_only(env):
     xlsx = env.client.get("/api/v3/clues/export", headers=headers)
     assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
     assert "attachment" in xlsx.headers["content-disposition"]
-    assert (
-        "%E7%BA%BF%E7%B4%A2%E8%AE%B0%E5%BD%95-202611211200.xlsx"
-        in (xlsx.headers["content-disposition"])
-    )
+    assert quote("飞刀帮-20261121-1200-线索记录表.xlsx") in xlsx.headers["content-disposition"]
     rows = _report_rows(xlsx.content)
     assert rows[0][0].startswith("导出时间：") and "线索仅供参考" in rows[0][0]
     assert rows[1][0] == "节目" and len(rows) - 2 == len(clues) > 0
@@ -712,7 +709,7 @@ def test_clue_export_lists_unlocked_platforms_only(env):
 
     one = env.client.get("/api/v3/clues/export", params={"program_name": "狂飙"}, headers=headers)
     assert len(_report_rows(one.content)) == len(rows)
-    assert quote("线索记录-狂飙-202611211200.xlsx") in one.headers["content-disposition"]
+    assert quote("飞刀帮-20261121-1200-线索记录表.xlsx") in one.headers["content-disposition"]
     none = env.client.get(
         "/api/v3/clues/export", params={"program_name": "庆余年"}, headers=headers
     )
@@ -2150,6 +2147,8 @@ def test_user_order_detail_pdf_url_is_own_api_path_and_pdf_is_owner_only(env):
     assert pdf.status_code == 200
     assert pdf.headers["content-type"] == "application/pdf"
     assert pdf.content == body
+    pdf_name = files.download_name("来源报告", "pdf", env.clock.now)
+    assert quote(pdf_name) in pdf.headers["content-disposition"]
 
     assert env.client.get("/api/v3/orders/PDFTEST/pdf", headers=other_headers).status_code == 404
     assert env.client.get("/api/v3/orders/PDFTEST/pdf").status_code == 401

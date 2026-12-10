@@ -144,4 +144,4 @@ def test_single_program_export_file_name_is_cleaned(env):  # noqa: F811
         "/api/v3/clues/export", params={"program_name": 'A/B:剧*?"名'}, headers=headers
     )
     assert r.status_code == 200
-    assert quote("线索记录-A_B_剧_名-202611211200.xlsx") in r.headers["content-disposition"]
+    assert quote("飞刀帮-20261121-1200-线索记录表.xlsx") in r.headers["content-disposition"]

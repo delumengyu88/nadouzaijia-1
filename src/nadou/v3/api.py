@@ -455,7 +455,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         # Deduct only after the file exists. A later download of the same search is free.
         if members.use_download(session, user.id, record, now):
             session.commit()
-        name = f"检索结果-{files.report_stamp(record.created_at)}.xlsx"
+        name = files.download_name("检索结果表", "xlsx", now)
         return Response(
             payload,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -739,11 +739,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         thumbs = clue_shots.fetch_thumbs(sources, fetch)
         now = clock()
         meta = files.report_meta(now, data_updated_to(session, now))
-        stamp = files.report_stamp(now)
-        if program_name:
-            name = f"线索记录-{files.safe_filename_part(program_name)}-{stamp}.xlsx"
-        else:
-            name = f"线索记录-{stamp}.xlsx"
+        name = files.download_name("线索记录表", "xlsx", now)
         return Response(
             files.clue_report(items, thumbs, meta),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1101,7 +1097,8 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         )
         if data is None:
             raise not_found("交付物")
-        name = order.deliver_pdf_name or f"{order.order_no}.pdf"
+        kind = "来源报告" if order.kind == "source" else "取证报告"
+        name = files.download_name(kind, "pdf", clock())
         return Response(
             data,
             media_type="application/pdf",

@@ -1,6 +1,7 @@
 var api = require('../../api/v3')
 var guard = require('../../utils/guard')
 var media = require('../../utils/media')
+var filename = require('../../utils/filename')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
@@ -46,6 +47,7 @@ Page({
     api.order(this.no).then(function (order) { self.render(order || {}) }, ui.fail)
   },
   render: function (order) {
+    this.orderKind = order.kind || ''
     var n = text.names(order)
     var books = n.programs.map(function (name) { return view.book(name) }).join('')
     // 4.0.7：灵石支付的单子 amount_fen 为 0，实付显示「n 灵石」；微信等支付照旧显示金额。
@@ -188,7 +190,8 @@ Page({
     var file = this.data.deliverable
     if (!file || !file.pdf_url) return
     ui.loading(true)
-    media.openDoc(file.pdf_url, 'pdf').then(function () {
+    var kind = this.orderKind === 'source' ? '来源报告' : '取证报告'
+    media.openDoc(file.pdf_url, 'pdf', filename.downloadName(kind, 'pdf')).then(function () {
       ui.loading(false)
     }, function (error) {
       ui.loading(false)

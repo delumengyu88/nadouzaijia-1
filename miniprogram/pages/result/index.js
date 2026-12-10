@@ -1,6 +1,7 @@
 var api = require('../../api/v3')
 var guard = require('../../utils/guard')
 var media = require('../../utils/media')
+var filename = require('../../utils/filename')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
@@ -934,7 +935,7 @@ Page({
     if (!this.searchId) return
     self.setData({ sheet: '' })
     ui.loading(true)
-    media.openDoc('/api/v3/searches/' + this.searchId + '/export', 'xlsx').then(function () {
+    media.openDoc('/api/v3/searches/' + this.searchId + '/export', 'xlsx', filename.downloadName('检索结果表', 'xlsx')).then(function () {
       ui.loading(false)
       if (self.data.downloadCharge && self.searchId) self.reload()
     }, function (error) {
