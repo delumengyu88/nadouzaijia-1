@@ -26,12 +26,12 @@ function present(gift, balance) {
     return Object.assign(base, { headline: '已存入你的灵石', note: '当前余额 ' + balance + ' 灵石', secondary: '返回首页', primary: '去使用', action: 'use' })
   }
   if (gift.status === 'claimed') {
-    return Object.assign(base, { off: true, headline: '手慢了，红包已被领走', note: stamp(gift.claimed_at) + ' 已被领走', primary: '返回首页', action: 'home' })
+    return Object.assign(base, { off: true, headline: '手慢了，红包已被领走', note: '手慢了，红包已被领走', primary: '返回首页', action: 'home' })
   }
   if (gift.open === false && !gift.for_me) {
     return Object.assign(base, { off: true, headline: '这个红包不是发给你的', note: '仅 ' + gift.to_uid + ' 可领', primary: '返回首页', action: 'home' })
   }
-  return Object.assign(base, { headline: '先领先得', note: stamp(gift.expires_at) + ' 前有效', primary: '领取', action: 'claim' })
+  return Object.assign(base, { headline: '先领先得', note: '先领先得 · ' + stamp(gift.expires_at) + ' 前有效', primary: '领取', action: 'claim' })
 }
 
 Page({
