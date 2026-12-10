@@ -74,6 +74,7 @@ def test_fetch_thumbs_has_no_image_count_cap():
     assert len(calls) == 5
     assert all(out[str(i)].data for i in range(5))
 
+
 def _export_sheet(env, headers, **params):  # noqa: F811
     r = env.client.get("/api/v3/clues/export", params=params, headers=headers)
     assert r.status_code == 200, r.text

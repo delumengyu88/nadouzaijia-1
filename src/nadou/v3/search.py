@@ -194,7 +194,6 @@ def reveal_locked_app(rows: list[Listing], listings: list[dict]) -> None:
             item["platform_label"] = masked_label("APP")
 
 
-
 def locked_label(data: dict, listing: Listing) -> str:
     """Masked name only. Callers must not add platform_name to a locked row."""
     del data

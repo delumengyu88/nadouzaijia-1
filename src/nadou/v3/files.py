@@ -161,7 +161,6 @@ def search_report(result: dict, meta: str | None = None) -> bytes:
     return out.getvalue()
 
 
-
 def _detected_at(listing) -> datetime:
     return listing.last_seen_on or listing.first_seen_on or datetime.min.replace(tzinfo=BEIJING)
 
@@ -182,6 +181,7 @@ def latest_shot_per_program(items: list[dict], listed: dict) -> dict[str, str]:
         if program not in best or key > best[program][0]:
             best[program] = (key, lid)
     return {program: lid for program, (_, lid) in best.items()}
+
 
 def clue_report(items: list[dict], thumbs: dict | None = None, meta: str | None = None) -> bytes:
     """线索记录 export: one row per unlocked platform, grouped by program.

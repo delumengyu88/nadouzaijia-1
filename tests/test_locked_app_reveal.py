@@ -100,9 +100,7 @@ def test_six_apps_and_export(env):  # noqa: F811
 
 def test_app_and_iptv_mixed(env):  # noqa: F811
     apps = APPS6[:4]
-    _, program, _ = _case(
-        env, "混排", apps, [("新疆移动", "IPTV"), ("北京歌华有线", "有线")]
-    )
+    _, program, _ = _case(env, "混排", apps, [("新疆移动", "IPTV"), ("北京歌华有线", "有线")])
     rows = program["listings"]
     app_rows = [r for r in rows if r["platform_type"] == "APP"]
     assert [r["platform_label"] for r in app_rows] == apps[:3] + ["XXXX APP"]
