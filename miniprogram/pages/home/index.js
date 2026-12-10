@@ -4,6 +4,7 @@ var nav = require('../../utils/nav')
 var titles = require('../../utils/titles')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
+var templateXlsx = require('../../utils/template-xlsx')
 
 var TABS = {
   '/pages/home/index': 1,
@@ -434,9 +435,16 @@ Page({
   template: function () {
     var fs = wx.getFileSystemManager()
     var path = wx.env.USER_DATA_PATH + '/' + TEMPLATE_NAME
-    fs.copyFile({
-      srcPath: '/assets/' + TEMPLATE_NAME,
-      destPath: path,
+    var data
+    try {
+      data = wx.base64ToArrayBuffer(templateXlsx.base64)
+    } catch (e) {
+      ui.tell('模板暂时无法准备，请稍后再试')
+      return
+    }
+    fs.writeFile({
+      filePath: path,
+      data: data,
       success: function () {
         if (isPc()) {
           if (typeof wx.saveFileToDisk !== 'function') {
