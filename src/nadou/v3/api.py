@@ -1080,11 +1080,11 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         order = Orders(session, user, clock()).own(order_no)
         pdf = None
         if order.status == "done" and order.deliver_pdf_key:
-            ttl = ConfigStore.get(session, "data")["signed_url_ttl"]
-            pdf = (
-                storage().url(order.deliver_pdf_key, ttl, order.deliver_pdf_name)
-                or f"/api/v3/orders/{order.order_no}/pdf"
-            )
+            # 4.0.7：给小程序的是本站接口路径，小程序先 downloadFile（带登录）再 openDocument。
+            # 之前给 COS 签名地址，小程序对非 /api/ 地址不下载，
+            # 直接把远程地址交给 openDocument，打不开；
+            # 签名地址 300 秒也会过期。
+            pdf = f"/api/v3/orders/{order.order_no}/pdf"
         return JSONResponse(order_view(order, pdf_url=pdf), headers=NO_STORE)
 
     @app.get("/api/v3/orders/{order_no}/pdf")

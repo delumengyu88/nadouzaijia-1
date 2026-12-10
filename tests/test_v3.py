@@ -2109,3 +2109,47 @@ def test_pay_channel_follows_client_os_defaults(env, gateway):
     )
     assert need_code.status_code == 422, need_code.text
     assert need_code.json()["code"] == "code_required"
+
+
+def test_user_order_detail_pdf_url_is_own_api_path_and_pdf_is_owner_only(env):
+    """4.0.7: mini program gets /api/v3/orders/{no}/pdf (downloadFile + openDocument),
+    not a signed storage URL."""
+    owner, owner_headers = env.user("openid-pdf-owner")
+    _other, other_headers = env.user("openid-pdf-other")
+    now = env.clock.now
+    key = "deliver/PDFTEST/20261210122123.pdf"
+    body = b"%PDF-1.4 deliverable test\n%%EOF\n"
+    env.store.put(key, body, "application/pdf")
+    env.session.add(
+        V3Order(
+            order_no="PDFTEST",
+            user_id=owner.id,
+            kind="source",
+            status="done",
+            channel="beans",
+            beans=10,
+            amount_fen=0,
+            items=[{"program_name": "小当家"}],
+            created_at=now,
+            updated_at=now,
+            completed_at=now,
+            deliver_link="https://pan.baidu.com/s/test",
+            deliver_code="ab12",
+            deliver_pdf_key=key,
+            deliver_pdf_name="报告.pdf",
+            deliver_pdf_size=len(body),
+        )
+    )
+    env.session.commit()
+
+    detail = env.client.get("/api/v3/orders/PDFTEST", headers=owner_headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["deliverable"]["pdf_url"] == "/api/v3/orders/PDFTEST/pdf"
+
+    pdf = env.client.get("/api/v3/orders/PDFTEST/pdf", headers=owner_headers)
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content == body
+
+    assert env.client.get("/api/v3/orders/PDFTEST/pdf", headers=other_headers).status_code == 404
+    assert env.client.get("/api/v3/orders/PDFTEST/pdf").status_code == 401
