@@ -26,7 +26,7 @@
           <text class="hf-foot file-ellipsis">{{deliverable.link}}</text>
           <text class="hf-foot file-line" wx:if="{{deliverable.code}}">提取码 {{deliverable.code}}</text>
         </view>
-        <view class="file-act" data-text="{{deliverable.copyText}}" bindtap="copy"><xl-button size="small" soft="{{true}}" type="secondary" label="复制" /></view>
+        <view class="file-act" data-text="{{deliverable.copyText}}" bindtap="copy"><xl-button size="small" soft="{{true}}" type="secondary" fit="{{true}}" label="复制" /></view>
       </view>
       <view class="file" wx:if="{{deliverable.pdf_name || deliverable.pdf_url}}">
         <view class="fic vip">PDF</view>
@@ -34,7 +34,7 @@
           <text class="hf-sm file-ellipsis">{{deliverable.pdf_name || '报告.pdf'}}</text>
           <text class="hf-foot file-ellipsis" wx:if="{{deliverable.meta}}">{{deliverable.meta}}</text>
         </view>
-        <view class="file-act" wx:if="{{deliverable.pdf_url}}"><xl-button size="small" soft="{{true}}" type="secondary" label="下载" bind:tap="pdf" /></view>
+        <view class="file-act" wx:if="{{deliverable.pdf_url}}"><xl-button size="small" soft="{{true}}" type="secondary" fit="{{true}}" label="下载" bind:tap="pdf" /></view>
       </view>
     </view>
     <view class="hf-lcard" wx:if="{{infos.length}}">
