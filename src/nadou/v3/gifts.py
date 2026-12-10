@@ -145,7 +145,7 @@ class Gifts:
         sender = self.session.get(User, g.sender_id)
         recipient = self.session.get(User, g.recipient_id)
         mine = g.recipient_id is not None and g.recipient_id == self.user.id
-        # 先领先得的红包不把领取人的完整 ID 给发送人；只有本人、或 4.0.8 之前按 ID 指定且还没领的才给
+        # 先领先得的红包不把领取人的完整 ID 给发送人；只有本人、或按 ID 指定且还没领的旧红包才给
         to_uid = None
         if recipient and (mine or g.status == "pending"):
             to_uid = format_uid(recipient.public_no)
