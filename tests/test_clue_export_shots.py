@@ -8,7 +8,7 @@ from PIL import Image
 from sqlalchemy import select
 
 from nadou.v3 import clue_shots
-from nadou.v3.clue_shots import FAILED, NO_SHOT, OVER_LIMIT, ShotSource, fetch_thumbs, thumbnail
+from nadou.v3.clue_shots import FAILED, NO_SHOT, ShotSource, fetch_thumbs, thumbnail
 from nadou.v3.models import Listing
 from tests.test_v3 import _beans, _ingest, _search, env, v3_env  # noqa: F401,F811
 
@@ -61,7 +61,8 @@ def test_fetch_thumbs_never_raises_and_notes_each_failure():
     assert out["nokey"].note == NO_SHOT
 
 
-def test_fetch_thumbs_caps_image_count():
+def test_fetch_thumbs_has_no_image_count_cap():
+    # 4.0.7：去掉「截图过多未嵌入」上限；每个节目只取 1 张，由导出端挑选。
     calls = []
 
     def fetch(s):
@@ -69,10 +70,9 @@ def test_fetch_thumbs_caps_image_count():
         return _jpeg(64, 36)
 
     sources = [ShotSource(str(i), "k", None) for i in range(5)]
-    out = fetch_thumbs(sources, fetch, max_images=3)
-    assert len(calls) == 3
-    assert [out[str(i)].note for i in range(3, 5)] == [OVER_LIMIT, OVER_LIMIT]
-
+    out = fetch_thumbs(sources, fetch)
+    assert len(calls) == 5
+    assert all(out[str(i)].data for i in range(5))
 
 def _export_sheet(env, headers, **params):  # noqa: F811
     r = env.client.get("/api/v3/clues/export", params=params, headers=headers)
@@ -100,7 +100,8 @@ def test_clue_export_embeds_thumbnails_and_survives_bad_images(env, monkeypatch)
     ws, blob = _export_sheet(env, headers)
     assert ws["G2"].value == "截图"
     data_rows = ws.max_row - 2
-    assert data_rows >= 2 and len(ws._images) == data_rows
+    programs = {ws.cell(r, 1).value for r in range(3, ws.max_row + 1)}
+    assert data_rows >= 2 and len(ws._images) == len(programs)
     assert all(ws.cell(r, 7).value in (None, "") for r in range(3, ws.max_row + 1))
     assert ws.row_dimensions[3].height and ws.row_dimensions[3].height > 90
     assert len(blob) < 30_000 * data_rows + 20_000
@@ -120,9 +121,9 @@ def test_clue_export_embeds_thumbnails_and_survives_bad_images(env, monkeypatch)
     monkeypatch.setattr(env.store, "get", flaky)
     ws, _ = _export_sheet(env, headers)
     notes = {ws.cell(r, 3).value: ws.cell(r, 7).value for r in range(3, ws.max_row + 1)}
-    assert notes[missing.platform_name] == NO_SHOT
-    assert notes[broken.platform_name] == FAILED
-    assert len(ws._images) == data_rows - 2
+    # 4.0.7：每个节目 1 张；缺图或取图失败时该节目第一行留空，不写提示语。
+    assert all(v in (None, "") for v in notes.values())
+    assert len(ws._images) <= len(programs)
 
 
 def test_safe_filename_part_strips_illegal_characters():
@@ -145,3 +146,78 @@ def test_single_program_export_file_name_is_cleaned(env):  # noqa: F811
     )
     assert r.status_code == 200
     assert quote("飞刀帮-20261121-1200-线索记录表.xlsx") in r.headers["content-disposition"]
+
+
+def _anchor_rows(ws) -> list[int]:
+    return sorted(img.anchor._from.row + 1 for img in ws._images)
+
+
+def _first_rows(ws, header_row: int = 2) -> dict[str, int]:
+    first: dict[str, int] = {}
+    for r in range(header_row + 1, ws.max_row + 1):
+        first.setdefault(ws.cell(r, 1).value, r)
+    return first
+
+
+def test_latest_shot_per_program_picks_newest_detection():
+    from datetime import datetime
+    from types import SimpleNamespace
+    from zoneinfo import ZoneInfo
+
+    from nadou.v3.files import latest_shot_per_program
+
+    bj = ZoneInfo("Asia/Shanghai")
+    listed = {
+        "a1": SimpleNamespace(
+            shot_key="k1",
+            source_frame_key=None,
+            last_seen_on=datetime(2026, 12, 1, tzinfo=bj),
+            first_seen_on=None,
+        ),
+        "a2": SimpleNamespace(
+            shot_key="k2",
+            source_frame_key=None,
+            last_seen_on=datetime(2026, 12, 5, tzinfo=bj),
+            first_seen_on=None,
+        ),
+        "a3": SimpleNamespace(
+            shot_key=None,
+            source_frame_key=None,
+            last_seen_on=datetime(2026, 12, 9, tzinfo=bj),
+            first_seen_on=None,
+        ),
+        "b1": SimpleNamespace(
+            shot_key=None,
+            source_frame_key="f1",
+            last_seen_on=None,
+            first_seen_on=datetime(2026, 11, 1, tzinfo=bj),
+        ),
+    }
+    items = [
+        {"program_name": "A", "listing_id": "a1"},
+        {"program_name": "A", "listing_id": "a2"},
+        {"program_name": "A", "listing_id": "a3"},
+        {"program_name": "B", "listing_id": "b1"},
+    ]
+    # a3 最新但没有截图，取 a2
+    assert latest_shot_per_program(items, listed) == {"A": "a2", "B": "b1"}
+
+
+def test_clue_report_one_image_on_first_row_of_each_program():
+    from nadou.v3.clue_shots import Thumb
+    from nadou.v3.files import clue_report
+
+    items = []
+    thumbs = {}
+    for p in range(3):
+        for j in range(3):
+            lid = f"p{p}-{j}"
+            row = {"program_name": f"节目{p}", "listing_id": lid, "platform_name": f"平台{j}"}
+            items.append(row)
+        thumbs[f"p{p}-2"] = Thumb(_jpeg(240, 135), 240, 135)
+    blob = clue_report(items, thumbs, None)
+    ws = load_workbook(io.BytesIO(blob)).active
+    first = _first_rows(ws, header_row=1)
+    assert len(ws._images) == 3
+    assert _anchor_rows(ws) == sorted(first.values())
+    assert all(ws.cell(r, 7).value in (None, "") for r in range(3, ws.max_row + 1))

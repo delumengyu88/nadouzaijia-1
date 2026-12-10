@@ -732,10 +732,11 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             if ids
             else {}
         )
+        # 4.0.7：每个节目只嵌 1 张截图，取该节目检测日期（最近上架）最新、且有截图的那条命中。
+        chosen = files.latest_shot_per_program(items, listed)
         sources = [
             clue_shots.ShotSource(lid, listed[lid].shot_key, listed[lid].source_frame_key)
-            for lid in ids
-            if lid in listed
+            for lid in chosen.values()
         ]
         store = storage()
 

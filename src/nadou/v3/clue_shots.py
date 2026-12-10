@@ -25,11 +25,9 @@ THUMB_MAX_HEIGHT = 180
 JPEG_QUALITY = 70
 WORKERS = 8
 DEADLINE_SECONDS = 25.0
-MAX_IMAGES = 300
 
 NO_SHOT = "无截图"
 FAILED = "截图获取失败"
-OVER_LIMIT = "截图过多未嵌入"
 
 
 @dataclass(frozen=True)
@@ -73,7 +71,6 @@ def fetch_thumbs(
     *,
     workers: int = WORKERS,
     deadline: float = DEADLINE_SECONDS,
-    max_images: int = MAX_IMAGES,
 ) -> dict[str, Thumb]:
     """listing_id -> Thumb. Never raises; failures become a note on the row."""
     out: dict[str, Thumb] = {}
@@ -85,8 +82,6 @@ def fetch_thumbs(
         seen.add(s.listing_id)
         if not s.has_shot:
             out[s.listing_id] = Thumb(note=NO_SHOT)
-        elif len(wanted) >= max_images:
-            out[s.listing_id] = Thumb(note=OVER_LIMIT)
         else:
             wanted.append(s)
     if not wanted:
