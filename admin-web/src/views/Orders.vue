@@ -24,6 +24,10 @@
         <t-date-range-picker v-model="f.days" clearable :placeholder="['下单开始日', '下单结束日']" style="width: 280px" />
         <t-button theme="primary" @click="search">查询</t-button>
         <t-button variant="outline" @click="reset">重置</t-button>
+        <!-- 4.0.9：「全部」「获取来源」「委托取证」可打开「含未付款」，默认关（不含待支付、已关闭的来源/取证单）。 -->
+        <label v-if="UNPAID_SWITCH_KINDS.includes(kind)" class="unpaid-switch">
+          <t-switch v-model="includeUnpaid" size="small" @change="search" />含未付款
+        </label>
         <t-tag v-if="kind === 'evidence' && overdue" theme="danger" variant="light" class="clickable" @click="onlyLate = !onlyLate">
           {{ overdue }} 单已超时 / 快超时{{ onlyLate ? '（只看这些）' : '' }}
         </t-tag>
@@ -44,6 +48,7 @@
         :empty="'没有符合条件的订单'"
       >
         <template #order_no="{ row }"><order-no :no="row.order_no" /></template>
+        <template #kind="{ row }"><t-tag variant="light" size="small" :theme="KIND_THEME[row.kind] || 'default'">{{ KIND[row.kind] || row.kind }}</t-tag></template>
         <template #user="{ row }">
           <cell-text :text="userLabel({ display_name: row.display_name, id: row.user_id })" cls="cell-link" @click="openUser(row.user_id)" />
           <template v-if="row.kind === 'evidence' || row.kind === 'source'">
@@ -100,8 +105,11 @@ import OrderDrawer from '../components/OrderDrawer.vue';
 import UploadDialog from '../components/UploadDialog.vue';
 import UserDrawer from '../components/UserDrawer.vue';
 
-const KINDS = ['evidence', 'source', 'unlock', 'recharge'];
+const KINDS = ['all', 'evidence', 'source', 'unlock', 'recharge'];
+const UNPAID_SWITCH_KINDS = ['all', 'evidence', 'source'];
+const KIND_THEME = { evidence: 'warning', source: 'primary', unlock: 'success', recharge: 'default' };
 const NOTE = {
+  all: '四类订单合在一起，按下单时间从新到旧排列。默认不含未付款、已关闭的获取来源和委托取证单，打开「含未付款」可一起看。',
   evidence: '接单后上传网盘链接和 PDF 才能完成；取证失败时点「取证失败并退款」，扣失败扣款（默认 ¥200），其余原路退回。',
   source: '接单后上传网盘链接和 PDF 才能完成；获取来源不退款。',
   unlock: '用户解锁节目的记录（先扣会员查看次数，没有次数再扣灵石），即时生效，无需处理。',
@@ -109,7 +117,7 @@ const NOTE = {
 };
 const admin = computed(() => isAdmin());
 const route = useRoute();
-const kind = ref(KINDS.includes(route.query.kind) ? route.query.kind : 'evidence');
+const kind = ref(KINDS.includes(route.query.kind) ? route.query.kind : 'all');
 const f = reactive({ q: '', status: '', channel: '', days: [] });
 const page = ref(1);
 const size = ref(20);
@@ -120,25 +128,36 @@ const open = ref({});
 const late = ref({});
 const overdue = ref(0);
 const onlyLate = ref(false);
+const includeUnpaid = ref(false);
 const drawer = ref(false);
 const uploading = ref(false);
 const current = ref('');
 const userOpen = ref(false);
 const userId = ref('');
 
-const statusOptions = computed(() => KIND_STATUSES[kind.value].map((s) => ({ value: s, label: STATUS[s] })));
-const channelOptions = computed(() => KIND_CHANNELS[kind.value].map((c) => ({ value: c, label: CHANNEL[c] })));
+const statusOptions = computed(() => {
+  const k = kind.value;
+  const list = k === 'all' ? [...new Set(Object.values(KIND_STATUSES).flat())] : KIND_STATUSES[k];
+  return list.map((s) => ({ value: s, label: STATUS[s] }));
+});
+const channelOptions = computed(() => {
+  const k = kind.value;
+  const list = k === 'all' ? [...new Set(Object.values(KIND_CHANNELS).flat())] : KIND_CHANNELS[k];
+  return list.map((c) => ({ value: c, label: CHANNEL[c] }));
+});
 const shownRows = computed(() => (onlyLate.value ? rows.value.filter((r) => late.value[r.order_no]) : rows.value));
 
 const columns = computed(() => {
   const k = kind.value;
+  const all = k === 'all';
   const service = k === 'evidence' || k === 'source';
   // 操作列宽按这一页可能出现的按钮组合算：取证/来源最宽是「上传交付物 + 更多」，充值管理员有「查询退款 + 更多」。
   const ops = service ? [['上传交付物', MORE], ['完成交付', MORE]] : k === 'recharge' ? [['查询退款', MORE], ['详情', MORE]] : [['详情']];
   const cols = [
     C.orderNo(),
-    C.text('user', service ? '用户 · 联系方式' : '用户', W.user),
-    C.text('content', service ? '节目 · 平台' : k === 'recharge' ? '商品' : '节目', 184),
+    ...(all ? [C.text('kind', '类型', 96)] : []),
+    C.text('user', service || all ? '用户 · 联系方式' : '用户', W.user),
+    C.text('content', service ? '节目 · 平台' : k === 'recharge' ? '商品' : all ? '节目 · 商品' : '节目', 184),
     C.money('paid', k === 'unlock' ? '消耗' : '实付'),
     C.time2('created_at', '下单时间'),
     C.status('status', '状态', k === 'evidence' ? 104 : W.status),
@@ -258,7 +277,10 @@ function afterChange() { load(); if (drawer.value) { const n = current.value; cu
 
 function filters() {
   const [from, to] = f.days || [];
-  return { kind: kind.value, status: f.status, channel: f.channel, q: f.q.trim(), day_from: from, day_to: to };
+  const base = { kind: kind.value, status: f.status, channel: f.channel, q: f.q.trim(), day_from: from, day_to: to };
+  // 只在「全部 / 获取来源 / 委托取证」带上开关；其余标签的请求与 4.0.8 完全一样。
+  if (UNPAID_SWITCH_KINDS.includes(kind.value) && includeUnpaid.value) base.include_unpaid = true;
+  return base;
 }
 async function load() {
   loading.value = true;
@@ -304,6 +326,7 @@ onMounted(async () => {
 <style scoped>
 .badge { margin-left: 6px; display: inline-block; min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; border-radius: 9px; background: var(--td-error-color); color: #fff; font-size: 12px; text-align: center; box-sizing: border-box; }
 .pager { margin-top: 16px; }
+.unpaid-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
 .danger { color: var(--td-error-color); }
 .clickable { cursor: pointer; }
 :deep(.t-tabs__nav-item) { font-size: 14px; }

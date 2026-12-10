@@ -639,10 +639,25 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
 
     # ------------------------------------------------------------ orders
 
-    def order_query(kind, status, q, channel=None, created_from=None, created_to=None):
-        query = select(V3Order).where(V3Order.kind == kind)
-        if kind in ("source", "evidence"):
-            query = query.where(V3Order.status.not_in(("unpaid", "closed")))
+    def order_query(
+        kind, status, q, channel=None, created_from=None, created_to=None, include_unpaid=False
+    ):
+        # 4.0.9：「全部」（kind=all）合并四类订单。未付款 / 已关闭的获取来源、委托取证单默认不显示，
+        # 开关打开（include_unpaid）才显示；解锁、灵石/会员照旧。
+        # 「全部」也遵守这个开关。
+        if kind == "all":
+            query = select(V3Order)
+            if not include_unpaid:
+                query = query.where(
+                    or_(
+                        V3Order.kind.not_in(("source", "evidence")),
+                        V3Order.status.not_in(("unpaid", "closed")),
+                    )
+                )
+        else:
+            query = select(V3Order).where(V3Order.kind == kind)
+            if kind in ("source", "evidence") and not include_unpaid:
+                query = query.where(V3Order.status.not_in(("unpaid", "closed")))
         if status:
             query = query.where(V3Order.status == status)
         if channel:
@@ -682,22 +697,27 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
 
     @app.get(f"{PREFIX}/orders")
     def orders(
-        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge)$"),
+        kind: str = Query(..., pattern="^(all|evidence|source|unlock|recharge)$"),
         status: str | None = None,
         q: str | None = None,
         channel: str | None = Query(None, pattern="^(beans|jsapi|xpay)$"),
         day_from: str | None = None,
         day_to: str | None = None,
+        include_unpaid: bool = False,
         limit: int = Query(50, ge=1, le=200),
         offset: int = Query(0, ge=0),
         account=Depends(staff),
         session: Session = Depends(get_session, scope="function"),
     ):
         opened, closed = shanghai_days(day_from, day_to)
-        query = order_query(kind, status, q, channel, opened, closed)
+        query = order_query(kind, status, q, channel, opened, closed, include_unpaid)
         total = session.scalar(select(func.count()).select_from(query.subquery()))
         rows = list(
-            session.scalars(query.order_by(V3Order.created_at.desc()).limit(limit).offset(offset))
+            session.scalars(
+                query.order_by(V3Order.created_at.desc(), V3Order.order_no.desc())
+                .limit(limit)
+                .offset(offset)
+            )
         )
         users = order_users(session, rows)
         return {
@@ -719,12 +739,13 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     @app.get(f"{PREFIX}/orders/export")
     def export_orders(
         request: Request,
-        kind: str = Query(..., pattern="^(evidence|source|unlock|recharge)$"),
+        kind: str = Query(..., pattern="^(all|evidence|source|unlock|recharge)$"),
         status: str | None = None,
         q: str | None = None,
         channel: str | None = Query(None, pattern="^(beans|jsapi|xpay)$"),
         day_from: str | None = None,
         day_to: str | None = None,
+        include_unpaid: bool = False,
         account=Depends(admin),
         session: Session = Depends(get_session, scope="function"),
     ):
@@ -747,10 +768,10 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             "退款时间",
             "微信交易号",
         ]
-        if kind in ("evidence", "source"):
+        if kind in ("all", "evidence", "source"):
             headers.extend(["联系手机", "微信", "备注"])
         w.writerow(headers)
-        query = order_query(kind, status, q, channel, opened, closed)
+        query = order_query(kind, status, q, channel, opened, closed, include_unpaid)
         rows = list(session.scalars(query.order_by(V3Order.created_at)))
         users = order_users(session, rows)
         for o in rows:
@@ -774,7 +795,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                 (iso(o.refunded_at) or ""),
                 o.wx_transaction_id or "",
             ]
-            if kind in ("evidence", "source"):
+            if kind in ("all", "evidence", "source"):
                 row.extend([o.contact_phone or "", o.contact_wechat or "", o.contact_note or ""])
             w.writerow(row)
         name = f"orders-{kind}-{clock().strftime('%Y%m%d%H%M')}.csv"
