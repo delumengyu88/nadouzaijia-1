@@ -45,10 +45,17 @@ def sender_name(user: User | None) -> str:
 
 
 def receiver_name(user: User | None) -> str | None:
-    """红包记录里显示「谁领的」：昵称，没有昵称就用 SENH ID。没人领时为空。"""
+    """发红包的人看到的领取人：昵称打码（林**）；没有昵称用打码的 SENH ID（SENH***02）。
+
+    后台（staff_page）照常显示完整昵称和 ID，不走这里。
+    """
     if user is None:
         return None
-    return (user.display_name or "").strip() or format_uid(user.public_no) or "微信用户"
+    text = (user.display_name or "").strip()
+    if text:
+        return text[0] + "**"
+    uid = format_uid(user.public_no)
+    return uid[:4] + "***" + uid[-2:] if uid else "微信用户"
 
 
 def take(session: Session, gift_id: str, user_id: str, now: datetime) -> bool:
@@ -137,8 +144,11 @@ class Gifts:
     def _view(self, g: Gift, *, viewer_is_sender: bool) -> dict:
         sender = self.session.get(User, g.sender_id)
         recipient = self.session.get(User, g.recipient_id)
-        to_uid = format_uid(recipient.public_no) if recipient else None
         mine = g.recipient_id is not None and g.recipient_id == self.user.id
+        # 先领先得的红包不把领取人的完整 ID 给发送人；只有本人、或 4.0.8 之前按 ID 指定且还没领的才给
+        to_uid = None
+        if recipient and (mine or g.status == "pending"):
+            to_uid = format_uid(recipient.public_no)
         body = {
             "id": g.id,
             "beans": g.beans,

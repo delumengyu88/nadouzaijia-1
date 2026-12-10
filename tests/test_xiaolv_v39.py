@@ -573,7 +573,7 @@ def test_open_gift_first_click_wins_and_sender_cannot_claim(env):  # noqa: F811
     assert peek["for_me"] is False and peek["open"] is True and peek["from_name"] == "鹿鸣"
     ok = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=h1)
     assert ok.status_code == 200 and ok.json()["balance"] == 2
-    assert ok.json()["gift"]["to_name"] == "林小满" and ok.json()["gift"]["for_me"] is True
+    assert ok.json()["gift"]["to_name"] == "林**" and ok.json()["gift"]["for_me"] is True
     twice = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=h1)
     assert twice.status_code == 200 and twice.json()["replayed"] is True
     taken = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=h2)
@@ -587,7 +587,8 @@ def test_open_gift_first_click_wins_and_sender_cannot_claim(env):  # noqa: F811
     assert kinds == {(sender.id, "gift_send", -2), (first.id, "gift", 2)}
     sent = env.client.get("/api/v3/gifts?box=sent", headers=hs).json()
     got = env.client.get("/api/v3/gifts?box=received", headers=h1).json()
-    assert sent["total"] == 1 and sent["items"][0]["to_name"] == "林小满"
+    assert sent["total"] == 1 and sent["items"][0]["to_name"] == "林**"
+    assert sent["items"][0]["to_uid"] is None
     assert got["items"][0]["status"] == "claimed"
     assert env.client.get("/api/v3/gifts?box=received", headers=h2).json()["total"] == 0
     staff = env.client.get("/api/v1/admin/v3/gifts", headers=env.support).json()
@@ -1130,3 +1131,12 @@ def test_history_shows_later_platforms_and_a_paid_topup_opens_them(env):  # noqa
     assert after["new_count"] == 0
     opened_new = next(row for row in after["listings"] if row["listing_id"] == extra.id)
     assert opened_new["unlocked"] is True and opened_new["platform_name"] == "新增平台"
+
+
+def test_claimer_name_is_masked_for_the_sender(env):  # noqa: F811
+    from nadou.models import User
+    from nadou.v3.gifts import receiver_name
+
+    assert receiver_name(None) is None
+    assert receiver_name(User(id="x", display_name="林小满", public_no=2)) == "林**"
+    assert receiver_name(User(id="x", display_name=" ", public_no=2)) == "SENH***02"

@@ -623,7 +623,7 @@ var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
   if (home.indexOf(word) === -1) fail('home missing ' + word)
 })
 var login = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8')
-if (login.indexOf('微信一键登录') === -1 || login.indexOf('用户协议') === -1) fail('login copy')
+if (login.indexOf('微信一键登录') === -1 || login.indexOf('飞刀帮用户服务协议') === -1) fail('login copy')
 var shop = fs.readFileSync(path.join(root, 'pages/shop/body.wxml'), 'utf8')
 if (shop.indexOf('立即支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
 if (shop.indexOf('paybar') !== -1 || shop.indexOf('class="tier"') !== -1) fail('shop must not keep the floating pay bar or the old tier class')
@@ -842,13 +842,13 @@ if (!/<xl-button[^>]*wx:if="\{\{shareAgain\}\}"[^>]*openType="share"/.test(claim
   if (body.indexOf('飞刀帮') === -1) fail(rel + ' must show 飞刀帮')
 })
 var docsJs = require(path.join(root, 'utils/docs.js'))
-if (docsJs.UPDATED !== '2026-12-09') fail('docs UPDATED must be 2026-12-09')
+if (docsJs.UPDATED !== '2026-12-10') fail('docs UPDATED must be 2026-12-10')
 var listingWxml = fs.readFileSync(path.join(root, 'pages/listing/index.wxml'), 'utf8')
 var listingJs = fs.readFileSync(path.join(root, 'pages/listing/index.js'), 'utf8')
 if (listingWxml.indexOf('我已阅读并同意') !== -1 || listingJs.indexOf('请先阅读并同意协议') !== -1 || /\bagreed\b/.test(listingJs)) {
   fail('listing page must not keep the agree checkbox or the agreed gate')
 }
-if (listingWxml.indexOf('支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text>') === -1) {
+if (listingWxml.indexOf('支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text>') === -1) {
   fail('listing page must show the pay-means-agree line under the 委托 button')
 }
 var platRows406 = resultPage.slice(resultPage.indexOf('<template name="platRows">'), resultPage.indexOf('</template>'))
