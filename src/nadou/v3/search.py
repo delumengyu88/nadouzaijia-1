@@ -166,6 +166,35 @@ def masked_platform_name(platform_name: str | None, platform_type: str | None) -
     return ("█" * at) + name[at:]
 
 
+APP_REVEAL_LIMIT = 3
+
+
+def reveal_locked_app(rows: list[Listing], listings: list[dict]) -> None:
+    """未解锁节目里的 APP 平台：按列表显示顺序，前 3 个 APP 下发真名，第 4 个起整段遮盖。
+
+    - 只看在架、类型为 APP 的行；顺序就是 ``listings`` 的顺序（接口排序：类型、最近上架倒序、id）。
+    - 已经明文的行（免费平台、已解锁）照旧，但计入前 3 个。
+    - 前 3 个里未解锁的 APP：``platform_label`` 改成真名，``unlocked`` 仍为 false（截图仍是模糊图，
+      计数不变）。
+    - 第 4 个起未解锁的 APP：``platform_label`` 用「不含运营商词」的整段遮盖（XXXX APP），
+      真名不下发。
+    """
+    by_id = {row.id: row for row in rows}
+    seen = 0
+    for item in listings:
+        row = by_id.get(item.get("listing_id"))
+        if row is None or row.status != "published" or row.platform_type != "APP":
+            continue
+        seen += 1
+        if item.get("unlocked"):
+            continue
+        if seen <= APP_REVEAL_LIMIT:
+            item["platform_label"] = row.platform_name
+        else:
+            item["platform_label"] = masked_label("APP")
+
+
+
 def locked_label(data: dict, listing: Listing) -> str:
     """Masked name only. Callers must not add platform_name to a locked row."""
     del data
@@ -484,6 +513,7 @@ class Searcher:
                     {**locked_listing(row, self.images, self.now, self.data), "unlocked": False}
                 )
                 locked += 1
+        reveal_locked_app(rows, listings)
         title = display_title(name, rows, query)
         return {
             "program_name": title,

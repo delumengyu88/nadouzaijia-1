@@ -132,6 +132,8 @@ function lockedVisible(listing) {
     return rest
   }
   if (label.indexOf('XXXX') < 0 && label) {
+    // 4.0.7：未解锁节目里前 3 个 APP 后端下发真名，这一行旁边已有 APP 标签，不再追加「 APP」。
+    if (type === 'APP') return label
     if (type && label.indexOf(type) < 0) return label + ' ' + type
     return label
   }

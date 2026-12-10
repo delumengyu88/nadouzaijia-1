@@ -326,10 +326,17 @@ def test_locked_results_carry_only_type_and_no_real_names(env):
     assert program["unlocked"] is False and program["match"] == "exact"
     raw = json.dumps(program, ensure_ascii=False)
     # 3.9: the carrier word (移动 / 电信 / 联通) stays visible on purpose; nothing else does.
-    for word in ("广东", "北京", "歌华", "腾讯", "奇异果", "四川", "专网", "公网"):
+    # 4.0.7: 未解锁节目里按显示顺序前 3 个 APP 下发真名（样本里只有 1 个 APP：腾讯视频APP）。
+    app_rows = [row for row in program["listings"] if row["platform_type"] == "APP"]
+    revealed = {id(row) for row in app_rows[:3]}
+    for word in ("广东", "北京", "歌华", "奇异果", "四川", "专网", "公网"):
         assert word not in raw
     for row in program["listings"]:
         assert set(row) == LOCKED_KEYS | {"unlocked", "is_new"} and row["unlocked"] is False
+        if id(row) in revealed:
+            assert "腾讯" in row["platform_label"] and "XXXX" not in row["platform_label"]
+            continue
+        assert "腾讯" not in json.dumps(row, ensure_ascii=False)
         assert row["platform_label"].startswith(("XXXX", "██"))
         assert "period" not in row
     assert body["results"][1]["hit"] is False
