@@ -27,7 +27,7 @@
       <xl-button wx:else fill="{{true}}" label="{{'委托 ' + evidencePrice}}" bind:tap="payEvidence" />
       <view class="pay-agree">支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
     </service-card>
-    <service-card type="source" title="获取来源" price="{{unitPrice}}" rule="{{'视频提供方来源。微信支付，第 2 条起每条。' + sourceRule}}">
+    <service-card type="source" title="获取来源" price="{{unitPrice}}" rule="查明视频由谁提供，维权直达源头｜同平台第 2 条起半价">
       <view class="sib" wx:for="{{siblings}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="pickSibling">
         <view class="tick {{item.on ? 'on' : ''}}"></view>
         <text class="hf-copy">{{item.title}}</text>
