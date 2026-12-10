@@ -851,6 +851,10 @@ if (listingWxml.indexOf('我已阅读并同意') !== -1 || listingJs.indexOf('�
 if (listingWxml.indexOf('支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text>') === -1) {
   fail('listing page must show the pay-means-agree line under the 委托 button')
 }
+// 4.0.9：线索详情的两个主按钮固定文字，不显示金额；点击逻辑不变。
+if (listingWxml.indexOf('label="确认取证" bind:tap="payEvidence"') === -1) fail('evidence button must say 确认取证')
+if (listingWxml.indexOf('label="确认获取" bind:tap="paySource"') === -1) fail('source button must say 确认获取')
+if (listingWxml.indexOf("'委托 ' + evidencePrice") !== -1 || listingWxml.indexOf('label="获取"') !== -1) fail('old listing button texts must be gone')
 var platRows406 = resultPage.slice(resultPage.indexOf('<template name="platRows">'), resultPage.indexOf('</template>'))
 if ((platRows406.match(/<xl-tag wx:if="\{\{item\.isApp\}\}" class="app-tag" size="sm" label="APP" \/>/g) || []).length !== 2) {
   fail('result rows must show the APP tag after the name on both unlocked and locked rows')
@@ -872,7 +876,7 @@ if (/value="\{\{\s*state === 'editing' \? ''/.test(fieldWxml406) || fieldWxml406
 }
 
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
-if (readme.indexOf('4.0.8') === -1) fail('miniprogram readme must say 4.0.8')
+if (readme.indexOf('4.0.9') === -1) fail('miniprogram readme must say 4.0.9')
 
 if (failed) process.exit(1)
 console.log('miniprogram check ok')

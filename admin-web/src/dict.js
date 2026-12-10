@@ -1,5 +1,5 @@
 // One dictionary for every code value the backend returns. Nothing raw reaches the screen.
-export const KIND = { evidence: '委托取证', source: '获取来源', unlock: '解锁', recharge: '灵石 / 会员' };
+export const KIND = { all: '全部', evidence: '委托取证', source: '获取来源', unlock: '解锁', recharge: '灵石 / 会员' };
 export const CHANNEL = { beans: '扣灵石', member: '会员次数', jsapi: '微信支付', xpay: '虚拟支付' };
 export const ROLE = { admin: '管理员', support: '客服' };
 export const STATUS = {

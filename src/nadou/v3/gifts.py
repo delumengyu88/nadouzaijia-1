@@ -143,7 +143,8 @@ class Gifts:
 
     def _view(self, g: Gift, *, viewer_is_sender: bool) -> dict:
         sender = self.session.get(User, g.sender_id)
-        recipient = self.session.get(User, g.recipient_id)
+        # 先领先得的红包还没人领时 recipient_id 为空，不去查（否则 SQLAlchemy 会对空主键发警告）。
+        recipient = self.session.get(User, g.recipient_id) if g.recipient_id else None
         mine = g.recipient_id is not None and g.recipient_id == self.user.id
         # 先领先得的红包不把领取人的完整 ID 给发送人；只有本人、或按 ID 指定且还没领的旧红包才给
         to_uid = None
@@ -357,7 +358,7 @@ def staff_page(
     items = []
     for g in rows:
         s = session.get(User, g.sender_id)
-        r = session.get(User, g.recipient_id)
+        r = session.get(User, g.recipient_id) if g.recipient_id else None
         items.append(
             {
                 "id": g.id,

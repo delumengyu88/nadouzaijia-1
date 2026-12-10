@@ -24,7 +24,7 @@
         <tier-option wx:for="{{tiers}}" wx:key="id" layout="inline" name="{{item.name}}" price="{{item.price}}" state="{{item.on ? 'selected' : 'default'}}" data-id="{{item.id}}" bind:tap="pickTier" />
       </view>
       <xl-button wx:if="{{evidenceOrder}}" type="outline" fill="{{true}}" label="查看进度" bind:tap="payEvidence" />
-      <xl-button wx:else fill="{{true}}" label="{{'委托 ' + evidencePrice}}" bind:tap="payEvidence" />
+      <xl-button wx:else fill="{{true}}" label="确认取证" bind:tap="payEvidence" />
       <view class="pay-agree">支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
     </service-card>
     <service-card type="source" title="获取来源" price="{{unitPrice}}" rule="查明视频由谁提供，维权直达源头｜同平台第 2 条起半价">
@@ -34,7 +34,7 @@
         <text class="hf-foot hf-g">一起买</text>
       </view>
       <xl-button wx:if="{{sourceOrder}}" type="outline" fill="{{true}}" label="查看订单" bind:tap="paySource" />
-      <xl-button wx:else fill="{{true}}" label="获取" bind:tap="paySource" />
+      <xl-button wx:else fill="{{true}}" label="确认获取" bind:tap="paySource" />
     </service-card>
     <view class="hf-card contact">
       <xl-field layout="row" label="联系手机号" state="{{phoneState}}" value="{{phone}}" showHelper="{{phoneState === 'error'}}" helper="{{phoneErr}}" bind:input="onPhone" bind:edit="onPhoneEdit" />
