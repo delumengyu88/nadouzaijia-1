@@ -857,7 +857,10 @@ if ((platRows406.match(/<xl-tag wx:if="\{\{item\.isApp\}\}" class="app-tag" size
   fail('result rows must show the APP tag after the name on both unlocked and locked rows')
 }
 var viewUtil406 = require(path.join(root, 'utils/view.js'))
-if (!viewUtil406.decorateListing({ listing_id: 'a', unlocked: false, platform_type: 'APP', platform_label: 'XXXX APP' }, {}).isApp) fail('locked APP row must be marked isApp')
+// 12-10：这一行显示的平台名本身就是「APP」时不加 APP 标签；显示具体 APP 平台名的行照常加。
+if (viewUtil406.decorateListing({ listing_id: 'a', unlocked: false, platform_type: 'APP', platform_label: 'XXXX APP' }, {}).isApp) fail('row whose shown name is APP must not get the APP tag')
+if (viewUtil406.decorateListing({ listing_id: 'a2', unlocked: true, platform_type: 'APP', platform_name: 'APP' }, {}).isApp) fail('unlocked row named APP must not get the APP tag')
+if (!viewUtil406.decorateListing({ listing_id: 'a3', unlocked: true, platform_type: 'APP', platform_name: '腾讯视频APP' }, {}).isApp) fail('unlocked APP platform row must be marked isApp')
 if (viewUtil406.decorateListing({ listing_id: 'b', unlocked: true, platform_type: 'IPTV', platform_name: 'x' }, {}).isApp) fail('non-APP row must not be marked isApp')
 
 // 4.0.6：线索详情「联系手机号」——输入框的 value 不能在 editing 状态下被清空
