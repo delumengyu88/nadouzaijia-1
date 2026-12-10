@@ -8,3 +8,4 @@
 .li + .li { border-top: var(--size-border-hairline) solid var(--color-border-default); }
 .ico { width: 72rpx; height: 72rpx; border-radius: var(--radius-full); background: var(--color-vip-subtle); display: flex; align-items: center; justify-content: center; flex: none; }
 .end { align-items: flex-end; gap: var(--space-1); }
+.hf-g { display: flex; flex-direction: column; gap: var(--space-1); }
