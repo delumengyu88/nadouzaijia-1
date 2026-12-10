@@ -18,4 +18,4 @@
 .file-title { display: block; white-space: nowrap; }
 .file-line { display: block; }
 .file-ellipsis { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.file-act { flex: none; }
+.file-act { flex: none; width: auto; }
