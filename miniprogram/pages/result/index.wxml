@@ -217,7 +217,7 @@
   </view>
   <view class="agree" wx:if="{{shortfall && !memberOk}}" bindtap="toggleAgree">
     <view class="tick {{agreed ? 'on' : ''}}"></view>
-    <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
+    <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
   </view>
   <view class="hf-mt3" wx:if="{{shortfall && !memberOk}}">
     <xl-button fill="{{true}}" label="{{'立即支付 ' + shortPrice + '，买 ' + shortfall + ' 灵石并解锁'}}" state="{{frozen || !agreed ? 'disabled' : 'default'}}" bind:tap="buyGem" />
@@ -235,7 +235,7 @@
   <view class="hf-mt4" wx:if="{{!shortfall}}"><xl-button fill="{{true}}" label="{{'用 ' + total + ' 灵石解锁'}}" data-with="beans" bind:tap="confirm" /></view>
   <view class="agree" wx:if="{{shortfall}}" bindtap="toggleAgree">
     <view class="tick {{agreed ? 'on' : ''}}"></view>
-    <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
+    <view>我已阅读并同意<text class="hf-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="hf-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
   </view>
   <view class="hf-mt3" wx:if="{{shortfall}}"><xl-button fill="{{true}}" label="{{'立即支付 ' + shortPrice + '，买 ' + shortfall + ' 灵石并解锁'}}" state="{{!agreed ? 'disabled' : 'default'}}" bind:tap="buyGem" /></view>
   <view class="hf-mt3"><xl-button type="outline" fill="{{true}}" label="升级会员" bind:tap="openMember" /></view>

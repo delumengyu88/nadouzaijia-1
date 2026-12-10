@@ -16,7 +16,7 @@
       <text class="tl">应付</text>
       <text class="amt">{{total}}</text>
     </view>
-    <view class="agree">支付即表示同意<text class="link" catchtap="doc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="link" catchtap="doc" data-id="member">《灵石与会员说明》</text></view>
+    <view class="agree">支付即表示同意<text class="link" catchtap="doc" data-id="user">《用户协议》</text>和<text class="link" catchtap="doc" data-id="member">《灵石与会员说明》</text></view>
     <view class="go"><xl-button fill="{{true}}" label="{{paying ? '支付中' : '立即支付'}}" state="{{paying ? 'disabled' : 'default'}}" bind:tap="confirm" /></view>
   </view>
 </bottom-sheet>

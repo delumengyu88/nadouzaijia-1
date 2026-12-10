@@ -10,7 +10,7 @@
 .slogan { margin-top: var(--space-3); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .sub { margin-top: var(--space-1); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .actions { width: 622rpx; margin-top: var(--space-7); }
-.agree { margin-top: var(--space-6); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+.agree { margin-top: var(--space-6); display: flex; justify-content: center; align-items: center; gap: var(--space-2); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .tick { width: 36rpx; height: 36rpx; border-radius: var(--radius-full); border: 3rpx solid var(--color-border-default); box-sizing: border-box; flex: none; }
 .tick.on { background: var(--color-brand-primary); border-color: var(--color-brand-primary); }
 .link { color: var(--color-brand-primary); }

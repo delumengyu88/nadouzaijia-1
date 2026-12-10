@@ -4,21 +4,18 @@
   <view class="hf-stack">
     <scroll-view class="chips" scroll-x enhanced show-scrollbar="{{false}}">
       <view class="hf-chips nowrap">
-        <block wx:for="{{sections}}" wx:key="index">
-          <xl-chip wx:if="{{item.h}}" label="{{item.h}}" state="{{into === 'sec-' + index ? 'selected' : 'default'}}" data-i="{{index}}" bind:tap="jump" />
-        </block>
+        <xl-chip wx:for="{{sections}}" wx:key="h" label="{{item.h}}" state="{{into === 'sec-' + index ? 'selected' : 'default'}}" data-i="{{index}}" bind:tap="jump" />
       </view>
     </scroll-view>
     <scroll-view class="doc-scroll" scroll-y scroll-into-view="{{into}}" scroll-with-animation>
       <view class="hf-lcard doc">
-        <text class="hf-lg doc-title">{{title}}</text>
         <text class="hf-foot">更新于 {{updated}} · 生效于 {{updated}}</text>
-        <view class="sec" wx:for="{{sections}}" wx:key="index" id="sec-{{index}}">
-          <view class="hf-row hf-gap2" wx:if="{{item.h}}">
+        <view class="sec" wx:for="{{sections}}" wx:key="h" id="sec-{{index}}">
+          <view class="hf-row hf-gap2">
             <view class="bar"></view>
             <text class="hf-sm">{{item.h}}</text>
           </view>
-          <text class="hf-copy para" wx:for="{{item.ps}}" wx:for-item="p" wx:for-index="pi" wx:key="pi">{{p}}</text>
+          <text class="hf-copy para" wx:for="{{item.ps}}" wx:for-item="p" wx:key="*this">{{p}}</text>
         </view>
       </view>
     </scroll-view>

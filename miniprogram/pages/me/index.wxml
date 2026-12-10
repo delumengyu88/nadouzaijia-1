@@ -58,11 +58,11 @@
     </view>
     <view class="logout shot-logout" wx:if="{{develop && !guest}}" bindtap="logout">退出测试身份</view>
     <view class="docs">
-      <text class="hf-link" bindtap="doc" data-id="user">飞刀帮用户服务协议</text>
+      <text class="hf-link" bindtap="doc" data-id="user">用户协议</text>
       <text class="dot"> · </text>
-      <text class="hf-link" bindtap="doc" data-id="privacy">隐私处理规则</text>
+      <text class="hf-link" bindtap="doc" data-id="privacy">隐私政策</text>
       <text class="dot"> · </text>
-      <text class="hf-link" bindtap="doc" data-id="member">灵石与会员说明</text>
+      <text class="hf-link" bindtap="doc" data-id="member">会员说明</text>
     </view>
   </view>
   <privacy-popup />
