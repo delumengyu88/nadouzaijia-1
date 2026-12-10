@@ -2,6 +2,7 @@ var api = require('../../api/v3')
 var contact = require('../../utils/contact')
 var nav = require('../../utils/nav')
 var view = require('../../utils/view')
+var faqView = require('../../utils/faq')
 
 var EMPTY = { qr: '', qrNote: '', showContact: false, chat: null, contactLabel: '联系客服', workHours: '', replyNote: '', faq: [], ready: false }
 
@@ -10,16 +11,38 @@ Page({
     statusBarHeight: 20,
     navHeight: 64,
     support: EMPTY,
-    error: ''
+    error: '',
+    faq: [],
+    faqOpen: -1
+  },
+  rawFaq: [],
+  pricing: null,
+  refreshFaq: function () {
+    this.setData({ faq: faqView.render(this.rawFaq, this.pricing) })
   },
   onLoad: function () { this.setData(nav.layout()) },
   onShow: function () {
     var self = this
     api.support().then(function (body) {
-      self.setData({ support: contact.presentSupport(body), error: '' })
+      var support = contact.presentSupport(body)
+      self.rawFaq = support.faq
+      self.setData({ support: support, error: '' })
+      self.refreshFaq()
     }, function (error) {
+      self.rawFaq = []
       self.setData({ support: EMPTY, error: view.messageOf(error) })
+      self.refreshFaq()
     })
+    api.pricing().then(function (body) {
+      self.pricing = body || null
+      self.refreshFaq()
+    }, function () {
+      // 价格配置读取失败：保留后台保存的回答原文（获取来源一条除外，仍用新口径）。
+    })
+  },
+  toggleFaq: function (e) {
+    var i = Number(e.currentTarget.dataset.i)
+    this.setData({ faqOpen: this.data.faqOpen === i ? -1 : i })
   },
   openKf: function () {
     var chat = this.data.support.chat

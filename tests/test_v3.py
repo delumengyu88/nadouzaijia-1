@@ -18,7 +18,7 @@ from nadou.config import get_settings
 from nadou.db import Database
 from nadou.main import create_app
 from nadou.models import User
-from nadou.v3 import samples
+from nadou.v3 import files, samples
 from nadou.v3.files import search_report
 from nadou.v3.frames_copy import copy_frames
 from nadou.v3.ingest import (
@@ -326,10 +326,17 @@ def test_locked_results_carry_only_type_and_no_real_names(env):
     assert program["unlocked"] is False and program["match"] == "exact"
     raw = json.dumps(program, ensure_ascii=False)
     # 3.9: the carrier word (移动 / 电信 / 联通) stays visible on purpose; nothing else does.
-    for word in ("广东", "北京", "歌华", "腾讯", "奇异果", "四川", "专网", "公网"):
+    # 4.0.7: 未解锁节目里按显示顺序前 3 个 APP 下发真名（样本里只有 1 个 APP：腾讯视频APP）。
+    app_rows = [row for row in program["listings"] if row["platform_type"] == "APP"]
+    revealed = {id(row) for row in app_rows[:3]}
+    for word in ("广东", "北京", "歌华", "奇异果", "四川", "专网", "公网"):
         assert word not in raw
     for row in program["listings"]:
         assert set(row) == LOCKED_KEYS | {"unlocked", "is_new"} and row["unlocked"] is False
+        if id(row) in revealed:
+            assert "腾讯" in row["platform_label"] and "XXXX" not in row["platform_label"]
+            continue
+        assert "腾讯" not in json.dumps(row, ensure_ascii=False)
         assert row["platform_label"].startswith(("XXXX", "██"))
         assert "period" not in row
     assert body["results"][1]["hit"] is False
@@ -504,7 +511,7 @@ def test_hit_programs_counts_exact_only_and_history_recomputes_old_rows(env):
     exported = env.client.get(f"/api/v3/searches/{sid}/export", headers=headers)
     assert exported.status_code == 200, exported.text
     # 2026-11-21 12:00 Beijing: the file name is local time, not UTC
-    assert "202611211200" in exported.headers["content-disposition"]
+    assert quote("飞刀帮-20261121-1200-检索结果表.xlsx") in exported.headers["content-disposition"]
     rows = _report_rows(exported.content)
     assert rows[0][0].startswith("导出时间：2026-11-21 12:00（北京时间）")
     assert "数据更新至：" in rows[0][0] and "线索仅供参考，以平台实际为准" in rows[0][0]
@@ -699,10 +706,7 @@ def test_clue_export_lists_unlocked_platforms_only(env):
     xlsx = env.client.get("/api/v3/clues/export", headers=headers)
     assert xlsx.status_code == 200 and xlsx.content[:2] == b"PK"
     assert "attachment" in xlsx.headers["content-disposition"]
-    assert (
-        "%E7%BA%BF%E7%B4%A2%E8%AE%B0%E5%BD%95-202611211200.xlsx"
-        in (xlsx.headers["content-disposition"])
-    )
+    assert quote("飞刀帮-20261121-1200-线索记录表.xlsx") in xlsx.headers["content-disposition"]
     rows = _report_rows(xlsx.content)
     assert rows[0][0].startswith("导出时间：") and "线索仅供参考" in rows[0][0]
     assert rows[1][0] == "节目" and len(rows) - 2 == len(clues) > 0
@@ -712,7 +716,7 @@ def test_clue_export_lists_unlocked_platforms_only(env):
 
     one = env.client.get("/api/v3/clues/export", params={"program_name": "狂飙"}, headers=headers)
     assert len(_report_rows(one.content)) == len(rows)
-    assert quote("线索记录-狂飙-202611211200.xlsx") in one.headers["content-disposition"]
+    assert quote("飞刀帮-20261121-1200-线索记录表.xlsx") in one.headers["content-disposition"]
     none = env.client.get(
         "/api/v3/clues/export", params={"program_name": "庆余年"}, headers=headers
     )
@@ -2109,3 +2113,49 @@ def test_pay_channel_follows_client_os_defaults(env, gateway):
     )
     assert need_code.status_code == 422, need_code.text
     assert need_code.json()["code"] == "code_required"
+
+
+def test_user_order_detail_pdf_url_is_own_api_path_and_pdf_is_owner_only(env):
+    """4.0.7: mini program gets /api/v3/orders/{no}/pdf (downloadFile + openDocument),
+    not a signed storage URL."""
+    owner, owner_headers = env.user("openid-pdf-owner")
+    _other, other_headers = env.user("openid-pdf-other")
+    now = env.clock.now
+    key = "deliver/PDFTEST/20261210122123.pdf"
+    body = b"%PDF-1.4 deliverable test\n%%EOF\n"
+    env.store.put(key, body, "application/pdf")
+    env.session.add(
+        V3Order(
+            order_no="PDFTEST",
+            user_id=owner.id,
+            kind="source",
+            status="done",
+            channel="beans",
+            beans=10,
+            amount_fen=0,
+            items=[{"program_name": "小当家"}],
+            created_at=now,
+            updated_at=now,
+            completed_at=now,
+            deliver_link="https://pan.baidu.com/s/test",
+            deliver_code="ab12",
+            deliver_pdf_key=key,
+            deliver_pdf_name="报告.pdf",
+            deliver_pdf_size=len(body),
+        )
+    )
+    env.session.commit()
+
+    detail = env.client.get("/api/v3/orders/PDFTEST", headers=owner_headers)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["deliverable"]["pdf_url"] == "/api/v3/orders/PDFTEST/pdf"
+
+    pdf = env.client.get("/api/v3/orders/PDFTEST/pdf", headers=owner_headers)
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content == body
+    pdf_name = files.download_name("来源报告", "pdf", env.clock.now)
+    assert quote(pdf_name) in pdf.headers["content-disposition"]
+
+    assert env.client.get("/api/v3/orders/PDFTEST/pdf", headers=other_headers).status_code == 404
+    assert env.client.get("/api/v3/orders/PDFTEST/pdf").status_code == 401

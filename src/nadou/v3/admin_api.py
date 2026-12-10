@@ -21,7 +21,7 @@ from nadou.admin.passwords import PasswordHasher
 from nadou.admin.phone import PhoneMask
 from nadou.admin.shanghai import ShanghaiDay
 from nadou.models import AuditLog, StaffAccount, User
-from nadou.v3 import data_overview
+from nadou.v3 import data_overview, files
 from nadou.v3.bean_refund import apply as apply_bean_refund
 from nadou.v3.bean_refund import apply_order as apply_order_refund
 from nadou.v3.bean_refund import preview as preview_bean_refund
@@ -811,7 +811,9 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         user = session.get(User, order.user_id)
         pdf = None
         if order.deliver_pdf_key:
-            pdf = storage().url(order.deliver_pdf_key, 300, order.deliver_pdf_name)
+            kind = "来源报告" if order.kind == "source" else "取证报告"
+            pdf_name = files.download_name(kind, "pdf", clock())
+            pdf = storage().url(order.deliver_pdf_key, 300, pdf_name)
         logs = session.scalars(
             select(AuditLog)
             .where(AuditLog.object_type == "v3_order", AuditLog.object_id == order.order_no)

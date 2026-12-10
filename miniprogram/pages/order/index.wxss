@@ -13,3 +13,10 @@
 .file + .file { border-top: var(--size-border-hairline) solid var(--color-border-default); }
 .fic { width: 72rpx; height: 72rpx; border-radius: var(--radius-sm); background: var(--color-brand-subtle); color: var(--color-brand-primary); display: flex; align-items: center; justify-content: center; font-size: var(--font-size-caption); font-weight: var(--font-weight-bold); flex: none; }
 .fic.vip { background: var(--color-vip-subtle); color: var(--color-vip-text); }
+/* 4.0.7：交付物卡片——中间文字区可收缩，右侧按钮不被挤、不压字；标题和链接各一行，超长省略。
+   微信原生 button 默认宽 184px，按钮用组件自带的 fit 按内容宽度，外层 view 也按内容宽度。 */
+.file-text { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.file-title { display: block; white-space: nowrap; }
+.file-line { display: block; }
+.file-ellipsis { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-act { flex: none; width: auto; display: flex; align-items: center; }

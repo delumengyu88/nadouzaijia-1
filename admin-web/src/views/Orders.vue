@@ -9,7 +9,7 @@
       <t-tab-panel v-for="k in KINDS" :key="k" :value="k">
         <template #label>
           {{ KIND[k] }}
-          <span v-if="open[k]" class="badge">{{ open[k] }}</span>
+          <span v-if="open[k]" class="badge" :title="'待处理 ' + open[k] + ' 单'">{{ open[k] }}</span>
         </template>
       </t-tab-panel>
     </t-tabs>
@@ -268,6 +268,8 @@ async function load() {
     total.value = data.total;
   } catch (e) { MessagePlugin.error(e.message); } finally { loading.value = false; }
   if (kind.value === 'evidence') loadLate();
+  // 订单类型标签上的待处理角标跟着列表一起刷新：接单、完成交付、取证失败退款、关单、上传交付物和抽屉 @changed 都会走 load()。
+  loadOpen();
 }
 async function loadLate() {
   try {
@@ -296,7 +298,6 @@ function exportCsv() {
 onMounted(async () => {
   await loadPricing().catch(() => null);
   load();
-  loadOpen();
 });
 </script>
 

@@ -13,7 +13,16 @@ from sqlalchemy.orm import Session
 from nadou.auth import UserSessions
 from nadou.models import Announcement, User
 from nadou.payments.notify_io import notify_body
-from nadou.v3 import announcements, clue_shots, files, gifts, members, search_jobs, unlocked
+from nadou.v3 import (
+    announcements,
+    clue_shots,
+    files,
+    frame_bar,
+    gifts,
+    members,
+    search_jobs,
+    unlocked,
+)
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
@@ -455,7 +464,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         # Deduct only after the file exists. A later download of the same search is free.
         if members.use_download(session, user.id, record, now):
             session.commit()
-        name = f"检索结果-{files.report_stamp(record.created_at)}.xlsx"
+        name = files.download_name("检索结果表", "xlsx", now)
         return Response(
             payload,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -723,10 +732,11 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             if ids
             else {}
         )
+        # 4.0.7：每个节目只嵌 1 张截图，取该节目检测日期（最近上架）最新、且有截图的那条命中。
+        chosen = files.latest_shot_per_program(items, listed)
         sources = [
             clue_shots.ShotSource(lid, listed[lid].shot_key, listed[lid].source_frame_key)
-            for lid in ids
-            if lid in listed
+            for lid in chosen.values()
         ]
         store = storage()
 
@@ -739,11 +749,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         thumbs = clue_shots.fetch_thumbs(sources, fetch)
         now = clock()
         meta = files.report_meta(now, data_updated_to(session, now))
-        stamp = files.report_stamp(now)
-        if program_name:
-            name = f"线索记录-{files.safe_filename_part(program_name)}-{stamp}.xlsx"
-        else:
-            name = f"线索记录-{stamp}.xlsx"
+        name = files.download_name("线索记录表", "xlsx", now)
         return Response(
             files.clue_report(items, thumbs, meta),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -800,10 +806,17 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
     def listing_image(
         listing_id: str,
         variant: str = Query("blur", pattern="^(blur|shot)$"),
+        if_none_match: str | None = Header(None),
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
-        """Fallback when the bucket cannot sign (local storage). The original needs an unlock."""
+        """The image route (the only one for shots). The original needs an unlock.
+
+        Shots come back with the capture tool's title bar cut off and the 「飞刀帮」 mark on;
+        blur thumbs get the cut but no mark. The result is cached in memory per original key
+        and ``PROCESS_VERSION``, and carries an ETag built from the same, so a client
+        revalidates (``no-cache``) and never keeps an older rendering.
+        """
         now = clock()
         row = listing_for_user(session, listing_id, now)
         if variant == "shot" and not Access(
@@ -811,14 +824,32 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         ).listing_unlocked(row):
             raise V3Error(403, "not_unlocked", "请先解锁该节目")
         dest = row.shot_key if variant == "shot" else row.blur_key
-        data = storage().get(dest) if dest else None
-        if data is None and row.source_frame_key:
-            source = fetch_source_frame(row.source_frame_key)
-            if source is not None:
-                if variant == "shot":
-                    data = source
-                else:
-                    cfg = ConfigStore.get(session, "data")
+        cfg = ConfigStore.get(session, "data") if variant == "blur" else None
+        origin = dest or row.source_frame_key
+        headers = {}
+        if origin:
+            if variant == "shot":
+                tag = frame_bar.etag("shot", origin, row.shot_sha256 or "")
+            else:
+                tag = frame_bar.etag("blur", origin, cfg["blur_width"], cfg["blur_radius"])
+            headers = {"Cache-Control": "private, no-cache", "ETag": tag}
+            if frame_bar.etag_matches(if_none_match, tag):
+                return Response(status_code=304, headers=headers)
+            hit = frame_bar.frame_cache().get(tag)
+            if hit is not None:
+                return Response(hit, media_type=frame_bar.media_type(hit), headers=headers)
+        data = None
+        if variant == "shot":
+            raw = storage().get(dest) if dest else None
+            if raw is None and row.source_frame_key:
+                raw = fetch_source_frame(row.source_frame_key)
+            if raw is not None:
+                data = frame_bar.shot_jpeg(raw)
+        else:
+            data = storage().get(dest) if dest else None
+            if data is None and row.source_frame_key:
+                source = fetch_source_frame(row.source_frame_key)
+                if source is not None:
                     data = blurred(source, cfg["blur_width"], cfg["blur_radius"])
         if data is None:
             if variant == "shot":
@@ -831,7 +862,8 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                 media_type="image/jpeg",
                 headers={"Cache-Control": "private, max-age=86400"},
             )
-        return Response(data, media_type="image/jpeg", headers=NO_STORE)
+        frame_bar.frame_cache().put(headers["ETag"], data)
+        return Response(data, media_type=frame_bar.media_type(data), headers=headers)
 
     @app.get("/api/v3/media/placeholder-blur")
     def placeholder_blur(user: User = Depends(user_dep)):
@@ -1080,11 +1112,11 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         order = Orders(session, user, clock()).own(order_no)
         pdf = None
         if order.status == "done" and order.deliver_pdf_key:
-            ttl = ConfigStore.get(session, "data")["signed_url_ttl"]
-            pdf = (
-                storage().url(order.deliver_pdf_key, ttl, order.deliver_pdf_name)
-                or f"/api/v3/orders/{order.order_no}/pdf"
-            )
+            # 4.0.7：给小程序的是本站接口路径，小程序先 downloadFile（带登录）再 openDocument。
+            # 之前给 COS 签名地址，小程序对非 /api/ 地址不下载，
+            # 直接把远程地址交给 openDocument，打不开；
+            # 签名地址 300 秒也会过期。
+            pdf = f"/api/v3/orders/{order.order_no}/pdf"
         return JSONResponse(order_view(order, pdf_url=pdf), headers=NO_STORE)
 
     @app.get("/api/v3/orders/{order_no}/pdf")
@@ -1101,7 +1133,8 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         )
         if data is None:
             raise not_found("交付物")
-        name = order.deliver_pdf_name or f"{order.order_no}.pdf"
+        kind = "来源报告" if order.kind == "source" else "取证报告"
+        name = files.download_name(kind, "pdf", clock())
         return Response(
             data,
             media_type="application/pdf",

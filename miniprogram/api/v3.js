@@ -1,3 +1,4 @@
+var filename = require('../utils/filename')
 var request = require('./request')
 var media = require('../utils/media')
 
@@ -124,7 +125,7 @@ function exportClues(programName) {
   // 线索记录整单下载 / 单个节目下载：GET /api/v3/clues/export[?program_name=]，返回 xlsx。
   var url = '/api/v3/clues/export'
   if (programName) url += '?program_name=' + encodeURIComponent(programName)
-  return media.openDoc(url, 'xlsx')
+  return media.openDoc(url, 'xlsx', filename.downloadName('线索记录表', 'xlsx'))
 }
 
 function listing(id) {

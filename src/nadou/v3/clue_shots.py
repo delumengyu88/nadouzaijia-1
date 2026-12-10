@@ -16,6 +16,8 @@ from dataclasses import dataclass
 
 from PIL import Image
 
+from nadou.v3 import frame_bar
+
 log = logging.getLogger(__name__)
 
 THUMB_WIDTH = 240
@@ -23,11 +25,9 @@ THUMB_MAX_HEIGHT = 180
 JPEG_QUALITY = 70
 WORKERS = 8
 DEADLINE_SECONDS = 25.0
-MAX_IMAGES = 300
 
 NO_SHOT = "无截图"
 FAILED = "截图获取失败"
-OVER_LIMIT = "截图过多未嵌入"
 
 
 @dataclass(frozen=True)
@@ -50,11 +50,13 @@ class Thumb:
 
 
 def thumbnail(raw: bytes) -> Thumb | None:
-    """Shrink to at most THUMB_WIDTH x THUMB_MAX_HEIGHT, JPEG. None if not an image."""
+    """Bar cut off, watermarked, shrunk to THUMB_WIDTH x THUMB_MAX_HEIGHT. None if no image."""
     try:
         with Image.open(io.BytesIO(raw)) as image:
             image.load()
-            image = image.convert("RGB")
+            image = frame_bar.crop_bar(image.convert("RGB"), frame_bar.digest(raw))
+            # Same mark the old export burns into clear frames, drawn at its 600 px scale.
+            image = frame_bar.watermark_scaled(image)
             image.thumbnail((THUMB_WIDTH, THUMB_MAX_HEIGHT), Image.Resampling.LANCZOS)
             out = io.BytesIO()
             image.save(out, "JPEG", quality=JPEG_QUALITY, optimize=True)
@@ -69,7 +71,6 @@ def fetch_thumbs(
     *,
     workers: int = WORKERS,
     deadline: float = DEADLINE_SECONDS,
-    max_images: int = MAX_IMAGES,
 ) -> dict[str, Thumb]:
     """listing_id -> Thumb. Never raises; failures become a note on the row."""
     out: dict[str, Thumb] = {}
@@ -81,8 +82,6 @@ def fetch_thumbs(
         seen.add(s.listing_id)
         if not s.has_shot:
             out[s.listing_id] = Thumb(note=NO_SHOT)
-        elif len(wanted) >= max_images:
-            out[s.listing_id] = Thumb(note=OVER_LIMIT)
         else:
             wanted.append(s)
     if not wanted:

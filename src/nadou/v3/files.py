@@ -89,6 +89,11 @@ def report_stamp(when: datetime) -> str:
     return when.astimezone(BEIJING).strftime("%Y%m%d%H%M")
 
 
+def download_name(kind: str, ext: str, when: datetime) -> str:
+    """下载文件统一命名：飞刀帮-YYYYMMDD-HHMM-类型.扩展名（下载那一刻，北京时间）。"""
+    return f"飞刀帮-{when.astimezone(BEIJING).strftime('%Y%m%d-%H%M')}-{kind}.{ext}"
+
+
 def _meta_row(ws, meta: str | None, ncols: int) -> None:
     if not meta:
         return
@@ -156,6 +161,28 @@ def search_report(result: dict, meta: str | None = None) -> bytes:
     return out.getvalue()
 
 
+def _detected_at(listing) -> datetime:
+    return listing.last_seen_on or listing.first_seen_on or datetime.min.replace(tzinfo=BEIJING)
+
+
+def latest_shot_per_program(items: list[dict], listed: dict) -> dict[str, str]:
+    """program_name -> listing_id：该节目里检测日期（最近上架）最新、且有截图的那条命中。
+
+    日期相同按 listing_id 取大的，保证每次导出选到同一张。
+    """
+    best: dict[str, tuple] = {}
+    for item in items:
+        lid = item.get("listing_id") or ""
+        row = listed.get(lid)
+        if row is None or not (row.shot_key or row.source_frame_key):
+            continue
+        program = item.get("program_name") or ""
+        key = (_detected_at(row), lid)
+        if program not in best or key > best[program][0]:
+            best[program] = (key, lid)
+    return {program: lid for program, (_, lid) in best.items()}
+
+
 def clue_report(items: list[dict], thumbs: dict | None = None, meta: str | None = None) -> bytes:
     """线索记录 export: one row per unlocked platform, grouped by program.
 
@@ -166,6 +193,14 @@ def clue_report(items: list[dict], thumbs: dict | None = None, meta: str | None 
     from openpyxl.drawing.image import Image as XlImage
 
     thumbs = thumbs or {}
+    rows = sorted(items, key=lambda i: i.get("program_name") or "")
+    # 每个节目选中的那张图（thumbs 里只有这些 listing），放到该节目第一行。
+    program_thumb: dict[str, object] = {}
+    for i in rows:
+        program = i.get("program_name") or ""
+        t = thumbs.get(i.get("listing_id") or "")
+        if t is not None and t.data and program not in program_thumb:
+            program_thumb[program] = t
     wb = Workbook()
     ws = wb.active
     ws.title = "线索记录"
@@ -173,15 +208,19 @@ def clue_report(items: list[dict], thumbs: dict | None = None, meta: str | None 
     _meta_row(ws, meta, len(header))
     ws.append(header)
     seen: set[tuple[str, str]] = set()
-    rows = sorted(items, key=lambda i: i.get("program_name") or "")
+    programs_seen: set[str] = set()
     for i in rows:
         key = (i.get("program_name") or "", i.get("listing_id") or "")
         if key in seen:
             continue
         seen.add(key)
-        thumb = thumbs.get(i.get("listing_id") or "")
+        program = i.get("program_name") or ""
+        first_of_program = program not in programs_seen
+        programs_seen.add(program)
+        thumb = program_thumb.get(program) if first_of_program else None
         has_image = bool(thumb is not None and thumb.data)
-        note = "" if has_image else (thumb.note if thumb is not None and thumb.note else "无截图")
+        # 4.0.7：截图只放在该节目第一行；其他行截图列留空，不写提示语。
+        note = ""
         ws.append(
             [
                 i.get("program_name") or "",

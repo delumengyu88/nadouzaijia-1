@@ -701,9 +701,8 @@ walk(root, []).forEach(function (file) {
   }
 })
 var listing = fs.readFileSync(path.join(root, 'pages/listing/index.wxml'), 'utf8')
-if (listing.indexOf('视频提供方来源') === -1 || listing.indexOf('委托取证') === -1) fail('listing copy')
-if (listing.indexOf('微信支付') === -1) fail('source and evidence stay on WeChat Pay')
-if (listing.indexOf('第 2 条起每条') === -1) fail('source sheet must price the first row and later rows separately')
+if (listing.indexOf('查明视频由谁提供，维权直达源头｜同平台第 2 条起半价') === -1 || listing.indexOf('委托取证') === -1) fail('listing copy')
+if (listing.indexOf('视频提供方来源') !== -1) fail('source card rule must use the 4.0.7 copy')
 
 var screenCss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
 var dockRule = screenCss.match(/\.dock-space\s*\{[^}]*\}/)
@@ -870,7 +869,7 @@ if (/value="\{\{\s*state === 'editing' \? ''/.test(fieldWxml406) || fieldWxml406
 }
 
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
-if (readme.indexOf('4.0.6') === -1) fail('miniprogram readme must say 4.0.6')
+if (readme.indexOf('4.0.7') === -1) fail('miniprogram readme must say 4.0.7')
 
 if (failed) process.exit(1)
 console.log('miniprogram check ok')

@@ -1,7 +1,14 @@
 @import "../../styles/hifi-page.wxss";
 
 .mascot { position: relative; z-index: 1; display: block; width: var(--size-illust-empty); height: var(--size-illust-empty); margin: var(--space-6) auto 0; }
-.consult { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-5); padding: var(--space-4) var(--space-5); }
-.ico { width: var(--size-illust-sm); height: var(--size-illust-sm); border-radius: var(--radius-full); background: var(--gradient-button); box-shadow: var(--shadow-2); display: flex; align-items: center; justify-content: center; flex: none; }
+.svc-faq { position: relative; z-index: 1; overflow: hidden; }
+.qa { padding: var(--space-4) var(--space-5); }
+.qa + .qa { border-top: var(--size-border-hairline) solid var(--color-border-default); }
+.qa-q { flex: 1; min-width: 0; word-break: break-all; }
+.qa-ico { flex: none; margin-left: var(--space-3); display: flex; }
+.qa-a { display: block; word-break: break-all; }
 .cover { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 0; }
 .err { position: relative; z-index: 1; display: block; margin-top: var(--space-3); }
+.dock-btn { position: relative; }
+/* 给固定底部按钮留出滚动空间：按钮高 + 上下内边距 + 安全区 */
+.dock-space { height: calc(var(--size-button-height) + var(--space-4) * 2 + var(--space-4)); padding-bottom: env(safe-area-inset-bottom); box-sizing: content-box; }

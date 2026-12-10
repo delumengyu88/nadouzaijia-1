@@ -15,6 +15,7 @@ from PIL import Image, ImageFilter
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from nadou.v3 import frame_bar
 from nadou.v3.models import Listing
 from nadou.v3.policy import ConfigStore
 
@@ -23,7 +24,7 @@ SourceFetch = Callable[[str], bytes | None]
 
 def blurred(raw: bytes, width: int, radius: float) -> bytes:
     with Image.open(io.BytesIO(raw)) as image:
-        image = image.convert("RGB")
+        image = frame_bar.crop_bar(image.convert("RGB"), frame_bar.digest(raw))
         if image.width > width:
             height = max(1, round(image.height * width / image.width))
             image = image.resize((width, height), Image.Resampling.BILINEAR)
@@ -65,7 +66,7 @@ def copy_frames(
                 row.frame_error = "missing"
                 result["missing"] += 1
                 continue
-            original = normalized_jpeg(raw)
+            original = frame_bar.crop_title_bar(normalized_jpeg(raw))
             small = blurred(original, data["blur_width"], data["blur_radius"])
             shot_key, blur_key = f"shot/{row.id}.jpg", f"blur/{row.id}.jpg"
             store.put(shot_key, original, "image/jpeg")

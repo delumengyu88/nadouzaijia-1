@@ -21,6 +21,7 @@ from nadou.text import RecordAge
 from nadou.v3.beans import BeanBook, Insufficient
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
+from nadou.v3.frame_bar import PROCESS_VERSION
 from nadou.v3.free_platforms import qualifies_as_free
 from nadou.v3.matching import compact, core, fold, masked_label, match_kind
 from nadou.v3.models import AccessPass, Listing, ProgramUnlock, SearchRecord, V3Order
@@ -131,13 +132,16 @@ class Images:
     def url(self, listing: Listing, variant: str) -> str | None:
         # Never return a source/CDN path: locked thumbs must not leak the frame URL,
         # platform or province. Unlocked shots go through the same authenticated route
-        # unless the destination store can sign a copied object.
+        # unless the destination store can sign a copied object. The route URL carries the
+        # processing version (``v``): the title-bar crop and the watermark are applied there,
+        # and a changed URL makes a client that cached the previous rendering fetch the new one.
         dest = listing.shot_key if variant == "shot" else listing.blur_key
+        route = f"/api/v3/listings/{listing.id}/image?variant={variant}&v={PROCESS_VERSION}"
         if dest:
             signed = self.store.url(dest, self.ttl) if self.store is not None else None
-            return signed or f"/api/v3/listings/{listing.id}/image?variant={variant}"
+            return signed or route
         if listing.source_frame_key:
-            return f"/api/v3/listings/{listing.id}/image?variant={variant}"
+            return route
         return PLACEHOLDER_BLUR_PATH if variant == "blur" else None
 
 
@@ -160,6 +164,34 @@ def masked_platform_name(platform_name: str | None, platform_type: str | None) -
     if at == 0:
         return name
     return ("█" * at) + name[at:]
+
+
+APP_REVEAL_LIMIT = 3
+
+
+def reveal_locked_app(rows: list[Listing], listings: list[dict]) -> None:
+    """未解锁节目里的 APP 平台：按列表显示顺序，前 3 个 APP 下发真名，第 4 个起整段遮盖。
+
+    - 只看在架、类型为 APP 的行；顺序就是 ``listings`` 的顺序（接口排序：类型、最近上架倒序、id）。
+    - 已经明文的行（免费平台、已解锁）照旧，但计入前 3 个。
+    - 前 3 个里未解锁的 APP：``platform_label`` 改成真名，``unlocked`` 仍为 false（截图仍是模糊图，
+      计数不变）。
+    - 第 4 个起未解锁的 APP：``platform_label`` 用「不含运营商词」的整段遮盖（XXXX APP），
+      真名不下发。
+    """
+    by_id = {row.id: row for row in rows}
+    seen = 0
+    for item in listings:
+        row = by_id.get(item.get("listing_id"))
+        if row is None or row.status != "published" or row.platform_type != "APP":
+            continue
+        seen += 1
+        if item.get("unlocked"):
+            continue
+        if seen <= APP_REVEAL_LIMIT:
+            item["platform_label"] = row.platform_name
+        else:
+            item["platform_label"] = masked_label("APP")
 
 
 def locked_label(data: dict, listing: Listing) -> str:
@@ -480,6 +512,7 @@ class Searcher:
                     {**locked_listing(row, self.images, self.now, self.data), "unlocked": False}
                 )
                 locked += 1
+        reveal_locked_app(rows, listings)
         title = display_title(name, rows, query)
         return {
             "program_name": title,
