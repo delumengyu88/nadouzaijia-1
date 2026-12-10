@@ -7,6 +7,7 @@ from typing import Protocol
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from nadou.signed_url import SignedUrlProvider
+from nadou.v3 import frame_bar
 
 _DERIVED = frozenset({"lowres", "card", "hd"})
 
@@ -114,6 +115,7 @@ class FrameImage:
     @staticmethod
     def prepare(raw: bytes) -> PreparedFrame:
         image = Image.open(BytesIO(raw)).convert("RGB")
+        image = frame_bar.crop_bar(image, frame_bar.digest(raw))
         image = FrameImage._resize(image)
         FrameImage._watermark(image)
         jpeg = FrameImage._encode(image)
@@ -127,6 +129,7 @@ class FrameImage:
     def blurred(raw: bytes) -> PreparedFrame:
         """Pixelate and blur before encoding, so the clear frame never leaves the server."""
         image = Image.open(BytesIO(raw)).convert("RGB")
+        image = frame_bar.crop_bar(image, frame_bar.digest(raw))
         image = FrameImage._resize(image)
         grid_h = max(1, round(image.height * FrameImage.BLUR_GRID / image.width))
         small = image.resize((FrameImage.BLUR_GRID, grid_h), Image.Resampling.BOX)
@@ -167,6 +170,11 @@ class FrameImage:
     @staticmethod
     def _mark_size(width: int) -> int:
         return max(12, round(width * FrameImage.MARK_HEIGHT))
+
+    @staticmethod
+    def watermark(image: Image.Image) -> None:
+        """Burn the corner mark into ``image`` in place (size scales with the width)."""
+        FrameImage._watermark(image)
 
     @staticmethod
     def _watermark(image: Image.Image) -> None:

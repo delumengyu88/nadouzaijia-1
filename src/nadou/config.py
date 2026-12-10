@@ -174,6 +174,9 @@ class Settings(BaseSettings):
     # Keep off unless staff explicitly enable a copy into the destination bucket.
     w3_copy_frames: str = Field(default="0", validation_alias="NADOU_W3_COPY_FRAMES")
     w3_source_dir: str = Field(default="", validation_alias="NADOU_W3_SOURCE_DIR")
+    # In-memory cache (per web worker) for processed screenshots: cropped + watermarked shots
+    # and cropped blur thumbs. 0 turns it off. Nothing is written to COS, the DB or disk.
+    frame_cache_mb: int = Field(default=64, ge=0, le=1024, validation_alias="NADOU_FRAME_CACHE_MB")
     # Notify URLs for v3 orders. Empty: derived from NADOU_WECHAT_NOTIFY_URL's origin.
     wechat_notify_url_v3: str = Field(default="", validation_alias="NADOU_WECHAT_NOTIFY_URL_V3")
     wechat_refund_notify_url: str = Field(

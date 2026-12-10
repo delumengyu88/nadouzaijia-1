@@ -16,6 +16,8 @@ from dataclasses import dataclass
 
 from PIL import Image
 
+from nadou.v3 import frame_bar
+
 log = logging.getLogger(__name__)
 
 THUMB_WIDTH = 240
@@ -50,11 +52,13 @@ class Thumb:
 
 
 def thumbnail(raw: bytes) -> Thumb | None:
-    """Shrink to at most THUMB_WIDTH x THUMB_MAX_HEIGHT, JPEG. None if not an image."""
+    """Bar cut off, watermarked, shrunk to THUMB_WIDTH x THUMB_MAX_HEIGHT. None if no image."""
     try:
         with Image.open(io.BytesIO(raw)) as image:
             image.load()
-            image = image.convert("RGB")
+            image = frame_bar.crop_bar(image.convert("RGB"), frame_bar.digest(raw))
+            # Same mark the old export burns into clear frames, drawn at its 600 px scale.
+            image = frame_bar.watermark_scaled(image)
             image.thumbnail((THUMB_WIDTH, THUMB_MAX_HEIGHT), Image.Resampling.LANCZOS)
             out = io.BytesIO()
             image.save(out, "JPEG", quality=JPEG_QUALITY, optimize=True)

@@ -20,6 +20,7 @@ services:
       APP_ENV: production
       NADOU_WEB_CONCURRENCY: "2"                  # v3.7: workers (2 vCPU host: 2-3)
       NADOU_LEGACY_MEMBERSHIP: "0"                # v3.7: 1 = roll back to the old routes
+      # NADOU_FRAME_CACHE_MB: "64"                # optional: processed-screenshot cache per worker, 0 = off
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

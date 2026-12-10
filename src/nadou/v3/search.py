@@ -21,6 +21,7 @@ from nadou.text import RecordAge
 from nadou.v3.beans import BeanBook, Insufficient
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
+from nadou.v3.frame_bar import PROCESS_VERSION
 from nadou.v3.free_platforms import qualifies_as_free
 from nadou.v3.matching import compact, core, fold, masked_label, match_kind
 from nadou.v3.models import AccessPass, Listing, ProgramUnlock, SearchRecord, V3Order
@@ -131,13 +132,16 @@ class Images:
     def url(self, listing: Listing, variant: str) -> str | None:
         # Never return a source/CDN path: locked thumbs must not leak the frame URL,
         # platform or province. Unlocked shots go through the same authenticated route
-        # unless the destination store can sign a copied object.
+        # unless the destination store can sign a copied object. The route URL carries the
+        # processing version (``v``): the title-bar crop and the watermark are applied there,
+        # and a changed URL makes a client that cached the previous rendering fetch the new one.
         dest = listing.shot_key if variant == "shot" else listing.blur_key
+        route = f"/api/v3/listings/{listing.id}/image?variant={variant}&v={PROCESS_VERSION}"
         if dest:
             signed = self.store.url(dest, self.ttl) if self.store is not None else None
-            return signed or f"/api/v3/listings/{listing.id}/image?variant={variant}"
+            return signed or route
         if listing.source_frame_key:
-            return f"/api/v3/listings/{listing.id}/image?variant={variant}"
+            return route
         return PLACEHOLDER_BLUR_PATH if variant == "blur" else None
 
 
