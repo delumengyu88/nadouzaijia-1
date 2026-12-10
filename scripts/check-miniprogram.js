@@ -870,7 +870,7 @@ if (/value="\{\{\s*state === 'editing' \? ''/.test(fieldWxml406) || fieldWxml406
 }
 
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
-if (readme.indexOf('4.0.6') === -1) fail('miniprogram readme must say 4.0.6')
+if (readme.indexOf('4.0.7') === -1) fail('miniprogram readme must say 4.0.7')
 
 if (failed) process.exit(1)
 console.log('miniprogram check ok')

@@ -48,7 +48,10 @@ Page({
   render: function (order) {
     var n = text.names(order)
     var books = n.programs.map(function (name) { return view.book(name) }).join('')
-    var paid = view.yuanLabel(order.amount_fen)
+    // 4.0.7：灵石支付的单子 amount_fen 为 0，实付显示「n 灵石」；微信等支付照旧显示金额。
+    var paid = order.channel === 'beans' && (order.kind === 'source' || order.kind === 'evidence')
+      ? (Number(order.beans) || 0) + ' 灵石'
+      : view.yuanLabel(order.amount_fen)
     var s = order.status
     var steps = []
     var note = ''
@@ -136,7 +139,15 @@ Page({
       var size = view.fileSize(file.pdf_size)
       if (size) meta.push(size)
       if (order.completed_at) meta.push(view.dateTime(order.completed_at))
-      file = { link: file.link || '', code: file.code || '', pdf_url: file.pdf_url || '', pdf_name: file.pdf_name || '', meta: meta.join(' · ') }
+      file = {
+        link: file.link || '',
+        code: file.code || '',
+        pdf_url: file.pdf_url || '',
+        pdf_name: file.pdf_name || '',
+        meta: meta.join(' · '),
+        // 「复制」把链接和提取码一起复制
+        copyText: (file.link || '') + (file.code ? '\n提取码 ' + file.code : '')
+      }
     }
     this.setData({
       loaded: true,

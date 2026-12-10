@@ -21,19 +21,20 @@
     <view class="hf-lcard" wx:if="{{deliverable}}">
       <view class="file" wx:if="{{deliverable.link}}">
         <view class="fic">网盘</view>
-        <view class="hf-g">
-          <text class="hf-sm">百度网盘链接</text>
-          <text class="hf-foot">链接 {{deliverable.link}}<text wx:if="{{deliverable.code}}"> · 提取码 {{deliverable.code}}</text></text>
+        <view class="hf-g file-text">
+          <text class="hf-sm file-title">百度网盘链接</text>
+          <text class="hf-foot file-ellipsis">{{deliverable.link}}</text>
+          <text class="hf-foot file-line" wx:if="{{deliverable.code}}">提取码 {{deliverable.code}}</text>
         </view>
-        <view data-text="{{deliverable.link}}" bindtap="copy"><xl-button size="small" soft="{{true}}" type="secondary" label="复制" /></view>
+        <view class="file-act" data-text="{{deliverable.copyText}}" bindtap="copy"><xl-button size="small" soft="{{true}}" type="secondary" label="复制" /></view>
       </view>
       <view class="file" wx:if="{{deliverable.pdf_name || deliverable.pdf_url}}">
         <view class="fic vip">PDF</view>
-        <view class="hf-g">
-          <text class="hf-sm hf-ell">{{deliverable.pdf_name || '报告.pdf'}}</text>
-          <text class="hf-foot" wx:if="{{deliverable.meta}}">{{deliverable.meta}}</text>
+        <view class="hf-g file-text">
+          <text class="hf-sm file-ellipsis">{{deliverable.pdf_name || '报告.pdf'}}</text>
+          <text class="hf-foot file-ellipsis" wx:if="{{deliverable.meta}}">{{deliverable.meta}}</text>
         </view>
-        <xl-button wx:if="{{deliverable.pdf_url}}" size="small" soft="{{true}}" type="secondary" label="下载" bind:tap="pdf" />
+        <view class="file-act" wx:if="{{deliverable.pdf_url}}"><xl-button size="small" soft="{{true}}" type="secondary" label="下载" bind:tap="pdf" /></view>
       </view>
     </view>
     <view class="hf-lcard" wx:if="{{infos.length}}">
