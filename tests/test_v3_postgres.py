@@ -23,7 +23,7 @@ from tests.test_postgres_integration import _database_url
 
 pytestmark = pytest.mark.postgres
 V3_TABLES = (
-    "v3_unlocks, v3_passes, v3_searches, v3_bean_ledger, v3_bean_accounts, v3_orders, "
+    "v3_gifts, v3_unlocks, v3_passes, v3_searches, v3_bean_ledger, v3_bean_accounts, v3_orders, "
     "v3_listings, v3_ingest_batches, v3_rights_titles, v3_platform_overrides, "
     "v3_config_history, v3_config, v3_recognize_reviews, v3_recognize_items, "
     "v3_recognize_files, v3_recognize_jobs, v3_program_aliases"
@@ -166,3 +166,43 @@ def test_recognize_job_confirms_into_search(factory):
     finally:
         set_storage(None)
         set_recognize_storage(None)
+
+
+def test_open_gift_two_simultaneous_claims_only_one_wins(factory):
+    """4.0.8 先领先得：两个人同时点，数据库只让一个人领到，余额只加一次。"""
+    from nadou.v3.gifts import Gifts
+
+    now = datetime(2026, 12, 10, 12, tzinfo=RecordAge.TZ)
+    with factory() as s, s.begin():
+        users = [User(id=str(uuid4()), created_at=now, display_name=n) for n in "甲乙丙"]
+        s.add_all(users)
+        s.flush()
+        BeanBook(s, now).apply(users[0].id, 5, "recharge", "seed-" + users[0].id)
+        gift_id = Gifts(s, users[0], now).send(3, "req-open-pg")["gift"]["id"]
+    barrier = threading.Barrier(2)
+    results = []
+
+    def attempt(user):
+        with factory() as s:
+            try:
+                with s.begin():
+                    me = s.get(User, user.id)
+                    g = Gifts(s, me, now)
+                    g._get(gift_id)
+                    barrier.wait(timeout=10)
+                    g.claim(gift_id)
+                results.append("ok")
+            except V3Error as exc:
+                results.append(exc.code)
+
+    threads = [threading.Thread(target=attempt, args=(u,)) for u in users[1:]]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == ["gift_taken", "ok"]
+    with factory() as s:
+        credited = s.scalars(select(BeanLedger).where(BeanLedger.kind == "gift")).all()
+        assert len(credited) == 1 and credited[0].delta == 3
+        row = s.execute(text("SELECT status, recipient_id FROM v3_gifts")).one()
+        assert row.status == "claimed" and row.recipient_id == credited[0].user_id

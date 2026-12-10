@@ -169,11 +169,26 @@ def masked_platform_name(platform_name: str | None, platform_type: str | None) -
 APP_REVEAL_LIMIT = 3
 
 
+def capped_app(rank: int | None) -> bool:
+    """4.0.8：未解锁节目里第 4 个起的 APP（rank 从 0 数）一律按锁定处理，免费名单也不例外。"""
+    return rank is not None and rank >= APP_REVEAL_LIMIT
+
+
+def app_ranks(rows: list[Listing]) -> dict[str, int]:
+    """在架 APP 行按 ``rows`` 的顺序（接口排序：类型、最近上架倒序、id）编号，从 0 开始。"""
+    ranks: dict[str, int] = {}
+    for row in rows:
+        if row.status == "published" and row.platform_type == "APP":
+            ranks[row.id] = len(ranks)
+    return ranks
+
+
 def reveal_locked_app(rows: list[Listing], listings: list[dict]) -> None:
     """未解锁节目里的 APP 平台：按列表显示顺序，前 3 个 APP 下发真名，第 4 个起整段遮盖。
 
     - 只看在架、类型为 APP 的行；顺序就是 ``listings`` 的顺序（接口排序：类型、最近上架倒序、id）。
-    - 已经明文的行（免费平台、已解锁）照旧，但计入前 3 个。
+    - 已经明文的行（免费平台、已解锁）照旧，但计入前 3 个。4.0.8 起第 4 个起的免费 APP
+      在 ``program_view`` 里已经按锁定处理，到这里和其他锁定行一样遮盖。
     - 前 3 个里未解锁的 APP：``platform_label`` 改成真名，``unlocked`` 仍为 false（截图仍是模糊图，
       计数不变）。
     - 第 4 个起未解锁的 APP：``platform_label`` 用「不含运营商词」的整段遮盖（XXXX APP），
@@ -250,6 +265,7 @@ class Access:
         self._pass: bool | None = None
         self._programs: set[str] | None = None
         self._listing_ok: dict[str, bool] = {}
+        self._apps: dict[str, set[str]] = {}
         self._data: dict | None = None
 
     @property
@@ -259,7 +275,33 @@ class Access:
         return self._data
 
     def free(self, listing: Listing) -> bool:
-        return listing_free(self.data, listing.platform_type, listing.platform_name)
+        if not listing_free(self.data, listing.platform_type, listing.platform_name):
+            return False
+        if listing.platform_type != "APP":
+            return True
+        # 4.0.8：免费 APP 只有排在本节目前 3 个 APP 里才免费露出（截图、来源同样受限）
+        return listing.id in self._top_apps(listing.program_name)
+
+    def _top_apps(self, program_name: str) -> set[str]:
+        cached = self._apps.get(program_name)
+        if cached is None:
+            window = Listing.last_seen_on >= self.now - timedelta(days=self.data["history_days"])
+            cached = set(
+                self.session.scalars(
+                    select(Listing.id)
+                    .where(
+                        Listing.program_name == program_name,
+                        Listing.platform_type == "APP",
+                        *visible(self.now, self.data["require_frame"]),
+                        *type_filter(self.data),
+                        or_(window, Listing.last_seen_on.is_(None)),
+                    )
+                    .order_by(Listing.last_seen_on.desc(), Listing.id)
+                    .limit(APP_REVEAL_LIMIT)
+                )
+            )
+            self._apps[program_name] = cached
+        return cached
 
     def has_pass(self) -> bool:
         """Legacy 权益 pass: only for unlock_scope=pass. 3.9 tiered members spend quota instead
@@ -481,6 +523,7 @@ class Searcher:
         groups: dict[str, int] = defaultdict(int)
         listings = []
         locked = 0
+        ranks = app_ranks(rows)
         for row in rows:
             if row.status != "published":
                 opened = listing_free(
@@ -503,7 +546,9 @@ class Searcher:
                 continue
             types[row.platform_type] += 1
             groups[group_of(self.data, row.platform_type, row.platform_name)] += 1
-            free = listing_free(self.data, row.platform_type, row.platform_name)
+            free = listing_free(self.data, row.platform_type, row.platform_name) and not capped_app(
+                ranks.get(row.id)
+            )
             # A row stays open when it was already in any unlocked search for this program.
             if free or access.listing_unlocked(row):
                 listings.append({**unlocked_listing(row, self.images, self.data), "unlocked": True})
@@ -877,8 +922,6 @@ class Unlocker:
             )
         )
         for row in rows:
-            if listing_free(self.data, row.platform_type, row.platform_name):
-                continue
             if not self.access.listing_unlocked(row):
                 return True
         return False

@@ -858,6 +858,9 @@ if ((platRows406.match(/<xl-tag wx:if="\{\{item\.isApp\}\}" class="app-tag" size
 var viewUtil406 = require(path.join(root, 'utils/view.js'))
 // 12-10：这一行显示的平台名本身就是「APP」时不加 APP 标签；显示具体 APP 平台名的行照常加。
 if (viewUtil406.decorateListing({ listing_id: 'a', unlocked: false, platform_type: 'APP', platform_label: 'XXXX APP' }, {}).isApp) fail('row whose shown name is APP must not get the APP tag')
+// 4.0.8：第 4 个起的免费 APP 后端按锁定行下发（group 仍是 APP），前端不能把它当直接展示的 APP 行
+var capped408 = viewUtil406.decorateListing({ listing_id: 'c', unlocked: false, group: 'APP', platform_type: 'APP', platform_label: 'XXXX APP', carrier: '' }, {})
+if (capped408.app || capped408.unlocked || capped408.name || !capped408.masked) fail('capped free APP row must render as a locked row')
 if (viewUtil406.decorateListing({ listing_id: 'a2', unlocked: true, platform_type: 'APP', platform_name: 'APP' }, {}).isApp) fail('unlocked row named APP must not get the APP tag')
 if (!viewUtil406.decorateListing({ listing_id: 'a3', unlocked: true, platform_type: 'APP', platform_name: '腾讯视频APP' }, {}).isApp) fail('unlocked APP platform row must be marked isApp')
 if (viewUtil406.decorateListing({ listing_id: 'b', unlocked: true, platform_type: 'IPTV', platform_name: 'x' }, {}).isApp) fail('non-APP row must not be marked isApp')

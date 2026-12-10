@@ -280,9 +280,10 @@ class V3Order(Base):
 
 
 class Gift(Base):
-    """送灵石（3.9）：用户按对方 SENH ID 发的灵石红包。
+    """送灵石红包。4.0.8 起「转发出去先领先得」：创建时不指定 recipient，第一个点的人领。
 
-    创建时从发送人余额扣（ledger gift_send）；只有 recipient 能领（ledger gift）；
+    创建时从发送人余额扣（ledger gift_send）；领取人记在 recipient_id（ledger gift），
+    发送人不能自己领；4.0.8 之前按 SENH ID 指定的红包仍只给原指定的人；
     24 小时没人领自动退回发送人（ledger gift_back）。pending → claimed | refunded。
     ``id`` 是分享链接里的不可猜编号。
     """
@@ -292,6 +293,9 @@ class Gift(Base):
         CheckConstraint("status IN ('pending', 'claimed', 'refunded')", name="ck_v3_gift_status"),
         CheckConstraint("beans > 0", name="ck_v3_gift_beans"),
         CheckConstraint("sender_id <> recipient_id", name="ck_v3_gift_not_self"),
+        CheckConstraint(
+            "status <> 'claimed' OR recipient_id IS NOT NULL", name="ck_v3_gift_claimed_by"
+        ),
         UniqueConstraint("sender_id", "request_id", name="uq_v3_gift_request"),
         Index("ix_v3_gift_sender", "sender_id", "created_at"),
         Index("ix_v3_gift_recipient", "recipient_id", "created_at"),
@@ -300,7 +304,8 @@ class Gift(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     sender_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
-    recipient_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    # 4.0.8：转发出去先领先得，创建时为空，第一个人领取时锁定
+    recipient_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
     beans: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     request_id: Mapped[str] = mapped_column(String(64), nullable=False)

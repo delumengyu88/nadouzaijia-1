@@ -1,4 +1,7 @@
-"""4.0.7：未解锁节目里的 APP 平台，按列表顺序前 3 个下发真名，第 4 个起整段遮盖（XXXX APP）。"""
+"""未解锁节目里的 APP 平台，按列表顺序前 3 个下发真名，第 4 个起整段遮盖（XXXX APP）。
+
+4.0.8：第 4 个起的免费 APP 也不例外，按锁定条目处理（真名、截图、详情都不给）。
+"""
 
 import json
 from datetime import timedelta
@@ -154,3 +157,41 @@ def test_unlocked_program_shows_all_app_names(env):  # noqa: F811
     names = [r.get("platform_name") for r in program["listings"]]
     assert sorted(names) == sorted(APPS6)
     assert all(r["unlocked"] for r in program["listings"])
+
+
+def test_first_three_free_and_fourth_free_is_masked(env):  # noqa: F811
+    """线上例子「致命筹码」：南瓜、哈趣、pp视频显示，PP视频起打码。"""
+    apps = ["南瓜", "哈趣", "pp视频", "PP视频", "风行"]
+    body, program, headers = _case(env, "致命筹码样例", apps, [("新疆移动", "IPTV")])
+    rows = program["listings"]
+    app_rows = [r for r in rows if r["platform_type"] == "APP"]
+    assert [r.get("platform_name") for r in app_rows[:3]] == apps[:3]
+    assert all(r["unlocked"] for r in app_rows[:3])
+    assert [r["platform_label"] for r in app_rows[3:]] == ["XXXX APP", "XXXX APP"]
+    assert all(r["unlocked"] is False and "platform_name" not in r for r in app_rows[3:])
+    assert all("image_url" not in r for r in app_rows[3:])
+    text = json.dumps(body, ensure_ascii=False)
+    assert "PP视频" not in text and "风行" not in text
+    assert program["locked_count"] == 3  # 两个被打码的免费 APP + 一个 IPTV
+    # 顶部统计不变：5 个 APP 都还算 APP
+    assert program["group_counts"]["APP"] == 5
+    assert program["type_counts"]["APP"] == 5
+    # 被打码的条目详情、原图都不给
+    for row in app_rows[3:]:
+        lid = row["listing_id"]
+        assert env.client.get(f"/api/v3/listings/{lid}", headers=headers).status_code == 403
+        shot = env.client.get(f"/api/v3/listings/{lid}/image?variant=shot", headers=headers)
+        assert shot.status_code == 403
+    first = app_rows[0]["listing_id"]
+    assert env.client.get(f"/api/v3/listings/{first}", headers=headers).status_code == 200
+    sid = body["search_id"]
+    exported = env.client.get(f"/api/v3/searches/{sid}/export", headers=headers)
+    cells = " ".join(str(c) for r in _report_rows(exported.content) for c in r)
+    assert "PP视频" not in cells and "风行" not in cells
+
+
+def test_free_app_fourth_becomes_unlockable(env):  # noqa: F811
+    """全是免费 APP 但超过 3 个：节目不再算「全部可读」，可以付费解锁看全。"""
+    apps = ["南瓜", "哈趣", "pp视频", "PP视频"]
+    _, program, _ = _case(env, "全免费四个", apps)
+    assert program["unlocked"] is False and program["locked_count"] == 1

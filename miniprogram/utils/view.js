@@ -133,6 +133,7 @@ function lockedVisible(listing) {
   }
   if (label.indexOf('XXXX') < 0 && label) {
     // 4.0.7：未解锁节目里前 3 个 APP 后端下发真名，这一行旁边已有 APP 标签，不再追加「 APP」。
+    // 4.0.8：第 4 个起的 APP（免费名单里的也一样）后端只给「XXXX APP」，走下面的打码分支。
     if (type === 'APP') return label
     if (type && label.indexOf(type) < 0) return label + ' ' + type
     return label
@@ -190,7 +191,8 @@ function decorateListingRow(listing, program) {
     matchText: matchText(program.match),
     // 3.9：不再显示「近 X 个月上架」；分组按 APP / 其他（IPTV、OTT、有线）
     group: listing.group || (listing.platform_type === 'APP' ? 'APP' : '其他'),
-    app: listing.group === 'APP',
+    // 4.0.8：免费 APP 排到第 4 个以后会被打码（unlocked: false），这时按锁定行处理，不进 APP 直接展示组
+    app: listing.group === 'APP' && listing.unlocked !== false,
     carrier: listing.carrier || '',
     platform_type: listing.platform_type || '',
     isApp: String(listing.platform_type || '').trim() === 'APP',
