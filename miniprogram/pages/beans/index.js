@@ -27,6 +27,7 @@ function ledgerTitle(row) {
     return '解锁' + names + (more ? ' 等 ' + more[1] + ' 个节目' : '')
   }
   if (row.kind === 'gift_send' && (m = /(SENH\d+)/.exec(note))) return '送出红包 · ' + m[1]
+  if (row.kind === 'gift_send') return '送出红包'
   if (row.kind === 'gift' && (m = /^收到\s*(.+?)\s*的红包$/.exec(note))) return '收到红包 · 来自 ' + m[1]
   if (row.kind === 'gift_back') return '红包退回（24 小时没人领）'
   if (row.kind === 'recharge') return '购买'

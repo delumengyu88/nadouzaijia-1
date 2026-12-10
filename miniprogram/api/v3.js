@@ -167,13 +167,9 @@ function me() {
   return request('/api/v3/me')
 }
 
-function lookupUser(uid) {
-  // 送灵石前核对对方：只返回打码昵称
-  return request('/api/v3/users/lookup', { uid: uid })
-}
-
-function sendGift(toUid, beans, requestIdValue) {
-  return request('/api/v3/gifts', { to_uid: toUid, beans: beans, request_id: requestIdValue || requestId() }, { method: 'POST' })
+// 4.0.8：不再填对方 ID，只传数量；转发出去先领先得
+function sendGift(beans, requestIdValue) {
+  return request('/api/v3/gifts', { beans: beans, request_id: requestIdValue || requestId() }, { method: 'POST' })
 }
 
 function gifts(box, limit, offset) {
@@ -252,7 +248,6 @@ module.exports = {
   memberOrder: memberOrder,
   member: member,
   me: me,
-  lookupUser: lookupUser,
   sendGift: sendGift,
   gifts: gifts,
   gift: gift,

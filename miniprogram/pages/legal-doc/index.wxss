@@ -5,3 +5,4 @@
 .sec { margin-top: var(--space-5); }
 .bar { width: 8rpx; height: 32rpx; border-radius: var(--radius-full); background: var(--gradient-button); }
 .para { display: block; margin-top: var(--space-2); line-height: var(--font-line-height-relaxed); }
+.doc-title { display: block; margin-bottom: var(--space-2); }

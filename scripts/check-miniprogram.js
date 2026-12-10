@@ -872,7 +872,25 @@ if (/value="\{\{\s*state === 'editing' \? ''/.test(fieldWxml406) || fieldWxml406
 }
 
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
-if (readme.indexOf('4.0.7') === -1) fail('miniprogram readme must say 4.0.7')
+if (readme.indexOf('4.0.8') === -1) fail('miniprogram readme must say 4.0.8')
 
 if (failed) process.exit(1)
 console.log('miniprogram check ok')
+
+// 4.0.8：灵石红包先领先得——give 不再有填 ID 的输入；分享卡片按位数取字号、整体居中、不超 680
+var give408 = fs.readFileSync(path.join(root, 'pages/give/index.wxml'), 'utf8') + fs.readFileSync(path.join(root, 'pages/give/index.js'), 'utf8')
+if (/SENH|lookupUser|toId|对方 ID/.test(give408)) fail('give page must not ask for the other user ID')
+var gifts408 = fs.readFileSync(path.join(root, 'pages/gifts/index.wxml'), 'utf8')
+if (gifts408.indexOf('SENH') !== -1) fail('gift records copy must not mention SENH ID')
+var cover408 = require(path.join(root, 'utils/gift-cover.js'))
+var fakeMeasure = function (text, px) { return text.length * px * (/\d/.test(text) ? 0.57 : 1) }
+;[['8', 196], ['88', 196], ['100', 180], ['8888', 156], ['88888', 134]].forEach(function (c) {
+  var box = cover408.layout(Number(c[0]), fakeMeasure)
+  if (box.numSize !== c[1]) fail('share card amount ' + c[0] + ' must start at ' + c[1] + 'px, got ' + box.numSize)
+  if (box.total > 680) fail('share card amount ' + c[0] + ' wider than 680')
+  if (Math.abs(box.numX + box.total / 2 - 500) > 0.01) fail('share card amount must be centred on x=500')
+  if (box.baseline !== 688) fail('share card amount baseline must be 688')
+})
+var wide408 = cover408.layout(88888, function (text, px) { return text.length * px * 1.2 })
+if (wide408.total > 680 && wide408.numSize !== 64) fail('share card must shrink to fit 680 or stop at 64')
+if (cover408.layout(88888, function () { return 10000 }).numSize !== 64) fail('share card min font size is 64')
