@@ -21,6 +21,34 @@ function overlayOf(data) {
   return !!(data.sheet || data.searchOn || data.noticeOn || data.privacyOn || data.privacyShot)
 }
 
+var TEMPLATE_NAME = '节目名模板.xlsx'
+
+function platform() {
+  try {
+    var info = wx.getDeviceInfo ? wx.getDeviceInfo() : wx.getSystemInfoSync()
+    return String((info && info.platform) || '').toLowerCase()
+  } catch (e) {
+    return ''
+  }
+}
+
+function isPc() {
+  var p = platform()
+  return p === 'windows' || p === 'mac'
+}
+
+// 文件选择/保存/打开失败时的中文提示；用户主动取消不提示。
+function fileFailMessage(err, action) {
+  var msg = String((err && err.errMsg) || '').toLowerCase()
+  var errno = Number(err && err.errno)
+  if (msg.indexOf('cancel') >= 0) return ''
+  if (errno === 103 || errno === 104 || errno === 112 || errno === 101100 || errno === 101102 || msg.indexOf('privacy') >= 0) {
+    return '未获得隐私授权，无法' + action + '。可在小程序右上角「···」-「设置」中查看隐私授权'
+  }
+  if (isPc() && action === '选择文件') return '电脑端请在输入框粘贴节目名，或在手机上传表格'
+  return action + '失败，请稍后再试'
+}
+
 Page({
   data: {
     keyword: '',
@@ -362,19 +390,31 @@ Page({
     var self = this
     if (!guard.ensure()) return
     this.openSheet()
+    if (isPc()) {
+      // PC 微信不支持 wx.chooseMessageFile（点了没有反应），直接提示改用粘贴或手机上传。
+      ui.tell('电脑端请在输入框粘贴节目名，或在手机上传表格')
+      return
+    }
     wx.chooseMessageFile({
       count: 1,
       type: 'file',
-      extension: ['xlsx', 'xls', 'csv', 'txt'],
+      extension: ['xlsx', 'csv', 'txt'],
       success: function (res) {
         var file = (res.tempFiles || [])[0]
-        if (!file) return
+        if (!file) {
+          ui.tell('没有选到文件，请重新选择')
+          return
+        }
+        var name = String(file.name || '').toLowerCase()
+        if (/\.xls$/.test(name)) {
+          ui.tell('请另存为 xlsx 后上传')
+          return
+        }
         self.setData({ fileName: file.name || '已选择文件' })
         var fs = wx.getFileSystemManager()
         fs.readFile({
           filePath: file.path,
           success: function (read) {
-            var name = String(file.name || '').toLowerCase()
             var type = name.indexOf('.csv') >= 0 ? 'text/csv' : 'application/octet-stream'
             ui.loading(true)
             api.parseTitles(read.data, type).then(function (body) {
@@ -385,22 +425,38 @@ Page({
               ui.fail(error)
             })
           },
-          fail: function () { ui.tell('文件读取失败') }
+          fail: function () { ui.tell('文件读取失败，请重新选择') }
         })
-      }
+      },
+      fail: function (err) { var m = fileFailMessage(err, '选择文件'); if (m) ui.tell(m) }
     })
   },
   template: function () {
     var fs = wx.getFileSystemManager()
-    var path = wx.env.USER_DATA_PATH + '/节目名模板.csv'
-    fs.writeFile({
-      filePath: path,
-      data: '\uFEFF节目名\n',
-      encoding: 'utf8',
+    var path = wx.env.USER_DATA_PATH + '/' + TEMPLATE_NAME
+    fs.copyFile({
+      srcPath: '/assets/' + TEMPLATE_NAME,
+      destPath: path,
       success: function () {
-        wx.openDocument({ filePath: path, fileType: 'csv', showMenu: true })
+        if (isPc()) {
+          if (typeof wx.saveFileToDisk !== 'function') {
+            ui.tell('当前微信版本不支持保存文件，请升级微信后重试')
+            return
+          }
+          wx.saveFileToDisk({
+            filePath: path,
+            fail: function (err) { var m = fileFailMessage(err, '保存模板'); if (m) ui.tell(m) }
+          })
+          return
+        }
+        wx.openDocument({
+          filePath: path,
+          fileType: 'xlsx',
+          showMenu: true,
+          fail: function (err) { var m = fileFailMessage(err, '打开模板'); if (m) ui.tell(m) }
+        })
       },
-      fail: function () { ui.tell('模板暂时无法保存') }
+      fail: function () { ui.tell('模板暂时无法准备，请稍后再试') }
     })
   },
   stopJobs: function () {
