@@ -858,6 +858,9 @@ if ((platRows406.match(/<xl-tag wx:if="\{\{item\.isApp\}\}" class="app-tag" size
 var viewUtil406 = require(path.join(root, 'utils/view.js'))
 // 12-10：这一行显示的平台名本身就是「APP」时不加 APP 标签；显示具体 APP 平台名的行照常加。
 if (viewUtil406.decorateListing({ listing_id: 'a', unlocked: false, platform_type: 'APP', platform_label: 'XXXX APP' }, {}).isApp) fail('row whose shown name is APP must not get the APP tag')
+// 4.0.8：第 4 个起的免费 APP 后端按锁定行下发（group 仍是 APP），前端不能把它当直接展示的 APP 行
+var capped408 = viewUtil406.decorateListing({ listing_id: 'c', unlocked: false, group: 'APP', platform_type: 'APP', platform_label: 'XXXX APP', carrier: '' }, {})
+if (capped408.app || capped408.unlocked || capped408.name || !capped408.masked) fail('capped free APP row must render as a locked row')
 if (viewUtil406.decorateListing({ listing_id: 'a2', unlocked: true, platform_type: 'APP', platform_name: 'APP' }, {}).isApp) fail('unlocked row named APP must not get the APP tag')
 if (!viewUtil406.decorateListing({ listing_id: 'a3', unlocked: true, platform_type: 'APP', platform_name: '腾讯视频APP' }, {}).isApp) fail('unlocked APP platform row must be marked isApp')
 if (viewUtil406.decorateListing({ listing_id: 'b', unlocked: true, platform_type: 'IPTV', platform_name: 'x' }, {}).isApp) fail('non-APP row must not be marked isApp')
@@ -869,7 +872,25 @@ if (/value="\{\{\s*state === 'editing' \? ''/.test(fieldWxml406) || fieldWxml406
 }
 
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
-if (readme.indexOf('4.0.7') === -1) fail('miniprogram readme must say 4.0.7')
+if (readme.indexOf('4.0.8') === -1) fail('miniprogram readme must say 4.0.8')
 
 if (failed) process.exit(1)
 console.log('miniprogram check ok')
+
+// 4.0.8：灵石红包先领先得——give 不再有填 ID 的输入；分享卡片按位数取字号、整体居中、不超 680
+var give408 = fs.readFileSync(path.join(root, 'pages/give/index.wxml'), 'utf8') + fs.readFileSync(path.join(root, 'pages/give/index.js'), 'utf8')
+if (/SENH|lookupUser|toId|对方 ID/.test(give408)) fail('give page must not ask for the other user ID')
+var gifts408 = fs.readFileSync(path.join(root, 'pages/gifts/index.wxml'), 'utf8')
+if (gifts408.indexOf('SENH') !== -1) fail('gift records copy must not mention SENH ID')
+var cover408 = require(path.join(root, 'utils/gift-cover.js'))
+var fakeMeasure = function (text, px) { return text.length * px * (/\d/.test(text) ? 0.57 : 1) }
+;[['8', 196], ['88', 196], ['100', 180], ['8888', 156], ['88888', 134]].forEach(function (c) {
+  var box = cover408.layout(Number(c[0]), fakeMeasure)
+  if (box.numSize !== c[1]) fail('share card amount ' + c[0] + ' must start at ' + c[1] + 'px, got ' + box.numSize)
+  if (box.total > 680) fail('share card amount ' + c[0] + ' wider than 680')
+  if (Math.abs(box.numX + box.total / 2 - 500) > 0.01) fail('share card amount must be centred on x=500')
+  if (box.baseline !== 688) fail('share card amount baseline must be 688')
+})
+var wide408 = cover408.layout(88888, function (text, px) { return text.length * px * 1.2 })
+if (wide408.total > 680 && wide408.numSize !== 64) fail('share card must shrink to fit 680 or stop at 64')
+if (cover408.layout(88888, function () { return 10000 }).numSize !== 64) fail('share card min font size is 64')

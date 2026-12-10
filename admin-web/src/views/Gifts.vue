@@ -4,13 +4,13 @@
     <div class="card" style="margin-bottom: 12px">待结算过期红包 {{ pending }} 个。这个数字长期不为 0，说明定时任务没有在跑。</div>
     <div class="card">
       <div class="filters">
-        <t-input v-model="q" clearable placeholder="发送人或接收人的 SENH ID" style="width: 260px" @enter="search" />
+        <t-input v-model="q" clearable placeholder="发送人或领取人的 SENH ID" style="width: 260px" @enter="search" />
         <t-select v-model="status" clearable placeholder="全部状态" :options="STATUS_OPTS" style="width: 140px" @change="search" />
         <t-button theme="primary" @click="search">查询</t-button>
       </div>
       <t-table row-key="id" :data="rows" :columns="columns" :loading="loading" table-layout="fixed" hover :empty="'还没有红包记录'">
         <template #sender="{ row }"><cell-text :text="row.sender_name || '微信用户'" cls="cell-link" @click="openUser(row.sender_id)" /><span class="sub-line mono">{{ row.sender_uid || '—' }}</span></template>
-        <template #recipient="{ row }"><cell-text :text="row.recipient_name || '微信用户'" cls="cell-link" @click="openUser(row.recipient_id)" /><span class="sub-line mono">{{ row.recipient_uid || '—' }}</span></template>
+        <template #recipient="{ row }"><template v-if="row.recipient_id"><cell-text :text="row.recipient_name || '微信用户'" cls="cell-link" @click="openUser(row.recipient_id)" /><span class="sub-line mono">{{ row.recipient_uid || '—' }}</span></template><span v-else class="sub-line">{{ row.status === 'pending' ? '还没人领' : '没人领' }}</span></template>
         <template #beans="{ row }"><b>{{ row.beans }}</b> 灵石</template>
         <template #status="{ row }"><t-tag :theme="LOOK[row.status]" variant="light" size="small">{{ row.status_text }}</t-tag></template>
         <template #created_at="{ row }">{{ time(row.created_at) }}</template>
@@ -37,7 +37,7 @@ const STATUS_OPTS = [
 ];
 const columns = [
   C.text('sender', '发送人', 170),
-  C.text('recipient', '接收人', 170),
+  C.text('recipient', '领取人', 170),
   C.num('beans', '数量'),
   C.status('status', '状态', 96),
   C.time('created_at', '发出时间'),

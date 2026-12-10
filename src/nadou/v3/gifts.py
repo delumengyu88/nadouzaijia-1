@@ -1,8 +1,11 @@
-"""送灵石（3.9，2026-12-06 确认）：用户按对方 SENH ID 发灵石红包。
+"""送灵石：灵石红包（4.0.8 起「转发出去先领先得」）。
 
-* 发送：填对方 SENH ID 和数量（不设上限，不超过自己的余额），先核对打码昵称。
-  创建时立刻从发送人余额扣（ledger ``gift_send``），生成一张只给对方的分享卡片。
-* 领取：只有指定的 SENH ID 能领（ledger ``gift``）；别人打开看到「不是发给你的」。
+* 发送：只选数量（不超过自己的已购灵石余额），不再填对方 ID。创建时立刻从发送人余额扣
+  （ledger ``gift_send``），生成一张分享卡片，转发到微信。
+* 领取：谁先点谁领（ledger ``gift``），发红包的人自己不能领。``recipient_id`` 创建时为空，
+  第一个人领取时用一条带条件的 UPDATE 锁定（``status='pending' AND recipient_id IS NULL``），
+  两个人同时点，数据库只让一条更新成功，另一个人看到「已被领走」。
+  4.0.8 之前按 ID 指定的、还没领的红包仍然只给原来指定的人。
 * 退回：24 小时没人领，灵石退回发送人（ledger ``gift_back``）。读取时顺手结算，
   另有 ``python -m nadou.v3.gifts sweep`` 给每天 03:00（Asia/Shanghai）的定时任务批量退回。
 * 没有现金、不走任何支付通道；灵石不能提现。
@@ -11,7 +14,7 @@
 import secrets
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from nadou.models import User
@@ -39,6 +42,41 @@ def sender_name(user: User | None) -> str:
     if user is None:
         return "好友"
     return (user.display_name or "").strip() or format_uid(user.public_no) or "好友"
+
+
+def receiver_name(user: User | None) -> str | None:
+    """发红包的人看到的领取人：昵称打码（林**）；没有昵称用打码的 SENH ID（SENH***02）。
+
+    后台（staff_page）照常显示完整昵称和 ID，不走这里。
+    """
+    if user is None:
+        return None
+    text = (user.display_name or "").strip()
+    if text:
+        return text[0] + "**"
+    uid = format_uid(user.public_no)
+    return uid[:4] + "***" + uid[-2:] if uid else "微信用户"
+
+
+def take(session: Session, gift_id: str, user_id: str, now: datetime) -> bool:
+    """Atomically lock a pending gift to ``user_id``. Exactly one concurrent caller wins.
+
+    A single conditional UPDATE: Postgres re-checks the WHERE clause after waiting on the
+    row lock, so the second of two simultaneous clicks matches zero rows.
+    """
+    result = session.execute(
+        update(Gift)
+        .where(
+            Gift.id == gift_id,
+            Gift.status == "pending",
+            Gift.expires_at > now,
+            Gift.sender_id != user_id,
+            or_(Gift.recipient_id.is_(None), Gift.recipient_id == user_id),
+        )
+        .values(recipient_id=user_id, status="claimed", claimed_at=now, updated_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    return result.rowcount == 1
 
 
 def settle(session: Session, gift: Gift, now: datetime) -> Gift:
@@ -106,8 +144,11 @@ class Gifts:
     def _view(self, g: Gift, *, viewer_is_sender: bool) -> dict:
         sender = self.session.get(User, g.sender_id)
         recipient = self.session.get(User, g.recipient_id)
-        to_uid = format_uid(recipient.public_no) if recipient else None
-        mine = g.recipient_id == self.user.id
+        mine = g.recipient_id is not None and g.recipient_id == self.user.id
+        # 先领先得的红包不把领取人的完整 ID 给发送人；只有本人、或按 ID 指定且还没领的旧红包才给
+        to_uid = None
+        if recipient and (mine or g.status == "pending"):
+            to_uid = format_uid(recipient.public_no)
         body = {
             "id": g.id,
             "beans": g.beans,
@@ -115,7 +156,9 @@ class Gifts:
             "status_text": STATUS_TEXT[g.status],
             "from_name": sender_name(sender),
             "to_uid": to_uid,
-            "to_masked_name": mask_name(recipient.display_name if recipient else None),
+            "to_masked_name": mask_name(recipient.display_name) if recipient else None,
+            "to_name": receiver_name(recipient),
+            "open": g.recipient_id is None,
             "for_me": mine,
             "from_me": g.sender_id == self.user.id,
             "created_at": iso(g.created_at),
@@ -128,7 +171,8 @@ class Gifts:
             body["share_title"] = f"{body['from_name']}送你 {g.beans} 灵石"
         return body
 
-    def send(self, to_uid: str, beans: int, request_id: str) -> dict:
+    def send(self, beans: int, request_id: str, to_uid: str | None = None) -> dict:
+        """``to_uid`` 只为还没更新的 4.0.7 及更早小程序保留：传了就按 ID 指定给对方。"""
         prior = self.session.scalar(
             select(Gift).where(Gift.sender_id == self.user.id, Gift.request_id == request_id)
         )
@@ -139,12 +183,14 @@ class Gifts:
                 "replayed": True,
             }
         if not isinstance(beans, int) or isinstance(beans, bool) or not 1 <= beans <= MAX_BEANS:
-            raise V3Error(422, "bad_beans", "请填写要送的灵石数量")
-        target = find_by_uid(self.session, to_uid)
-        if target is None:
-            raise V3Error(404, "uid_not_found", "没有这个 ID，请让对方在「我的」页复制后再试")
-        if target.id == self.user.id:
-            raise V3Error(422, "gift_self", "不能送给自己")
+            raise V3Error(422, "bad_beans", "请选择要送的灵石数量")
+        target = None
+        if to_uid:
+            target = find_by_uid(self.session, to_uid)
+            if target is None:
+                raise V3Error(404, "uid_not_found", "没有这个 ID，请让对方在「我的」页复制后再试")
+            if target.id == self.user.id:
+                raise V3Error(422, "gift_self", "不能送给自己")
         ensure_uid(self.session, self.user)
         split = self.book.split(self.user.id)
         if split["frozen"]:
@@ -162,7 +208,7 @@ class Gifts:
         gift = Gift(
             id="g" + secrets.token_urlsafe(18).replace("-", "x").replace("_", "y")[:24],
             sender_id=self.user.id,
-            recipient_id=target.id,
+            recipient_id=target.id if target else None,
             beans=beans,
             status="pending",
             request_id=request_id,
@@ -177,7 +223,7 @@ class Gifts:
             -beans,
             "gift_send",
             f"gift-send:{gift.id}",
-            note=f"送给 {format_uid(target.public_no)}",
+            note=f"送给 {format_uid(target.public_no)}" if target else "发出灵石红包",
             bucket="recharge",
         )
         return {
@@ -201,21 +247,8 @@ class Gifts:
 
     def claim(self, gift_id: str) -> dict:
         g = self._get(gift_id)
-        g = self.session.scalar(select(Gift).where(Gift.id == g.id).with_for_update()) or g
-        if g.recipient_id != self.user.id:
-            self.session.commit()
-            raise V3Error(
-                403,
-                "gift_not_for_you",
-                "这个红包不是发给你的",
-                gift=self._view(g, viewer_is_sender=False),
-            )
-        if g.status == "claimed":
-            return {
-                "gift": self._view(g, viewer_is_sender=False),
-                "balance": self.book.balance(self.user.id),
-                "replayed": True,
-            }
+        if g.status == "claimed" and g.recipient_id == self.user.id:
+            return self._claimed(g, replayed=True)
         if g.status == "refunded":
             # keep the lazy refund even though this request answers with an error
             self.session.commit()
@@ -223,23 +256,50 @@ class Gifts:
                 409,
                 "gift_refunded",
                 "红包已过期，灵石已退回",
+                gift=self._view(g, viewer_is_sender=g.sender_id == self.user.id),
+            )
+        if g.sender_id == self.user.id:
+            raise V3Error(
+                422,
+                "gift_self",
+                "自己发的红包不能自己领，转发给微信好友吧",
+                gift=self._view(g, viewer_is_sender=True),
+            )
+        ensure_uid(self.session, self.user)  # 后台按 SENH ID 显示是谁领的
+        if g.status == "pending" and take(self.session, g.id, self.user.id, self.now):
+            self.session.refresh(g)
+            self.book.apply(
+                self.user.id,
+                g.beans,
+                "gift",
+                f"gift:{g.id}",
+                note=f"收到 {sender_name(self.session.get(User, g.sender_id))} 的红包",
+            )
+            self.session.flush()
+            return self._claimed(g, replayed=False)
+        self.session.refresh(g)
+        if g.status == "claimed" and g.recipient_id == self.user.id:
+            return self._claimed(g, replayed=True)
+        if g.status == "pending":
+            # a pre-4.0.8 gift addressed by ID to somebody else
+            raise V3Error(
+                403,
+                "gift_not_for_you",
+                "这个红包不是发给你的",
                 gift=self._view(g, viewer_is_sender=False),
             )
-        self.book.apply(
-            self.user.id,
-            g.beans,
-            "gift",
-            f"gift:{g.id}",
-            note=f"收到 {sender_name(self.session.get(User, g.sender_id))} 的红包",
+        raise V3Error(
+            409,
+            "gift_taken",
+            "手慢了，红包已被领走",
+            gift=self._view(g, viewer_is_sender=False),
         )
-        g.status = "claimed"
-        g.claimed_at = self.now
-        g.updated_at = self.now
-        self.session.flush()
+
+    def _claimed(self, g: Gift, *, replayed: bool) -> dict:
         return {
             "gift": self._view(g, viewer_is_sender=False),
             "balance": self.book.balance(self.user.id),
-            "replayed": False,
+            "replayed": replayed,
         }
 
     def mine(self, box: str, limit: int, offset: int) -> dict:

@@ -14,7 +14,7 @@
 .qty { height: var(--size-button-height); margin-top: var(--space-2); }
 .stepper { display: flex; align-items: center; gap: var(--space-4); }
 .s { width: var(--size-button-height-sm); height: var(--size-button-height-sm); border-radius: var(--radius-full); background: var(--color-brand-subtle); color: var(--color-brand-primary); display: flex; align-items: center; justify-content: center; }
-.n { width: 80rpx; text-align: center; font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.n { width: 150rpx; text-align: center; font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
 .notice { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-warning-subtle); color: var(--color-warning-default); font-size: var(--font-size-footnote); line-height: var(--font-line-height-body); display: flex; align-items: flex-start; gap: var(--space-2); }
 .err { display: block; margin-top: var(--space-2); color: var(--color-danger-default); font-size: var(--font-size-footnote); }
 .go { margin-top: var(--space-6); }

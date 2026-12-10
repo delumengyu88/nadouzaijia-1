@@ -6,10 +6,12 @@ from pathlib import Path
 from urllib.parse import quote
 from uuid import uuid4
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, select
 
+from nadou.v3.errors import V3Error
 from nadou.v3.models import AccessPass, BeanLedger, Listing, V3Order
 from nadou.v3.policy import ConfigError, ConfigStore
 from tests.test_v3 import (  # noqa: F401  (env, gateway, pay_keys, v3_env are fixtures)
@@ -542,60 +544,104 @@ def test_senh_ids_are_sequential_and_searchable(env):  # noqa: F811
     assert detail["uid"] == ua
 
 
-def test_gift_by_senh_id_only_the_target_can_claim(env):  # noqa: F811
+def test_open_gift_first_click_wins_and_sender_cannot_claim(env):  # noqa: F811
+    """4.0.8：不填对方 ID，转发出去谁先点谁领；发红包的人自己不能领。"""
     sender, hs = env.user("openid-s")
     sender.display_name = "鹿鸣"
-    target, ht = env.user("openid-t")
-    target.display_name = "林小满"
-    other, ho = env.user("openid-o")
+    first, h1 = env.user("openid-t")
+    first.display_name = "林小满"
+    late, h2 = env.user("openid-o")
     env.session.commit()
     _beans(env, sender, 5)
-    tid = _uid(env, ht)
-    _uid(env, hs)
-    look = env.client.get(f"/api/v3/users/lookup?uid={tid}", headers=hs).json()
-    assert look == {"uid": tid, "masked_name": "林**"}
-    assert env.client.get("/api/v3/users/lookup?uid=SENH09999", headers=hs).status_code == 404
-    self_ = env.client.get(f"/api/v3/users/lookup?uid={_uid(env, hs)}", headers=hs)
-    assert self_.status_code == 422
     broke = env.client.post(
-        "/api/v3/gifts", json={"to_uid": tid, "beans": 6, "request_id": "req-gift-0"}, headers=hs
+        "/api/v3/gifts", json={"beans": 6, "request_id": "req-gift-0"}, headers=hs
     )
     assert broke.status_code == 402
-    r = env.client.post(
-        "/api/v3/gifts", json={"to_uid": tid, "beans": 2, "request_id": "req-gift-1"}, headers=hs
-    )
+    r = env.client.post("/api/v3/gifts", json={"beans": 2, "request_id": "req-gift-1"}, headers=hs)
     assert r.status_code == 200, r.text
     gift = r.json()["gift"]
-    assert r.json()["balance"] == 3 and gift["status"] == "pending" and gift["to_uid"] == tid
+    assert r.json()["balance"] == 3 and gift["status"] == "pending" and gift["open"] is True
+    assert gift["to_uid"] is None and gift["to_name"] is None
     assert gift["share_title"] == "鹿鸣送你 2 灵石" and gift["path"].endswith(gift["id"])
     replay = env.client.post(
-        "/api/v3/gifts", json={"to_uid": tid, "beans": 2, "request_id": "req-gift-1"}, headers=hs
+        "/api/v3/gifts", json={"beans": 2, "request_id": "req-gift-1"}, headers=hs
     )
     assert replay.json()["replayed"] is True and replay.json()["balance"] == 3
-    # someone else opens it: sees whom it is for, cannot claim
-    peek = env.client.get(f"/api/v3/gifts/{gift['id']}", headers=ho).json()["gift"]
-    assert peek["for_me"] is False and peek["to_uid"] == tid and peek["from_name"] == "鹿鸣"
-    deny = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=ho)
-    assert deny.status_code == 403 and deny.json()["code"] == "gift_not_for_you"
-    ok = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=ht)
+    own = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=hs)
+    assert own.status_code == 422 and own.json()["code"] == "gift_self"
+    peek = env.client.get(f"/api/v3/gifts/{gift['id']}", headers=h2).json()["gift"]
+    assert peek["for_me"] is False and peek["open"] is True and peek["from_name"] == "鹿鸣"
+    ok = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=h1)
     assert ok.status_code == 200 and ok.json()["balance"] == 2
-    twice = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=ht)
+    assert ok.json()["gift"]["to_name"] == "林**" and ok.json()["gift"]["for_me"] is True
+    twice = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=h1)
     assert twice.status_code == 200 and twice.json()["replayed"] is True
-    assert env.client.get("/api/v3/beans", headers=ht).json()["balance"] == 2
+    taken = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=h2)
+    assert taken.status_code == 409 and taken.json()["code"] == "gift_taken"
+    assert env.client.get("/api/v3/beans", headers=h1).json()["balance"] == 2
+    assert env.client.get("/api/v3/beans", headers=h2).json()["balance"] == 0
     kinds = {
         (x.user_id, x.kind, x.delta)
         for x in env.session.scalars(select(BeanLedger).where(BeanLedger.kind.like("gift%")))
     }
-    assert kinds == {(sender.id, "gift_send", -2), (target.id, "gift", 2)}
+    assert kinds == {(sender.id, "gift_send", -2), (first.id, "gift", 2)}
     sent = env.client.get("/api/v3/gifts?box=sent", headers=hs).json()
-    got = env.client.get("/api/v3/gifts?box=received", headers=ht).json()
-    assert sent["total"] == 1 and got["items"][0]["status"] == "claimed"
+    got = env.client.get("/api/v3/gifts?box=received", headers=h1).json()
+    assert sent["total"] == 1 and sent["items"][0]["to_name"] == "林**"
+    assert sent["items"][0]["to_uid"] is None
+    assert got["items"][0]["status"] == "claimed"
+    assert env.client.get("/api/v3/gifts?box=received", headers=h2).json()["total"] == 0
     staff = env.client.get("/api/v1/admin/v3/gifts", headers=env.support).json()
-    assert staff["items"][0]["recipient_uid"] == tid and staff["items"][0]["status"] == "claimed"
+    item = staff["items"][0]
+    assert item["recipient_name"] == "林小满" and item["recipient_uid"] == _uid(env, h1)
+    assert item["status"] == "claimed"
     assert env.client.post("/api/v1/admin/v3/gifts", headers=env.admin, json={}).status_code in (
         404,
         405,
     )
+
+
+def test_stale_pending_read_cannot_double_claim(env):  # noqa: F811
+    """两人同时点：第二个人读到的还是 pending，条件 UPDATE 不命中，只有一个人领到。"""
+    from nadou.v3.gifts import Gifts, take
+
+    sender, hs = env.user("openid-race-s")
+    a, _ = env.user("openid-race-a")
+    b, _ = env.user("openid-race-b")
+    _beans(env, sender, 1)
+    gid = env.client.post(
+        "/api/v3/gifts", json={"beans": 1, "request_id": "req-race"}, headers=hs
+    ).json()["gift"]["id"]
+    now = env.clock.now
+    assert take(env.session, gid, sender.id, now) is False  # sender never
+    assert take(env.session, gid, a.id, now) is True
+    assert take(env.session, gid, b.id, now) is False
+    env.session.commit()
+    with pytest.raises(V3Error) as exc:
+        Gifts(env.session, b, now).claim(gid)
+    assert exc.value.code == "gift_taken"
+
+
+def test_legacy_gift_by_senh_id_still_only_for_the_target(env):  # noqa: F811
+    """4.0.7 及更早的小程序还会传 to_uid：照旧只给指定的人。"""
+    sender, hs = env.user("openid-ls")
+    target, ht = env.user("openid-lt")
+    target.display_name = "林小满"
+    other, ho = env.user("openid-lo")
+    env.session.commit()
+    _beans(env, sender, 5)
+    tid = _uid(env, ht)
+    look = env.client.get(f"/api/v3/users/lookup?uid={tid}", headers=hs).json()
+    assert look == {"uid": tid, "masked_name": "林**"}
+    r = env.client.post(
+        "/api/v3/gifts", json={"to_uid": tid, "beans": 2, "request_id": "req-legacy-1"}, headers=hs
+    )
+    gift = r.json()["gift"]
+    assert gift["to_uid"] == tid and gift["open"] is False
+    deny = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=ho)
+    assert deny.status_code == 403 and deny.json()["code"] == "gift_not_for_you"
+    ok = env.client.post(f"/api/v3/gifts/{gift['id']}/claim", headers=ht)
+    assert ok.status_code == 200 and ok.json()["balance"] == 2
 
 
 def test_unclaimed_gift_refunds_after_24_hours(env):  # noqa: F811
@@ -604,12 +650,11 @@ def test_unclaimed_gift_refunds_after_24_hours(env):  # noqa: F811
     sender, hs = env.user("openid-s2")
     target, ht = env.user("openid-t2")
     _beans(env, sender, 3)
-    tid = _uid(env, ht)
     g1 = env.client.post(
-        "/api/v3/gifts", json={"to_uid": tid, "beans": 1, "request_id": "req-refund-1"}, headers=hs
+        "/api/v3/gifts", json={"beans": 1, "request_id": "req-refund-1"}, headers=hs
     ).json()["gift"]
     g2 = env.client.post(
-        "/api/v3/gifts", json={"to_uid": tid, "beans": 2, "request_id": "req-refund-2"}, headers=hs
+        "/api/v3/gifts", json={"beans": 2, "request_id": "req-refund-2"}, headers=hs
     ).json()["gift"]
     env.clock.now = env.clock.now + timedelta(hours=23)
     hs, ht = _relogin(env, sender), _relogin(env, target)
@@ -1086,3 +1131,12 @@ def test_history_shows_later_platforms_and_a_paid_topup_opens_them(env):  # noqa
     assert after["new_count"] == 0
     opened_new = next(row for row in after["listings"] if row["listing_id"] == extra.id)
     assert opened_new["unlocked"] is True and opened_new["platform_name"] == "新增平台"
+
+
+def test_claimer_name_is_masked_for_the_sender(env):  # noqa: F811
+    from nadou.models import User
+    from nadou.v3.gifts import receiver_name
+
+    assert receiver_name(None) is None
+    assert receiver_name(User(id="x", display_name="林小满", public_no=2)) == "林**"
+    assert receiver_name(User(id="x", display_name=" ", public_no=2)) == "SENH***02"

@@ -121,7 +121,8 @@ class MemberIn(BaseModel):
 
 
 class GiftIn(BaseModel):
-    to_uid: str = Field(min_length=1, max_length=16)
+    # 4.0.8 起小程序不再传；只为旧版本保留
+    to_uid: str | None = Field(default=None, min_length=1, max_length=16)
     beans: int = Field(ge=1, le=100000)
     request_id: str = RequestId
 
@@ -960,7 +961,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
-        """送灵石前核对：按 SENH ID 查对方，只返回打码昵称。"""
+        """旧版本（4.0.7 及更早）送灵石前核对：按 SENH ID 查对方，只返回打码昵称。"""
         return JSONResponse(gifts.lookup(session, user, uid, clock()), headers=NO_STORE)
 
     @app.post("/api/v3/gifts")
@@ -970,7 +971,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         result = gifts.Gifts(session, user, clock()).send(
-            payload.to_uid, payload.beans, payload.request_id
+            payload.beans, payload.request_id, payload.to_uid
         )
         session.commit()
         return JSONResponse(result, headers=NO_STORE)

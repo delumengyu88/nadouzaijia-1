@@ -6,6 +6,14 @@ var view = require('../../utils/view')
 
 var TONE = { pending: 'ice', claimed: 'line', refunded: 'pink' }
 
+// 4.0.8：送出的红包显示是谁领的；没人领时说明状态。4.0.8 之前按 ID 发的仍显示对方 ID。
+function sentTitle(g) {
+  if (g.to_name) return g.to_name + ' 领取了'
+  if (g.open === false && g.to_uid) return '送给 ' + g.to_uid + ' ' + (g.to_masked_name || '')
+  if (g.status === 'refunded') return '没人领，已退回'
+  return '转发出去的红包 · 还没人领'
+}
+
 Page({
   data: { statusBarHeight: 20, navHeight: 64, box: 'sent', items: [], loaded: false },
   onLoad: function (query) {
@@ -32,7 +40,7 @@ Page({
             beans: g.beans,
             status_text: g.status_text,
             tone: TONE[g.status] || '',
-            title: box === 'sent' ? '送给 ' + g.to_uid + ' ' + (g.to_masked_name || '') : '来自 ' + (g.from_name || '微信用户'),
+            title: box === 'sent' ? sentTitle(g) : '来自 ' + (g.from_name || '微信用户'),
             when: view.dateTime(g.created_at)
           }
         })

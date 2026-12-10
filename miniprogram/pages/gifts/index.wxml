@@ -6,7 +6,7 @@
       <text class="{{box === 'sent' ? 'on' : ''}}" data-box="sent" bindtap="setBox">送出</text>
       <text class="{{box === 'received' ? 'on' : ''}}" data-box="received" bindtap="setBox">收到</text>
     </view>
-    <empty-state wx:if="{{loaded && !items.length}}" type="empty" title="{{box === 'sent' ? '还没有送出过红包' : '还没有收到红包'}}" caption="按 SENH ID 送灵石，只有对方能领，24 小时没领自动退回" action="{{box === 'sent' ? '去送灵石' : ''}}" bind:action="give" />
+    <empty-state wx:if="{{loaded && !items.length}}" type="empty" title="{{box === 'sent' ? '还没有送出过红包' : '还没有收到红包'}}" caption="生成红包转发到微信，先领先得，24 小时没人领自动退回" action="{{box === 'sent' ? '去送灵石' : ''}}" bind:action="give" />
     <view class="hf-card list" wx:if="{{items.length}}">
       <view class="li" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
         <view class="ico"><xl-icon name="gift" size="sm" tone="vip" /></view>
