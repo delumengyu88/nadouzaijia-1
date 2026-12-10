@@ -366,7 +366,7 @@ class Orders:
         )
         payload = self._start_payment(
             order,
-            f"小律飞刀-灵石 ×{qty}",
+            f"飞刀帮-灵石 ×{qty}",
             code,
             self.policy.c.get("gem_xpay_product_id") or None,
         )
@@ -423,7 +423,7 @@ class Orders:
             price_snapshot={"tier": dict(tier), "prior_member": prior},
         )
         payload = self._start_payment(
-            order, f"小律飞刀-{tier['title']}", code, tier.get("xpay_product_id") or None
+            order, f"飞刀帮-{tier['title']}", code, tier.get("xpay_product_id") or None
         )
         return {"order": order_view(order), **payload}
 
@@ -563,7 +563,7 @@ class Orders:
             contact_wechat=wechat,
             contact_note=note,
         )
-        payload = self._start_payment(order, f"小律飞刀-来源 {len(items)} 条", code, None)
+        payload = self._start_payment(order, f"飞刀帮-来源 {len(items)} 条", code, None)
         return {"order": order_view(order), **payload}
 
     # ------------------------------------------------------------ evidence
@@ -624,9 +624,7 @@ class Orders:
             contact_wechat=wechat,
             contact_note=note,
         )
-        payload = self._start_payment(
-            order, f"小律飞刀-委托取证 {listing.program_name}", code, None
-        )
+        payload = self._start_payment(order, f"飞刀帮-委托取证 {listing.program_name}", code, None)
         return {"order": order_view(order), **payload}
 
     # ------------------------------------------------------------ sync

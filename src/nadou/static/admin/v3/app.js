@@ -443,7 +443,7 @@ async function loadInfo(refresh) {
   const last = d.last_import ? `最近一次成功入库：${T(d.last_import.finished_at)}，新增 ${N(d.last_import.rows_new)}、更新 ${N(d.last_import.rows_updated)}。` : '还没有成功的入库批次。';
   $('ibody').innerHTML = `
   <div class="ic"><h3>1 · 数据从哪来</h3>
-   <p>在架数据来自 W3「视频消消乐」对各平台菜单的录屏和截图检测。检测结果经过延迟、复核后进入小律飞刀自己的数据库，再供小程序检索和交付。那灵石只读 W3 导出的文件，不改 W3 的规则和数据。</p>
+   <p>在架数据来自 W3「视频消消乐」对各平台菜单的录屏和截图检测。检测结果经过延迟、复核后进入飞刀帮自己的数据库，再供小程序检索和交付。那灵石只读 W3 导出的文件，不改 W3 的规则和数据。</p>
    <div class="st">${stat(W(d.listings_visible), '「节目 × 平台」在架记录', N(d.listings_visible))}${stat(W(d.programs), '节目', N(d.programs))}${stat(N(d.platforms), '平台')}${stat(N(d.tasks), '检测任务')}${stat(esc((d.detect_since || '—').slice(0, 7)), '检测起始')}${stat(esc(d.data_updated_to || '—'), '数据更新至')}</div>
    <b>五类分布</b>
    <div class="st">${['IPTV', 'OTT', 'APP', '有线', '小程序'].map((k) => stat(t[k] ? W(t[k]) : '—', k + (t[k] ? '' : '（暂无记录）'), N(t[k]))).join('')}${t['待分类'] ? stat(N(t['待分类']), '待分类') : ''}</div>

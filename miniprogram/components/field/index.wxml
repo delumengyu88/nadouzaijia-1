@@ -2,7 +2,7 @@
   <text wx:if="{{label}}" class="label">{{label}}</text>
   <view class="box state-{{state}}">
     <input wx:if="{{state !== 'maskedPrefill'}}" class="input" type="number" maxlength="{{maxlength}}"
-      value="{{state === 'editing' ? '' : value}}" placeholder="{{placeholder}}" placeholder-class="ph"
+      value="{{value}}" placeholder="{{placeholder}}" placeholder-class="ph"
       disabled="{{state === 'disabled'}}" focus="{{state === 'editing' || state === 'focused'}}"
       bindinput="onInput" bindfocus="onFocus" />
     <text wx:else class="masked">{{value}}</text>

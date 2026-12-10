@@ -1,6 +1,6 @@
 @import "../../styles/hifi-page.wxss";
 
-.info, .contact, .agree { position: relative; z-index: 1; }
+.info, .contact { position: relative; z-index: 1; }
 .info { padding: var(--space-4) var(--space-5) var(--space-5); }
 .plat { flex: 1; min-width: 0; font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .program-name { display: block; height: auto; overflow: visible; background: transparent; margin-top: var(--space-2); font-size: var(--font-size-body); line-height: 1.5; color: var(--color-text-secondary); }
@@ -18,6 +18,8 @@
 .ph { color: var(--color-text-placeholder); }
 .err { color: var(--color-danger-default); font-size: var(--font-size-footnote); margin-top: var(--space-2); }
 .sib { display: flex; align-items: center; gap: var(--space-3); }
-.agree { display: flex; gap: var(--space-2); margin-top: var(--space-4); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+/* 委托按钮下方的一行：与 components/pay-sheet 的 .agree 同一套 token */
+.pay-agree { display: block; margin-top: var(--space-3); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); text-align: center; line-height: var(--font-line-height-relaxed); }
+.pay-agree-link { color: var(--color-brand-primary); }
 .tick { width: 36rpx; height: 36rpx; border-radius: var(--radius-sm); border: 3rpx solid var(--color-border-default); box-sizing: border-box; flex: none; }
 .tick.on { background: var(--color-brand-primary); border-color: var(--color-brand-primary); }

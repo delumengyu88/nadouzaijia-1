@@ -130,7 +130,7 @@ Page({
   },
   onShareAppMessage: function () {
     var gift = this.gift
-    if (!gift) return { title: '小律飞刀', path: '/pages/home/index' }
+    if (!gift) return { title: '飞刀帮', path: '/pages/home/index' }
     var share = {
       title: (this.myName || gift.from_name || '朋友') + '送你 ' + gift.beans + ' 灵石',
       path: gift.path || ('/pages/claim/index?id=' + gift.id)

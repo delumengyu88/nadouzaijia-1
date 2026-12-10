@@ -836,8 +836,41 @@ if (!/<xl-button[^>]*wx:if="\{\{shareAgain\}\}"[^>]*openType="share"/.test(claim
   fail('claim page 再发一次 must be a share button for the sender')
 }
 
+// 4.0.6：品牌改为「飞刀帮」；线索详情去掉协议勾选；结果列表 APP 行加 APP 标签
+;['pages/splash/index.wxml', 'pages/login/index.wxml', 'pages/home/index.wxml', 'pages/give/index.js', 'components/privacy-popup/index.wxml', 'utils/docs.js', 'project.config.json'].forEach(function (rel) {
+  var body = fs.readFileSync(path.join(root, rel), 'utf8')
+  if (body.indexOf('小律飞刀') !== -1 || body.indexOf('那豆在架') !== -1) fail(rel + ' still shows the old brand name')
+  if (body.indexOf('飞刀帮') === -1) fail(rel + ' must show 飞刀帮')
+})
+var docsJs = require(path.join(root, 'utils/docs.js'))
+if (docsJs.UPDATED !== '2026-12-09') fail('docs UPDATED must be 2026-12-09')
+var listingWxml = fs.readFileSync(path.join(root, 'pages/listing/index.wxml'), 'utf8')
+var listingJs = fs.readFileSync(path.join(root, 'pages/listing/index.js'), 'utf8')
+if (listingWxml.indexOf('我已阅读并同意') !== -1 || listingJs.indexOf('请先阅读并同意协议') !== -1 || /\bagreed\b/.test(listingJs)) {
+  fail('listing page must not keep the agree checkbox or the agreed gate')
+}
+if (listingWxml.indexOf('支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text>') === -1) {
+  fail('listing page must show the pay-means-agree line under the 委托 button')
+}
+var platRows406 = resultPage.slice(resultPage.indexOf('<template name="platRows">'), resultPage.indexOf('</template>'))
+if ((platRows406.match(/<xl-tag wx:if="\{\{item\.isApp\}\}" class="app-tag" size="sm" label="APP" \/>/g) || []).length !== 2) {
+  fail('result rows must show the APP tag after the name on both unlocked and locked rows')
+}
+var viewUtil406 = require(path.join(root, 'utils/view.js'))
+// 12-10：这一行显示的平台名本身就是「APP」时不加 APP 标签；显示具体 APP 平台名的行照常加。
+if (viewUtil406.decorateListing({ listing_id: 'a', unlocked: false, platform_type: 'APP', platform_label: 'XXXX APP' }, {}).isApp) fail('row whose shown name is APP must not get the APP tag')
+if (viewUtil406.decorateListing({ listing_id: 'a2', unlocked: true, platform_type: 'APP', platform_name: 'APP' }, {}).isApp) fail('unlocked row named APP must not get the APP tag')
+if (!viewUtil406.decorateListing({ listing_id: 'a3', unlocked: true, platform_type: 'APP', platform_name: '腾讯视频APP' }, {}).isApp) fail('unlocked APP platform row must be marked isApp')
+if (viewUtil406.decorateListing({ listing_id: 'b', unlocked: true, platform_type: 'IPTV', platform_name: 'x' }, {}).isApp) fail('non-APP row must not be marked isApp')
+
+// 4.0.6：线索详情「联系手机号」——输入框的 value 不能在 editing 状态下被清空
+var fieldWxml406 = fs.readFileSync(path.join(root, 'components/field/index.wxml'), 'utf8')
+if (/value="\{\{\s*state === 'editing' \? ''/.test(fieldWxml406) || fieldWxml406.indexOf('value="{{value}}"') === -1) {
+  fail('field input must bind value="{{value}}" so typing is not cleared when the state becomes editing')
+}
+
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
-if (readme.indexOf('4.0.5') === -1) fail('miniprogram readme must say 4.0.5')
+if (readme.indexOf('4.0.6') === -1) fail('miniprogram readme must say 4.0.6')
 
 if (failed) process.exit(1)
 console.log('miniprogram check ok')

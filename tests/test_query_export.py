@@ -441,7 +441,7 @@ def test_header_columns_and_exact_strings(session, clock):
     workbook = load_workbook(BytesIO(response.content))
     assert workbook.sheetnames == ["命中结果", "未命中与待处理"]
     sheet = workbook["命中结果"]
-    assert sheet[TITLE_CELL].value == "小律飞刀 命中结果（共导出 3 条）"
+    assert sheet[TITLE_CELL].value == "飞刀帮 命中结果（共导出 3 条）"
     block = meta_block(sheet)
     assert block["查询编号"] == "q-layout"
     assert block["查询范围"] == "3 个节目 · 已收录平台 · ≥30 天记录"
@@ -1076,7 +1076,7 @@ def _assert_parts(blob: bytes, expected_rows: int):
             assert block["部分"] == PartNames.label(index, len(payloads))
             _headers, rows, _styled = hit_table(workbook["命中结果"])
             title = workbook["命中结果"][TITLE_CELL].value
-            assert title == f"小律飞刀 命中结果（共导出 {len(rows)} 条）"
+            assert title == f"飞刀帮 命中结果（共导出 {len(rows)} 条）"
             total_rows += len(rows)
             assert len(rows) >= 1
             last = index == len(payloads)
@@ -1100,7 +1100,7 @@ def test_synthetic_frames_are_not_customer_images():
     assert first.startswith(b"\x89PNG")
     prepared = FrameImage.prepare(first)
     assert prepared.width == 600
-    assert FrameImage.MARK == "小律飞刀"
+    assert FrameImage.MARK == "飞刀帮"
     assert_watermark(prepared.jpeg)
 
 

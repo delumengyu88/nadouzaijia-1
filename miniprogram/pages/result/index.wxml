@@ -7,7 +7,10 @@
     </view>
     <view class="hf-g hf-col">
       <block wx:if="{{item.unlocked || item.delisted}}">
-        <text class="plat-name">{{item.name}}</text>
+        <view class="name-line">
+          <text class="plat-name">{{item.name}}</text>
+          <xl-tag wx:if="{{item.isApp}}" class="app-tag" size="sm" label="APP" />
+        </view>
         <text class="hf-foot" wx:if="{{item.first}}">上架日期 {{item.first}}</text>
         <view class="hf-row hf-gap2 hf-mt2">
           <xl-tag size="sm" label="{{item.matchText || '精准匹配'}}" />
@@ -19,6 +22,7 @@
           <view class="mask-run" wx:if="{{item.blocks.length}}"><view class="mask-char" wx:for="{{item.blocks}}" wx:for-item="b" wx:key="*this"></view></view>
           <view class="mask-bar" wx:elif="{{item.cover}}"></view>
           <text>{{item.visible}}</text>
+          <xl-tag wx:if="{{item.isApp}}" class="app-tag" size="sm" label="APP" />
         </view>
         <text class="hf-foot hf-mt2" wx:if="{{!item.is_new}}">近 3 个月内上架</text>
         <view class="hf-mt2" wx:if="{{item.is_new}}"><xl-tag size="sm" tone="warning" label="新增" /></view>

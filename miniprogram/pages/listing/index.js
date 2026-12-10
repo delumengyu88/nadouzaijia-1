@@ -48,7 +48,6 @@ Page({
     siblings: [],
     lineCount: 1,
     sheet: '',
-    agreed: false,
     evidencePrice: '',
     totalText: '',
     busy: false,
@@ -307,9 +306,6 @@ Page({
     patch[key + 'Err'] = ''
     this.setData(patch)
   },
-  toggleAgree: function () {
-    this.setData({ agreed: !this.data.agreed })
-  },
   openDoc: function (e) {
     wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
   },
@@ -317,10 +313,6 @@ Page({
     var self = this
     if (!guard.ensure()) return
     if (self.data.busy) return
-    if (!self.data.agreed) {
-      ui.tell('请先阅读并同意协议')
-      return
-    }
     var kind = typeof kindArg === 'string' ? kindArg : (self.data.intent || 'evidence')
     var phone = self.data.phone || ''
     var masked = self.data.phoneState === 'maskedPrefill' && phone.indexOf('*') !== -1

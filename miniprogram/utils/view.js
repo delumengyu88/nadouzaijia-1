@@ -174,7 +174,7 @@ function periodText(listing, unlocked) {
   return period.indexOf('上架') === -1 ? period + '上架' : period
 }
 
-function decorateListing(listing, program) {
+function decorateListingRow(listing, program) {
   // 3.9.0：逐行判断。APP 平台行后端直接给明文（unlocked: true），其余行付费后才有平台名和截图。
   // 老接口没有逐行字段时，沿用节目级 unlocked。
   var unlocked = listing.unlocked === undefined ? !!program.unlocked : !!listing.unlocked
@@ -191,6 +191,7 @@ function decorateListing(listing, program) {
     app: listing.group === 'APP',
     carrier: listing.carrier || '',
     platform_type: listing.platform_type || '',
+    isApp: String(listing.platform_type || '').trim() === 'APP',
     first: listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : '',
     last: listing.last_seen_on ? String(listing.last_seen_on).slice(0, 10) : '',
     is_new: !!listing.is_new,
@@ -257,6 +258,14 @@ function decorateListing(listing, program) {
   base.missingShot = !clear
   base.frame_pending = listing.frame_status === 'frame_pending' || !clear
   return base
+}
+
+// 4.0.6：这一行显示的平台名本身就是「APP」时，不再重复加 APP 标签。
+function decorateListing(listing, program) {
+  var row = decorateListingRow(listing, program)
+  var shown = String((row.unlocked || row.delisted ? row.name : row.visible) || '').trim()
+  row.isApp = row.isApp && shown !== 'APP'
+  return row
 }
 
 function shotSource(row) {
