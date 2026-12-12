@@ -10,6 +10,7 @@ from datetime import datetime
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
+from nadou.v3 import listing_review as review
 from nadou.v3.fmt import iso
 from nadou.v3.models import Listing, ProgramSeen, ProgramUnlock, SearchRecord
 from nadou.v3.policy import ConfigStore, Policy
@@ -52,6 +53,7 @@ def _unseen_counts(session: Session, now: datetime, cutoffs: dict[str, datetime]
         select(Listing).where(
             Listing.program_name.in_(list(cutoffs)),
             Listing.status == "published",
+            review.shown_clause(),
             Listing.publish_at <= now,
             *type_filter(data),
         )
@@ -78,7 +80,9 @@ def _snapshot_gap(session: Session, row: ProgramUnlock) -> tuple[int, int]:
     current = set(
         session.scalars(
             select(Listing.id).where(
-                Listing.program_name == row.program_name, Listing.status == "published"
+                Listing.program_name == row.program_name,
+                Listing.status == "published",
+                review.shown_clause(),
             )
         )
     )
@@ -194,6 +198,7 @@ def badge(session: Session, user_id: str, now: datetime) -> dict:
             and_(
                 Listing.program_name == latest.c.program_name,
                 Listing.status == "published",
+                review.shown_clause(),
                 Listing.publish_at <= now,
                 Listing.publish_at > cutoff,
                 *type_filter(data),

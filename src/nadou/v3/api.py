@@ -23,6 +23,7 @@ from nadou.v3 import (
     search_jobs,
     unlocked,
 )
+from nadou.v3 import listing_review as review
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
@@ -662,7 +663,12 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                 )
                 for lid in ids:
                     row = listed.get(lid)
-                    if row is None or row.status != "published" or lid in seen:
+                    if (
+                        row is None
+                        or row.status != "published"
+                        or review.hidden_by_review(row)
+                        or lid in seen
+                    ):
                         continue
                     seen.add(lid)
                     items.append(

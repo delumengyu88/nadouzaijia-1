@@ -193,6 +193,22 @@ class Settings(BaseSettings):
         default=30.0, ge=1, le=120, validation_alias="NADOU_RECOGNIZE_TIMEOUT"
     )
     recognize_dir: str = Field(default="", validation_alias="NADOU_RECOGNIZE_DIR")
+    # 片名自动复核（python -m nadou v3-auto-verify）。OpenAI 兼容的视觉 Chat Completions 接口，
+    # 默认阿里云百炼。密钥没有默认值，没配置时命令直接报错，不会静默跳过。
+    vlm_verify_base_url: str = Field(
+        default="https://dashscope.aliyuncs.com/compatible-mode/v1",
+        validation_alias="VLM_VERIFY_BASE_URL",
+    )
+    vlm_verify_api_key: SecretStr = Field(
+        default=SecretStr(""), validation_alias="VLM_VERIFY_API_KEY"
+    )
+    vlm_verify_model: str = Field(default="qwen3.5-ocr", validation_alias="VLM_VERIFY_MODEL")
+    vlm_verify_daily_limit: int = Field(
+        default=500, ge=0, le=1_000_000, validation_alias="VLM_VERIFY_DAILY_LIMIT"
+    )
+    vlm_verify_confidence_threshold: float = Field(
+        default=0.85, ge=0, le=1, validation_alias="VLM_VERIFY_CONFIDENCE_THRESHOLD"
+    )
 
     @property
     def is_production(self) -> bool:
