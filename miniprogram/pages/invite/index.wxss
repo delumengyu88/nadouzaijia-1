@@ -1,7 +1,7 @@
 @import "../../styles/hifi-page.wxss";
 
-.hero, .stats, .block { position: relative; z-index: 1; }
-.hero { margin-top: var(--space-3); }
+.iv-hero, .stats, .block { position: relative; z-index: 1; }
+.iv-hero { margin-top: var(--space-3); }
 .hero-in { width: 100%; display: flex; flex-direction: column; gap: var(--space-2); }
 .hero-t { font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); color: var(--color-text-on-dark); line-height: var(--font-line-height-tight); }
 .hero-s { font-size: var(--font-size-footnote); color: var(--color-text-on-dark-secondary); }
@@ -11,7 +11,7 @@
 .num { font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: var(--font-line-height-tight); }
 .lab { font-size: var(--font-size-footnote); color: var(--color-text-tertiary); white-space: nowrap; }
 .block { margin-top: var(--space-4); }
-.rule { display: flex; align-items: flex-start; gap: var(--space-3); margin-top: var(--space-3); }
+.iv-rule { display: flex; align-items: flex-start; gap: var(--space-3); margin-top: var(--space-3); }
 .idx { flex: none; width: var(--size-tag); height: var(--size-tag); border-radius: var(--radius-full); background: var(--color-brand-subtle); color: var(--color-brand-primary); font-size: var(--font-size-caption); display: flex; align-items: center; justify-content: center; }
 .rule-t { flex: 1; min-width: 0; }
 .li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; }
@@ -21,6 +21,6 @@
 .st { flex: none; font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .st.rewarded { color: var(--color-success-default); font-weight: var(--font-weight-medium); }
 .st.pending { color: var(--color-warning-default); }
-.gap { height: calc(var(--size-button-height) + var(--space-8) + env(safe-area-inset-bottom)); }
+.iv-gap { height: calc(var(--size-button-height) + var(--space-8) + env(safe-area-inset-bottom)); }
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: var(--space-5) var(--space-page-x) calc(var(--space-7) + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--color-bg-page) 72%, transparent); }
 .none { display: block; margin-top: var(--space-3); line-height: var(--font-line-height-body); }
