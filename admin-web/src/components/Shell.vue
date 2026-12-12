@@ -32,7 +32,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { MessagePlugin } from 'tdesign-vue-next';
 import {
   OrderIcon, MoneyIcon, UserIcon, UploadIcon, BookIcon, ServiceIcon, HistoryIcon,
-  UserCircleIcon, ChevronDownIcon, HomeIcon, SearchIcon, UsergroupIcon, GiftIcon, NotificationIcon,
+  UserCircleIcon, ChevronDownIcon, HomeIcon, SearchIcon, UsergroupIcon, GiftIcon, NotificationIcon, ShareIcon, FileIcon,
 } from 'tdesign-icons-vue-next';
 import { call, session } from '../api.js';
 import { ROLE } from '../dict.js';
@@ -50,9 +50,11 @@ const ALL = [
   { path: '/listings', label: '在架查询', icon: SearchIcon },
   { path: '/data', label: '数据入库', icon: UploadIcon },
   { path: '/gifts', label: '红包管理', icon: GiftIcon },
+  { path: '/invite', label: '邀请奖励', icon: ShareIcon },
   { path: '/price', label: '价格配置', icon: MoneyIcon },
   { path: '/support', label: '客服设置', icon: ServiceIcon },
   { path: '/announcements', label: '公告管理', icon: NotificationIcon },
+  { path: '/agreements', label: '协议管理', icon: FileIcon },
   { path: '/info', label: '数据说明', icon: BookIcon },
   { path: '/staff', label: '员工账号', icon: UsergroupIcon, admin: true },
   { path: '/logs', label: '操作日志', icon: HistoryIcon, admin: true },

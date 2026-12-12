@@ -39,6 +39,13 @@ _BEIJING = ZoneInfo("Asia/Shanghai")
 
 class WeChatLoginIn(BaseModel):
     code: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=512)]
+    # 4.0.10 邀请好友：分享卡片带来的邀请人 SENH ID。只对第一次登录（新建账号）生效。
+    inviter_uid: Annotated[str | None, StringConstraints(strip_whitespace=True, max_length=32)] = (
+        None
+    )
+    invite_code: Annotated[str | None, StringConstraints(strip_whitespace=True, max_length=32)] = (
+        None
+    )
 
 
 def create_app(
@@ -94,8 +101,14 @@ def create_app(
     ):
         openid = WeChatLogin.exchange(payload.code)
         now = clock()
+        existed = session.scalar(select(User.id).where(User.wechat_openid == openid)) is not None
         user = WeChatLogin.user(session, openid, now)
         require_active(user, now)
+        inviter = payload.inviter_uid or payload.invite_code
+        if inviter and not existed:
+            from nadou.v3 import invite
+
+            invite.bind(session, user, inviter, now, created_now=True)
         token = UserSessions.issue(session, user, now)
         return {
             "token": token,

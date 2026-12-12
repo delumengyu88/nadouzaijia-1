@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from nadou.payments.gateway import WeChatUpstreamError
+from nadou.v3 import invite
 from nadou.v3.beans import BeanBook, ledger_view
 from nadou.v3.errors import V3Error
 from nadou.v3.fmt import iso
@@ -260,6 +261,7 @@ def apply_order(
     order.updated_at = now
     if state == "done":
         order.refunded_at = now
+    invite.on_refund(session, order, now)
     quoted["balance"] = row.balance_after
     quoted["entry"] = ledger_view(row)
     quoted["confirmed"] = True

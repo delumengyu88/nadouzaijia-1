@@ -25,7 +25,7 @@ from nadou.admin.audit import AuditWriter
 from nadou.admin.phone import PhoneMask
 from nadou.models import AuditLog, User
 from nadou.payments.gateway import WeChatUpstreamError
-from nadou.v3 import members, pay
+from nadou.v3 import invite, members, pay
 from nadou.v3.beans import BeanBook
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
@@ -700,6 +700,8 @@ def fulfil(session: Session, order: V3Order, now: datetime, transaction_id: str)
             )
         order.status = "paid"
         order.completed_at = now
+        session.flush()
+        invite.on_paid(session, order, now)
     else:
         order.status = "pending"
     session.flush()
@@ -991,6 +993,7 @@ def clawback_external_refund(
     Source orders are not refundable, so they are only flagged for a person to look at.
     """
     refund_id = (refund_id or "")[:64] or f"ext-{order.order_no}"
+    invite.on_refund(session, order, now)
     snap = dict(order.price_snapshot or {})
     seen = list(snap.get("external_refunds") or [])
     if refund_id in seen:

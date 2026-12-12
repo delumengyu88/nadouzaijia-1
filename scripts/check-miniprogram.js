@@ -590,7 +590,7 @@ var joined = app.pages.join('\n')
   if (joined.indexOf(rel) === -1) fail('missing page ' + rel)
 })
 if (joined.indexOf('pages/member/index') === -1) fail('membership page must be registered')
-if (joined.indexOf('pages/invite/') !== -1) fail('invite pages must stay unregistered')
+if (/pages\/invite\/(?!index(?!\w))/.test(joined) || /pages\/invite-/.test(joined)) fail('only pages/invite/index (4.0.10 邀请好友得灵石) may be registered')
 var memberPage = fs.readFileSync(path.join(root, 'pages/member/index.wxml'), 'utf8')
 if (memberPage.indexOf('不自动续费') === -1 || memberPage.indexOf('到期日往后延 30 天') === -1) {
   fail('member page must sell a paid 30-day tier without auto-renew')
@@ -623,7 +623,7 @@ var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
   if (home.indexOf(word) === -1) fail('home missing ' + word)
 })
 var login = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8')
-if (login.indexOf('微信一键登录') === -1 || login.indexOf('用户协议') === -1) fail('login copy')
+if (login.indexOf('微信一键登录') === -1 || login.indexOf('用户服务协议') === -1) fail('login copy')
 var shop = fs.readFileSync(path.join(root, 'pages/shop/body.wxml'), 'utf8')
 if (shop.indexOf('立即支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
 if (shop.indexOf('paybar') !== -1 || shop.indexOf('class="tier"') !== -1) fail('shop must not keep the floating pay bar or the old tier class')
@@ -836,19 +836,19 @@ if (!/<xl-button[^>]*wx:if="\{\{shareAgain\}\}"[^>]*openType="share"/.test(claim
 }
 
 // 4.0.6：品牌改为「飞刀帮」；线索详情去掉协议勾选；结果列表 APP 行加 APP 标签
-;['pages/splash/index.wxml', 'pages/login/index.wxml', 'pages/home/index.wxml', 'pages/give/index.js', 'components/privacy-popup/index.wxml', 'utils/docs.js', 'project.config.json'].forEach(function (rel) {
+;['pages/splash/index.wxml', 'pages/login/index.wxml', 'pages/home/index.wxml', 'pages/give/index.js', 'components/privacy-popup/index.wxml', 'utils/docs-data.js', 'project.config.json'].forEach(function (rel) {
   var body = fs.readFileSync(path.join(root, rel), 'utf8')
   if (body.indexOf('小律飞刀') !== -1 || body.indexOf('那豆在架') !== -1) fail(rel + ' still shows the old brand name')
   if (body.indexOf('飞刀帮') === -1) fail(rel + ' must show 飞刀帮')
 })
 var docsJs = require(path.join(root, 'utils/docs.js'))
-if (docsJs.UPDATED !== '2026-12-09') fail('docs UPDATED must be 2026-12-09')
+if (docsJs.UPDATED !== '2026-12-13') fail('docs UPDATED must be 2026-12-13')
 var listingWxml = fs.readFileSync(path.join(root, 'pages/listing/index.wxml'), 'utf8')
 var listingJs = fs.readFileSync(path.join(root, 'pages/listing/index.js'), 'utf8')
 if (listingWxml.indexOf('我已阅读并同意') !== -1 || listingJs.indexOf('请先阅读并同意协议') !== -1 || /\bagreed\b/.test(listingJs)) {
   fail('listing page must not keep the agree checkbox or the agreed gate')
 }
-if (listingWxml.indexOf('支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《用户协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text>') === -1) {
+if (listingWxml.indexOf('支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text>') === -1) {
   fail('listing page must show the pay-means-agree line under the 委托 button')
 }
 // 4.0.9：线索详情的两个主按钮固定文字，不显示金额；点击逻辑不变。
@@ -876,7 +876,32 @@ if (/value="\{\{\s*state === 'editing' \? ''/.test(fieldWxml406) || fieldWxml406
 }
 
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
-if (readme.indexOf('4.0.9') === -1) fail('miniprogram readme must say 4.0.9')
+if (readme.indexOf('4.0.10') === -1) fail('miniprogram readme must say 4.0.10')
+
+// 4.0.10：邀请好友得灵石 + 协议正文接口化（内置定稿正文作兜底）
+var appJson410 = fs.readFileSync(path.join(root, 'app.json'), 'utf8')
+if (appJson410.indexOf('pages/invite/index') === -1) fail('app.json must register pages/invite/index')
+var invitePage410 = ['index.wxml', 'index.js', 'index.wxss', 'index.json'].map(function (f) {
+  return fs.readFileSync(path.join(root, 'pages/invite', f), 'utf8')
+}).join('\n')
+if (/拉人赚钱|返现|分销|提成|佣金/.test(invitePage410)) fail('invite page must not use 拉人赚钱 / 返现 / 分销 wording')
+if (invitePage410.indexOf('onShareAppMessage') === -1 || invitePage410.indexOf('openType') === -1) fail('invite page needs a share button')
+if (!fs.existsSync(path.join(root, 'assets/invite-card.jpg'))) fail('invite page needs the built-in assets/invite-card.jpg fallback')
+if (fs.readFileSync(path.join(root, 'pages/me/index.js'), 'utf8').indexOf('邀请好友得灵石') === -1) fail('me page needs the 邀请好友得灵石 row')
+if (fs.readFileSync(path.join(root, 'app.js'), 'utf8').indexOf('invite.capture') === -1) fail('app.js must capture the inviter query')
+if (fs.readFileSync(path.join(root, 'api/session.js'), 'utf8').indexOf('inviter_uid') === -1) fail('login must send inviter_uid')
+var docs410 = require(path.join(root, 'utils/docs-data.js'))
+var titles410 = ['飞刀帮用户服务协议', '隐私处理规则', '灵石与会员说明']
+Object.keys(docs410.docs).forEach(function (slug, i) {
+  if (docs410.docs[slug].title !== titles410[i]) fail('built-in agreement title mismatch: ' + slug)
+})
+if (Object.keys(docs410.docs).join() !== 'service,privacy,gems_membership') fail('built-in agreements must be service/privacy/gems_membership')
+var docsJs410 = fs.readFileSync(path.join(root, 'utils/docs.js'), 'utf8')
+if (docsJs410.indexOf('/api/v3/agreements/') === -1) fail('agreement page must fetch /api/v3/agreements/{slug}')
+;['pages/login/index.wxml', 'pages/me/index.wxml', 'pages/listing/index.wxml', 'pages/result/index.wxml', 'components/pay-sheet/index.wxml'].forEach(function (f) {
+  var text = fs.readFileSync(path.join(root, f), 'utf8')
+  if (/《用户协议》|《隐私政策》|>用户协议<|>隐私政策<|>会员说明</.test(text)) fail(f + ' still uses the old agreement titles')
+})
 
 if (failed) process.exit(1)
 console.log('miniprogram check ok')

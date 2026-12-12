@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from nadou.v3 import invite
 from nadou.v3.errors import V3Error
 from nadou.v3.fmt import iso
 from nadou.v3.models import AccessPass, MemberUse, ProgramUnlock, SearchRecord
@@ -213,6 +214,7 @@ def revoke_purchase(session: Session, order, now: datetime) -> str:
     snap["member_revoked"] = True
     order.price_snapshot = snap
     session.flush()
+    invite.on_refund(session, order, now)
     return note
 
 
