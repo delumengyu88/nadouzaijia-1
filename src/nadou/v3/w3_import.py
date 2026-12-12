@@ -122,16 +122,26 @@ def import_once(
     if s.w3_tasks_latest_key:
         catalog = merge_tasks(catalog, load_tasks(source.file(s.w3_tasks_latest_key)))
     result: dict = {}
+    batch_id: str | None = None
     try:
-        with session_factory() as session, session.begin():
-            batch = MatrixImporter(session, now).run(
-                matrix,
-                manifest,
-                f"{source.label}/{s.w3_matrix_key}",
-                full=full,
-                tasks=catalog,
-                frames_index=frames_index,
-            )
+        # 不用 session.begin() 包住整次导入：run 内部按分块提交，避免十几分钟的长事务。
+        with session_factory() as session:
+            importer = MatrixImporter(session, now)
+            try:
+                batch = importer.run(
+                    matrix,
+                    manifest,
+                    f"{source.label}/{s.w3_matrix_key}",
+                    full=full,
+                    tasks=catalog,
+                    frames_index=frames_index,
+                    commit_chunks=True,
+                )
+                session.commit()
+            except Exception:
+                session.rollback()
+                batch_id = getattr(importer, "batch_id", None)
+                raise
             result["batch"] = {
                 "id": batch.id,
                 "rows_total": batch.rows_total,
@@ -147,6 +157,12 @@ def import_once(
             }
     except (IngestError, ValueError) as exc:
         with session_factory() as session, session.begin():
+            if batch_id is not None:
+                stale = session.get(IngestBatch, batch_id)
+                if stale is not None and stale.status == "running":
+                    stale.status = "failed"
+                    stale.finished_at = now
+                    stale.error = str(exc)[:500]
             session.add(
                 IngestBatch(
                     id=now.astimezone(RecordAge.TZ).strftime("%Y%m%d-%H%M%S") + "-f",
