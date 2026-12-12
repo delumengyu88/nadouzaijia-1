@@ -22,6 +22,17 @@ INDEX_COLUMNS = {
     "path": ("帧路径", "path", "frame_path"),
     "url": ("帧URL", "帧url", "url", "cdn_url"),
 }
+# schema_version=3 起的可选 OCR 元数据列。存量行的 bbox / text_source / confidence 先留空占位，
+# 空串、缺列一律当没有，不报错、不据此拦截。
+OCR_INDEX_COLUMNS = {
+    "ocr_text": ("ocr_text", "ocr文本", "OCR文字"),
+    "title_text": ("title_text", "标题文字", "标题区文字"),
+    "text_source": ("text_source", "文字来源"),
+    "bbox": ("bbox", "文字框", "标题框"),
+    "ocr_confidence": ("confidence", "ocr_confidence", "置信度"),
+    "truncated": ("truncated", "是否截断", "截断"),
+    "full_title_guess": ("full_title_guess", "完整片名推测", "完整片名"),
+}
 
 
 @dataclass(frozen=True)
@@ -31,6 +42,7 @@ class FrameRef:
     task_id: str
     program: str
     platform: str
+    ocr: dict | None = field(default=None, compare=False, hash=False)
 
 
 @dataclass
@@ -100,6 +112,11 @@ def _header_map(header: list[str]) -> dict[str, int]:
             if TextNormalizer.fold(alias) in folded:
                 cols[field_name] = folded.index(TextNormalizer.fold(alias))
                 break
+    for field_name, aliases in OCR_INDEX_COLUMNS.items():
+        for alias in aliases:
+            if TextNormalizer.fold(alias) in folded:
+                cols[field_name] = folded.index(TextNormalizer.fold(alias))
+                break
     return cols
 
 
@@ -108,6 +125,9 @@ def _cell(cols: dict[str, int], row: list[str], name: str) -> str:
     if i is None or i >= len(row):
         return ""
     return (row[i] or "").strip()
+
+
+_EMPTY = {"null", "none", "nan", "n/a", "-"}
 
 
 def _ts_key(ts: str | None) -> str:
@@ -145,7 +165,16 @@ def load_frames_index(content: bytes | None) -> FrameIndex:
         if not (program and platform and task_id and path):
             continue
         # Intentionally drop 帧URL — it must never be stored or returned.
-        ref = FrameRef(path=path, ts=ts, task_id=task_id, program=program, platform=platform)
+        ocr = {n: _cell(cols, row, n) for n in OCR_INDEX_COLUMNS if n in cols}
+        ocr = {k: v for k, v in ocr.items() if v and v.strip().lower() not in _EMPTY}
+        ref = FrameRef(
+            path=path,
+            ts=ts,
+            task_id=task_id,
+            program=program,
+            platform=platform,
+            ocr=ocr or None,
+        )
         index.rows += 1
         index.programs.add(program)
         index.platforms.add(platform)
