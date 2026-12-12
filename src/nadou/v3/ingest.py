@@ -162,6 +162,7 @@ _DATE_IN_NAME = re.compile(r"(20\d{2})[-._]?([01]\d)[-._]?([0-3]\d)")
 _YEAR_MONTH = re.compile(r"(?<!\d)(20\d{2})([01]\d)(?!\d)")
 _TS = re.compile(r"(\d{1,2}):(\d{2}):(\d{2})")
 _CHUNK = 2000
+_HELD_REASON = "导入中，等待同屏补漏"
 
 
 class IngestError(ValueError):
@@ -786,6 +787,7 @@ class MatrixImporter:
         full: bool = False,
         tasks: dict[str, TaskMeta] | bytes | None = None,
         frames_index: bytes | FrameIndex | None = None,
+        commit_chunks: bool = False,
     ) -> IngestBatch:
         """W3 片名平台矩阵.csv.
 
@@ -795,7 +797,14 @@ class MatrixImporter:
         Rows are applied in chunks so a 114-万-row matrix is not held as one dict.
         A ``full`` run also unpublishes (excludes, does not delete) listings whose
         program×platform pair is absent from this accepted snapshot.
+
+        ``commit_chunks``：每处理完一个分块就提交一次，不再让整次同步（生产上约 18 分钟）
+        持有一个长事务。游标只在最后批次标成 success 时才推进，所以中途失败后重跑会从
+        原游标重新处理，upsert 幂等。新插入的短名在跨分块补漏完成前先以 pending 藏起来，
+        避免分块提交后、补漏前短暂对外可见。
         """
+        self._commit_chunks = commit_chunks
+        self._held_short: list[str] = []
         stats = IngestStats()
         catalog = tasks if isinstance(tasks, dict) else load_tasks(tasks)
         catalog = merge_tasks(catalog, tasks_from_db(self.session))
@@ -819,6 +828,7 @@ class MatrixImporter:
             }
             stats.orphan_frame_tasks = index.orphans(set(catalog))
         batch, ctx = self._start_batch(source, hashlib.sha256(matrix).hexdigest(), data)
+        self.batch_id = batch.id
         chunk: dict[tuple[str, str], MatrixRow] = {}
         cursor_to = since
         seen: set[tuple[str, str]] = set()
@@ -833,11 +843,14 @@ class MatrixImporter:
                 self._apply_chunk(batch, chunk, stats, frames, ctx, index)
                 chunk.clear()
                 self._expunge_listings()
+                self._commit_chunk()
         if chunk:
             self._apply_chunk(batch, chunk, stats, frames, ctx, index)
             self._expunge_listings()
+            self._commit_chunk()
         if full:
             self._unpublish_absent(stats, seen)
+        self._release_held_short(stats)
         self._flag_batch_peers(batch, stats)
         self._finish_batch(batch, stats)
         batch.cursor_from = since
@@ -885,6 +898,33 @@ class MatrixImporter:
             "rights_cache": {},
         }
         return batch, ctx
+
+    def _commit_chunk(self) -> None:
+        if getattr(self, "_commit_chunks", False):
+            self.session.commit()
+
+    def _unfinished_batch_ids(self, batch: IngestBatch) -> list[str]:
+        """之前中途失败、没走到 success 的批次。它们已提交的新记录也要补做跨分块检查。"""
+        if not getattr(self, "_commit_chunks", False):
+            return []
+        return list(
+            self.session.scalars(
+                select(IngestBatch.id).where(
+                    IngestBatch.status != "success", IngestBatch.id != batch.id
+                )
+            )
+        )
+
+    def _release_held_short(self, stats: IngestStats) -> None:
+        held = getattr(self, "_held_short", [])
+        for start in range(0, len(held), 500):
+            for listing in self.session.scalars(
+                select(Listing).where(Listing.id.in_(held[start : start + 500]))
+            ):
+                if listing.review_state == "pending" and listing.review_reason == _HELD_REASON:
+                    review.set_review(listing, "ok", self.now, reason=None)
+        self._held_short = []
+        self.session.flush()
 
     def _expunge_listings(self) -> None:
         for obj in list(self.session.identity_map.values()):
@@ -1020,6 +1060,14 @@ class MatrixImporter:
                 if reason:
                     review.set_review(listing, "pending", self.now, reason=reason)
                     stats.pending_review += 1
+                elif (
+                    getattr(self, "_commit_chunks", False)
+                    and review.is_short_name(item.program_name)
+                    and not review.whitelisted(item.program_name, white)
+                ):
+                    # 分块提交时先藏起来，等 _flag_batch_peers 之后再放回。
+                    review.set_review(listing, "pending", self.now, reason=_HELD_REASON)
+                    self._held_short.append(listing.id)
                 self.session.add(listing)
                 stats.new += 1
             else:
@@ -1215,8 +1263,9 @@ class MatrixImporter:
     def _flag_batch_peers(self, batch: IngestBatch, stats: IngestStats) -> None:
         """跨分块的补漏：本批新记录里的短名，若同一张截图上库里有更长的名字，也先藏起来。"""
         white = review.whitelist(self.session)
+        batch_ids = [batch.id, *self._unfinished_batch_ids(batch)]
         query = select(Listing).where(
-            Listing.batch_id == batch.id,
+            Listing.batch_id.in_(batch_ids),
             Listing.review_state == "ok",
             Listing.source_frame_key.is_not(None),
         )

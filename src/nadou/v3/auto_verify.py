@@ -580,8 +580,11 @@ class AutoVerifier:
 
 
 def run(argv: list[str] | None = None) -> int:
+    from pathlib import Path
+
     from nadou.db import Database
-    from nadou.v3.w3_import import W3Source, _source
+    from nadou.v3.frames_source import fetch_source_frame
+    from nadou.v3.w3_import import W3Source
 
     parser = argparse.ArgumentParser(
         prog="v3-auto-verify", description="用视觉模型自动复核待核验的片名（截图 + 片名）"
@@ -601,11 +604,13 @@ def run(argv: list[str] | None = None) -> int:
     database = Database(settings.database_url)
     client = VlmClient(config)
     try:
-        source: W3Source = _source(args)
+        # 默认与线上展示同一套读图逻辑（目标桶 → 本地目录 → W3 只读桶）。
+        # W3Source.cos().frame 会给 key 再加一层前缀，生产上 key 已带前缀，会读不到截图。
+        read_frame = W3Source.local(Path(args.source)).frame if args.source else fetch_source_frame
         verifier = AutoVerifier(
             database.session,
             client,
-            source.frame,
+            read_frame,
             lambda: datetime.now(RecordAge.TZ),
             config,
         )

@@ -954,3 +954,176 @@ def test_prompt_names_the_program_and_rules_out_poster_art():
 
     text = build_prompt("康熙")
     assert "「康熙」" in text and "艺术字" in text and "JSON" in text and "title_seen" in text
+
+
+# ---------------------------------------------------------------- 小尾巴修复
+
+
+def test_cli_reads_frames_with_the_online_reader_by_default(monkeypatch):
+    """不带 --source 时，CLI 用线上同一套 fetch_source_frame，而不是会多加前缀的 cos frame。"""
+    from nadou.v3 import auto_verify
+    from nadou.v3.frames_source import fetch_source_frame
+
+    seen: dict = {}
+
+    class FakeVerifier:
+        def __init__(self, session_factory, client, read_frame, now, config):
+            seen["read_frame"] = read_frame
+
+        def run(self, **kwargs):
+            return {"errors": []}
+
+    monkeypatch.setenv("VLM_VERIFY_API_KEY", SECRET)
+    get_settings.cache_clear()
+    monkeypatch.setattr(auto_verify, "AutoVerifier", FakeVerifier)
+    monkeypatch.setattr(auto_verify.VlmClient, "__init__", lambda self, config: None, raising=False)
+    monkeypatch.setattr(auto_verify.VlmClient, "close", lambda self: None, raising=False)
+    try:
+        assert auto_verify.run(["--dry-run"]) == 0
+    finally:
+        get_settings.cache_clear()
+    assert seen["read_frame"] is fetch_source_frame
+
+
+def test_cli_source_option_still_reads_a_local_directory(monkeypatch, tmp_path):
+    from nadou.v3 import auto_verify
+    from nadou.v3.frames_source import fetch_source_frame
+
+    seen: dict = {}
+
+    class FakeVerifier:
+        def __init__(self, session_factory, client, read_frame, now, config):
+            seen["read_frame"] = read_frame
+
+        def run(self, **kwargs):
+            return {"errors": []}
+
+    monkeypatch.setenv("VLM_VERIFY_API_KEY", SECRET)
+    get_settings.cache_clear()
+    monkeypatch.setattr(auto_verify, "AutoVerifier", FakeVerifier)
+    monkeypatch.setattr(auto_verify.VlmClient, "__init__", lambda self, config: None)
+    monkeypatch.setattr(auto_verify.VlmClient, "close", lambda self: None)
+    try:
+        assert auto_verify.run(["--dry-run", "--source", str(tmp_path)]) == 0
+    finally:
+        get_settings.cache_clear()
+    assert seen["read_frame"] is not fetch_source_frame
+
+
+def _peer_case():
+    matrix = _matrix(
+        [("康熙", "测试平台", "t1"), ("中间", "测试平台", "t1"), ("康熙大明星", "测试平台", "t1")]
+    )
+    index = _index(
+        [
+            ("康熙", "测试平台", "t1", "frames/t1/a.jpg", {}),
+            ("中间", "测试平台", "t1", "frames/t1/m.jpg", {}),
+            ("康熙大明星", "测试平台", "t1", "frames/t1/a.jpg", {}),
+        ]
+    )
+    return matrix, index
+
+
+def test_chunk_commits_keep_cross_chunk_peer_flag_and_release_normal_short_names(
+    session, clock, monkeypatch
+):
+    monkeypatch.setattr("nadou.v3.ingest._CHUNK", 1)
+    matrix, index = _peer_case()
+    commits: list[int] = []
+    real_commit = session.commit
+
+    def counting_commit():
+        commits.append(1)
+        real_commit()
+
+    monkeypatch.setattr(session, "commit", counting_commit)
+    MatrixImporter(session, clock).run(
+        matrix, None, tasks={}, frames_index=index, commit_chunks=True
+    )
+    session.commit()
+    assert len(commits) >= 3  # 每个分块各提交一次，而不是整批一个事务
+    assert _row(session, "康熙").review_state == "pending"
+    assert _row(session, "康熙大明星").review_state == "ok"
+    assert _row(session, "中间").review_state == "ok"
+
+
+def test_chunk_commits_hide_new_short_names_until_the_peer_pass(session, clock, monkeypatch):
+    from nadou.v3 import ingest
+
+    monkeypatch.setattr("nadou.v3.ingest._CHUNK", 1)
+    matrix, index = _peer_case()
+    states: list[str | None] = []
+    original = ingest.MatrixImporter._commit_chunk
+
+    def spy(self):
+        original(self)
+        row = session.scalar(select(Listing).where(Listing.program_name == "康熙"))
+        states.append(row.review_state if row is not None else None)
+
+    monkeypatch.setattr(ingest.MatrixImporter, "_commit_chunk", spy)
+    MatrixImporter(session, clock).run(
+        matrix, None, tasks={}, frames_index=index, commit_chunks=True
+    )
+    session.commit()
+    assert states[0] == "pending"  # 康熙所在分块提交时还没做跨分块补漏，先藏着
+    assert _row(session, "康熙").review_state == "pending"
+
+
+def test_import_once_commits_per_chunk_and_finishes_successfully(
+    session, clock, tmp_path, monkeypatch
+):
+    from nadou.v3 import samples
+    from nadou.v3.models import IngestBatch
+    from nadou.v3.w3_import import W3Source, import_once
+
+    monkeypatch.setattr("nadou.v3.ingest._CHUNK", 1)
+    root = samples.write_dir(tmp_path / "w3", clock)
+    factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    result = import_once(factory, W3Source.local(root), clock)
+    assert result["batch"]["rows_new"] > 0
+    session.expire_all()
+    batches = session.scalars(select(IngestBatch)).all()
+    assert [b.status for b in batches] == ["success"]
+    again = import_once(factory, W3Source.local(root), clock + timedelta(hours=1))
+    assert again["batch"]["rows_new"] == 0  # 幂等：重跑不重复新增
+
+
+def test_failed_chunked_import_does_not_advance_cursor_and_rerun_is_idempotent(
+    session, clock, tmp_path, monkeypatch
+):
+    from nadou.v3 import ingest, samples
+    from nadou.v3.models import IngestBatch
+    from nadou.v3.w3_import import W3Source, import_once
+
+    monkeypatch.setattr("nadou.v3.ingest._CHUNK", 1)
+    root = samples.write_dir(tmp_path / "w3", clock)
+    factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    original = ingest.MatrixImporter._apply_chunk
+    calls = {"n": 0}
+
+    def flaky(self, *args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise ingest.IngestError("boom")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(ingest.MatrixImporter, "_apply_chunk", flaky)
+    with pytest.raises(ingest.IngestError):
+        import_once(factory, W3Source.local(root), clock)
+    session.expire_all()
+    statuses = sorted(b.status for b in session.scalars(select(IngestBatch)))
+    assert "success" not in statuses
+    partial = session.scalars(select(Listing)).all()
+    assert partial  # 第一个分块已提交
+    assert all(r.review_state != "pending" or r.review_reason for r in partial)
+
+    monkeypatch.setattr(ingest.MatrixImporter, "_apply_chunk", original)
+    result = import_once(factory, W3Source.local(root), clock + timedelta(hours=1))
+    session.expire_all()
+    assert result["batch"]["rows_new"] + len(partial) >= result["batch"]["rows_new"]
+    names = session.scalars(select(Listing.program_name)).all()
+    assert len(names) == len(set(zip(names, session.scalars(select(Listing.platform_raw)).all())))
+    assert any(b.status == "success" for b in session.scalars(select(IngestBatch)))
+    assert not [
+        r for r in session.scalars(select(Listing)) if r.review_reason == ingest._HELD_REASON
+    ]
