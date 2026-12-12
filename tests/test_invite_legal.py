@@ -711,9 +711,10 @@ def test_seed_bodies_follow_the_five_review_points():
         "7 天内" in SEED["gems_membership"]["body"] and "未使用" in SEED["gems_membership"]["body"]
     )
     assert "原付款订单" in SEED["service"]["body"] and "赠送灵石不退" in SEED["service"]["body"]
-    # 3 升级会员剩余次数：合并保留
-    assert "合并保留" in SEED["gems_membership"]["body"] and "合并保留" in SEED["service"]["body"]
-    assert "次数作废" not in all_text and "天数和次数作废" not in all_text
+    # 3 升级会员剩余天数和次数：作废（与 members.grant、会员页、FAQ 的实际逻辑一致）
+    assert "原会员剩余的天数和次数作废" in SEED["gems_membership"]["body"]
+    assert "原会员剩余的天数和次数作废" in SEED["service"]["body"]
+    assert "合并保留" not in all_text
     # 4 没有草稿备注；不存在的功能改联系客服
     assert "业务初稿" not in all_text and "法务/律师审核" not in all_text
     assert "短信" not in all_text and "电子邮件" not in all_text and "平台设置" not in all_text
