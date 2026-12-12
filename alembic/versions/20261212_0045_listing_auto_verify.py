@@ -28,7 +28,9 @@ def upgrade() -> None:
     op.add_column("v3_listings", sa.Column("review_reason", sa.Text(), nullable=True))
     op.add_column("v3_listings", sa.Column("review_confidence", sa.Float(), nullable=True))
     op.add_column("v3_listings", sa.Column("reviewed_by", sa.String(100), nullable=True))
-    op.add_column("v3_listings", sa.Column("reviewed_at", sa.DateTime(timezone=True), nullable=True))
+    op.add_column(
+        "v3_listings", sa.Column("reviewed_at", sa.DateTime(timezone=True), nullable=True)
+    )
     op.create_index("ix_v3_listing_review_state", "v3_listings", ["review_state"])
 
     op.create_table(
