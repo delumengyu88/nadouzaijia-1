@@ -41,7 +41,7 @@ ADMIN = "/api/v1/admin/v3"
 
 
 def _invite_cfg(env, **changes):  # noqa: F811
-    base = {"enabled": True, "reward_mode": "fixed", "reward_value": 5, "min_paid_fen": 0}
+    base = {"enabled": True, "reward_mode": "fixed", "reward_value": 1, "min_paid_fen": 0}
     base.update(changes)
     ConfigStore.put(env.session, "invite", base, env.clock.now, "t")
     env.session.commit()
@@ -223,17 +223,17 @@ def test_bind_endpoint_only_for_fresh_unpaid_accounts(env):  # noqa: F811
 
 def test_buying_gems_rewards_inviter_once(env, gateway, pay_keys):  # noqa: F811
     _force_jsapi(env, recharge=True)
-    _invite_cfg(env, reward_value=5)
+    _invite_cfg(env, reward_value=1)
     inviter, inviter_headers = env.user("openid-inviter")
     invitee, headers = env.user("openid-invitee")
     assert _bind(env, invitee, inviter) == "bound"
     order = _buy_gems(env, pay_keys, headers, 2, "req-i-1", "tx-i-1")
     bal = _balance(env, inviter)
-    assert bal["gift_balance"] == 5 and bal["recharge_balance"] == 0
+    assert bal["gift_balance"] == 1 and bal["recharge_balance"] == 0
     row = _reward(env, invitee)
     assert (row.status, row.reward_gems, row.order_no, row.order_kind) == (
         "granted",
-        5,
+        1,
         order["order_no"],
         "gem",
     )
@@ -241,14 +241,14 @@ def test_buying_gems_rewards_inviter_once(env, gateway, pay_keys):  # noqa: F811
     ledger = env.client.get("/api/v3/beans", headers=inviter_headers).json()["ledger"][0]
     assert ledger["note"] == "邀请好友首充奖励" and ledger["kind_text"] == "邀请好友首充奖励"
     assert (
-        ledger["delta"] == 5
-        and ledger["gift_delta"] == 5
+        ledger["delta"] == 1
+        and ledger["gift_delta"] == 1
         and ledger["order_no"] == order["order_no"]
     )
     # 被邀请人再买、重复回调：不再奖励
     _buy_gems(env, pay_keys, headers, 1, "req-i-2", "tx-i-2")
     env.session.expire_all()
-    assert _balance(env, inviter)["gift_balance"] == 5
+    assert _balance(env, inviter)["gift_balance"] == 1
     count = env.session.scalars(select(InviteReward)).all()
     assert len(count) == 1
 
@@ -380,7 +380,7 @@ def test_reward_is_idempotent_per_invitee(env, gateway, pay_keys):  # noqa: F811
     # 直接重放发放逻辑：被邀请人唯一，不会再发
     assert invite.on_paid(env.session, paid, env.clock.now) is None
     env.session.commit()
-    assert _balance(env, inviter)["gift_balance"] == 5
+    assert _balance(env, inviter)["gift_balance"] == 1
     entries = env.session.scalars(
         select(BeanLedger).where(BeanLedger.user_id == inviter.id, BeanLedger.kind == "gift")
     ).all()
@@ -408,7 +408,7 @@ def test_refund_of_trigger_order_marks_reward(env, gateway, pay_keys):  # noqa: 
     assert done.status_code == 200, done.text
     row = _reward(env, invitee)
     assert row.status == "order_refunded" and row.refunded_at is not None
-    assert row.order_no == order["order_no"] and row.reward_gems == 5
+    assert row.order_no == order["order_no"] and row.reward_gems == 1
     records = env.client.get(f"{ADMIN}/invite/records", headers=env.admin).json()
     assert records["items"][0]["status"] == "order_refunded"
     assert records["items"][0]["status_text"] == "订单已退款"
@@ -600,9 +600,9 @@ def test_admin_invite_records_paging_filters_and_search(env, gateway, pay_keys):
     _bind(env, two, inviter)
     _buy_gems(env, pay_keys, h1, 1, "req-ad-1", "tx-ad-1")
     body = env.client.get(f"{ADMIN}/invite/records", headers=env.support).json()
-    assert body["total"] == 2 and body["summary"] == {"relations": 2, "rewarded": 1, "gems": 5}
+    assert body["total"] == 2 and body["summary"] == {"relations": 2, "rewarded": 1, "gems": 1}
     rows = {r["invitee_id"]: r for r in body["items"]}
-    assert rows[one.id]["status"] == "granted" and rows[one.id]["reward_gems"] == 5
+    assert rows[one.id]["status"] == "granted" and rows[one.id]["reward_gems"] == 1
     assert rows[one.id]["order_no"] and rows[one.id]["paid_fen"] == 9900
     assert rows[one.id]["order_kind_text"] == "灵石" and rows[one.id]["rule"]["mode"] == "fixed"
     assert rows[two.id]["status"] == "pending" and rows[two.id]["status_text"] == "待首充"
@@ -963,3 +963,12 @@ def test_migration_0046_seeds_agreements_and_round_trips(tmp_path, monkeypatch):
         eng.dispose()
     finally:
         get_settings.cache_clear()
+
+
+def test_default_fixed_reward_is_one_gem():
+    from nadou.v3.policy import INVITE_DEFAULTS
+
+    assert INVITE_DEFAULTS["reward_mode"] == "fixed" and INVITE_DEFAULTS["reward_value"] == 1
+    assert INVITE_DEFAULTS["enabled"] is False
+    rules = invite.rule_text(dict(INVITE_DEFAULTS), 100)
+    assert "你就能获得 1 个灵石" in rules[1]

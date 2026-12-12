@@ -275,7 +275,7 @@ INVITE_DEFAULTS: dict = {
     # fixed：每位被邀请人首充固定送 reward_value 个灵石。
     # percent：按首次实付折算成灵石数的 reward_value%（四舍五入，至少 1 个）。
     "reward_mode": "fixed",
-    "reward_value": 5,
+    "reward_value": 1,
     # 首次实付低于这个金额（分）不送。
     "min_paid_fen": 0,
     "share_title": "邀请你体验飞刀帮，全平台版权监测",

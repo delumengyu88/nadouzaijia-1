@@ -15,7 +15,7 @@
   `v3_invite_rewards.invitee_id` 唯一 + 流水 `request_id = invite-reward:<被邀请人>`，重放不会重复发。
   奖励失败不影响支付成功（嵌套事务里做，异常只记日志）。
 * 配置（`v3_config` key = `invite`，后台「邀请奖励 → 奖励设置」，只有管理员能改，记审计）：
-  `enabled`（默认关）、`reward_mode`（`fixed` 固定个数 / `percent` 按比例）、`reward_value`、
+  `enabled`（默认关）、`reward_mode`（`fixed` 固定个数 / `percent` 按比例，默认 fixed）、`reward_value`（默认 1 个灵石，后台随时可改）、
   `min_paid_fen`、`share_title`、`share_image_key`（后台上传）、`share_image_url`（外部 https 地址）。
   比例算法：`实付 ÷ 灵石单价 × value%`，**四舍五入，至少 1 个**。
 * 触发订单后来被退款（后台退灵石、会员退款、微信商户平台外部退款）：奖励行标记 `order_refunded`，
