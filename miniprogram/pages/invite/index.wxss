@@ -22,4 +22,5 @@
 .st.rewarded { color: var(--color-success-default); font-weight: var(--font-weight-medium); }
 .st.pending { color: var(--color-warning-default); }
 .gap { height: calc(var(--size-button-height) + var(--space-8) + env(safe-area-inset-bottom)); }
-.dock { position: fixed; left: var(--space-page-x); right: var(--space-page-x); bottom: calc(var(--space-7) + env(safe-area-inset-bottom)); z-index: 20; }
+.dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: var(--space-5) var(--space-page-x) calc(var(--space-7) + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--color-bg-page) 72%, transparent); }
+.none { display: block; margin-top: var(--space-3); line-height: var(--font-line-height-body); }
