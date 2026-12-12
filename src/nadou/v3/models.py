@@ -7,10 +7,12 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Float,
     ForeignKey,
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -64,6 +66,15 @@ class Listing(Base):
     blur_key: Mapped[str | None] = mapped_column(String(300))
     shot_sha256: Mapped[str | None] = mapped_column(String(64))
     frame_error: Mapped[str | None] = mapped_column(String(200))
+    # 4.1.0 片名自动复核。ok 为未经复核的正常记录；pending / auto_rejected / manual_rejected
+    # 不在前台出现（见 nadou.v3.listing_review.HIDDEN_STATES）。
+    review_state: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="ok", server_default="ok"
+    )
+    review_reason: Mapped[str | None] = mapped_column(Text)
+    review_confidence: Mapped[float | None] = mapped_column(Float)
+    reviewed_by: Mapped[str | None] = mapped_column(String(100))
+    reviewed_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 
@@ -71,6 +82,60 @@ Index(
     "ix_v3_listing_program_name_compact",
     func.replace(Listing.program_name, " ", ""),
 )
+Index("ix_v3_listing_review_state", Listing.review_state)
+
+
+class ListingOcr(Base):
+    """大刀同步来的上游 OCR 元数据，加上 AI 复核结果缓存。
+
+    以（截图, 片名）为键：同一张截图、同一个片名只调一次视觉模型。
+    """
+
+    __tablename__ = "v3_listing_ocr"
+    __table_args__ = (
+        UniqueConstraint("frame_key", "program_name", name="uq_v3_listing_ocr_frame_program"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    frame_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    program_name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    ocr_text: Mapped[str | None] = mapped_column(Text)
+    title_text: Mapped[str | None] = mapped_column(Text)
+    text_source: Mapped[str | None] = mapped_column(String(32))
+    bbox: Mapped[str | None] = mapped_column(String(200))
+    confidence: Mapped[float | None] = mapped_column(Float)
+    truncated: Mapped[bool | None] = mapped_column(Boolean)
+    full_title_guess: Mapped[str | None] = mapped_column(String(200))
+    ai_verdict: Mapped[str | None] = mapped_column(String(16))
+    ai_full_title: Mapped[str | None] = mapped_column(String(200))
+    ai_reason: Mapped[str | None] = mapped_column(Text)
+    ai_confidence: Mapped[float | None] = mapped_column(Float)
+    ai_model: Mapped[str | None] = mapped_column(String(100))
+    ai_checked_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class TitleWhitelist(Base):
+    """通过复核的正常短名（《繁花》《活着》……）。导入时命中就不再拦截。"""
+
+    __tablename__ = "v3_title_whitelist"
+
+    program_name: Mapped[str] = mapped_column(String(200), primary_key=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
+    note: Mapped[str | None] = mapped_column(String(200))
+    created_by: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class AiVerifyUsage(Base):
+    """每日视觉模型调用张数，给 VLM_VERIFY_DAILY_LIMIT 熔断用。"""
+
+    __tablename__ = "v3_ai_verify_usage"
+
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 
 class IngestBatch(Base):

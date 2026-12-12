@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from nadou.normalize import ProgramNormalizer
 from nadou.text import RecordAge
+from nadou.v3 import listing_review as review
 from nadou.v3.beans import BeanBook, Insufficient
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
@@ -46,7 +47,11 @@ def visible(now: datetime, require_frame: bool = False):
     ``require_frame`` is off by default: search and matching use matrix rows even
     when no screenshot has been copied yet. Rights-list hits still delay publish.
     """
-    cond = (Listing.status == "published", Listing.publish_at <= now)
+    cond = (
+        Listing.status == "published",
+        Listing.publish_at <= now,
+        review.shown_clause(),
+    )
     return cond + (Listing.blur_key.is_not(None),) if require_frame else cond
 
 
@@ -525,7 +530,7 @@ class Searcher:
         locked = 0
         ranks = app_ranks(rows)
         for row in rows:
-            if row.status != "published":
+            if row.status != "published" or review.hidden_by_review(row):
                 opened = listing_free(
                     self.data, row.platform_type, row.platform_name
                 ) or access.listing_unlocked(row)
@@ -783,6 +788,7 @@ def _history_item(session: Session, record: SearchRecord, data: dict) -> dict:
                 select(Listing.id).where(
                     Listing.program_name.in_(unlocked),
                     Listing.status == "published",
+                    review.shown_clause(),
                 )
             )
         )
@@ -1169,6 +1175,7 @@ def listing_for_user(session: Session, listing_id: str, now: datetime) -> Listin
     if (
         row is None
         or row.status != "published"
+        or review.hidden_by_review(row)
         or row.publish_at > now
         or (need_frame and not row.blur_key)
     ):

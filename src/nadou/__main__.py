@@ -100,6 +100,14 @@ class NadouCommand:
             from nadou.v3.recognize_cleanup import run as recognize_cleanup
 
             raise SystemExit(recognize_cleanup(args[1:]))
+        if args[:1] == ["v3-auto-verify"]:
+            from nadou.v3.auto_verify import run as auto_verify
+
+            raise SystemExit(auto_verify(args[1:]))
+        if args[:1] == ["v3-scan-suspect"]:
+            from nadou.v3.scan_suspect import run as scan_suspect
+
+            raise SystemExit(scan_suspect(args[1:]))
         if args[:1] == ["w2-import"]:
             from nadou.w2_import import run
 
@@ -132,6 +140,10 @@ class NadouCommand:
             "| python -m nadou v3-convert-legacy [--apply] "
             "| python -m nadou v3-evidence-timeout [--apply] "
             "| python -m nadou v3-recognize-cleanup [--apply] "
+            "| python -m nadou v3-auto-verify [--limit N] [--dry-run] [--program NAME] "
+            "[--concurrency N] [--source DIR] "
+            "| python -m nadou v3-scan-suspect [--dry-run] [--scope kangxi|single-char|all] "
+            "[--batch-size N] "
             "| python -m nadou create-admin USERNAME"
         )
 

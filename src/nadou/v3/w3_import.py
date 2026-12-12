@@ -140,6 +140,7 @@ def import_once(
                 "rows_rights": batch.rows_rights,
                 "rows_excluded": batch.rows_excluded,
                 "rows_unclassified": batch.rows_unclassified,
+                "pending_review": (batch.excluded_by_reason or {}).get("pending_review", 0),
                 "excluded_by_reason": batch.excluded_by_reason,
                 "cursor_from": iso(batch.cursor_from),
                 "cursor_to": iso(batch.cursor_to),

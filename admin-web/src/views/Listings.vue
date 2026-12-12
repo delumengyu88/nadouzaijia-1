@@ -22,10 +22,17 @@
             <t-tag :theme="stateOf(row).theme" variant="light" size="small">{{ stateOf(row).text }}</t-tag>
             <cell-text v-if="stateOf(row).sub" :text="stateOf(row).sub" cls="sub-line" />
           </template>
+          <template #review="{ row }">
+            <span v-if="row.review_state === 'ok'" class="muted">—</span>
+            <t-tag v-else :theme="reviewOf(row).theme" variant="light" size="small">{{ reviewOf(row).text }}</t-tag>
+            <cell-text v-if="row.review_reason" :text="row.review_reason" cls="sub-line" />
+            <span v-if="row.review_confidence != null" class="sub-line">置信度 {{ Number(row.review_confidence).toFixed(2) }}<template v-if="row.reviewed_by"> · {{ row.reviewed_by }}</template></span>
+          </template>
           <template #frame="{ row }"><span :class="row.has_frame ? '' : 'muted'">{{ row.has_frame ? '有' : '无' }}</span></template>
           <template #rights="{ row }"><span v-if="row.rights_hit" class="warn">命中</span><span v-else class="muted">—</span></template>
           <template #op="{ row }">
-            <t-button v-if="row.status !== 'excluded'" size="small" theme="danger" variant="outline" @click="openDown(row)">下架</t-button>
+            <t-button v-if="HIDDEN.includes(row.review_state)" size="small" theme="primary" variant="outline" @click="reviewRestore(row)">撤销误判</t-button>
+            <t-button v-else-if="row.status !== 'excluded'" size="small" theme="danger" variant="outline" @click="openDown(row)">下架</t-button>
             <t-button v-else size="small" variant="outline" @click="restore(row)">恢复上架</t-button>
           </template>
         </t-table>
@@ -60,6 +67,9 @@ const STATES = [
   { value: 'delayed', label: '维权延迟公开' },
   { value: 'excluded', label: '已下架' },
   { value: 'rights', label: '命中维权片单' },
+  { value: 'ai_pending', label: 'AI 待核验' },
+  { value: 'ai_rejected', label: 'AI 已下架' },
+  { value: 'ai_approved', label: 'AI 已放行' },
   { value: 'no_frame', label: '没有截图' },
   { value: 'with_frame', label: '有截图' },
 ];
@@ -79,14 +89,27 @@ const columns = computed(() => [
   C.tag('type', '类型', 80),
   C.time2('seen', '最近检测', { width: 124 }),
   C.status('state', '状态', 140),
+  C.text('review', 'AI 复核', 220),
   C.tag('frame', '截图', 60),
   C.tag('rights', '维权', 60),
-  ...(admin.value ? [C.ops('操作', [['下架'], ['恢复上架']])] : []),
+  ...(admin.value ? [C.ops('操作', [['下架'], ['恢复上架'], ['撤销误判']])] : []),
 ]);
 const emptyText = computed(() => (f.q ? `没有找到「${f.q}」。可能原因：节目名写法不同（试试简称或去掉季数）、还没有检测到、或被下架` : '没有符合条件的记录'));
+const HIDDEN = ['pending', 'auto_rejected', 'manual_rejected'];
+const REVIEW = {
+  ok: { text: '未复核', theme: 'default' },
+  pending: { text: 'AI 待核验（已隐藏）', theme: 'warning' },
+  auto_approved: { text: 'AI 已放行', theme: 'success' },
+  auto_renamed: { text: 'AI 已改名', theme: 'success' },
+  auto_rejected: { text: 'AI 已下架', theme: 'danger' },
+  manual_approved: { text: '人工放行', theme: 'success' },
+  manual_rejected: { text: '人工下架', theme: 'danger' },
+};
+const reviewOf = (r) => REVIEW[r.review_state] || REVIEW.ok;
 function stateOf(r) {
   if (r.status === 'excluded') return { text: '已下架', theme: 'danger', sub: r.exclude_reason ? '原因：' + reasonText(r.exclude_reason) : '' };
   if (r.status === 'published' && !r.visible) return { text: '延迟公开', theme: 'warning', sub: day(r.publish_at) + ' 公开' };
+  if (HIDDEN.includes(r.review_state)) return { text: '复核隐藏', theme: 'warning', sub: '前台搜不到' };
   if (r.visible) return { text: '对外在架', theme: 'success', sub: '' };
   return { text: '未发布', theme: 'default', sub: '' };
 }
@@ -119,6 +142,17 @@ async function doDown() {
     MessagePlugin.success('已下架');
     down.open = false; load();
   } catch (e) { MessagePlugin.error(e.message); } finally { down.saving = false; }
+}
+function reviewRestore(row) {
+  const d = DialogPlugin.confirm({
+    header: '撤销误判，恢复上架？',
+    body: `《${row.program_name}》 · ${row.platform_name || row.platform_raw} 会标为「人工放行」并重新出现在搜索结果里；短名同时加入白名单，以后导入不再拦截。`,
+    confirmBtn: '撤销误判', cancelBtn: '取消',
+    onConfirm: async () => {
+      try { await call(`/listings/${row.id}/review-restore`, { method: 'POST' }); MessagePlugin.success('已恢复'); d.destroy(); load(); } catch (e) { MessagePlugin.error(e.message); }
+    },
+    onClose: () => d.destroy(),
+  });
 }
 function restore(row) {
   const d = DialogPlugin.confirm({

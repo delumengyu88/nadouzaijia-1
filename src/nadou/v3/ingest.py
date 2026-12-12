@@ -50,9 +50,10 @@ from nadou.normalize import ProgramNormalizer
 from nadou.platform_names import PlatformNames
 from nadou.program_titles import ProgramTitleGuard
 from nadou.text import RecordAge, TextNormalizer
+from nadou.v3 import listing_review as review
 from nadou.v3.frames_index import FrameIndex, load_frames_index
 from nadou.v3.matching import PlatformClassifier, RightsIndex, core
-from nadou.v3.models import IngestBatch, Listing, PlatformOverride, RightsTitle
+from nadou.v3.models import IngestBatch, Listing, ListingOcr, PlatformOverride, RightsTitle
 from nadou.v3.policy import ConfigStore
 
 COLUMNS = {
@@ -69,7 +70,24 @@ COLUMNS = {
     "network": ("网络类型", "network_type", "公网/专网"),
     "hit_type": ("hit_type", "命中类型"),
     "status": ("status", "状态"),
+    # 大刀后续可能新增的 OCR 元数据列；都是可选的，缺了照常导入。
+    "ocr_text": ("ocr_text", "ocr文本", "OCR文字"),
+    "title_text": ("title_text", "标题文字", "标题区文字"),
+    "text_source": ("text_source", "文字来源"),
+    "bbox": ("bbox", "文字框", "标题框"),
+    "ocr_confidence": ("confidence", "ocr_confidence", "置信度"),
+    "truncated": ("truncated", "是否截断", "截断"),
+    "full_title_guess": ("full_title_guess", "完整片名推测", "完整片名"),
 }
+OCR_FIELDS = (
+    "ocr_text",
+    "title_text",
+    "text_source",
+    "bbox",
+    "ocr_confidence",
+    "truncated",
+    "full_title_guess",
+)
 TASK_COLUMNS = {
     "task_id": ("task_id", "任务id", "任务ID"),
     "filename": ("filename", "文件名", "视频文件名", "file_name", "raw_filename"),
@@ -407,6 +425,8 @@ class MatrixRow:
     frame_ts: str | None
     network: str | None
     first_seen: datetime | None = None
+    # 可选 OCR 元数据（见 OCR_FIELDS）。矩阵没有这些列时为 None。
+    ocr: dict | None = None
 
     @property
     def task_id(self) -> str | None:
@@ -425,6 +445,7 @@ class IngestStats:
     task_report: dict = field(default_factory=dict)
     orphan_frame_tasks: list = field(default_factory=list)
     frames_index: dict = field(default_factory=dict)
+    pending_review: int = 0
 
     def exclude(self, reason: str, sample: str | None = None) -> None:
         self.excluded[reason] = self.excluded.get(reason, 0) + 1
@@ -444,6 +465,7 @@ class IngestStats:
             out["frames_index"] = self.frames_index
         if self.orphan_frame_tasks:
             out["orphan_frame_tasks"] = self.orphan_frame_tasks
+        out["pending_review"] = self.pending_review
         return out
 
 
@@ -470,6 +492,8 @@ def _merge_matrix_row(merged: dict[tuple[str, str], MatrixRow], item: MatrixRow)
         if tid not in seen_ids:
             seen_ids.append(tid)
     keep.task_ids = seen_ids
+    if keep.ocr is None:
+        keep.ocr = (old if keep is item else item).ocr
     merged[key] = keep
 
 
@@ -558,6 +582,8 @@ def iter_matrix(
             network = FilenameParser.parse(filename or "").network_type
             network = network if network in ("公网", "专网") else None
         first_seen = min(file_dates) if file_dates else collected
+        ocr = {n: _matrix_cell(cols, row, n) for n in OCR_FIELDS if n in cols}
+        ocr = {k: v for k, v in ocr.items() if v is not None}
         yield MatrixRow(
             program_name=canonical,
             program_title=title,
@@ -569,6 +595,7 @@ def iter_matrix(
             frame_ts=frame_ts,
             network=network,
             first_seen=first_seen,
+            ocr=ocr or None,
         )
 
 
@@ -811,6 +838,7 @@ class MatrixImporter:
             self._expunge_listings()
         if full:
             self._unpublish_absent(stats, seen)
+        self._flag_batch_peers(batch, stats)
         self._finish_batch(batch, stats)
         batch.cursor_from = since
         batch.cursor_to = cursor_to
@@ -831,6 +859,7 @@ class MatrixImporter:
         for start in range(0, len(keys), _CHUNK):
             part = {k: rows[k] for k in keys[start : start + _CHUNK]}
             self._apply_chunk(batch, part, stats, frames, ctx, index=None)
+        self._flag_batch_peers(batch, stats)
         self._finish_batch(batch, stats)
         self.session.flush()
         return batch
@@ -922,6 +951,17 @@ class MatrixImporter:
             (row.program_name, row.platform_raw): row
             for row in self.session.scalars(select(Listing).where(Listing.program_name.in_(names)))
         }
+        picked = {key: pick_frame(item, frames, index) for key, item in rows.items()}
+        if index is not None and index.rows:
+            for key, item in rows.items():
+                ref_ocr = self._ref_ocr(index, item, picked[key][0])
+                if ref_ocr:
+                    item.ocr = {**ref_ocr, **(item.ocr or {})}
+        white = ctx.get("whitelist")
+        if white is None:
+            white = ctx["whitelist"] = review.whitelist(self.session)
+        peers = self._frame_peers(rows, picked)
+        ocr_rows = self._ocr_rows(rows, picked)
         for key, item in rows.items():
             listing = existing.get(key)
             retargeted = False
@@ -938,7 +978,7 @@ class MatrixImporter:
                     retargeted = True
             ptype, manual = classify.classify(item.platform_raw, item.filename, item.network)
             matched = rights_of(item.program_name, item.program_title)
-            frame_key, frame_ts = pick_frame(item, frames, index)
+            frame_key, frame_ts = picked[key]
             if frame_key:
                 # Prefer the task that actually has the frame when recording task_id.
                 ref = (
@@ -976,6 +1016,10 @@ class MatrixImporter:
                     source_frame_key=frame_key,
                     updated_at=self.now,
                 )
+                reason = self._rule_reason(item, frame_key, peers, white)
+                if reason:
+                    review.set_review(listing, "pending", self.now, reason=reason)
+                    stats.pending_review += 1
                 self.session.add(listing)
                 stats.new += 1
             else:
@@ -1002,6 +1046,23 @@ class MatrixImporter:
                     listing.source_frame_key = frame_key
                     listing.shot_key = listing.blur_key = listing.shot_sha256 = None
                     listing.frame_ts = item.frame_ts or listing.frame_ts
+                    changed = True
+                    # 截图换了，旧结论作废，按新图重新过一遍规则。
+                    if listing.review_state in review.FINAL_STATES:
+                        reason = self._rule_reason(item, frame_key, peers, white)
+                        if reason:
+                            review.set_review(listing, "pending", self.now, reason=reason)
+                            stats.pending_review += 1
+                        else:
+                            review.set_review(listing, "ok", self.now, reason=None)
+                if (
+                    listing.review_state == "pending"
+                    and not listing.reviewed_by
+                    and listing.review_reason
+                    and not self._rule_reason(item, listing.source_frame_key, peers, white)
+                ):
+                    # 规则当时命中、现在不命中了（例如短名进了白名单）：放回去。
+                    review.set_review(listing, "ok", self.now, reason=None)
                     changed = True
                 elif item.frame_ts and not listing.frame_ts:
                     listing.frame_ts = item.frame_ts
@@ -1043,6 +1104,138 @@ class MatrixImporter:
                 stats.rights += 1
             if listing.platform_type == PlatformClassifier.UNKNOWN:
                 stats.unclassified += 1
+            self._store_ocr(item, listing.source_frame_key or frame_key, ocr_rows)
+        self.session.flush()
+
+    # ------------------------------------------------------------ 片名复核
+
+    @staticmethod
+    def _ref_ocr(index: FrameIndex, item: MatrixRow, frame_key: str | None) -> dict | None:
+        """对照表（schema_version=3）里这张截图自带的 OCR 元数据；缺列或为空就是 None。"""
+        if not frame_key:
+            return None
+        ref = index.lookup(item.program_name, item.platform_raw, item.task_ids)
+        if ref is None and item.program_title != item.program_name:
+            ref = index.lookup(item.program_title, item.platform_raw, item.task_ids)
+        return ref.ocr if ref is not None and ref.path == frame_key else None
+
+    @staticmethod
+    def _ocr_flags(item: MatrixRow) -> tuple[bool | None, str | None, str | None]:
+        ocr = item.ocr or {}
+        return (
+            review.parse_bool(ocr.get("truncated")),
+            ocr.get("text_source"),
+            ocr.get("title_text"),
+        )
+
+    def _rule_reason(
+        self,
+        item: MatrixRow,
+        frame_key: str | None,
+        peers: dict[str, set[str]],
+        white: set[str],
+    ) -> str | None:
+        truncated, text_source, _ = self._ocr_flags(item)
+        others = peers.get(frame_key or "", set()) - {item.program_name}
+        return review.rule_reason(
+            item.program_name,
+            item.program_title,
+            truncated=truncated,
+            text_source=text_source,
+            peers=others,
+            white=white,
+        )
+
+    def _frame_peers(
+        self,
+        rows: dict[tuple[str, str], MatrixRow],
+        picked: dict[tuple[str, str], tuple[str | None, str | None]],
+    ) -> dict[str, set[str]]:
+        """frame_key -> 同一张截图里出现的所有节目名（本批 + 库里已有）。"""
+        by_frame: dict[str, set[str]] = {}
+        for key, item in rows.items():
+            fk = picked[key][0]
+            if fk:
+                by_frame.setdefault(fk, set()).add(item.program_name)
+        short_frames = [
+            fk for fk, names in by_frame.items() if any(review.is_short_name(n) for n in names)
+        ]
+        for start in range(0, len(short_frames), 500):
+            part = short_frames[start : start + 500]
+            for fk, name in self.session.execute(
+                select(Listing.source_frame_key, Listing.program_name).where(
+                    Listing.source_frame_key.in_(part)
+                )
+            ):
+                by_frame.setdefault(fk, set()).add(name)
+        return by_frame
+
+    def _ocr_rows(
+        self,
+        rows: dict[tuple[str, str], MatrixRow],
+        picked: dict[tuple[str, str], tuple[str | None, str | None]],
+    ) -> dict[tuple[str, str], ListingOcr]:
+        keys = {picked[k][0] for k, item in rows.items() if item.ocr and picked[k][0]}
+        if not keys:
+            return {}
+        return {
+            (r.frame_key, r.program_name): r
+            for r in self.session.scalars(select(ListingOcr).where(ListingOcr.frame_key.in_(keys)))
+        }
+
+    def _store_ocr(
+        self,
+        item: MatrixRow,
+        frame_key: str | None,
+        cache: dict[tuple[str, str], ListingOcr],
+    ) -> None:
+        if not item.ocr or not frame_key:
+            return
+        o = item.ocr
+        row = cache.get((frame_key, item.program_name))
+        if row is None:
+            row = ListingOcr(
+                id=review.new_id(),
+                frame_key=frame_key[:500],
+                program_name=item.program_name,
+                created_at=self.now,
+                updated_at=self.now,
+            )
+            self.session.add(row)
+            cache[(frame_key, item.program_name)] = row
+        row.ocr_text = o.get("ocr_text")
+        row.title_text = o.get("title_text")
+        row.text_source = (o.get("text_source") or "")[:32] or None
+        row.bbox = (o.get("bbox") or "")[:200] or None
+        row.confidence = review.parse_float(o.get("ocr_confidence"))
+        row.truncated = review.parse_bool(o.get("truncated"))
+        row.full_title_guess = (o.get("full_title_guess") or "")[:200] or None
+        row.updated_at = self.now
+
+    def _flag_batch_peers(self, batch: IngestBatch, stats: IngestStats) -> None:
+        """跨分块的补漏：本批新记录里的短名，若同一张截图上库里有更长的名字，也先藏起来。"""
+        white = review.whitelist(self.session)
+        query = select(Listing).where(
+            Listing.batch_id == batch.id,
+            Listing.review_state == "ok",
+            Listing.source_frame_key.is_not(None),
+        )
+        suspects = [
+            r
+            for r in self.session.scalars(query)
+            if review.is_short_name(r.program_name)
+            and not review.whitelisted(r.program_name, white)
+        ]
+        if not suspects:
+            return
+        for listing, longer in review.peer_suspects(self.session, suspects).items():
+            review.set_review(
+                listing,
+                "pending",
+                self.now,
+                reason=f"R2 同一张截图里有更长的节目名「{longer[:40]}」",
+            )
+            stats.pending_review += 1
         self.session.flush()
 
 

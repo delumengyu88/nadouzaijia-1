@@ -22,6 +22,7 @@ from nadou.admin.phone import PhoneMask
 from nadou.admin.shanghai import ShanghaiDay
 from nadou.models import AuditLog, StaffAccount, User
 from nadou.v3 import data_overview, files
+from nadou.v3 import listing_review as review
 from nadou.v3.bean_refund import apply as apply_bean_refund
 from nadou.v3.bean_refund import apply_order as apply_order_refund
 from nadou.v3.bean_refund import preview as preview_bean_refund
@@ -232,7 +233,14 @@ def _listing_view(r: Listing, now) -> dict:
         "status": r.status,
         "exclude_reason": r.exclude_reason,
         "publish_at": iso(r.publish_at),
-        "visible": r.status == "published" and r.publish_at <= now,
+        "visible": (
+            r.status == "published" and r.publish_at <= now and not review.hidden_by_review(r)
+        ),
+        "review_state": r.review_state,
+        "review_reason": r.review_reason,
+        "review_confidence": r.review_confidence,
+        "reviewed_by": r.reviewed_by,
+        "reviewed_at": iso(r.reviewed_at),
         "has_frame": _has_frame(r),
         "frame_error": r.frame_error,
         "batch_id": r.batch_id,
@@ -325,7 +333,11 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         visible = session.scalar(
             select(func.count())
             .select_from(Listing)
-            .where(Listing.status == "published", Listing.publish_at <= now)
+            .where(
+                Listing.status == "published",
+                Listing.publish_at <= now,
+                review.shown_clause(),
+            )
         )
         waiting = session.scalar(
             select(func.count())
@@ -404,7 +416,8 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         q: str | None = None,
         platform_type: str | None = None,
         state: str | None = Query(
-            None, pattern="^(visible|delayed|excluded|no_frame|with_frame|rights)$"
+            None,
+            pattern="^(visible|delayed|excluded|no_frame|with_frame|rights|ai_pending|ai_rejected|ai_approved)$",
         ),
         limit: int = Query(50, ge=1, le=200),
         offset: int = Query(0, ge=0),
@@ -421,7 +434,17 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         if platform_type:
             query = query.where(Listing.platform_type == platform_type)
         if state == "visible":
-            query = query.where(Listing.status == "published", Listing.publish_at <= now)
+            query = query.where(
+                Listing.status == "published",
+                Listing.publish_at <= now,
+                review.shown_clause(),
+            )
+        elif state == "ai_pending":
+            query = query.where(Listing.review_state == "pending")
+        elif state == "ai_rejected":
+            query = query.where(Listing.review_state == "auto_rejected")
+        elif state == "ai_approved":
+            query = query.where(Listing.review_state.in_(("auto_approved", "auto_renamed")))
         elif state == "delayed":
             query = query.where(Listing.status == "published", Listing.publish_at > now)
         elif state == "excluded":
@@ -461,6 +484,51 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         row.updated_at = now
         audit(session, account, request).write(
             "v3_listing", row.id, "status", before, _listing_view(row, now)
+        )
+        return _listing_view(row, now)
+
+    @app.post(f"{PREFIX}/listings/{{listing_id}}/review-restore")
+    def listing_review_restore(
+        listing_id: str,
+        request: Request,
+        account=Depends(admin),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """撤销误判 / 恢复上架：把被自动复核藏起来的记录标为人工放行，短名同时进白名单。
+
+        不改 status / 片名，只动复核状态；操作记入日志。
+        """
+        row = session.get(Listing, listing_id)
+        if row is None:
+            raise not_found("记录")
+        if row.review_state not in review.HIDDEN_STATES:
+            raise V3Error(409, "not_hidden", "这条记录没有被复核藏起来，不用撤销")
+        now = clock()
+        before = _listing_view(row, now)
+        review.set_review(
+            row,
+            "manual_approved",
+            now,
+            reason=f"人工撤销误判（原：{row.review_reason or row.review_state}）",
+            by=account.username,
+        )
+        row.reviewed_at = now
+        whitelisted = False
+        if review.is_short_name(row.program_name):
+            whitelisted = review.add_to_whitelist(
+                session,
+                row.program_name,
+                now,
+                source="manual",
+                created_by=account.username,
+                note="后台撤销误判",
+            )
+        audit(session, account, request).write(
+            "v3_listing",
+            row.id,
+            "review_restore",
+            before,
+            {**_listing_view(row, now), "whitelisted": whitelisted},
         )
         return _listing_view(row, now)
 
