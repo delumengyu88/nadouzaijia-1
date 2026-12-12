@@ -10,6 +10,7 @@ from nadou.v3.errors import V3Error
 from nadou.v3.fmt import iso
 from nadou.v3.models import BeanAccount, BeanLedger
 
+INVITE_NOTE = "邀请好友首充奖励"
 KIND_TEXT = {
     "recharge": "购买",
     "unlock": "解锁",
@@ -182,7 +183,11 @@ def ledger_view(row: BeanLedger) -> dict:
     return {
         "id": row.id,
         "kind": row.kind,
-        "kind_text": KIND_TEXT.get(row.kind, row.kind),
+        "kind_text": (
+            INVITE_NOTE
+            if row.kind == "gift" and (row.note or "").startswith(INVITE_NOTE)
+            else KIND_TEXT.get(row.kind, row.kind)
+        ),
         "delta": row.delta,
         "recharge_delta": row.recharge_delta,
         "gift_delta": row.gift_delta,

@@ -17,6 +17,14 @@ function support() {
   return request('/api/v3/support', null, { public: true })
 }
 
+function inviteMe() {
+  return request('/api/v3/invite/me')
+}
+
+function inviteShare() {
+  return request('/api/v3/invite/share', null, { public: true })
+}
+
 function pricing() {
   return request('/api/v3/pricing', null, { public: true })
 }
@@ -221,6 +229,8 @@ module.exports = {
   requestId: requestId,
   home: home,
   support: support,
+  inviteMe: inviteMe,
+  inviteShare: inviteShare,
   pricing: pricing,
   parseTitles: parseTitles,
   search: search,

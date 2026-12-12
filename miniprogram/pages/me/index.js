@@ -40,6 +40,7 @@ function memberCard(st, fromPrice) {
 var ROWS = [
   { name: '我的灵石', icon: 'gem', url: '/pages/beans/index' },
   { name: '红包记录', icon: 'gift', url: '/pages/gifts/index' },
+  { name: '邀请好友得灵石', icon: 'user', url: '/pages/invite/index' },
   { name: '联系客服', icon: 'headset', url: '/pages/service/index', open: true }
 ]
 
@@ -89,6 +90,7 @@ Page({
       var extras = [
         { value: typeof me.balance === 'number' ? String(me.balance) : '0', unit: '灵石' },
         { value: String(gifts), unit: '个' },
+        { value: '', unit: '' },
         { value: '', unit: '' }
       ]
       self.setData({

@@ -138,6 +138,80 @@ class AiVerifyUsage(Base):
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 
+class InviteRelation(Base):
+    """邀请关系（4.0.10）：只有一级，被邀请人唯一，绑定后不可改。"""
+
+    __tablename__ = "v3_invite_relations"
+    __table_args__ = (
+        UniqueConstraint("invitee_id", name="uq_v3_invite_invitee"),
+        CheckConstraint("inviter_id <> invitee_id", name="ck_v3_invite_not_self"),
+        Index("ix_v3_invite_inviter", "inviter_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+    )
+    inviter_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    invitee_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="share")
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+INVITE_REWARD_STATUSES = ("granted", "skipped", "order_refunded")
+
+
+class InviteReward(Base):
+    """被邀请人首次充值（灵石 / 会员）触发的奖励。被邀请人唯一 = 至多奖励一次。"""
+
+    __tablename__ = "v3_invite_rewards"
+    __table_args__ = (
+        UniqueConstraint("invitee_id", name="uq_v3_invite_reward_invitee"),
+        CheckConstraint(
+            "status IN ('granted', 'skipped', 'order_refunded')", name="ck_v3_invite_reward_status"
+        ),
+        Index("ix_v3_invite_reward_inviter", "inviter_id", "created_at"),
+        Index("ix_v3_invite_reward_order", "order_no"),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+    )
+    inviter_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    invitee_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    order_no: Mapped[str] = mapped_column(String(32), nullable=False)
+    order_kind: Mapped[str] = mapped_column(String(16), nullable=False)  # gem / member
+    paid_fen: Mapped[int] = mapped_column(Integer, nullable=False)
+    reward_gems: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="granted")
+    reason: Mapped[str | None] = mapped_column(String(64))
+    rule: Mapped[dict | None] = mapped_column(JSON)  # 发放当时的规则快照，便于追溯
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    refunded_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+
+
+class Agreement(Base):
+    """协议版本（4.0.10）。每次发布 / 回滚新增一行，同一 slug 只有一行 is_active。"""
+
+    __tablename__ = "v3_agreements"
+    __table_args__ = (
+        UniqueConstraint("slug", "version", name="uq_v3_agreement_version"),
+        Index("ix_v3_agreement_active", "slug", "is_active"),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True
+    )
+    slug: Mapped[str] = mapped_column(String(32), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(100), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="seed")
+    note: Mapped[str | None] = mapped_column(String(200))
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
 class IngestBatch(Base):
     __tablename__ = "v3_ingest_batches"
     __table_args__ = (

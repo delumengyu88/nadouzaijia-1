@@ -1,0 +1,50 @@
+<view class="hf-page">
+  <view class="hf-wash"></view>
+  <nav-bar type="secondary" title="邀请好友得灵石" bind:back="back" bind:home="home" />
+  <view class="hf-stack">
+    <view class="iv-hero">
+      <vip-card plain compact="{{true}}">
+        <view class="hero-in">
+          <text class="hero-t">{{enabled ? rewardText : '邀请活动暂未开启'}}</text>
+          <text class="hero-s">{{enabled ? '好友首次购买灵石或会员后，灵石自动到账' : '开启后会在这里通知你，先看看规则吧'}}</text>
+        </view>
+      </vip-card>
+    </view>
+    <view class="hf-card pad stats">
+      <view class="cell">
+        <text class="num">{{invited}}</text>
+        <text class="lab">已邀请（人）</text>
+      </view>
+      <view class="cell">
+        <text class="num">{{rewarded}}</text>
+        <text class="lab">已奖励（人）</text>
+      </view>
+      <view class="cell">
+        <text class="num">{{totalGems}}</text>
+        <text class="lab">累计灵石（个）</text>
+      </view>
+    </view>
+    <view class="hf-card pad block">
+      <text class="hf-sm">活动规则</text>
+      <view class="iv-rule" wx:for="{{rules}}" wx:key="*this">
+        <text class="idx">{{index + 1}}</text>
+        <text class="hf-copy rule-t">{{item}}</text>
+      </view>
+    </view>
+    <view class="hf-card pad block records">
+      <text class="hf-sm">邀请记录</text>
+      <text class="hf-foot none" wx:if="{{loaded && !records.length}}">还没有邀请记录。把邀请卡片转发给好友，对方登录后会出现在这里。</text>
+      <view class="li" wx:for="{{records}}" wx:key="created_at">
+        <view class="hf-g who">
+          <text class="hf-sm">{{item.name}}</text>
+          <text class="hf-foot">{{item.when}} 加入</text>
+        </view>
+        <text class="st {{item.state}}">{{item.text}}</text>
+      </view>
+    </view>
+    <view class="iv-gap"></view>
+  </view>
+  <view class="dock">
+    <xl-button fill="{{true}}" openType="{{enabled ? 'share' : ''}}" showIcon="{{true}}" icon="gift" label="{{enabled ? '邀请好友' : '活动暂未开启'}}" state="{{enabled ? 'default' : 'disabled'}}" />
+  </view>
+</view>

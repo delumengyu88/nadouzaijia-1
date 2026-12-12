@@ -15,9 +15,9 @@
     <view class="agree" bindtap="toggle">
       <view class="tick {{agreed ? 'on' : ''}}"></view>
       <text>我已阅读并同意</text>
-      <text class="link" catchtap="openDoc" data-id="user">《用户协议》</text>
+      <text class="link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>
       <text>和</text>
-      <text class="link" catchtap="openDoc" data-id="privacy">《隐私政策》</text>
+      <text class="link" catchtap="openDoc" data-id="privacy">《隐私处理规则》</text>
     </view>
   </view>
 </view>

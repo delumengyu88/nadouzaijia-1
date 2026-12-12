@@ -152,6 +152,11 @@ class EvidenceIn(BaseModel):
     contact_note: str | None = Field(default=None, max_length=200)
 
 
+class InviteBindIn(BaseModel):
+    inviter_uid: str | None = Field(default=None, max_length=32)
+    invite_code: str | None = Field(default=None, max_length=32)
+
+
 def register_v3(app: FastAPI, get_session, clock) -> None:
     @app.exception_handler(V3Error)
     def v3_error(request: Request, exc: V3Error):
@@ -227,6 +232,65 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             raise V3Error(404, "not_found", "未配置客服二维码")
         media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
         return Response(data, media_type=media, headers={"Cache-Control": "private, max-age=300"})
+
+    # ------------------------------------------------------------ 协议（4.0.10）
+
+    @app.get("/api/v3/agreements")
+    def agreements_list(session: Session = Depends(get_session, scope="function")):
+        from nadou.v3 import agreements
+
+        return JSONResponse(
+            {"items": agreements.public_list(session)}, headers={"Cache-Control": "no-cache"}
+        )
+
+    @app.get("/api/v3/agreements/{slug}")
+    def agreements_get(slug: str, session: Session = Depends(get_session, scope="function")):
+        from nadou.v3 import agreements
+
+        return JSONResponse(
+            agreements.public_get(session, slug), headers={"Cache-Control": "no-cache"}
+        )
+
+    # ------------------------------------------------------------ 邀请好友（4.0.10）
+
+    @app.get("/api/v3/invite/me")
+    def invite_me(
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.v3 import invite
+
+        return JSONResponse(invite.my_view(session, user, clock()), headers=NO_STORE)
+
+    @app.get("/api/v3/invite/share")
+    def invite_share(session: Session = Depends(get_session, scope="function")):
+        from nadou.v3 import invite
+
+        return JSONResponse(invite.share_view(session), headers={"Cache-Control": "no-cache"})
+
+    @app.post("/api/v3/invite/bind")
+    def invite_bind(
+        payload: InviteBindIn,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        from nadou.v3 import invite
+
+        code = payload.inviter_uid or payload.invite_code
+        result = invite.bind(session, user, code, clock())
+        return JSONResponse(
+            {"result": result, "bound": result in ("bound", "exists")}, headers=NO_STORE
+        )
+
+    @app.get("/api/v3/invite/card")
+    def invite_card(session: Session = Depends(get_session, scope="function")):
+        """转发卡片封面。走接口而不是签名链接，链接才不会过期。"""
+        key = ConfigStore.get(session, "invite")["share_image_key"]
+        data = storage().get(key) if key else None
+        if data is None:
+            raise V3Error(404, "not_found", "未配置邀请卡片")
+        media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+        return Response(data, media_type=media, headers={"Cache-Control": "public, max-age=3600"})
 
     def viewer(
         authorization: str | None,

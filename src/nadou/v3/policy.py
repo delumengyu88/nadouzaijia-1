@@ -266,6 +266,24 @@ SUPPORT_DEFAULTS: dict = {
     ],
 }
 
+INVITE_MODES = ("fixed", "percent")
+INVITE_BANNED_WORDS = ("拉人赚钱", "返现", "分销", "提成", "佣金", "拉新赚钱")
+
+INVITE_DEFAULTS: dict = {
+    # 邀请好友充值送灵石（4.0.10）。默认关闭，运营在后台打开。
+    "enabled": False,
+    # fixed：每位被邀请人首充固定送 reward_value 个灵石。
+    # percent：按首次实付折算成灵石数的 reward_value%（四舍五入，至少 1 个）。
+    "reward_mode": "fixed",
+    "reward_value": 1,
+    # 首次实付低于这个金额（分）不送。
+    "min_paid_fen": 0,
+    "share_title": "邀请你体验飞刀帮，全平台版权监测",
+    # 转发卡片封面：后台上传的图片存在 share_image_key；也可以直接填外部图片地址。
+    "share_image_key": "",
+    "share_image_url": "",
+}
+
 SCOPES = {"search", "permanent", "pass", "free", "program"}
 CHANNELS = {"jsapi", "xpay"}
 EVIDENCE_CHANNELS = {"jsapi", "xpay", "beans"}
@@ -276,7 +294,12 @@ class ConfigError(ValueError):
 
 
 class ConfigStore:
-    KEYS = {"pricing": PRICING_DEFAULTS, "data": DATA_DEFAULTS, "support": SUPPORT_DEFAULTS}
+    KEYS = {
+        "pricing": PRICING_DEFAULTS,
+        "data": DATA_DEFAULTS,
+        "support": SUPPORT_DEFAULTS,
+        "invite": INVITE_DEFAULTS,
+    }
 
     @staticmethod
     def get(session: Session, key: str) -> dict:
@@ -399,6 +422,35 @@ class ConfigStore:
                 field = "beans" if p.get("kind", "beans") == "beans" else "days"
                 if not isinstance(p.get(field), int) or p[field] < 1:
                     raise ConfigError(f"档位 {field} 必须是正整数")
+        if key == "invite":
+            if value.get("enabled") not in (True, False):
+                raise ConfigError("enabled 只能是 true / false")
+            mode = value.get("reward_mode")
+            if mode not in INVITE_MODES:
+                raise ConfigError("reward_mode 只能是 fixed / percent")
+            positive_int("reward_value")
+            if mode == "percent" and value["reward_value"] > 100:
+                raise ConfigError("按比例奖励最多 100%")
+            if mode == "fixed" and value["reward_value"] > 10000:
+                raise ConfigError("固定奖励最多 10000 个灵石")
+            positive_int("min_paid_fen", allow_zero=True)
+            if value["min_paid_fen"] > 100_000_000:
+                raise ConfigError("min_paid_fen 过大")
+            title = value.get("share_title")
+            if not isinstance(title, str) or not 1 <= len(title.strip()) <= 32:
+                raise ConfigError("分享标题需要 1 到 32 个字")
+            for word in INVITE_BANNED_WORDS:
+                if word in title:
+                    raise ConfigError(f"分享标题不能含「{word}」")
+            for name in ("share_image_key", "share_image_url"):
+                v = value.get(name)
+                if not isinstance(v, str) or len(v) > 500:
+                    raise ConfigError(f"{name} 必须是不超过 500 字的文本")
+            if value["share_image_key"] and not value["share_image_key"].startswith("invite/"):
+                raise ConfigError("share_image_key 只能由上传接口写入")
+            url = value["share_image_url"].strip()
+            if url and not url.startswith("https://"):
+                raise ConfigError("share_image_url 需要 https:// 开头的图片地址")
         if key == "support":
             for name in (
                 "wecom_qr_key",

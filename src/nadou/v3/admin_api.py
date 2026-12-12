@@ -1511,6 +1511,10 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         media = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
         return Response(data, media_type=media, headers={"Cache-Control": "no-store"})
 
+    from nadou.v3.invite_admin import register_invite_admin
+
+    register_invite_admin(app, PREFIX, get_session, clock, staff, admin, audit, _run_sync)
+
     # ------------------------------------------------------------ 公告（4.0，客服只读，管理员改）
 
     @app.get(f"{PREFIX}/announcements")
