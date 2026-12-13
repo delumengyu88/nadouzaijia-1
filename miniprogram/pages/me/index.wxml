@@ -19,8 +19,8 @@
       </view>
     </view>
     <view class="member" wx:if="{{!guest}}" bindtap="openMember">
-      <image class="gem" src="/assets/design/gem-light.webp" mode="aspectFit" webp="{{true}}" />
       <view class="vip">
+        <image class="gem" src="/assets/design/gem-dark.webp" mode="aspectFit" webp="{{true}}" />
         <view class="head">
           <view class="name">
             <image class="mini-gem" src="/assets/design/gem-mini.webp" mode="aspectFit" webp="{{true}}" />

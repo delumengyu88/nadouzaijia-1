@@ -34,7 +34,7 @@
             </view>
           </view>
           <view class="subline" wx:if="{{item.badge || item.summary}}">
-            <text class="new-pill" wx:if="{{item.badge}}">{{item.badge}}</text>
+            <text class="clue-badge" wx:if="{{item.badge}}">{{item.badge}}</text>
             <text class="when" wx:if="{{item.summary}}">{{item.summary}}</text>
           </view>
           <text class="when" wx:if="{{item.when}}">{{item.when}}</text>

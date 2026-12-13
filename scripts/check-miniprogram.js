@@ -907,8 +907,8 @@ if (!fs.existsSync(path.join(root, 'assets/tab-gem.png')) || !fs.existsSync(path
 var gemPages = {
   'pages/shop/body.wxml': 'gem-dark.webp',
   'pages/beans/index.wxml': 'gem-dark.webp',
-  'pages/me/index.wxml': 'gem-light.webp',
-  'pages/member/index.wxml': 'gem-light.webp',
+  'pages/me/index.wxml': 'gem-dark.webp',
+  'pages/member/index.wxml': 'gem-dark.webp',
   'pages/recharge/index.wxml': 'gem-light.webp'
 }
 Object.keys(gemPages).forEach(function (rel) {
