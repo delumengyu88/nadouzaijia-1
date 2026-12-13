@@ -471,8 +471,10 @@ Page({
     })
     this.publish()
     this.fillThumbs()
-    this.markSeen(model)
     this.consumeUnlock()
+  },
+  onPageScroll: function () {
+    if (this.model) this.markSeen(this.model)
   },
   prepareShot: function (mode) {
     if (mode !== 'unlock' || !this.model) {
@@ -703,7 +705,18 @@ Page({
     if (any) this.openUnlock()
     else ui.tell('没有要解锁的节目')
   },
+  lineIsNew: function (id) {
+    var found = false
+    ;((this.model && this.model.programs) || []).forEach(function (program) {
+      ;(program.listings || []).forEach(function (row) {
+        if (row.listing_id === id && row.is_new) found = true
+      })
+    })
+    return found
+  },
   openLine: function (e) {
+    var id = e.currentTarget.dataset.id
+    if (this.lineIsNew(id)) this.markSeen(this.model)
     if (Number(e.currentTarget.dataset.open)) this.openRow(e)
     else this.openLockRow(e)
   },

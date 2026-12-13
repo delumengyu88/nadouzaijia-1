@@ -16,7 +16,8 @@
         <view class="hf-lcard clue-card" wx:for="{{item.rows}}" wx:for-item="row" wx:key="key" data-id="{{row.search_id}}" data-job="{{row.job_id}}" bindtap="open">
           <view class="hf-row hf-sp hf-gap3">
             <text class="hf-sm clue-name">{{row.label}}</text>
-            <view class="clue-tag" wx:if="{{row.tag}}"><xl-tag size="sm" tone="{{row.tagTone}}" label="{{row.tag}}" /></view>
+            <view class="clue-badge" wx:if="{{row.badge}}">{{row.badge}}</view>
+            <view class="clue-tag" wx:elif="{{row.tag}}"><xl-tag size="sm" tone="{{row.tagTone}}" label="{{row.tag}}" /></view>
           </view>
           <text class="hf-foot clue-meta" wx:if="{{row.meta}}">{{row.meta}}</text>
         </view>
@@ -26,17 +27,19 @@
       <empty-state wx:if="{{loaded && !groups.length}}" type="empty" title="还没有线索" caption="解锁节目后，平台和报告会留在这里" action="去检索" bind:action="home" />
       <view class="hf-lcard" wx:for="{{groups}}" wx:key="key">
         <view class="head">
-          <view class="hf-row hf-sp hf-gap3">
-            <view class="hf-row hf-gap2 hf-g">
-              <text class="hf-sm">{{item.program_name}}</text>
-              <xl-tag wx:if="{{item.badge}}" size="sm" tone="new" label="{{item.badge}}" />
+          <view class="hf-row hf-sp hf-gap3 head-top">
+            <text class="hf-sm prog-name">{{item.program_name}}</text>
+            <view class="report-btn">
+              <xl-button size="small" soft="{{true}}" type="secondary" label="下载报告" data-name="{{item.rawName}}" bind:tap="download" />
             </view>
-            <xl-button size="small" soft="{{true}}" type="secondary" label="下载报告" data-name="{{item.rawName}}" bind:tap="download" />
           </view>
-          <text class="when" wx:if="{{item.summary}}">{{item.summary}}</text>
+          <view class="subline" wx:if="{{item.badge || item.summary}}">
+            <text class="clue-badge" wx:if="{{item.badge}}">{{item.badge}}</text>
+            <text class="when" wx:if="{{item.summary}}">{{item.summary}}</text>
+          </view>
           <text class="when" wx:if="{{item.when}}">{{item.when}}</text>
         </view>
-        <view class="plat-open" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state !== 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" bindtap="openRow">
+        <view class="plat-open" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state !== 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" bindtap="openRow">
           <image wx:if="{{row.shot}}" class="plat-thumb" src="{{row.shot}}" mode="aspectFill" />
           <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
           <view class="hf-g">

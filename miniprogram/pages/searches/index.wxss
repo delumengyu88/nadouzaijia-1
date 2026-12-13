@@ -5,10 +5,16 @@
 .clue-card { display: flex; flex-direction: column; gap: var(--space-2); }
 .clue-name { flex: 1; min-width: 0; }
 .clue-tag { flex: none; }
+.clue-badge { flex: none; display: flex; align-items: center; height: var(--size-tag); padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--color-danger-default); color: var(--color-text-on-dark); font-size: var(--font-size-caption); font-weight: var(--font-weight-bold); white-space: nowrap; }
 .clue-meta { display: block; }
 .more { display: block; margin-top: var(--space-3); font-size: var(--font-size-footnote); }
 .head { display: flex; flex-direction: column; gap: var(--space-1); }
+.head-top { align-items: center; }
+.prog-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.report-btn { flex: none; }
+.subline { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .when { display: block; font-size: var(--font-size-footnote); color: var(--color-text-tertiary); white-space: nowrap; }
+.subline .when { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .plat-open, .plat-lock { display: flex; align-items: center; gap: var(--space-3); }
 .plat-open { margin-top: var(--space-3); padding: var(--space-4); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); }
 .plat-lock { padding: var(--space-3) 0; }

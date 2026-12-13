@@ -903,6 +903,22 @@ if (docsJs410.indexOf('/api/v3/agreements/') === -1) fail('agreement page must f
   if (/《用户协议》|《隐私政策》|>用户协议<|>隐私政策<|>会员说明</.test(text)) fail(f + ' still uses the old agreement titles')
 })
 
+var searchesJs = fs.readFileSync(path.join(root, 'pages/searches/index.js'), 'utf8')
+if (/isNew && unlocked && app/.test(searchesJs)) fail('unlocked non-APP new rows must show 新增')
+if (searchesJs.indexOf('isNew && unlocked') === -1) fail('searches row view must mark unlocked new rows')
+if (searchesJs.indexOf('body.has_new') === -1 && searchesJs.indexOf('body && body.has_new') === -1) {
+  fail('clue page must open 已解锁 when the tab dot is on')
+}
+var showAt = resultJs.indexOf('  show: function (body, historical, open) {')
+var showEnd = resultJs.indexOf('  onPageScroll: function', showAt)
+if (showAt < 0 || showEnd < 0 || resultJs.slice(showAt, showEnd).indexOf('this.markSeen') !== -1) {
+  fail('result page must not mark the report seen as soon as it is shown')
+}
+if (resultJs.indexOf('onPageScroll: function') === -1) fail('result page must mark seen when the user scrolls')
+if (resultJs.indexOf('this.lineIsNew(id)') === -1) fail('result page must mark seen when a new row is opened')
+var listingJsSeen = fs.readFileSync(path.join(root, 'pages/listing/index.js'), 'utf8')
+if (listingJsSeen.indexOf('markSearchSeen') === -1) fail('listing page must mark the search seen when opened from a clue')
+
 if (failed) process.exit(1)
 console.log('miniprogram check ok')
 
