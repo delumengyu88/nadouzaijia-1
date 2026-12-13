@@ -16,6 +16,7 @@
                    :expanded-row-keys="expanded" :expand-icon="true" @expand-change="(k) => (expanded = k)">
             <template #expandedRow="{ row }"><div class="why">
               <div v-if="row.error" class="err">失败原因：{{ errText(row.error) }}</div>
+              <div class="pending-line"><b>待复核拦截</b> {{ pendingText(row) }}<span class="muted small">规则 R1–R4 命中后先隐藏，记录仍在，不是删除。展开数字来自本批 excluded_by_reason.pending_review。</span></div>
               <div><b>排除原因分布：</b><span v-if="!reasons(row).length" class="muted">没有排除</span>
                 <t-tag v-for="r in reasons(row)" :key="r.key" variant="light" class="gap">{{ r.label }} {{ num(r.n) }}</t-tag></div>
               <div v-for="r in reasons(row).filter((x) => x.examples.length)" :key="r.key + 'e'" class="muted small">{{ r.label }}举例：{{ r.examples.join('、') }}</div>
@@ -151,16 +152,21 @@ const TYPE_OPTS = PLATFORM_TYPES.map((v) => ({ value: v, label: v }));
 const BATCH = { success: '成功', failed: '失败', running: '进行中' };
 const REASON = {
   missing_field: '缺字段', test: '测试任务', not_consensus: '识别结果不一致', not_completed: '任务未完成',
-  title_is_platform: '节目名是平台名', stop_word: '停用词', before_cursor: '早于上次入库', absent_from_source: '源数据已没有（标为下架）',
+  title_is_platform: '节目名是平台名', stop_word: '停用词', before_cursor: '早于上次入库',   absent_from_source: '源数据已没有（标为下架）',
+  pending_review: '待复核',
 };
 const num = (v) => (v == null ? '—' : Number(v).toLocaleString('zh-CN'));
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 + '%' : '—');
 const rightsText = computed(() => (rights.value.titles ? `${num(rights.value.titles)} 部 / ${num(rights.value.spellings)} 个写法` : '未导入'));
 const sourceText = (s) => (!s ? '—' : s === 'workbench-upload' ? '后台手动上传' : /[\u4e00-\u9fa5]/.test(s) ? s : '自动同步');
 const errText = (e) => (e && /[\u4e00-\u9fa5]/.test(e) ? e : '入库校验未通过（详情见服务器日志）');
+function pendingText(row) {
+  const n = (row.excluded_by_reason || {}).pending_review;
+  return typeof n === 'number' ? num(n) + ' 条' : '本批未记录';
+}
 function reasons(row) {
   const ex = row.excluded_by_reason || {};
-  return Object.keys(ex).filter((k) => typeof ex[k] === 'number').map((k) => ({
+  return Object.keys(ex).filter((k) => k !== 'pending_review' && typeof ex[k] === 'number').map((k) => ({
     key: k, n: ex[k], label: REASON[k] || '其他规则', examples: ((ex.examples || {})[k] || []).slice(0, 8),
   }));
 }
@@ -276,6 +282,8 @@ onMounted(load);
 .tabs { background: transparent; }
 .tabs :deep(.t-tabs__header) { background: transparent; margin-bottom: 12px; }
 .why { padding: 4px 8px; line-height: 2; }
+.pending-line { margin: 2px 0 4px; }
+.pending-line b { margin-right: 6px; }
 .err { color: var(--td-error-color); }
 .gap { margin-left: 8px; }
 .small { font-size: 12px; }
@@ -283,4 +291,11 @@ onMounted(load);
 .up:last-of-type { border-bottom: 0; }
 .right { text-align: right; margin-top: 16px; }
 .mt { margin-top: 8px; }
+@media (max-width: 1100px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .pending-line { line-height: 1.6; }
+}
 </style>
