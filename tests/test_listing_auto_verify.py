@@ -22,12 +22,15 @@ from sqlalchemy.orm import sessionmaker
 from nadou.config import Settings, get_settings
 from nadou.v3 import listing_review as review
 from nadou.v3.auto_verify import (
+    RULE_REJECT_REASON,
     AutoVerifier,
     VerifyConfigError,
     VlmClient,
     VlmConfig,
     VlmError,
+    clean_full_title,
     harden,
+    is_symbol_or_non_han_single,
     parse_verdict,
 )
 from nadou.v3.ingest import MatrixImporter
@@ -140,10 +143,12 @@ def _config(**kw) -> VlmConfig:
 class FakeVlm:
     """按片名返回预设判定的 OpenAI 兼容服务。"""
 
-    def __init__(self, answers, *, status=200):
+    def __init__(self, answers, *, status=200, usage=None, usage_by_name=None):
         self.answers = answers
         self.calls = []
         self.status = status
+        self.usage = usage
+        self.usage_by_name = usage_by_name
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
@@ -158,7 +163,12 @@ class FakeVlm:
         if isinstance(answer, dict) and answer["verdict"] == "match" and "title_seen" not in answer:
             answer = {**answer, "title_seen": name}
         content = answer if isinstance(answer, str) else json.dumps(answer, ensure_ascii=False)
-        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+        payload = {"choices": [{"message": {"content": content}}]}
+        if self.usage_by_name is not None and name in self.usage_by_name:
+            payload["usage"] = self.usage_by_name[name]
+        elif self.usage is not None:
+            payload["usage"] = self.usage
+        return httpx.Response(200, json=payload)
 
     def client(self, config=None) -> VlmClient:
         return VlmClient(
@@ -689,6 +699,216 @@ def test_auto_verify_ignores_rows_with_final_conclusions(session, clock):
     fake = FakeVlm({})
     assert _verifier(session, fake, clock).run()["candidates"] == 0
     assert fake.calls == []
+
+
+def test_symbol_rule_keeps_han_singles_and_real_titles():
+    rejected = ("!", "#", "]", "←", "……", "あ", "한", "ア", "   ", "！", "Ａ", "1")
+    kept = ("囧", "康", "繁花", "康熙", "AB", "A1", "Hello", "少年康熙")
+    for name in rejected:
+        assert is_symbol_or_non_han_single(name), name
+    for name in kept:
+        assert not is_symbol_or_non_han_single(name), name
+
+
+def test_clean_full_title_blocks_symbols_and_non_han_singles():
+    assert clean_full_title("!", "成为年级第一吧!少年") is None
+    assert clean_full_title("#", "井号#后面还有很长的片名") is None
+    assert clean_full_title("]", "右括号]后面还有很长的片名") is None
+    assert clean_full_title("←", "向左←后面还有很长的片名") is None
+    assert clean_full_title("……", "省略号被当成片名却不该改") is None
+    assert clean_full_title("あ", "あいう完整片名") is None
+    assert clean_full_title("あい", "あい完整的片名") is None
+    assert clean_full_title("한", "한글完整片名呀") is None
+    assert clean_full_title("A", "ABC完整片名很长") is None
+    assert clean_full_title("   ", "空白不该改名成功呀") is None
+    assert clean_full_title("康", "少年康熙") == "少年康熙"
+    assert clean_full_title("囧", "囧妈") == "囧妈"
+    assert clean_full_title("康熙", "少年康熙") == "少年康熙"
+    assert clean_full_title("AB", "ABCD") == "ABCD"
+    assert clean_full_title("Hello", "Hello World Show") == "Hello World Show"
+
+
+def test_symbol_rows_are_rejected_without_calling_the_model_or_spending_quota(session, clock):
+    symbols = ["!", "#", "]", "←", "……", "あ", "한"]
+    kept = ["囧", "康", "繁花"]
+    rows = {}
+    for i, name in enumerate(symbols + kept):
+        rows[name] = _listing(
+            session,
+            clock,
+            name,
+            state="pending",
+            frame=f"frames/a/{i}.jpg",
+            platform=f"平台{i}",
+        )
+    answers = {
+        name: _ans("truncated", 0.99, f"成为年级第一吧{name}少年", "画面上有更长标题")
+        for name in symbols
+    }
+    answers.update({name: _ans("match", 0.95) for name in kept})
+    fake = FakeVlm(answers)
+    report = _verifier(session, fake, clock, _config(daily_limit=len(kept))).run()
+    assert report["rule_rejected"] == len(symbols)
+    assert set(fake.calls) == set(kept)
+    assert report["api_calls"] == len(kept)
+    assert report["stopped"] is None
+    usage = session.get(AiVerifyUsage, clock.strftime("%Y-%m-%d"))
+    assert usage is not None and usage.calls == len(kept)
+    for name in symbols:
+        session.refresh(rows[name])
+        assert rows[name].review_state == "auto_rejected"
+        assert rows[name].review_reason == RULE_REJECT_REASON
+        assert rows[name].program_name == name
+    for name in kept:
+        session.refresh(rows[name])
+        assert rows[name].review_state == "auto_approved"
+    assert SECRET not in json.dumps(report, ensure_ascii=False)
+
+
+def test_rule_reject_with_zero_quota_still_rejects_and_writes_no_usage(session, clock):
+    bang = _listing(session, clock, "!", state="pending")
+    dots = _listing(
+        session, clock, "……", state="pending", frame="frames/a/2.jpg", platform="另一平台"
+    )
+    fake = FakeVlm({"!": _ans("match", 0.99), "……": _ans("match", 0.99)})
+    report = _verifier(session, fake, clock, _config(daily_limit=0)).run()
+    assert report["rule_rejected"] == 2
+    assert report["api_calls"] == 0 and fake.calls == []
+    assert report["stopped"] is None
+    assert session.scalar(select(AiVerifyUsage)) is None
+    session.refresh(bang)
+    session.refresh(dots)
+    assert bang.review_state == "auto_rejected" and bang.review_reason == RULE_REJECT_REASON
+    assert dots.review_state == "auto_rejected"
+
+
+def test_rule_reject_dry_run_counts_without_writing(session, clock):
+    row = _listing(session, clock, "!", state="pending")
+    han = _listing(session, clock, "繁花", state="pending", frame="frames/a/2.jpg")
+    fake = FakeVlm(
+        {"繁花": _ans("match", 0.95), "!": _ans("truncated", 0.99, "成为年级第一吧!少年")}
+    )
+    report = _verifier(session, fake, clock).run(dry_run=True)
+    assert report["rule_rejected"] == 1
+    assert fake.calls == ["繁花"]
+    assert report["api_calls"] == 1
+    assert any(
+        item["program_name"] == "!" and item["action"] == "rule_reject" and "outcome" not in item
+        for item in report["items"]
+    )
+    session.expire_all()
+    session.refresh(row)
+    session.refresh(han)
+    assert row.review_state == "pending" and row.review_reason is None
+    assert han.review_state == "pending"
+    assert session.scalar(select(AiVerifyUsage)) is None
+    assert session.scalar(select(ListingOcr)) is None
+
+
+def test_han_single_is_not_rule_rejected_and_can_be_renamed(session, clock):
+    row = _listing(session, clock, "囧", state="pending")
+    fake = FakeVlm({"囧": _ans("truncated", 0.96, "囧妈", "标题是囧妈")})
+    report = _verifier(session, fake, clock).run()
+    assert report["rule_rejected"] == 0 and fake.calls == ["囧"]
+    assert report["actions"] == {"rename": 1}
+    session.refresh(row)
+    assert row.program_name == "囧妈" and row.review_state == "auto_renamed"
+
+
+def test_candidates_prefer_han_titles(session, clock):
+    specs = [
+        ("!", "平台2"),
+        ("Zoo", "平台1"),
+        ("繁花", "平台B"),
+        ("Apple", "平台1"),
+        ("康熙", "平台2"),
+        ("#", "平台1"),
+        ("繁花", "平台A"),
+        ("康熙", "平台1"),
+        ("←", "平台1"),
+    ]
+    for i, (name, platform) in enumerate(specs):
+        _listing(
+            session,
+            clock,
+            name,
+            platform=platform,
+            frame=f"frames/a/{i}.jpg",
+            state="pending",
+        )
+    verifier = _verifier(session, FakeVlm({}), clock)
+    factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    with factory() as db:
+        rows = verifier._candidates(db, None, None)
+    got = [(row.program_name, row.platform_raw) for row in rows]
+    assert got == [
+        ("康熙", "平台1"),
+        ("康熙", "平台2"),
+        ("繁花", "平台A"),
+        ("繁花", "平台B"),
+        ("!", "平台2"),
+        ("#", "平台1"),
+        ("Apple", "平台1"),
+        ("Zoo", "平台1"),
+        ("←", "平台1"),
+    ]
+    with factory() as db:
+        limited = verifier._candidates(db, None, 3)
+    assert [(row.program_name, row.platform_raw) for row in limited] == got[:3]
+
+    answers = {name: _ans("uncertain", 0.2) for name, _platform in specs}
+    fake = FakeVlm(answers)
+    report = _verifier(session, fake, clock).run(limit=2)
+    assert fake.calls == ["康熙", "康熙"]
+    assert report["rule_rejected"] == 0 and report["api_calls"] == 2
+
+
+def test_verify_reads_token_usage_and_treats_missing_as_zero():
+    counted = FakeVlm(
+        {"康熙": _ans("match", 0.95)},
+        usage={"prompt_tokens": 11, "completion_tokens": 4, "total_tokens": 15},
+    )
+    verdict = counted.client().verify(_jpeg(), "康熙")
+    assert verdict.verdict == "match"
+    assert (verdict.prompt_tokens, verdict.completion_tokens, verdict.total_tokens) == (11, 4, 15)
+
+    bare = FakeVlm({"康熙": _ans("match", 0.95)})
+    verdict = bare.client().verify(_jpeg(), "康熙")
+    assert (verdict.prompt_tokens, verdict.completion_tokens, verdict.total_tokens) == (0, 0, 0)
+
+    broken = FakeVlm(
+        {"康熙": _ans("match", 0.95)},
+        usage={"prompt_tokens": "nope", "completion_tokens": None},
+    )
+    verdict = broken.client().verify(_jpeg(), "康熙")
+    assert (verdict.prompt_tokens, verdict.completion_tokens, verdict.total_tokens) == (0, 0, 0)
+
+    not_dict = FakeVlm({"康熙": _ans("match", 0.95)}, usage=["nope"])
+    verdict = not_dict.client().verify(_jpeg(), "康熙")
+    assert verdict.verdict == "match" and verdict.total_tokens == 0
+
+
+def test_auto_verify_report_sums_token_usage_and_skips_cache(session, clock):
+    _listing(session, clock, "康熙", state="pending", frame="frames/a/1.jpg")
+    _listing(session, clock, "繁花", state="pending", frame="frames/a/2.jpg")
+    fake = FakeVlm(
+        {"康熙": _ans("uncertain", 0.4), "繁花": _ans("uncertain", 0.4)},
+        usage_by_name={
+            "康熙": {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+            "繁花": {"prompt_tokens": 40, "completion_tokens": 5, "total_tokens": 45},
+        },
+    )
+    report = _verifier(session, fake, clock).run()
+    assert report["token_usage"] == {
+        "prompt_tokens": 140,
+        "completion_tokens": 25,
+        "total_tokens": 165,
+    }
+    assert report["api_calls"] == 2
+    again = _verifier(session, fake, clock).run()
+    assert again["cache_hits"] == 2 and again["api_calls"] == 0
+    assert again["token_usage"] == {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+    assert session.get(AiVerifyUsage, clock.strftime("%Y-%m-%d")).calls == 2
 
 
 # ---------------------------------------------------------------- 存量扫描
