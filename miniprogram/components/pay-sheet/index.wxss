@@ -3,7 +3,6 @@
 .body { margin-top: var(--space-2); }
 .pay-prod { display: flex; align-items: center; gap: var(--space-4); margin-top: var(--space-4); padding: var(--space-4); background: var(--color-bg-fill); border-radius: var(--radius-md); }
 .pico { width: calc(var(--size-button-height-sm) + var(--space-2)); height: calc(var(--size-button-height-sm) + var(--space-2)); border-radius: var(--radius-sm); background: var(--color-vip-subtle); display: flex; align-items: center; justify-content: center; flex: none; }
-.pico-gem { width: var(--size-icon-md); height: var(--size-icon-md); }
 .g { flex: 1; min-width: 0; }
 .pname { display: block; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: var(--font-line-height-tight); white-space: nowrap; }
 .psub { display: block; margin-top: var(--space-1); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); line-height: var(--font-line-height-tight); white-space: nowrap; }

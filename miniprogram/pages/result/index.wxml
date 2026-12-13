@@ -81,7 +81,7 @@
 
   <view class="hf-stack" wx:if="{{phase === 'ready'}}">
     <view class="sum" wx:if="{{mode === 'single'}}">
-      <image class="gem" src="/assets/design/gem-dark.webp" mode="aspectFit" webp="{{true}}" />
+      <image class="gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
       <vip-card plain>
         <text class="hf-lg hf-on">{{fmt.showTitle(visiblePrograms[0].program_title)}}</text>
         <view class="hf-row hf-gap2 hf-mt3">
@@ -106,7 +106,7 @@
     </view>
 
     <view class="sum" wx:if="{{mode === 'batch'}}">
-      <image class="gem" src="/assets/design/gem-dark.webp" mode="aspectFit" webp="{{true}}" />
+      <image class="gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
       <vip-card plain>
         <text class="hf-lg hf-on">共 {{programTotal}} 个节目，命中 {{hitPrograms}} 个</text>
         <view class="hf-mt3" wx:if="{{stillLocked}}"><text class="hf-on2">还有 {{stillLocked}} 个节目未解锁</text></view>
@@ -180,7 +180,7 @@
   <view class="go"><xl-button fill="{{true}}" label="下载报告" bind:tap="download" /></view>
 </view>
 
-<dialog show="{{sheet === 'unlock'}}" tone="vip" title="确认解锁" bind:close="closeSheet">
+<dialog show="{{sheet === 'unlock'}}" tone="vip" title="确认解锁" image="/assets/design/icon3d-gem.png" bind:close="closeSheet">
   <view class="hf-row hf-gap2 hf-mt3" wx:if="{{quoteItems.length === 1}}">
     <text class="hf-sm">{{quoteItems[0].name}}</text>
     <xl-tag size="sm" tone="vip" label="{{quoteItems[0].sub}}" />
