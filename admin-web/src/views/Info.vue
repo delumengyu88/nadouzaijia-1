@@ -8,7 +8,7 @@
     </div>
 
     <nav class="toc" aria-label="手册目录">
-      <a v-for="item in toc" :key="item.id" :href="'#' + item.id">{{ item.n }} {{ item.label }}</a>
+      <button v-for="item in toc" :key="item.id" type="button" @click="scrollTo(item.id)">{{ item.n }} {{ item.label }}</button>
     </nav>
 
     <template v-if="d">
@@ -87,7 +87,7 @@
         <h2>3 · 源文件、表结构与 13 列口径</h2>
         <p>在架「有没有这条节目 × 平台」以<b>片名平台矩阵</b>为准。截图路径和 OCR 元数据以<b>帧路径对照表</b>为准。对不齐时：矩阵里有、对照表没有路径的，记录照常在架，计入缺截图，不因此下架。</p>
         <h3>片名平台矩阵</h3>
-        <p>逻辑对象键由 <span class="mono">NADOU_W3_MATRIX_KEY</span> 决定，默认落在导出目录下的「片名平台矩阵.csv」（UTF-8，可带 BOM）。这是<b>旧 5.8 万片单口径</b>：一行是一个节目在一个平台上的汇总，只覆盖一部分检测任务，不是全量帧。列固定为下面 5 个。</p>
+        <p>逻辑对象键由 <span class="mono">NADOU_W3_MATRIX_KEY</span> 决定，默认落在导出目录下的「片名平台矩阵.csv」（UTF-8，可带 BOM）。矩阵一直扫的是 <span class="mono">data.js</span> 全量 OCR，覆盖约 33.85 万个片名。一行是一个节目在一个平台上的汇总，决定在架与否，不是逐帧明细。列固定为下面 5 个。33.85 万是导出侧片名规模，不是本页顶部的实时在架条数。</p>
         <div class="table-wrap">
           <table class="sheet">
             <thead><tr><th>列</th><th>含义</th></tr></thead>
@@ -100,8 +100,8 @@
             </tbody>
           </table>
         </div>
-        <h3>帧路径对照表：全量 OCR 口径</h3>
-        <p>逻辑键 <span class="mono">NADOU_W3_FRAMES_INDEX_KEY</span>，默认「节目_平台_帧路径对照.csv」。这是现行全量 OCR 口径：一行是一次帧命中，用节目名称 + 平台 + task_id 关联，同一组合保留时间点更早的那条。<b>帧 URL 列只读后丢弃</b>，不入库、不返回给小程序。文件里可以带 <span class="mono">schema_version</span>（当前为 3），它是版本标记，不算下面 13 个业务列。</p>
+        <h3>帧路径对照表</h3>
+        <p>逻辑键 <span class="mono">NADOU_W3_FRAMES_INDEX_KEY</span>，默认「节目_平台_帧路径对照.csv」。旧版 cron 输出是片单 consensus 口径，约 5.8 万行，对应约 2,118 个维权片名。新版才是全量 OCR 口径：百余万行，与矩阵对齐，覆盖全量 OCR 片名。一行是一次帧命中，用节目名称 + 平台 + task_id 关联，同一组合保留时间点更早的那条。<b>帧 URL 列只读后丢弃</b>，不入库、不返回给小程序。文件里可以带 <span class="mono">schema_version</span>（当前为 3），它是版本标记，不算下面 13 个业务列。<span class="mono">ocr_text</span> 是可选列，缺了照常导入，也可以靠不输出这一列把表瘦下来。</p>
         <div class="table-wrap">
           <table class="sheet">
             <thead><tr><th>列</th><th>类别</th><th>含义</th></tr></thead>
@@ -189,7 +189,7 @@
             <thead><tr><th>逻辑位置</th><th>用途</th></tr></thead>
             <tbody>
               <tr><td class="mono">w2-index-export/片名平台矩阵.csv</td><td>片单矩阵。可用环境变量改键，不在本页展示改完后的真实键。</td></tr>
-              <tr><td class="mono">w2-index-export/节目_平台_帧路径对照.csv</td><td>全量 OCR 对照表。</td></tr>
+              <tr><td class="mono">w2-index-export/节目_平台_帧路径对照.csv</td><td>帧路径对照表。新版是全量 OCR；旧 cron 是约 5.8 万行的片单口径。</td></tr>
               <tr><td class="mono">w2-index-export/任务列表.csv</td><td>任务目录。</td></tr>
               <tr><td class="mono">w2-index-export/task_status_latest.csv</td><td>任务状态补丁，合并进任务目录。</td></tr>
               <tr><td class="mono">w2-index-export/frames/…</td><td>帧对象的现行逻辑前缀，由 NADOU_W3_FRAMES_PREFIX 决定。</td></tr>
@@ -382,7 +382,7 @@ const flow = [
   { n: '2', title: 'COS 中转', who: '只读源桶的逻辑目录', fail: '矩阵缺失则本批失败，游标不前进。线上仍是上一批。' },
   { n: '3', title: '每日 04:30 增量入库', who: 'v3-w3-import，每 2000 行提交一块', fail: '中途失败可重跑。游标只在整批成功时推进，分块写入靠幂等合并。' },
   { n: '4', title: 'R1–R4 规则拦截', who: '导入器', fail: '命中的新行变成待复核并隐藏，计入本批待复核条数。不删行。' },
-  { n: '5', title: 'Qwen3.5-OCR 自动复核', who: '人工触发，无限时任务', fail: '没跑、限额用尽或拿不准时保持待复核。失败不会被当成放行。' },
+  { n: '5', title: 'Qwen3.5-OCR 自动复核', who: '人工触发，无定时任务', fail: '没跑、限额用尽或拿不准时保持待复核。失败不会被当成放行。' },
   { n: '6', title: '人工终审', who: '在架查询页', fail: '误判用撤销误判；投诉用下架。两种操作都留审计日志。' },
   { n: '7', title: '小程序检索与读图', who: '搜索接口 + 三级读图', fail: '只返回可见记录。截图按目标桶、本地目录、只读源桶读取，读不到就显示无图。' },
 ];
@@ -513,6 +513,9 @@ const troubles = [
   { sym: '自动复核没动静', look: '监控区 Key 是否已配置，今日已用是否顶到限额。', next: '没有定时器。先 --dry-run --limit，再小批量正式跑。未配置密钥会直接退出。' },
   { sym: '备份不可用', look: '本地是否有完整转储和校验文件；上传步骤是否报大小不一致。', next: '残文件不能当备份。在新库做 pg_restore 演练，不要指向当前服务库。' },
 ];
+function scrollTo(id) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 async function load(refresh) {
   loading.value = true;
   try { d.value = await call('/data-overview' + (refresh ? '?refresh=true' : '')); } catch (e) { MessagePlugin.error(e.message); } finally { loading.value = false; }
@@ -523,7 +526,8 @@ onMounted(() => load(false));
 .handbook { min-width: 0; }
 .handbook h1 { font-size: 20px; line-height: 1.4; }
 .toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; position: sticky; top: 0; z-index: 5; padding: 8px 0; background: var(--td-bg-color-page); }
-.toc a { color: var(--td-brand-color); text-decoration: none; background: var(--td-brand-color-light); border-radius: 999px; padding: 4px 10px; font-size: 12px; line-height: 20px; }
+.toc button { color: var(--td-brand-color); background: var(--td-brand-color-light); border: 0; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; line-height: 20px; cursor: pointer; }
+.handbook section { scroll-margin-top: 48px; }
 .grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 12px; }
 .stat .label { color: var(--td-text-color-secondary); font-size: 13px; margin-bottom: 6px; }
