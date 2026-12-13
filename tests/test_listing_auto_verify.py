@@ -703,7 +703,20 @@ def test_auto_verify_ignores_rows_with_final_conclusions(session, clock):
 
 def test_symbol_rule_keeps_han_singles_and_real_titles():
     rejected = ("!", "#", "]", "←", "……", "あ", "한", "ア", "   ", "！", "Ａ", "1")
-    kept = ("囧", "康", "繁花", "康熙", "AB", "A1", "Hello", "少年康熙")
+    kept = (
+        "囧",
+        "康",
+        "繁花",
+        "康熙",
+        "AB",
+        "A1",
+        "Hello",
+        "少年康熙",
+        "あい",
+        "ドラゴン",
+        "포켓몬",
+        "Маша",
+    )
     for name in rejected:
         assert is_symbol_or_non_han_single(name), name
     for name in kept:
@@ -717,7 +730,6 @@ def test_clean_full_title_blocks_symbols_and_non_han_singles():
     assert clean_full_title("←", "向左←后面还有很长的片名") is None
     assert clean_full_title("……", "省略号被当成片名却不该改") is None
     assert clean_full_title("あ", "あいう完整片名") is None
-    assert clean_full_title("あい", "あい完整的片名") is None
     assert clean_full_title("한", "한글完整片名呀") is None
     assert clean_full_title("A", "ABC完整片名很长") is None
     assert clean_full_title("   ", "空白不该改名成功呀") is None
@@ -726,6 +738,9 @@ def test_clean_full_title_blocks_symbols_and_non_han_singles():
     assert clean_full_title("康熙", "少年康熙") == "少年康熙"
     assert clean_full_title("AB", "ABCD") == "ABCD"
     assert clean_full_title("Hello", "Hello World Show") == "Hello World Show"
+    assert clean_full_title("あい", "あい完整的片名") == "あい完整的片名"
+    assert clean_full_title("ドラゴン", "ドラゴンボール") == "ドラゴンボール"
+    assert clean_full_title("포켓몬", "포켓몬스터") == "포켓몬스터"
 
 
 def test_symbol_rows_are_rejected_without_calling_the_model_or_spending_quota(session, clock):
@@ -839,7 +854,7 @@ def test_candidates_prefer_han_titles(session, clock):
     verifier = _verifier(session, FakeVlm({}), clock)
     factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
     with factory() as db:
-        rows = verifier._candidates(db, None, None)
+        rows = verifier._candidates(db, None)
     got = [(row.program_name, row.platform_raw) for row in rows]
     assert got == [
         ("康熙", "平台1"),
@@ -852,15 +867,67 @@ def test_candidates_prefer_han_titles(session, clock):
         ("Zoo", "平台1"),
         ("←", "平台1"),
     ]
-    with factory() as db:
-        limited = verifier._candidates(db, None, 3)
-    assert [(row.program_name, row.platform_raw) for row in limited] == got[:3]
 
     answers = {name: _ans("uncertain", 0.2) for name, _platform in specs}
     fake = FakeVlm(answers)
     report = _verifier(session, fake, clock).run(limit=2)
+    # 汉字优先后只送审 2 条；排在后面的纯符号仍先被规则直拒，多字符英文留到下一批。
     assert fake.calls == ["康熙", "康熙"]
-    assert report["rule_rejected"] == 0 and report["api_calls"] == 2
+    assert report["submitted"] == 2 and report["api_calls"] == 2
+    assert report["candidate_total"] == len(specs)
+    assert report["rule_rejected"] == 3
+
+
+def test_limit_rule_rejects_symbols_then_sends_two_han_titles(session, clock):
+    han = ["康熙", "繁花", "西游"]
+    symbols = ["!", "#", "←", "……"]
+    rows = {}
+    for i, name in enumerate(han + symbols):
+        rows[name] = _listing(
+            session,
+            clock,
+            name,
+            state="pending",
+            frame=f"frames/a/{i}.jpg",
+            platform=f"平台{i}",
+        )
+    answers = {name: _ans("match", 0.95) for name in han}
+    answers.update({name: _ans("truncated", 0.99, f"成为年级第一吧{name}少年") for name in symbols})
+    fake = FakeVlm(answers)
+    report = _verifier(session, fake, clock).run(limit=2)
+    assert report["candidate_total"] == len(han) + len(symbols)
+    assert report["candidates"] == report["candidate_total"]
+    assert report["submitted"] == 2
+    assert report["rule_rejected"] == len(symbols)
+    assert fake.calls == ["康熙", "繁花"]
+    assert report["api_calls"] == 2
+    usage = session.get(AiVerifyUsage, clock.strftime("%Y-%m-%d"))
+    assert usage is not None and usage.calls == 2
+    for name in symbols:
+        session.refresh(rows[name])
+        assert rows[name].review_state == "auto_rejected"
+        assert rows[name].review_reason == RULE_REJECT_REASON
+        assert rows[name].program_name == name
+    session.refresh(rows["西游"])
+    assert rows["西游"].review_state == "pending"
+    for name in ("康熙", "繁花"):
+        session.refresh(rows[name])
+        assert rows[name].review_state == "auto_approved"
+
+
+def test_multichar_kana_and_hangul_are_sent_to_the_model(session, clock):
+    dragon = _listing(session, clock, "ドラゴン", state="pending", frame="frames/a/1.jpg")
+    pocket = _listing(
+        session, clock, "포켓몬", state="pending", frame="frames/a/2.jpg", platform="乙平台"
+    )
+    fake = FakeVlm({"ドラゴン": _ans("match", 0.95), "포켓몬": _ans("match", 0.95)})
+    report = _verifier(session, fake, clock).run()
+    assert report["rule_rejected"] == 0
+    assert set(fake.calls) == {"ドラゴン", "포켓몬"}
+    session.refresh(dragon)
+    session.refresh(pocket)
+    assert dragon.review_state == "auto_approved"
+    assert pocket.review_state == "auto_approved"
 
 
 def test_verify_reads_token_usage_and_treats_missing_as_zero():
@@ -886,6 +953,20 @@ def test_verify_reads_token_usage_and_treats_missing_as_zero():
     not_dict = FakeVlm({"康熙": _ans("match", 0.95)}, usage=["nope"])
     verdict = not_dict.client().verify(_jpeg(), "康熙")
     assert verdict.verdict == "match" and verdict.total_tokens == 0
+
+    implied = FakeVlm(
+        {"康熙": _ans("match", 0.95)},
+        usage={"prompt_tokens": 11, "completion_tokens": 4},
+    )
+    verdict = implied.client().verify(_jpeg(), "康熙")
+    assert (verdict.prompt_tokens, verdict.completion_tokens, verdict.total_tokens) == (11, 4, 15)
+
+    explicit = FakeVlm(
+        {"康熙": _ans("match", 0.95)},
+        usage={"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 9},
+    )
+    verdict = explicit.client().verify(_jpeg(), "康熙")
+    assert verdict.total_tokens == 9
 
 
 def test_auto_verify_report_sums_token_usage_and_skips_cache(session, clock):

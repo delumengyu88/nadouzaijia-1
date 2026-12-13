@@ -7,10 +7,13 @@
   ``pending`` 的记录一起拿来核（定向实测、定向清理用）。已有终结结论的不重复调。
 * 同一（截图, 片名）在 ``v3_listing_ocr`` 里有同一模型的结论就直接用缓存，不再花钱。
 * ``VLM_VERIFY_DAILY_LIMIT`` 是每日（北京时间）调用张数上限，到了就停手，下次再来。
-* 纯符号（不含汉字、英文字母、数字，如 ``!`` ``#`` ``←`` ``……``）和非汉字单字
-  （单个标点、韩文、假名等）在调用视觉模型之前直接 ``auto_rejected``，
-  原因「规则直拒：纯符号或非汉字单字」。不读截图、不调模型、不占当日额度。
-  汉字单字仍交给模型。报告单列 ``rule_rejected``。
+* 纯符号（没有任何 Unicode 字母或数字：标点、箭头、空白）和非汉字单字
+  （去掉空白后只剩 1 个且不是汉字，如 ``!`` ``あ`` ``한`` ``A`` ``1``）在调用视觉模型之前
+  直接 ``auto_rejected``，原因「规则直拒：纯符号或非汉字单字」。不读截图、不调模型、不占当日额度。
+  汉字单字，以及多字符假名 / 韩文 / 西里尔文等，仍交给模型。报告单列 ``rule_rejected``。
+* 未指定 ``--program`` 时，规则直拒先扫完全部候选，再对剩余记录应用 ``--limit``。
+  这样小批量试跑仍优先汉字片名，排在后面的纯符号也不会被截掉。
+  报告用 ``candidate_total`` 表示总候选，``submitted`` 表示本次送审条数；``candidates`` 仍保留。
 * ``--dry-run`` 只调模型和输出判定清单，不写库（缓存、计数、白名单、规则直拒都不写）。
   规则直拒仍计入 ``rule_rejected``。
 * 报告 ``token_usage`` 汇总本次真实调用的 prompt / completion / total；缺省按 0，缓存命中不计。
@@ -172,41 +175,26 @@ def _is_han(ch: str) -> bool:
     return name.startswith(("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH"))
 
 
-def _is_ascii_alnum(ch: str) -> bool:
-    return ch.isascii() and ch.isalnum()
-
-
 def _compact(name: str) -> str:
     return "".join(ch for ch in TextNormalizer.fold(name or "") if not ch.isspace())
 
 
 def is_symbol_or_non_han_single(name: str) -> bool:
-    """纯符号（无汉字、英文字母、数字），或去掉空白后只剩一个非汉字字符。
+    """纯符号，或去掉空白后只剩一个非汉字字符。
 
-    汉字单字仍返回 False，留给视觉模型，不在这里直拒。
+    纯符号 = 没有任何 Unicode 字母或数字（标点、箭头、空白）。
+    非汉字单字 = 去掉空白后长度为 1 且不是汉字（``!`` ``あ`` ``한`` ``A`` ``1``）。
+    多字符假名、韩文、西里尔文等返回 False，交给视觉模型。汉字单字也不直拒。
     """
     compact = _compact(name)
-    if not any(_is_han(ch) or _is_ascii_alnum(ch) for ch in compact):
+    if not any(ch.isalnum() for ch in compact):
         return True
     return len(compact) == 1 and not _is_han(compact)
 
 
-def _stripped_name(name: str) -> str:
-    """去掉空白、标点和符号（箭头等），留下汉字、字母、假名之类。"""
-    kept: list[str] = []
-    for ch in TextNormalizer.fold(name or ""):
-        if ch.isspace() or unicodedata.category(ch).startswith(("P", "S")):
-            continue
-        kept.append(ch)
-    return "".join(kept)
-
-
 def _blocks_auto_rename(name: str) -> bool:
-    """原名没有可改名的实质内容时，禁止 auto_renamed。"""
-    kept = _stripped_name(name)
-    if not kept or not any(_is_han(ch) or _is_ascii_alnum(ch) for ch in kept):
-        return True
-    return len(kept) == 1 and not _is_han(kept)
+    """与直拒同一口径：纯符号或非汉字单字不允许 auto_renamed。多字符外文片名不拦。"""
+    return is_symbol_or_non_han_single(name)
 
 
 def _token_count(value: object) -> int:
@@ -223,11 +211,13 @@ def _token_counts(payload: object) -> tuple[int, int, int]:
     usage = payload.get("usage") if isinstance(payload, dict) else None
     if not isinstance(usage, dict):
         usage = {}
-    return (
-        _token_count(usage.get("prompt_tokens", 0)),
-        _token_count(usage.get("completion_tokens", 0)),
-        _token_count(usage.get("total_tokens", 0)),
-    )
+    prompt = _token_count(usage.get("prompt_tokens", 0))
+    completion = _token_count(usage.get("completion_tokens", 0))
+    if "total_tokens" not in usage or usage.get("total_tokens") is None:
+        total = prompt + completion
+    else:
+        total = _token_count(usage.get("total_tokens"))
+    return prompt, completion, total
 
 
 def harden(v: Verdict, name: str) -> Verdict:
@@ -355,8 +345,8 @@ class VlmClient:
 def clean_full_title(name: str, full: str) -> str | None:
     """AI 还原的完整片名是否可用：不带省略号、比原名长、且包含原名。
 
-    原名去掉空白和标点后为空（不含汉字、英文字母、数字），或只剩 1 个非汉字字符时，
-    直接放弃。避免「!」被改成「成为年级第一吧!少年」。汉字单字仍可还原。
+    原名是纯符号或非汉字单字时直接放弃，避免「!」被改成「成为年级第一吧!少年」。
+    汉字单字和多字符外文片名仍可还原。
     """
     if _blocks_auto_rename(name):
         return None
@@ -397,9 +387,7 @@ class AutoVerifier:
         self.config = config
 
     # -- 候选与计数
-    def _candidates(
-        self, session: Session, program: str | None, limit: int | None
-    ) -> list[Listing]:
+    def _candidates(self, session: Session, program: str | None) -> list[Listing]:
         if program:
             name = ProgramNormalizer.canonical(program)
             query = select(Listing).where(
@@ -410,7 +398,7 @@ class AutoVerifier:
             query = select(Listing).where(Listing.review_state == "pending")
         query = query.where(Listing.source_frame_key.is_not(None))
         rows = list(session.scalars(query))
-        # 含汉字的片名优先，组内再按片名、平台稳定排序。小批量 --limit 才测得到汉字误杀率。
+        # 含汉字的片名优先，组内再按片名、平台稳定排序。--limit 在规则直拒之后再截，见 run。
         rows.sort(
             key=lambda row: (
                 0 if any(_is_han(ch) for ch in row.program_name) else 1,
@@ -418,8 +406,6 @@ class AutoVerifier:
                 row.platform_raw,
             )
         )
-        if limit:
-            return rows[:limit]
         return rows
 
     @staticmethod
@@ -493,6 +479,8 @@ class AutoVerifier:
             "threshold": self.config.threshold,
             "daily_limit": self.config.daily_limit,
             "candidates": 0,
+            "candidate_total": 0,
+            "submitted": 0,
             "cache_hits": 0,
             "api_calls": 0,
             "rule_rejected": 0,
@@ -504,16 +492,24 @@ class AutoVerifier:
             "items": [],
         }
         with self.session_factory() as session:
-            todo = self._candidates(session, program, limit)
-            report["candidates"] = len(todo)
-            rule_ids = {
-                listing.id for listing in todo if is_symbol_or_non_han_single(listing.program_name)
-            }
+            all_rows = self._candidates(session, program)
+            report["candidate_total"] = len(all_rows)
+            # --program 仍先按 limit 截断，和原先定向复核一致。
+            # 未指定节目时先扫完全部做规则直拒，再对剩下要送审的记录截 limit，
+            # 避免汉字优先排序把排在后面的纯符号整批留在库里。
+            scoped = all_rows[:limit] if program and limit else all_rows
+            rule_rows = [
+                listing for listing in scoped if is_symbol_or_non_han_single(listing.program_name)
+            ]
+            rule_ids = {listing.id for listing in rule_rows}
+            vlm_rows = [listing for listing in scoped if listing.id not in rule_ids]
+            if not program and limit:
+                vlm_rows = vlm_rows[:limit]
+            report["candidates"] = len(scoped if program else all_rows)
+            report["submitted"] = len(vlm_rows)
             report["rule_rejected"] = len(rule_ids)
             if not dry_run:
-                for listing in todo:
-                    if listing.id not in rule_ids:
-                        continue
+                for listing in rule_rows:
                     review.set_review(
                         listing,
                         "auto_rejected",
@@ -523,7 +519,8 @@ class AutoVerifier:
                     )
                 if rule_ids:
                     session.commit()
-            vlm_rows = [listing for listing in todo if listing.id not in rule_ids]
+            selected = rule_ids | {listing.id for listing in vlm_rows}
+            todo = [listing for listing in scoped if listing.id in selected]
             used = self._used_today(session, now)
             jobs: list[tuple[Listing, Verdict | None]] = []
             for listing in vlm_rows:
