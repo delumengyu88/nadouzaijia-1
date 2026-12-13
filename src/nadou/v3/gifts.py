@@ -136,7 +136,14 @@ def settle(session: Session, gift: Gift, now: datetime) -> Gift:
     """Refund whatever shares are still unclaimed after expiry. Idempotent."""
     if gift.status not in OPEN_STATUSES or gift.expires_at > now:
         return gift
-    locked = session.scalar(select(Gift).where(Gift.id == gift.id).with_for_update())
+    # 同一 session 若在加锁前已经加载过这行，默认会沿用内存里的旧 claimed_shares。
+    # populate_existing 让这次带锁的读取覆盖缓存，避免过期边界按旧份数多退。
+    locked = session.scalar(
+        select(Gift)
+        .where(Gift.id == gift.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if locked is None or locked.status not in OPEN_STATUSES:
         return locked or gift
     remaining = (locked.total_shares or 1) - (locked.claimed_shares or 0)

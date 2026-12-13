@@ -94,13 +94,26 @@ Page({
     shareAgain: false,
     busy: false,
     multi: false,
+    multiGap: 0,
     claims: [],
     totalShares: 1,
     remaining: 0,
     perShare: 0
   },
   onLoad: function (query) {
-    this.setData(nav.layout())
+    var box = nav.layout()
+    var width = 375
+    var info = {}
+    try {
+      info = (typeof wx.getWindowInfo === 'function' ? wx.getWindowInfo() : wx.getSystemInfoSync()) || {}
+    } catch (err) { info = {} }
+    width = info.windowWidth || 375
+    var rpx = width / 750
+    // 单份卡片 top 是 660rpx。导航栏已经占了流式高度，空隙补到同一个起点。
+    var navH = (box.capsuleTop || 0) + (box.capsuleHeight || 32) + 16 * rpx
+    var gap = 660 * rpx - navH
+    box.multiGap = gap > 0 ? gap : 0
+    this.setData(box)
     this.id = (query && (query.id || query.gift)) || ''
   },
   onShow: function () {

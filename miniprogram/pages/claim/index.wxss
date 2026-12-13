@@ -10,12 +10,15 @@
 .num { font-size: var(--font-size-number); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); color: var(--color-vip-base); }
 .unit { font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
 .until { margin-top: var(--space-4); display: flex; }
-.meta { margin-top: var(--space-3); font-size: var(--font-size-footnote); color: var(--color-text-secondary); text-align: center; }
-.claims { width: 100%; margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.meta { margin-top: var(--space-3); max-width: 100%; font-size: var(--font-size-footnote); color: var(--color-text-secondary); text-align: center; }
+.claims { width: 100%; margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); box-sizing: border-box; }
 .claims-h { font-size: var(--font-size-caption); color: var(--color-text-tertiary); }
-.claim { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.who { font-size: var(--font-size-footnote); color: var(--color-text-primary); }
-.when { font-size: var(--font-size-caption); color: var(--color-text-tertiary); }
-.stage.flow .card { position: relative; top: auto; left: auto; right: auto; margin-top: var(--size-card-full); margin-left: var(--space-page-x); margin-right: var(--space-page-x); }
-.stage.flow .go { position: relative; top: auto; left: auto; right: auto; margin-top: var(--space-6); margin-left: var(--space-8); margin-right: var(--space-8); margin-bottom: var(--space-8); }
+.claim { width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.who { font-size: var(--font-size-footnote); color: var(--color-text-primary); white-space: nowrap; }
+.when { font-size: var(--font-size-caption); color: var(--color-text-tertiary); white-space: nowrap; }
+/* 多份不用全局 .flow（那是横向步骤条）。卡片显式用单份同宽并居中，按钮跟在卡片后面，页面自然往下滚。 */
+.stage.multi { display: block; width: 100%; box-sizing: border-box; }
+.multi-gap { width: 100%; }
+.stage.multi .card { position: relative; top: 0; left: 0; right: auto; width: var(--size-card); margin: 0 auto; box-sizing: border-box; }
+.stage.multi .go { position: relative; top: 0; left: 0; right: auto; width: calc(var(--size-card) - var(--space-page-x) - var(--space-page-x)); margin-top: var(--space-6); margin-left: auto; margin-right: auto; margin-bottom: calc(var(--space-8) + env(safe-area-inset-bottom)); box-sizing: border-box; }
 .go { position: absolute; left: 64rpx; right: 64rpx; top: 1130rpx; }

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy import create_engine, inspect, select, text, update
 
 from nadou.v3.errors import V3Error
 from nadou.v3.gifts import Gifts
@@ -203,6 +203,31 @@ def test_legacy_row_without_share_columns_still_claims(env):  # noqa: F811
     ok = env.client.post(f"/api/v3/gifts/{stored.id}/claim", headers=ht)
     assert ok.status_code == 200, ok.text
     assert ok.json()["balance"] == 4 and ok.json()["gift"]["status"] == "claimed"
+
+
+def test_settle_reloads_claimed_shares_held_in_the_session(env):  # noqa: F811
+    """加锁前 session 里的旧 claimed_shares 不能拿来算退款。"""
+    from nadou.v3.gifts import settle
+
+    sender, hs = env.user("openid-stale-s")
+    _beans(env, sender, 6)
+    created = _post(env, hs, {"beans": 2, "shares": 2, "request_id": "req-stale-1"})
+    assert created.status_code == 200, created.text
+    gid = created.json()["gift"]["id"]
+    gift = env.session.get(Gift, gid)
+    assert gift is not None and gift.claimed_shares == 0
+    env.session.execute(
+        update(Gift)
+        .where(Gift.id == gid)
+        .values(claimed_shares=1, status="claiming")
+        .execution_options(synchronize_session=False)
+    )
+    env.session.flush()
+    assert gift.claimed_shares == 0
+    settled = settle(env.session, gift, gift.expires_at + timedelta(seconds=1))
+    assert settled.claimed_shares == 1
+    assert settled.refunded_beans == 2
+    assert settled.status == "partial_refunded"
 
 
 def test_expiry_refunds_full_and_partial_shares(env):  # noqa: F811
