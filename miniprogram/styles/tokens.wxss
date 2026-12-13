@@ -107,7 +107,8 @@ page {
   --size-capsule-wechat-w: 174rpx; /* 右上角微信系统胶囊宽（占位，与返回回首页胶囊呼应） */
   --size-search: 112rpx; /* 首页搜索框高度 */
   --size-illust-sm: 108rpx; /* 小拼块 3D 图宽（获取来源、委托取证） */
-  --size-illust-md: 150rpx; /* 权益卡灵石、公告浮卡插画宽 */
+  --size-illust-md: 150rpx; /* 公告浮卡插画、列表缩略图宽 */
+  --size-illust-gem: 165rpx; /* 大灵石框。比 150 框大一圈，水晶本体与旧版等大，多出的是飘带和外发光 */
   --size-illust-lg: 216rpx; /* 大拼块 3D 图宽（批量检索） */
   --size-illust-empty: 240rpx; /* 空状态插画边长 */
 

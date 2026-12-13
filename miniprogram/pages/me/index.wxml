@@ -19,11 +19,11 @@
       </view>
     </view>
     <view class="member" wx:if="{{!guest}}" bindtap="openMember">
-      <image class="gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
+      <image class="gem" src="/assets/design/gem-light.png" mode="aspectFit" />
       <view class="vip">
         <view class="head">
           <view class="name">
-            <xl-icon name="gem" size="sm" tone="vip" />
+            <image class="mini-gem" src="/assets/design/gem-mini.png" mode="aspectFit" />
             <text>{{member.title}}</text>
           </view>
           <view class="pill">{{member.action}}</view>
@@ -47,7 +47,10 @@
     </view>
     <view class="hf-card menu">
       <view class="li" wx:for="{{rows}}" wx:key="url" data-url="{{item.url}}" bindtap="open">
-        <view class="ico"><xl-icon name="{{item.icon}}" size="sm" tone="brand" /></view>
+        <view class="ico">
+          <image wx:if="{{item.icon === 'gem'}}" class="mini-gem" src="/assets/design/gem-mini.png" mode="aspectFit" />
+          <xl-icon wx:else name="{{item.icon}}" size="sm" tone="brand" />
+        </view>
         <text class="li-name">{{item.name}}</text>
         <view class="n" wx:if="{{item.value !== ''}}">
           <text class="num">{{item.value}}</text>

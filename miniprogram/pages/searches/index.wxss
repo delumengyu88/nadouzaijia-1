@@ -5,6 +5,8 @@
 .clue-card { display: flex; flex-direction: column; gap: var(--space-2); }
 .clue-name { flex: 1; min-width: 0; }
 .clue-tag { flex: none; }
+.clue-badge { flex: none; display: flex; align-items: center; height: var(--size-tag); padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--color-danger-default); color: var(--color-text-on-dark); font-size: var(--font-size-caption); font-weight: var(--font-weight-bold); white-space: nowrap; }
+.clue-fresh { display: block; font-size: var(--font-size-footnote); font-weight: var(--font-weight-medium); color: var(--color-danger-default); }
 .clue-meta { display: block; }
 .more { display: block; margin-top: var(--space-3); font-size: var(--font-size-footnote); }
 .head { display: flex; flex-direction: column; gap: var(--space-1); }

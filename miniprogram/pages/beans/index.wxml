@@ -2,7 +2,7 @@
   <view class="hf-wash vip"></view>
   <nav-bar type="plain" title="我的灵石" bind:back="back" bind:home="home" />
   <view class="balance">
-    <vip-card plain image="/assets/design/icon3d-gem.png">
+    <vip-card plain image="/assets/design/gem-dark.png">
       <text class="hf-foot hf-on2">当前余额</text>
       <view class="hf-row hf-gap2 hf-mt2">
         <text class="hf-num hf-on">{{balanceText}}</text>
@@ -26,7 +26,8 @@
     </view>
     <view class="li" wx:for="{{shown}}" wx:key="id">
       <view class="ico {{item.plus ? 'ok' : ''}}">
-        <xl-icon name="{{item.icon}}" size="sm" tone="{{item.plus ? 'success' : 'brand'}}" />
+        <image wx:if="{{item.icon === 'gem'}}" class="mini-gem" src="/assets/design/gem-mini.png" mode="aspectFit" />
+        <xl-icon wx:else name="{{item.icon}}" size="sm" tone="{{item.plus ? 'success' : 'brand'}}" />
       </view>
       <view class="hf-g">
         <text class="name">{{item.title}}</text>

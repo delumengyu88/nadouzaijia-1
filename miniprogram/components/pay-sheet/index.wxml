@@ -1,7 +1,10 @@
 <bottom-sheet show="{{show}}" title="{{title}}" showHandle="{{false}}" bind:close="close">
   <view class="token-host body">
     <view class="pay-prod">
-      <view class="pico"><xl-icon name="{{icon}}" tone="vipText" /></view>
+      <view class="pico">
+        <image wx:if="{{icon === 'gem'}}" class="pico-gem" src="/assets/design/gem-mini.png" mode="aspectFit" />
+        <xl-icon wx:else name="{{icon}}" tone="vipText" />
+      </view>
       <view class="g">
         <text class="pname">{{name}}</text>
         <text class="psub">{{sub}}</text>

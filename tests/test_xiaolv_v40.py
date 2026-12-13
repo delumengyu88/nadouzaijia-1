@@ -330,7 +330,10 @@ def test_acceptance_recharge_settles_without_wechat(env, monkeypatch):  # noqa: 
 
 
 def test_acceptance_seed_search_marks_the_new_app_row(env, monkeypatch):  # noqa: F811
-    """验收种子里，解锁之后新上的腾讯视频 APP 在检索详情里 is_new 为真，已读之后标签仍在。"""
+    """验收种子里，解锁之后新上的腾讯视频 APP 在检索详情里 is_new 为真。
+
+    行标和红点用同一截止时间：没打开过报告时取最近一次解锁，打开之后取 seen_at。
+    """
     from nadou.acceptance_seed import load
 
     monkeypatch.setenv("NADOU_ACCEPTANCE", "1")
@@ -366,6 +369,12 @@ def test_acceptance_seed_search_marks_the_new_app_row(env, monkeypatch):  # noqa
             row for row in listings if row.get("is_new") and row.get("platform_type") == "APP"
         ]
         assert flagged, listings
+        pay = env.client.get("/api/v3/searches/acceptance-result-paywall", headers=headers)
+        assert pay.status_code == 200, pay.text
+        pay_rows = pay.json()["results"][0]["programs"][0]["listings"]
+        topup = [row for row in pay_rows if row.get("is_new") and not row.get("unlocked")]
+        assert any(row.get("platform_type") != "APP" for row in topup)
+        assert any(row.get("platform_type") == "APP" for row in topup)
         from nadou.v3.models import ProgramUnlock
 
         env.clock.advance(timedelta(days=1))
@@ -387,11 +396,13 @@ def test_acceptance_seed_search_marks_the_new_app_row(env, monkeypatch):  # noqa
             for row in program.get("listings") or []
             if row.get("is_new") and row.get("platform_type") == "APP"
         ]
-        assert still_new, later
+        assert not still_new, later
+        dot = env.client.get("/api/v3/unlocked-programs/badge", headers=headers).json()
+        assert dot["has_new"] is False and dot["new_total"] == 0
         seen = env.client.post(f"/api/v3/searches/{item['search_id']}/seen", headers=headers)
         assert seen.status_code == 200, seen.text
         again = env.client.get(f"/api/v3/searches/{item['search_id']}", headers=headers).json()
-        still = [
+        cleared = [
             row
             for block in again["results"]
             for program in block["programs"]
@@ -399,19 +410,17 @@ def test_acceptance_seed_search_marks_the_new_app_row(env, monkeypatch):  # noqa
             for row in program.get("listings") or []
             if row.get("is_new") and row.get("platform_type") == "APP"
         ]
-        assert still, again
+        assert not cleared, again
         opened = env.client.get("/api/v3/searches/acceptance-result-open", headers=headers)
         assert opened.status_code == 200, opened.text
         open_program = opened.json()["results"][0]["programs"][0]
         assert open_program["program_name"] == "中华一番" and open_program["unlocked"]
         assert open_program["listings"]
         assert all(row.get("unlocked") for row in open_program["listings"])
-        pay = env.client.get("/api/v3/searches/acceptance-result-paywall", headers=headers)
-        assert pay.status_code == 200, pay.text
-        pay_rows = pay.json()["results"][0]["programs"][0]["listings"]
-        topup = [row for row in pay_rows if row.get("is_new") and not row.get("unlocked")]
-        assert any(row.get("platform_type") != "APP" for row in topup)
-        assert any(row.get("platform_type") == "APP" for row in topup)
+        paid_again = env.client.get("/api/v3/searches/acceptance-result-paywall", headers=headers)
+        assert paid_again.status_code == 200, paid_again.text
+        paid_rows = paid_again.json()["results"][0]["programs"][0]["listings"]
+        assert not any(row.get("is_new") for row in paid_rows)
         fresh = env.client.post("/api/v1/auth/acceptance-login", json={"code": "fresh"})
         assert fresh.status_code == 200, fresh.text
         fresh_headers = {"Authorization": "Bearer " + fresh.json()["token"]}

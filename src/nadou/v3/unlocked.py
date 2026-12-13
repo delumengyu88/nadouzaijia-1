@@ -1,8 +1,11 @@
 """Unlocked-program list, the +N a user has not opened yet, and the tab badge.
 
 ``new_count`` (snapshot gap, used to price a top-up) is unchanged.
-``new_unseen`` counts platforms published after the user last opened the report.
-New non-APP rows stay masked: this module never adds ``platform_name`` to a locked row.
+``new_unseen`` counts platforms published after ``ProgramSeen.seen_at``, or after
+the latest unlock when the report has not been opened. Row-level ``is_new`` uses
+that same cutoff, so clearing the tab dot clears the row tag.
+New non-APP rows stay masked until paid: this module never adds ``platform_name``
+to a locked row.
 """
 
 from datetime import datetime
@@ -165,7 +168,13 @@ def page(
             "new_unseen": unseen.get(row.program_name, 0),
         }
         if with_listings and searcher is not None and access is not None:
-            item["listings"] = _listings_for(session, searcher, access, row, row.created_at)
+            item["listings"] = _listings_for(
+                session,
+                searcher,
+                access,
+                row,
+                cutoffs.get(row.program_name, row.created_at),
+            )
         items.append(item)
     return {"total": len(chosen), "new_total": sum(unseen.values()), "items": items}
 
@@ -209,8 +218,92 @@ def badge(session: Session, user_id: str, now: datetime) -> dict:
     return {"has_new": count > 0, "new_total": count}
 
 
+_NEW_PROGRAM_CAP = 3
+
+
+def _blank_mark() -> dict:
+    return {"new_unseen": 0, "new_programs": []}
+
+
+def history_marks(session: Session, user_id: str, now: datetime, records: list) -> dict[str, dict]:
+    """Unseen counts for one page of search records. Same cutoff as the tab badge.
+
+    Only programs unlocked on that record count. Cutoff is ``seen_at`` when the
+    user has opened the report, otherwise the latest unlock. Listings are read
+    once for the whole page.
+    """
+    names_by_id: dict[str, list[str]] = {}
+    all_names: list[str] = []
+    for record in records:
+        names: list[str] = []
+        for name in record.unlocked_programs or []:
+            if name and name not in names:
+                names.append(name)
+                if name not in all_names:
+                    all_names.append(name)
+        names_by_id[record.id] = names
+    if not all_names:
+        return {record.id: _blank_mark() for record in records}
+    latest = session.execute(
+        select(ProgramUnlock.program_name, func.max(ProgramUnlock.created_at))
+        .where(
+            ProgramUnlock.user_id == user_id,
+            ProgramUnlock.search_id != "",
+            ProgramUnlock.program_name.in_(all_names),
+        )
+        .group_by(ProgramUnlock.program_name)
+    ).all()
+    unlocked_at = {name: stamp for name, stamp in latest}
+    if not unlocked_at:
+        return {record.id: _blank_mark() for record in records}
+    seen_rows = session.scalars(
+        select(ProgramSeen).where(
+            ProgramSeen.user_id == user_id,
+            ProgramSeen.program_name.in_(list(unlocked_at)),
+        )
+    )
+    seen_at = {row.program_name: row.seen_at for row in seen_rows}
+    cutoffs = {name: seen_at.get(name) or unlocked_at[name] for name in unlocked_at}
+    data = ConfigStore.get(session, "data")
+    published = session.execute(
+        select(Listing.program_name, Listing.publish_at).where(
+            Listing.program_name.in_(list(cutoffs)),
+            Listing.status == "published",
+            review.shown_clause(),
+            Listing.publish_at <= now,
+            *type_filter(data),
+        )
+    ).all()
+    counts = dict.fromkeys(cutoffs, 0)
+    for name, publish_at in published:
+        if publish_at and publish_at > cutoffs[name]:
+            counts[name] += 1
+    out: dict[str, dict] = {}
+    for record in records:
+        ranked = [
+            (name, counts[name])
+            for name in names_by_id.get(record.id, [])
+            if counts.get(name, 0) > 0
+        ]
+        ranked.sort(key=lambda item: (-item[1], item[0]))
+        out[record.id] = {
+            "new_unseen": sum(count for _, count in ranked),
+            "new_programs": [
+                {"program_name": name, "new_unseen": count}
+                for name, count in ranked[:_NEW_PROGRAM_CAP]
+            ],
+        }
+    return out
+
+
 def annotate_search(session: Session, user_id: str, now: datetime, body: dict) -> dict:
-    """Mark listings published after the unlock. Opening the report does not clear the tag."""
+    """Mark listings published after the user last opened the report.
+
+    Cutoff is ``ProgramSeen.seen_at`` once the report has been opened, otherwise
+    the latest unlock — the same ``coalesce`` the tab badge uses. A later unlock
+    moves that window, and opening the report clears the row tag with the dot.
+    """
+    seen = _seen_map(session, user_id)
     names = [
         program.get("program_name")
         for block in body.get("results") or []
@@ -227,7 +320,7 @@ def annotate_search(session: Session, user_id: str, now: datetime, body: dict) -
             ProgramUnlock.program_name.in_(names),
             ProgramUnlock.search_id != "",
         )
-        .order_by(ProgramUnlock.created_at.asc())
+        .order_by(ProgramUnlock.created_at.desc())
     ):
         unlocks.setdefault(row.program_name, row.created_at)
     ids = [
@@ -243,7 +336,7 @@ def annotate_search(session: Session, user_id: str, now: datetime, body: dict) -
     for block in body.get("results") or []:
         for program in block.get("programs") or []:
             name = program.get("program_name")
-            cutoff = unlocks.get(name)
+            cutoff = seen.get(name) or unlocks.get(name)
             for item in program.get("listings") or []:
                 row = found.get(item.get("listing_id"))
                 fresh = bool(

@@ -754,7 +754,13 @@ def exact_program_names(snapshot: list | None) -> set[str]:
 
 
 def history(
-    session: Session, user_id: str, limit: int, offset: int, *, unlocked_only: bool = False
+    session: Session,
+    user_id: str,
+    limit: int,
+    offset: int,
+    *,
+    unlocked_only: bool = False,
+    now: datetime | None = None,
 ) -> dict:
     base = select(SearchRecord).where(SearchRecord.user_id == user_id)
     if unlocked_only:
@@ -765,10 +771,18 @@ def history(
     total = len(total_rows)
     rows = total_rows[offset : offset + limit]
     data = ConfigStore.get(session, "data")
-    return {
-        "total": total,
-        "items": [_history_item(session, r, data) for r in rows],
-    }
+    if now is None:
+        now = datetime.now().astimezone()
+    # Imported here: unlocked imports this module.
+    from nadou.v3.unlocked import history_marks
+
+    marks = history_marks(session, user_id, now, rows)
+    items = []
+    for record in rows:
+        item = _history_item(session, record, data)
+        item.update(marks.get(record.id) or {"new_unseen": 0, "new_programs": []})
+        items.append(item)
+    return {"total": total, "items": items}
 
 
 def _history_item(session: Session, record: SearchRecord, data: dict) -> dict:

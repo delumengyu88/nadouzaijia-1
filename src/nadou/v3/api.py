@@ -485,7 +485,8 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         return JSONResponse(
-            history(session, user.id, limit, offset, unlocked_only=unlocked == 1), headers=NO_STORE
+            history(session, user.id, limit, offset, unlocked_only=unlocked == 1, now=clock()),
+            headers=NO_STORE,
         )
 
     @app.get("/api/v3/searches/{search_id}")

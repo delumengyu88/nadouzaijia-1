@@ -903,6 +903,52 @@ if (docsJs410.indexOf('/api/v3/agreements/') === -1) fail('agreement page must f
   if (/《用户协议》|《隐私政策》|>用户协议<|>隐私政策<|>会员说明</.test(text)) fail(f + ' still uses the old agreement titles')
 })
 
+;['assets/design/gem-dark.png', 'assets/design/gem-light.png', 'assets/design/gem-mini.png'].forEach(function (rel) {
+  if (!fs.existsSync(path.join(root, rel))) fail('missing gem asset ' + rel)
+})
+;['assets/design/icon3d-gem.png', 'assets/design/icon-flat-gem.png', 'assets/gem-lg.png', 'assets/ico-me-gem.png'].forEach(function (rel) {
+  if (fs.existsSync(path.join(root, rel))) fail('unused gem asset should be removed: ' + rel)
+})
+if (!fs.existsSync(path.join(root, 'assets/share-card-bg.png'))) fail('share card background must stay')
+if (!fs.existsSync(path.join(root, 'assets/tab-gem.png')) || !fs.existsSync(path.join(root, 'assets/tab-gem-on.png'))) {
+  fail('tab gem line icons must stay')
+}
+var gemPages = {
+  'pages/shop/body.wxml': 'gem-dark.png',
+  'pages/beans/index.wxml': 'gem-dark.png',
+  'pages/me/index.wxml': 'gem-light.png',
+  'pages/member/index.wxml': 'gem-light.png',
+  'pages/recharge/index.wxml': 'gem-light.png'
+}
+Object.keys(gemPages).forEach(function (rel) {
+  var body = fs.readFileSync(path.join(root, rel), 'utf8')
+  if (body.indexOf(gemPages[rel]) === -1) fail(rel + ' must use ' + gemPages[rel])
+  if (body.indexOf('icon3d-gem') !== -1) fail(rel + ' still uses icon3d-gem')
+})
+var resultWxml = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
+if ((resultWxml.match(/gem-dark\.png/g) || []).length !== 2) fail('result top cards must both use gem-dark')
+if (resultWxml.indexOf('gem-light.png') === -1) fail('unlock dialog must use gem-light')
+var paySheet = fs.readFileSync(path.join(root, 'components/pay-sheet/index.wxml'), 'utf8')
+if (paySheet.indexOf("icon === 'gem'") === -1 || paySheet.indexOf('gem-mini.png') === -1) {
+  fail('gem pay sheet must use gem-mini; member sheets keep the star icon')
+}
+if (paySheet.indexOf('xl-icon wx:else') === -1) fail('pay sheet must still render non-gem icons')
+var searchesJs = fs.readFileSync(path.join(root, 'pages/searches/index.js'), 'utf8')
+if (/isNew && unlocked && app/.test(searchesJs)) fail('unlocked non-APP new rows must show 新增')
+if (searchesJs.indexOf('isNew && unlocked') === -1) fail('searches row view must mark unlocked new rows')
+if (searchesJs.indexOf('body.has_new') === -1 && searchesJs.indexOf('body && body.has_new') === -1) {
+  fail('clue page must open 已解锁 when the tab dot is on')
+}
+var showAt = resultJs.indexOf('  show: function (body, historical, open) {')
+var showEnd = resultJs.indexOf('  onPageScroll: function', showAt)
+if (showAt < 0 || showEnd < 0 || resultJs.slice(showAt, showEnd).indexOf('this.markSeen') !== -1) {
+  fail('result page must not mark the report seen as soon as it is shown')
+}
+if (resultJs.indexOf('onPageScroll: function') === -1) fail('result page must mark seen when the user scrolls')
+if (resultJs.indexOf('this.lineIsNew(id)') === -1) fail('result page must mark seen when a new row is opened')
+var listingJsSeen = fs.readFileSync(path.join(root, 'pages/listing/index.js'), 'utf8')
+if (listingJsSeen.indexOf('markSearchSeen') === -1) fail('listing page must mark the search seen when opened from a clue')
+
 if (failed) process.exit(1)
 console.log('miniprogram check ok')
 

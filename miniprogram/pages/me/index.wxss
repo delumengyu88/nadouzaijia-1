@@ -6,7 +6,8 @@
 .uid { user-select: text; }
 .copy { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--size-tag); padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--color-bg-fill); color: var(--color-text-tertiary); font-size: var(--font-size-caption); }
 .member { position: relative; z-index: 2; margin-top: calc(var(--space-7) + var(--space-2) + var(--space-1)); overflow: visible; }
-.gem { position: absolute; right: var(--space-3); top: calc(var(--space-5) - var(--size-illust-md)); width: var(--size-illust-md); height: var(--size-illust-md); z-index: 3; pointer-events: none; }
+.gem { position: absolute; right: calc(var(--space-3) - (var(--size-illust-gem) - var(--size-illust-md)) / 2); top: calc(var(--space-5) - var(--size-illust-gem)); width: var(--size-illust-gem); height: var(--size-illust-gem); z-index: 3; pointer-events: none; }
+.mini-gem { width: var(--size-icon-sm); height: var(--size-icon-sm); flex: none; }
 .vip { position: relative; overflow: hidden; border-radius: var(--radius-lg); padding: var(--space-5); background: var(--gradient-vip); box-shadow: var(--shadow-2); color: var(--color-text-on-dark); }
 .vip::before, .vip::after { content: ""; position: absolute; border-radius: var(--radius-full); border: var(--size-border) solid var(--color-bg-glass); pointer-events: none; }
 .vip::before { right: -120rpx; top: -160rpx; width: 420rpx; height: 420rpx; }

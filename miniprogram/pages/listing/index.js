@@ -73,6 +73,9 @@ Page({
     this.setData(nav.layout())
     this.id = query.id || ''
     this.searchId = query.search_id || ''
+    if (this.searchId && guard.loggedIn()) {
+      api.markSearchSeen(this.searchId).then(function () {}, function () {})
+    }
     this.tierList = DEFAULT_TIERS
     var seeded = tierRows(this.tierList)
     var picked = seeded.filter(function (row) { return row.on })[0] || {}

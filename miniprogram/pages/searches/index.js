@@ -32,10 +32,10 @@ function dayLabel(iso) {
 function rowView(row) {
   var unlocked = !!row.unlocked
   var isNew = !!row.is_new
-  var app = row.platform_type === 'APP' || row.group === 'APP'
   var date = String(row.first_seen_on || row.last_seen_on || '').slice(0, 10)
-  if (isNew && unlocked && app) {
-    return { listing_id: row.listing_id, state: 'new', platform: row.platform_name || '', date: date || '新增', image: '' }
+  // 已解锁的新增行都标「新增」，不限 APP。IPTV、有线等付费平台补解锁后同样要能看见。
+  if (isNew && unlocked) {
+    return { listing_id: row.listing_id, state: 'new', platform: row.platform_name || row.platform_label || '', date: date || '新增', image: '' }
   }
   if (isNew && !unlocked) {
     return { listing_id: row.listing_id, state: 'paywall', platform: row.platform_label || row.platform_type || '', date: '', image: '' }
@@ -53,6 +53,7 @@ function rowView(row) {
 Page({
   data: { filter: 'all', days: [], groups: [], loaded: false, unlockedCount: '' },
   onLoad: function (query) {
+    this._filterChosen = !!(query && query.unlocked === '1')
     if (query && query.unlocked === '1') this.setData({ filter: 'unlocked' })
   },
   onShow: function () {
@@ -61,6 +62,7 @@ Page({
     try { flag = wx.getStorageSync('nadou.searchesFilter') || '' } catch (err) { flag = '' }
     if (flag) {
       try { wx.removeStorageSync('nadou.searchesFilter') } catch (err) {}
+      this._filterChosen = true
       this.setData({ filter: flag === 'unlocked' ? 'unlocked' : 'all' })
     }
     this.paintDot()
@@ -83,8 +85,22 @@ Page({
   },
   home: function () { nav.home() },
   load: function () {
-    if (this.data.filter === 'unlocked') return this.loadUnlocked()
-    return this.loadAll()
+    var self = this
+    if (self._filterChosen) {
+      return self.data.filter === 'unlocked' ? self.loadUnlocked() : self.loadAll()
+    }
+    // 红点亮着、又没指定筛选时，直接落到「已解锁」，新增节目排在最前。
+    return api.unlockedBadge().then(function (body) {
+      nav.setDot(self, body && body.has_new)
+      var filter = self.data.filter
+      if (!self._filterChosen && body && body.has_new) filter = 'unlocked'
+      self._filterChosen = true
+      if (filter !== self.data.filter) self.setData({ filter: filter })
+      return filter === 'unlocked' ? self.loadUnlocked() : self.loadAll()
+    }, function () {
+      self._filterChosen = true
+      return self.loadAll()
+    })
   },
   loadAll: function () {
     var self = this
@@ -136,6 +152,13 @@ Page({
         var when = clockOf(item.searched_at)
         if (when) meta.push(when)
         if (item.platform_count) meta.push((count > 1 ? '共 ' : '') + item.platform_count + ' 个平台')
+        var unseen = Number(item.new_unseen) || 0
+        var fresh = (item.new_programs || []).map(function (prog) {
+          var name = prog && prog.program_name ? prog.program_name : String(prog || '')
+          var n = Number(prog && prog.new_unseen) || (item.new_programs.length === 1 ? unseen : 0)
+          if (!name || !n) return null
+          return { name: name, text: view.book(name) + '新增 ' + n + ' 个平台' }
+        }).filter(function (row) { return row })
         bucket.rows.push({
           key: item.search_id,
           search_id: item.search_id,
@@ -143,7 +166,26 @@ Page({
           label: title,
           meta: meta.join('  '),
           tag: tag,
-          tagTone: tagTone
+          tagTone: tagTone,
+          newUnseen: unseen,
+          badge: unseen ? ('+' + unseen + ' 新增') : '',
+          fresh: fresh
+        })
+      })
+      days.forEach(function (bucket) {
+        bucket.rows = bucket.rows.map(function (row, index) {
+          row._i = index
+          return row
+        }).sort(function (a, b) {
+          function rank(row) {
+            if (row.job_id) return 0
+            if (row.newUnseen > 0) return 1
+            return 2
+          }
+          return (rank(a) - rank(b)) || (a._i - b._i)
+        }).map(function (row) {
+          delete row._i
+          return row
         })
       })
       self.setData({ loaded: true, days: days })
@@ -155,7 +197,7 @@ Page({
   loadUnlocked: function () {
     var self = this
     return api.unlockedPrograms(20, 0, 1).then(function (body) {
-      var groups = (body.items || []).map(function (item) {
+      var groups = (body.items || []).map(function (item, index) {
         var rows = (item.listings || []).map(rowView).filter(function (row) { return row.listing_id })
         var unseen = Number(item.new_unseen) || 0
         var open = unseen > 0
@@ -169,6 +211,8 @@ Page({
           summary: '命中 ' + rows.length + ' 个平台',
           when: day ? day + ' 解锁' : '',
           badge: unseen ? ('+' + unseen + ' 新增') : '',
+          unseen: unseen,
+          _i: index,
           rows: rows,
           open: open,
           shown: open ? rows : rows.slice(0, 3),
@@ -176,6 +220,8 @@ Page({
           total: rows.length
         }
       })
+      groups.sort(function (a, b) { return (b.unseen - a.unseen) || (a._i - b._i) })
+      groups.forEach(function (group) { delete group._i })
       self.setData({
         loaded: true,
         groups: groups,
@@ -222,6 +268,7 @@ Page({
   setFilter: function (e) {
     var filter = e.currentTarget.dataset.filter
     if (!filter || filter === this.data.filter) return
+    this._filterChosen = true
     this.setData({ filter: filter, loaded: false })
     this.load()
   },
@@ -250,7 +297,10 @@ Page({
   openRow: function (e) {
     var id = e.currentTarget.dataset.id
     if (!id) return
-    wx.navigateTo({ url: '/pages/listing/index?id=' + id })
+    var searchId = e.currentTarget.dataset.search || ''
+    var url = '/pages/listing/index?id=' + id
+    if (searchId) url += '&search_id=' + searchId
+    wx.navigateTo({ url: url })
   },
   openPay: function (e) {
     var searchId = e.currentTarget.dataset.search
