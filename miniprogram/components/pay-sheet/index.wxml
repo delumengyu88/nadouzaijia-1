@@ -2,7 +2,7 @@
   <view class="token-host body">
     <view class="pay-prod">
       <view class="pico">
-        <image wx:if="{{icon === 'gem'}}" class="pico-gem" src="/assets/design/gem-mini.png" mode="aspectFit" />
+        <image wx:if="{{icon === 'gem'}}" class="pico-gem" src="/assets/design/gem-mini.webp" mode="aspectFit" webp="{{true}}" />
         <xl-icon wx:else name="{{icon}}" tone="vipText" />
       </view>
       <view class="g">

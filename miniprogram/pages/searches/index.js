@@ -153,12 +153,6 @@ Page({
         if (when) meta.push(when)
         if (item.platform_count) meta.push((count > 1 ? '共 ' : '') + item.platform_count + ' 个平台')
         var unseen = Number(item.new_unseen) || 0
-        var fresh = (item.new_programs || []).map(function (prog) {
-          var name = prog && prog.program_name ? prog.program_name : String(prog || '')
-          var n = Number(prog && prog.new_unseen) || (item.new_programs.length === 1 ? unseen : 0)
-          if (!name || !n) return null
-          return { name: name, text: view.book(name) + '新增 ' + n + ' 个平台' }
-        }).filter(function (row) { return row })
         bucket.rows.push({
           key: item.search_id,
           search_id: item.search_id,
@@ -168,8 +162,7 @@ Page({
           tag: tag,
           tagTone: tagTone,
           newUnseen: unseen,
-          badge: unseen ? ('+' + unseen + ' 新增') : '',
-          fresh: fresh
+          badge: unseen ? ('+' + unseen + ' 新增') : ''
         })
       })
       days.forEach(function (bucket) {

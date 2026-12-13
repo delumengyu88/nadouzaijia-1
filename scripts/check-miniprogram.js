@@ -725,18 +725,9 @@ walk(root, []).forEach(function (file) {
       fail(rel + ' image of a .webp must set webp')
     }
   })
-  if (body.indexOf('/assets/') !== -1 && body.indexOf('.webp') !== -1) {
-    fail(rel + ' must not use a package .webp; local images have to be png')
-  }
 })
-walk(root, []).forEach(function (file) {
-  if (path.extname(file) !== '.js') return
-  var body = fs.readFileSync(file, 'utf8')
-  var rel = path.relative(root, file)
-  if (body.indexOf('/assets/') !== -1 && body.indexOf('.webp') !== -1) {
-    fail(rel + ' must not use a package .webp; local images have to be png')
-  }
-})
+// 主包可以放 webp。真正画出来的 <image> 必须带 webp="{{true}}"，否则 iOS 不显示。
+// 路径如果只写在组件属性上（如 vip-card 的 image），由组件自己的 image 节点带 webp。
 walk(root, []).forEach(function (file) {
   if (path.extname(file) !== '.wxml') return
   var body = fs.readFileSync(file, 'utf8')
@@ -903,10 +894,10 @@ if (docsJs410.indexOf('/api/v3/agreements/') === -1) fail('agreement page must f
   if (/《用户协议》|《隐私政策》|>用户协议<|>隐私政策<|>会员说明</.test(text)) fail(f + ' still uses the old agreement titles')
 })
 
-;['assets/design/gem-dark.png', 'assets/design/gem-light.png', 'assets/design/gem-mini.png'].forEach(function (rel) {
+;['assets/design/gem-dark.webp', 'assets/design/gem-light.webp', 'assets/design/gem-mini.webp'].forEach(function (rel) {
   if (!fs.existsSync(path.join(root, rel))) fail('missing gem asset ' + rel)
 })
-;['assets/design/icon3d-gem.png', 'assets/design/icon-flat-gem.png', 'assets/gem-lg.png', 'assets/ico-me-gem.png'].forEach(function (rel) {
+;['assets/design/gem-dark.png', 'assets/design/gem-light.png', 'assets/design/gem-mini.png', 'assets/design/icon3d-gem.png', 'assets/design/icon-flat-gem.png', 'assets/gem-lg.png', 'assets/ico-me-gem.png'].forEach(function (rel) {
   if (fs.existsSync(path.join(root, rel))) fail('unused gem asset should be removed: ' + rel)
 })
 if (!fs.existsSync(path.join(root, 'assets/share-card-bg.png'))) fail('share card background must stay')
@@ -914,11 +905,11 @@ if (!fs.existsSync(path.join(root, 'assets/tab-gem.png')) || !fs.existsSync(path
   fail('tab gem line icons must stay')
 }
 var gemPages = {
-  'pages/shop/body.wxml': 'gem-dark.png',
-  'pages/beans/index.wxml': 'gem-dark.png',
-  'pages/me/index.wxml': 'gem-light.png',
-  'pages/member/index.wxml': 'gem-light.png',
-  'pages/recharge/index.wxml': 'gem-light.png'
+  'pages/shop/body.wxml': 'gem-dark.webp',
+  'pages/beans/index.wxml': 'gem-dark.webp',
+  'pages/me/index.wxml': 'gem-light.webp',
+  'pages/member/index.wxml': 'gem-light.webp',
+  'pages/recharge/index.wxml': 'gem-light.webp'
 }
 Object.keys(gemPages).forEach(function (rel) {
   var body = fs.readFileSync(path.join(root, rel), 'utf8')
@@ -926,12 +917,13 @@ Object.keys(gemPages).forEach(function (rel) {
   if (body.indexOf('icon3d-gem') !== -1) fail(rel + ' still uses icon3d-gem')
 })
 var resultWxml = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
-if ((resultWxml.match(/gem-dark\.png/g) || []).length !== 2) fail('result top cards must both use gem-dark')
-if (resultWxml.indexOf('gem-light.png') === -1) fail('unlock dialog must use gem-light')
+if ((resultWxml.match(/gem-dark\.webp/g) || []).length !== 2) fail('result top cards must both use gem-dark')
+if (resultWxml.indexOf('gem-light.webp') === -1) fail('unlock dialog must use gem-light')
 var paySheet = fs.readFileSync(path.join(root, 'components/pay-sheet/index.wxml'), 'utf8')
-if (paySheet.indexOf("icon === 'gem'") === -1 || paySheet.indexOf('gem-mini.png') === -1) {
+if (paySheet.indexOf("icon === 'gem'") === -1 || paySheet.indexOf('gem-mini.webp') === -1) {
   fail('gem pay sheet must use gem-mini; member sheets keep the star icon')
 }
+if (paySheet.indexOf('webp="{{true}}"') === -1) fail('gem pay sheet webp must set webp="{{true}}"')
 if (paySheet.indexOf('xl-icon wx:else') === -1) fail('pay sheet must still render non-gem icons')
 var searchesJs = fs.readFileSync(path.join(root, 'pages/searches/index.js'), 'utf8')
 if (/isNew && unlocked && app/.test(searchesJs)) fail('unlocked non-APP new rows must show 新增')

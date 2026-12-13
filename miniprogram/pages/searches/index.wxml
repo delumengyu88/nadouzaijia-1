@@ -19,7 +19,6 @@
             <view class="clue-badge" wx:if="{{row.badge}}">{{row.badge}}</view>
             <view class="clue-tag" wx:elif="{{row.tag}}"><xl-tag size="sm" tone="{{row.tagTone}}" label="{{row.tag}}" /></view>
           </view>
-          <text class="clue-fresh" wx:for="{{row.fresh}}" wx:for-item="hint" wx:key="name">{{hint.text}}</text>
           <text class="hf-foot clue-meta" wx:if="{{row.meta}}">{{row.meta}}</text>
         </view>
       </block>
@@ -28,14 +27,16 @@
       <empty-state wx:if="{{loaded && !groups.length}}" type="empty" title="还没有线索" caption="解锁节目后，平台和报告会留在这里" action="去检索" bind:action="home" />
       <view class="hf-lcard" wx:for="{{groups}}" wx:key="key">
         <view class="head">
-          <view class="hf-row hf-sp hf-gap3">
-            <view class="hf-row hf-gap2 hf-g">
-              <text class="hf-sm">{{item.program_name}}</text>
-              <xl-tag wx:if="{{item.badge}}" size="sm" tone="new" label="{{item.badge}}" />
+          <view class="hf-row hf-sp hf-gap3 head-top">
+            <text class="hf-sm prog-name">{{item.program_name}}</text>
+            <view class="report-btn">
+              <xl-button size="small" soft="{{true}}" type="secondary" label="下载报告" data-name="{{item.rawName}}" bind:tap="download" />
             </view>
-            <xl-button size="small" soft="{{true}}" type="secondary" label="下载报告" data-name="{{item.rawName}}" bind:tap="download" />
           </view>
-          <text class="when" wx:if="{{item.summary}}">{{item.summary}}</text>
+          <view class="subline" wx:if="{{item.badge || item.summary}}">
+            <text class="new-pill" wx:if="{{item.badge}}">{{item.badge}}</text>
+            <text class="when" wx:if="{{item.summary}}">{{item.summary}}</text>
+          </view>
           <text class="when" wx:if="{{item.when}}">{{item.when}}</text>
         </view>
         <view class="plat-open" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state !== 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" bindtap="openRow">
