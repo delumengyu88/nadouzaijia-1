@@ -180,7 +180,7 @@
   <view class="go"><xl-button fill="{{true}}" label="下载报告" bind:tap="download" /></view>
 </view>
 
-<dialog show="{{sheet === 'unlock'}}" tone="vip" title="确认解锁" image="/assets/design/gem-light.webp" bind:close="closeSheet">
+<dialog show="{{sheet === 'unlock'}}" tone="vip" title="确认解锁" bind:close="closeSheet">
   <view class="hf-row hf-gap2 hf-mt3" wx:if="{{quoteItems.length === 1}}">
     <text class="hf-sm">{{quoteItems[0].name}}</text>
     <xl-tag size="sm" tone="vip" label="{{quoteItems[0].sub}}" />

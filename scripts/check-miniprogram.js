@@ -894,10 +894,10 @@ if (docsJs410.indexOf('/api/v3/agreements/') === -1) fail('agreement page must f
   if (/《用户协议》|《隐私政策》|>用户协议<|>隐私政策<|>会员说明</.test(text)) fail(f + ' still uses the old agreement titles')
 })
 
-;['assets/design/gem-dark.webp', 'assets/design/gem-light.webp', 'assets/design/gem-mini.webp'].forEach(function (rel) {
+;['assets/design/gem-dark.webp', 'assets/design/gem-mini.webp'].forEach(function (rel) {
   if (!fs.existsSync(path.join(root, rel))) fail('missing gem asset ' + rel)
 })
-;['assets/design/gem-dark.png', 'assets/design/gem-light.png', 'assets/design/gem-mini.png', 'assets/design/icon3d-gem.png', 'assets/design/icon-flat-gem.png', 'assets/gem-lg.png', 'assets/ico-me-gem.png'].forEach(function (rel) {
+;['assets/design/gem-light.webp', 'assets/design/gem-dark.png', 'assets/design/gem-light.png', 'assets/design/gem-mini.png', 'assets/design/icon3d-gem.png', 'assets/design/icon-flat-gem.png', 'assets/gem-lg.png', 'assets/ico-me-gem.png'].forEach(function (rel) {
   if (fs.existsSync(path.join(root, rel))) fail('unused gem asset should be removed: ' + rel)
 })
 if (!fs.existsSync(path.join(root, 'assets/share-card-bg.png'))) fail('share card background must stay')
@@ -908,8 +908,7 @@ var gemPages = {
   'pages/shop/body.wxml': 'gem-dark.webp',
   'pages/beans/index.wxml': 'gem-dark.webp',
   'pages/me/index.wxml': 'gem-dark.webp',
-  'pages/member/index.wxml': 'gem-dark.webp',
-  'pages/recharge/index.wxml': 'gem-light.webp'
+  'pages/member/index.wxml': 'gem-dark.webp'
 }
 Object.keys(gemPages).forEach(function (rel) {
   var body = fs.readFileSync(path.join(root, rel), 'utf8')
@@ -918,7 +917,10 @@ Object.keys(gemPages).forEach(function (rel) {
 })
 var resultWxml = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
 if ((resultWxml.match(/gem-dark\.webp/g) || []).length !== 2) fail('result top cards must both use gem-dark')
-if (resultWxml.indexOf('gem-light.webp') === -1) fail('unlock dialog must use gem-light')
+if (resultWxml.indexOf('gem-light.webp') !== -1) fail('unlock dialog must not show a gem')
+if (fs.readFileSync(path.join(root, 'pages/recharge/index.wxml'), 'utf8').indexOf('gem-light.webp') !== -1) {
+  fail('recharge page must not show a gem')
+}
 var paySheet = fs.readFileSync(path.join(root, 'components/pay-sheet/index.wxml'), 'utf8')
 if (paySheet.indexOf("icon === 'gem'") === -1 || paySheet.indexOf('gem-mini.webp') === -1) {
   fail('gem pay sheet must use gem-mini; member sheets keep the star icon')
