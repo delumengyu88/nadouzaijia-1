@@ -959,6 +959,7 @@ def test_migration_0038_upgrades_and_downgrades(tmp_path, monkeypatch):
     engine = create_engine(url)
     Base.metadata.create_all(engine)
     with engine.begin() as conn:
+        conn.exec_driver_sql("DROP TABLE IF EXISTS v3_gift_claims")
         conn.exec_driver_sql("DROP TABLE v3_gifts")
         conn.exec_driver_sql("DROP TABLE v3_member_uses")
         for col in ("tier_id", "tier_title", "view_quota", "download_quota"):

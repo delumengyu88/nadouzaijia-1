@@ -10,4 +10,12 @@
 .num { font-size: var(--font-size-number); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); color: var(--color-vip-base); }
 .unit { font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
 .until { margin-top: var(--space-4); display: flex; }
+.meta { margin-top: var(--space-3); font-size: var(--font-size-footnote); color: var(--color-text-secondary); text-align: center; }
+.claims { width: 100%; margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.claims-h { font-size: var(--font-size-caption); color: var(--color-text-tertiary); }
+.claim { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.who { font-size: var(--font-size-footnote); color: var(--color-text-primary); }
+.when { font-size: var(--font-size-caption); color: var(--color-text-tertiary); }
+.stage.flow .card { position: relative; top: auto; left: auto; right: auto; margin-top: var(--size-card-full); margin-left: var(--space-page-x); margin-right: var(--space-page-x); }
+.stage.flow .go { position: relative; top: auto; left: auto; right: auto; margin-top: var(--space-6); margin-left: var(--space-8); margin-right: var(--space-8); margin-bottom: var(--space-8); }
 .go { position: absolute; left: 64rpx; right: 64rpx; top: 1130rpx; }

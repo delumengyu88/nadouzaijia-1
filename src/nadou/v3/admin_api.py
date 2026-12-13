@@ -1610,7 +1610,9 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     def gift_list(
         limit: int = Query(50, ge=1, le=200),
         offset: int = Query(0, ge=0),
-        status: str | None = Query(None, pattern="^(pending|claimed|refunded)$"),
+        status: str | None = Query(
+            None, pattern="^(pending|claiming|claimed|partial_refunded|refunded)$"
+        ),
         q: str | None = Query(None, max_length=16),
         account=Depends(staff),
         session: Session = Depends(get_session, scope="function"),

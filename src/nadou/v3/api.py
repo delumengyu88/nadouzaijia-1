@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -122,10 +122,25 @@ class MemberIn(BaseModel):
 
 
 class GiftIn(BaseModel):
-    # 4.0.8 起小程序不再传；只为旧版本保留
+    # 4.0.8 起小程序不再传；只为旧版本保留。和 shares>1 一起传会被拒绝。
     to_uid: str | None = Field(default=None, min_length=1, max_length=16)
-    beans: int = Field(ge=1, le=100000)
+    # 老客户端只传 beans，表示这一份（也是全部）的灵石数。新客户端 beans 与 per_share_beans 相同。
+    beans: int | None = Field(default=None, ge=1, le=100000)
+    per_share_beans: int | None = Field(default=None, ge=1, le=100000)
+    shares: int = Field(default=1, ge=1, le=50)
     request_id: str = RequestId
+
+    @model_validator(mode="after")
+    def one_amount(self) -> "GiftIn":
+        if self.beans is None and self.per_share_beans is None:
+            raise ValueError("请选择要送的灵石数量")
+        if (
+            self.beans is not None
+            and self.per_share_beans is not None
+            and self.beans != self.per_share_beans
+        ):
+            raise ValueError("每份灵石数量不一致")
+        return self
 
 
 class SourceQuoteIn(BaseModel):
@@ -1041,8 +1056,11 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
+        per = payload.per_share_beans if payload.per_share_beans is not None else payload.beans
+        if per is None:
+            raise V3Error(422, "bad_beans", "请选择要送的灵石数量")
         result = gifts.Gifts(session, user, clock()).send(
-            payload.beans, payload.request_id, payload.to_uid
+            per, payload.request_id, payload.to_uid, shares=payload.shares
         )
         session.commit()
         return JSONResponse(result, headers=NO_STORE)

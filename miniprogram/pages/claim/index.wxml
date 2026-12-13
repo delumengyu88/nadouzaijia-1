@@ -1,4 +1,4 @@
-<view class="stage">
+<view class="stage {{multi ? 'flow' : ''}}">
   <view class="hero"></view>
   <view class="fade"></view>
   <nav-bar type="dark" title="" bind:back="back" bind:home="home" />
@@ -9,8 +9,16 @@
       <text class="num">{{amount}}</text>
       <text class="unit">灵石</text>
     </view>
+    <text class="meta" wx:if="{{multi}}">共 {{totalShares}} 份 · 剩余 {{remaining}} 份 · 每份 {{perShare}} 颗灵石</text>
     <view class="until">
       <xl-tag size="sm" tone="mute" label="{{note}}" />
+    </view>
+    <view class="claims" wx:if="{{claims.length}}">
+      <text class="claims-h">已领取</text>
+      <view class="claim" wx:for="{{claims}}" wx:key="key">
+        <text class="who">{{item.name}}</text>
+        <text class="when">{{item.when}}</text>
+      </view>
     </view>
   </view>
   <view class="card" wx:elif="{{error}}">
