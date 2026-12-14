@@ -746,9 +746,8 @@ def test_evidence_tiers_and_failure_refund_keeps_200(env, gateway, pay_keys):  #
     assert {k: v["amount_fen"] for k, v in tiers.items()} == {
         "w1": 49900,
         "h48": 99900,
-        "h24": 149900,
-        "h12": 199900,
     }
+    assert {k: v["hours"] for k, v in tiers.items()} == {"w1": 168, "h48": 48}
     assert tiers["h48"]["default"] is True
     bad = env.client.post(
         "/api/v3/evidence/orders",

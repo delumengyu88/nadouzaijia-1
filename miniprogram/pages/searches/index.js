@@ -32,7 +32,7 @@ function dayLabel(iso) {
 function rowView(row) {
   var unlocked = !!row.unlocked
   var isNew = !!row.is_new
-  var date = String(row.first_seen_on || row.last_seen_on || '').slice(0, 10)
+  var date = view.listedDay(row.last_seen_on || row.first_seen_on)
   // 已解锁的新增行都标「新增」，不限 APP。IPTV、有线等付费平台补解锁后同样要能看见。
   if (isNew && unlocked) {
     return { listing_id: row.listing_id, state: 'new', platform: row.platform_name || row.platform_label || '', date: date || '新增', image: '' }

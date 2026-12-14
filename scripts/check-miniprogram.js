@@ -851,10 +851,35 @@ if (listingWxml.indexOf('我已阅读并同意') !== -1 || listingJs.indexOf('�
 if (listingWxml.indexOf('支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text>') === -1) {
   fail('listing page must show the pay-means-agree line under the 委托 button')
 }
-// 4.0.9：线索详情的两个主按钮固定文字，不显示金额；点击逻辑不变。
-if (listingWxml.indexOf('label="确认取证" bind:tap="payEvidence"') === -1) fail('evidence button must say 确认取证')
-if (listingWxml.indexOf('label="确认获取" bind:tap="paySource"') === -1) fail('source button must say 确认获取')
-if (listingWxml.indexOf("'委托 ' + evidencePrice") !== -1 || listingWxml.indexOf('label="获取"') !== -1) fail('old listing button texts must be gone')
+// 线索详情：价格本身是付款按钮。获取来源在委托取证上面。日期只留「上架」。
+if (listingWxml.indexOf('确认取证') !== -1 || listingWxml.indexOf('确认获取') !== -1) fail('listing page must not keep 确认取证 or 确认获取')
+if (listingWxml.indexOf('bind:tap="payTier"') === -1) fail('each evidence tier must be a pay button')
+if (listingWxml.indexOf('sourcePayLabel') === -1 || listingWxml.indexOf('bind:tap="paySource"') === -1) fail('source price must be a pay button')
+if (listingWxml.indexOf("paying === 'source'") === -1 || listingWxml.indexOf('paying === item.id') === -1) fail('pay buttons must load and disable while payment starts')
+var sourceAt = listingWxml.indexOf('title="获取来源"')
+var evidenceAt = listingWxml.indexOf('title="委托取证"')
+if (sourceAt < 0 || evidenceAt < 0 || sourceAt > evidenceAt) fail('获取来源 must sit above 委托取证')
+if (listingWxml.indexOf('上架 {{listedOn}}') === -1 || listingWxml.indexOf('首次 ') !== -1) fail('listing date must be a single 上架 date')
+if (listingJs.indexOf('24 小时内交付') !== -1 || listingJs.indexOf("id: 'h24'") !== -1) fail('listing fallback must not sell the retired 24 hour tier')
+if (resultPage.indexOf('上架 {{item.listed}}') === -1 || resultPage.indexOf('上架日期') !== -1) fail('result cards must say 上架 plus the latest date')
+var searchesWxml = fs.readFileSync(path.join(root, 'pages/searches/index.wxml'), 'utf8')
+if (searchesWxml.indexOf('上架 {{row.date}}') === -1 || searchesWxml.indexOf('上架日期') !== -1) fail('clue cards must say 上架 plus the latest date')
+var shelfRow = viewUtil.decorateListing({
+  listing_id: 'shelf',
+  unlocked: true,
+  platform_type: 'APP',
+  platform_name: '腾讯视频',
+  first_seen_on: '2026-01-02',
+  last_seen_on: '2026-11-03'
+}, {})
+if (shelfRow.listed !== '2026-11-03' || shelfRow.dateText !== '上架 2026-11-03') fail('card date uses the latest seen day: ' + shelfRow.dateText)
+var shelfFirstOnly = viewUtil.decorateListing({
+  listing_id: 'shelf-first',
+  unlocked: true,
+  platform_name: '腾讯视频',
+  first_seen_on: '2026-04-01'
+}, {})
+if (shelfFirstOnly.listed !== '2026-04-01') fail('a row with only the first date still shows that day')
 var platRows406 = resultPage.slice(resultPage.indexOf('<template name="platRows">'), resultPage.indexOf('</template>'))
 if ((platRows406.match(/<xl-tag wx:if="\{\{item\.isApp\}\}" class="app-tag" size="sm" label="APP" \/>/g) || []).length !== 2) {
   fail('result rows must show the APP tag after the name on both unlocked and locked rows')

@@ -2100,7 +2100,7 @@ def test_pay_channel_follows_client_os_defaults(env, gateway):
     assert pricing["recharge_channel_ios"] == "xpay"
     assert pricing["recharge_channel_android"] == "xpay"
     # 3.9: evidence and source are WeChat Pay only, whatever the stored channel says
-    assert [t["id"] for t in pricing["evidence_tiers"]] == ["w1", "h48", "h24", "h12"]
+    assert [t["id"] for t in pricing["evidence_tiers"]] == ["w1", "h48"]
     assert pricing["source_mode"] == "rmb"
     ConfigStore.put(
         env.session, "pricing", {"gem_xpay_product_id": "nadou_gem_1"}, env.clock.now, "t"

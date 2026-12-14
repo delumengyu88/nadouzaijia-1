@@ -11,7 +11,7 @@
           <text class="plat-name">{{item.name}}</text>
           <xl-tag wx:if="{{item.isApp}}" class="app-tag" size="sm" label="APP" />
         </view>
-        <text class="hf-foot" wx:if="{{item.first}}">上架日期 {{item.first}}</text>
+        <text class="hf-foot" wx:if="{{item.listed}}">上架 {{item.listed}}</text>
         <view class="hf-row hf-gap2 hf-mt2">
           <xl-tag size="sm" label="{{item.matchText || '精准匹配'}}" />
           <text class="hf-foot">{{item.program_title}}</text>
