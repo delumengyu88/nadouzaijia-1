@@ -1,25 +1,29 @@
 """取证在售档改为两档：一周 ¥499、48 小时 ¥999。
 
 接在等额多人红包 ``20261213_0047`` 之后。价格存在 v3_config（key = pricing）的
-evidence_tiers，不在代码里写死。本迁移只改这份在售配置，以及仍写着旧四档价目的
-《灵石与会员说明》。
+evidence_tiers，不在代码里写死。本迁移只改这份在售配置。协议里只替换取证价目
+那一句，其余正文（含后台上传改过的条款）原样保留并另存一版；句式对不上时不改，
+打日志，部署后需人工核对后台协议。
 
 不改 v3_orders。已付款的 24 小时 / 12 小时订单继续用 price_snapshot.tier.hours。
 不新增环境变量。
 """
 
+import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import sqlalchemy as sa
 from alembic import op
 
+# alembic.ini 只放开 alembic 这个 logger。用它，升级日志里才看得到告警。
+log = logging.getLogger("alembic.runtime.migration")
+
 revision: str = "20261214_0048"
 down_revision: str | None = "20261213_0047"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_OLD_SENTENCE = "24 小时内 ¥1499"
 _AGREEMENT_SLUG = "gems_membership"
 _NOTE = "取证在售档改为一周内 ¥499、48 小时内 ¥999"
 _RETIRED = (
@@ -74,7 +78,10 @@ def _save_pricing(conn, value: dict, now: datetime) -> None:
 
 
 def upgrade() -> None:
-    from nadou.v3.agreement_seed import SEED
+    from nadou.v3.evidence_agreement import (
+        evidence_price_needs_manual_review,
+        replace_evidence_price_sentence,
+    )
     from nadou.v3.policy import without_retired_evidence_tiers
 
     conn = op.get_bind()
@@ -94,15 +101,24 @@ def upgrade() -> None:
             _save_pricing(conn, updated, now)
 
     active = conn.execute(
-        sa.select(_AGREEMENT.c.version, _AGREEMENT.c.body)
+        sa.select(_AGREEMENT.c.version, _AGREEMENT.c.title, _AGREEMENT.c.body)
         .where(_AGREEMENT.c.slug == _AGREEMENT_SLUG, _AGREEMENT.c.is_active.is_(True))
         .order_by(_AGREEMENT.c.version.desc())
         .limit(1)
     ).first()
-    if active is None or _OLD_SENTENCE not in (active[1] or ""):
+    if active is None:
         return
-    new_body = SEED[_AGREEMENT_SLUG]["body"]
-    if new_body == active[1]:
+    body = active[2] or ""
+    new_body = replace_evidence_price_sentence(body)
+    if new_body is None:
+        if evidence_price_needs_manual_review(body):
+            log.warning(
+                "取证价目句未能自动替换，部署后需人工核对后台协议 slug=%s version=%s",
+                _AGREEMENT_SLUG,
+                active[0],
+            )
+        return
+    if new_body == body:
         return
     conn.execute(
         _AGREEMENT.update()
@@ -113,7 +129,7 @@ def upgrade() -> None:
         _AGREEMENT.insert().values(
             slug=_AGREEMENT_SLUG,
             version=int(active[0]) + 1,
-            title=SEED[_AGREEMENT_SLUG]["title"],
+            title=active[1],
             body=new_body,
             is_active=True,
             source="migration",

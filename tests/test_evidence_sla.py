@@ -13,11 +13,19 @@ from sqlalchemy.orm import sessionmaker
 
 from nadou.config import get_settings
 from nadou.db import Base
-from nadou.v3.agreement_seed import SEED
 from nadou.v3.errors import V3Error
+from nadou.v3.evidence_agreement import (
+    evidence_price_needs_manual_review,
+    replace_evidence_price_sentence,
+)
 from nadou.v3.models import Agreement, ConfigEntry, V3Order
 from nadou.v3.orders import quote_evidence_diff
-from nadou.v3.policy import PRICING_DEFAULTS, evidence_tier, without_retired_evidence_tiers
+from nadou.v3.policy import (
+    PRICING_DEFAULTS,
+    evidence_refund_ladder,
+    evidence_tier,
+    without_retired_evidence_tiers,
+)
 from tests.test_v3 import (  # noqa: F401
     env,
     gateway,
@@ -52,6 +60,45 @@ def test_sellable_tiers_are_week_and_48_hours():
     with pytest.raises(V3Error) as raised:
         evidence_tier(PRICING_DEFAULTS, "h24")
     assert raised.value.code == "bad_evidence_tier"
+
+
+def test_refund_ladder_keeps_retired_prices_out_of_the_catalog():
+    sellable = PRICING_DEFAULTS["evidence_tiers"]
+    ladder = evidence_refund_ladder(sellable, _H12)
+    assert [row["id"] for row in sellable] == ["w1", "h48"]
+    assert [row["id"] for row in ladder] == ["h12", "h24", "h48", "w1"]
+    h24 = next(row for row in ladder if row["id"] == "h24")
+    assert h24["hours"] == 24 and h24["amount_fen"] == 149900
+    assert {row["id"] for row in sellable}.isdisjoint({"h12", "h24"})
+
+
+def test_price_sentence_variants_keep_the_surrounding_clauses():
+    custom = "后台自定义：周末只受理已付款的加急单，此段必须保留。"
+    samples = [
+        (
+            "（一）按交付时效分四档：一周内 ¥499、48 小时内 ¥999、"
+            "24 小时内 ¥1499、12 小时内 ¥1999，只能微信支付。"
+        ),
+        (
+            "（一）按交付时效分四档：一周内499元、48小时内999元、"
+            "24小时内1499元、12小时内1999元，只能微信支付。"
+        ),
+        (
+            "（一）按交付时效分四档：一周内　￥４９９、４８小时内　￥９９９、"
+            "２４小时内　￥１４９９、１２小时内　￥１９９９，只能微信支付。"
+        ),
+    ]
+    for sentence in samples:
+        body = f"前文不动。\n\n{sentence}\n\n{custom}\n"
+        rewritten = replace_evidence_price_sentence(body)
+        assert rewritten is not None
+        assert "前文不动。" in rewritten and custom in rewritten
+        assert "分两档：一周内 ¥499、48 小时内 ¥999" in rewritten
+        assert "1499" not in rewritten and "1999" not in rewritten
+
+    vague = "委托取证曾经写过四档和 24 小时，表格里还有 1499 与 1999，句式已改掉。"
+    assert replace_evidence_price_sentence(vague) is None
+    assert evidence_price_needs_manual_review(vague) is True
 
 
 def test_retired_tiers_drop_out_of_stored_config_without_repricing_h48():
@@ -108,6 +155,16 @@ def test_old_24h_order_keeps_24h_and_new_rush_order_uses_48h(env, gateway, pay_k
     assert quote_evidence_diff(env.session, late, now) == 149900 - 99900
     assert gateway.refunds[-1]["refund_fen"] == 50000
 
+    # 20 小时落在已停售的 24 小时档（¥1499），不是在售的 48 小时档（¥999）。
+    h12_late = _order(env, user, _H12, hours_ago=20, amount=199900)
+    assert quote_evidence_diff(env.session, h12_late, now) == 50000
+    assert gateway.refunds[-1]["refund_fen"] == 50000
+
+    # 40 小时落在在售的 48 小时档，退 ¥1499 − ¥999。
+    h24_later = _order(env, user, _H24, hours_ago=40, amount=149900)
+    assert quote_evidence_diff(env.session, h24_later, now) == 50000
+    assert gateway.refunds[-1]["refund_fen"] == 50000
+
     inside_48 = _order(env, user, _H48, hours_ago=30, amount=99900)
     assert quote_evidence_diff(env.session, inside_48, now) == 0
 
@@ -134,7 +191,13 @@ def test_migration_0048_rewrites_sale_tiers_and_leaves_orders_alone(tmp_path, mo
         {"id": "e72", "title": "三天内交付", "hours": 72, "amount_fen": 69900},
     ]
     stored["evidence_default_tier"] = "h24"
-    old_body = "旧说明仍写着 24 小时内 ¥1499，以及 12 小时内 ¥1999。"
+    custom = "后台自定义：周末只受理已付款的加急单，此段必须保留。"
+    old_body = (
+        "前文不动。\n\n"
+        "（一）按交付时效分四档：一周内 ¥499、48 小时内 ¥999、"
+        "24 小时内 ¥1499、12 小时内 ¥1999，只能微信支付。\n\n"
+        f"{custom}\n"
+    )
     factory = sessionmaker(bind=engine)
     session = factory()
     now = datetime.now(UTC)
@@ -193,8 +256,10 @@ def test_migration_0048_rewrites_sale_tiers_and_leaves_orders_alone(tmp_path, mo
             )
         )
         assert active.version == 2
-        assert active.body == SEED["gems_membership"]["body"]
+        assert custom in active.body and "前文不动。" in active.body
+        assert "分两档：一周内 ¥499、48 小时内 ¥999" in active.body
         assert "24 小时内 ¥1499" not in active.body
+        assert "12 小时内 ¥1999" not in active.body
         previous = seen.scalar(
             select(Agreement).where(Agreement.slug == "gems_membership", Agreement.version == 1)
         )
@@ -221,6 +286,42 @@ def test_migration_0048_rewrites_sale_tiers_and_leaves_orders_alone(tmp_path, mo
         assert gone is None
     check.dispose()
     assert now_row == PRICING_DEFAULTS["evidence_tiers"]
+
+
+def test_migration_0048_leaves_unparsed_price_text_and_warns(tmp_path, monkeypatch, capsys):
+    root = Path(__file__).resolve().parents[1]
+    url = f"sqlite:///{tmp_path / 'm48-review.db'}"
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    vague = "委托取证曾经写过四档和 24 小时，表格里还有 1499 与 1999，句式已改掉。"
+    now = datetime.now(UTC)
+    with sessionmaker(bind=engine)() as session:
+        session.add(
+            Agreement(
+                slug="gems_membership",
+                version=1,
+                title="灵石与会员说明",
+                body=vague,
+                is_active=True,
+                source="upload",
+                created_at=now,
+            )
+        )
+        session.commit()
+    engine.dispose()
+    monkeypatch.setenv("DATABASE_URL", url)
+    get_settings.cache_clear()
+    config = Config(str(root / "alembic.ini"))
+    config.set_main_option("script_location", str(root / "alembic"))
+    command.stamp(config, "20261213_0047")
+    command.upgrade(config, "20261214_0048")
+    assert "人工核对后台协议" in capsys.readouterr().err
+    check = create_engine(url)
+    with sessionmaker(bind=check)() as seen:
+        rows = list(seen.scalars(select(Agreement).where(Agreement.slug == "gems_membership")))
+        assert len(rows) == 1
+        assert rows[0].version == 1 and rows[0].is_active is True and rows[0].body == vague
+    check.dispose()
 
 
 def _user(session, now):

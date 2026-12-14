@@ -723,7 +723,12 @@ def validate_evidence_tiers(tiers, default_id) -> None:
 
 
 # 停售档。迁移会从在售配置里拿掉；订单快照里的同名档继续按当时的 hours 计时。
+# 原价只给超时退差价的参照表用，不进在售列表，也不进 /api/v3/pricing。
 RETIRED_EVIDENCE_TIER_IDS = frozenset({"h24", "h12"})
+RETIRED_EVIDENCE_LADDER: tuple[dict, ...] = (
+    {"id": "h12", "title": "12 小时内交付", "hours": 12, "amount_fen": 199900},
+    {"id": "h24", "title": "24 小时内交付", "hours": 24, "amount_fen": 149900},
+)
 # 和停售档一一对应的默认价，避免后台改过 id 但价格仍是旧加急档时继续卖。
 _RETIRED_EVIDENCE_OFFERS = frozenset({(24, 149900), (12, 199900)})
 _STANDARD_EVIDENCE_TIERS = (
@@ -766,6 +771,48 @@ def without_retired_evidence_tiers(tiers: list | None, default_id: str | None) -
     if chosen not in kept_ids and kept:
         chosen = str(kept[0]["id"])
     return kept, str(chosen or "")
+
+
+def evidence_refund_ladder(sellable: list | None, snapshot_tier: dict | None) -> list[dict]:
+    """Hours/price rows for a late delivery. Not the catalog customers can buy.
+
+    Order: tiers still for sale, then this order's snapshotted tier, then the
+    retired 12-hour and 24-hour offers at their original prices. The first copy
+    of an id wins, so a price the workbench still sells is not overwritten.
+    """
+    rows: list[dict] = []
+    seen: set[str] = set()
+
+    def add(raw: dict | None) -> None:
+        if not isinstance(raw, dict):
+            return
+        tid = str(raw.get("id") or "")
+        if not tid or tid in seen:
+            return
+        try:
+            hours = int(raw["hours"])
+            amount = int(raw["amount_fen"])
+        except (KeyError, TypeError, ValueError):
+            return
+        if isinstance(raw["hours"], bool) or isinstance(raw["amount_fen"], bool):
+            return
+        seen.add(tid)
+        rows.append(
+            {
+                "id": tid,
+                "title": raw.get("title") or tid,
+                "hours": hours,
+                "amount_fen": amount,
+            }
+        )
+
+    for raw in sellable or []:
+        add(raw)
+    add(snapshot_tier)
+    for raw in RETIRED_EVIDENCE_LADDER:
+        add(raw)
+    rows.sort(key=lambda item: item["hours"])
+    return rows
 
 
 def public_evidence_tiers(pricing: dict) -> list[dict]:

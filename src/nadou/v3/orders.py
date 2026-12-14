@@ -32,7 +32,7 @@ from nadou.v3.beans import BeanBook
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
 from nadou.v3.models import AccessPass, Listing, V3Order
-from nadou.v3.policy import Policy, evidence_tier
+from nadou.v3.policy import Policy, evidence_refund_ladder, evidence_tier
 from nadou.v3.search import (
     Access,
     listing_for_user,
@@ -849,7 +849,9 @@ def quote_evidence_diff(session: Session, order: V3Order, now: datetime) -> int:
     """Refund the gap when delivery took longer than the bought tier. Week tier never refunds.
 
     The deadline is the hours stored on this order, not the tiers currently for sale.
-    A retired 24-hour order delivered inside those 24 hours is on time.
+    A retired 24-hour order delivered inside those 24 hours is on time. The price
+    ladder for a late delivery is the tiers still for sale, this order's snapshot,
+    and the retired 12-hour / 24-hour offers at their original prices.
     """
     if order.kind != "evidence" or order.paid_at is None or order.refund_no:
         return 0
@@ -865,7 +867,9 @@ def quote_evidence_diff(session: Session, order: V3Order, now: datetime) -> int:
     elapsed = (now - paid_at).total_seconds() / 3600
     if bought_hours and elapsed <= bought_hours:
         return 0
-    tiers = sorted(Policy.load(session).c["evidence_tiers"], key=lambda item: int(item["hours"]))
+    tiers = evidence_refund_ladder(Policy.load(session).c["evidence_tiers"], bought)
+    if not tiers:
+        return 0
     actual = tiers[-1]
     for tier in tiers:
         if elapsed <= int(tier["hours"]):
