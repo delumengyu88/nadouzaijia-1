@@ -1214,11 +1214,21 @@ def _send_todo(session: Session, row: BizNotify, client: TodoClient, now: dateti
     return "sent"
 
 
+def _mark_skipped(session: Session, row: BizNotify, now: datetime) -> str:
+    row.status = "skipped"
+    row.updated_at = now
+    row.last_error = None
+    session.commit()
+    return "skipped"
+
+
 def _send_close(session: Session, row: BizNotify, client: TodoClient, now: datetime) -> str:
     payload = row.payload or {}
     create = find(
         session, str(payload.get("create_event") or ""), str(payload.get("create_key") or "")
     )
+    if create is not None and create.status in ("skipped", "failed"):
+        return _mark_skipped(session, row, now)
     if create is None or not create.external_id:
         return _postpone(session, row, now, "待办尚未创建")
     try:
@@ -1311,6 +1321,8 @@ def drain(
             outcome = _send_group(session, row, robot, now)
         if outcome == "sent":
             sent += 1
+        elif outcome == "skipped":
+            skipped += 1
         else:
             failed += 1
             if outcome == "failed":

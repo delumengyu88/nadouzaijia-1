@@ -979,6 +979,40 @@ def test_todo_calls_share_the_fifteen_per_minute_cap(session, clock):
     assert len(pending) == 1
 
 
+def test_close_skips_when_the_todo_was_never_created(session, clock):
+    todo = FakeTodo()
+    for status in ("skipped", "failed"):
+        key = f"dead-{status}"
+        enqueue(
+            session,
+            event_type="todo_evidence_paid",
+            dedupe_key=key,
+            title="【飞刀帮】委托取证 ¥999 订单 NE",
+            body="用户：林**",
+            now=clock,
+            order_no=f"NE-{status}",
+        )
+        created = find(session, "todo_evidence_paid", key)
+        created.status = status
+        enqueue(
+            session,
+            event_type="todo_close",
+            dedupe_key=f"todo_evidence_paid:{key}",
+            title=created.title,
+            body=created.body,
+            now=clock,
+            payload={"create_event": "todo_evidence_paid", "create_key": key},
+            order_no=f"NE-{status}",
+        )
+    result = drain(session, clock, sender=Recorder(), todo=todo)
+    assert result["gave_up"] == 0
+    assert todo.created == [] and todo.completed == []
+    for status in ("skipped", "failed"):
+        row = find(session, "todo_close", f"todo_evidence_paid:dead-{status}")
+        assert row.status == "skipped"
+        assert row.last_error is None
+
+
 def test_command_rejects_unknown_action():
     with pytest.raises(SystemExit):
         run(["nope"])
