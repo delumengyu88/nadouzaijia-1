@@ -53,6 +53,105 @@ STATUS_TEXT = {
     "refunded": "已退款",
     "closed": "已关闭",
 }
+# JSAPI 下单不传 time_expire。prepay_id 约 2 小时；商户订单默认 7 天后失效。
+PREPAY_TTL = timedelta(hours=2)
+JSAPI_ORDER_TTL = timedelta(days=7)
+EXPIRED_MESSAGE = "这笔订单已超过支付时限，请重新下单"
+EVIDENCE_SUPERSEDED = "该平台已有已支付的取证订单，这笔不能再付款，请查看已支付的订单"
+SOURCE_SUPERSEDED = "这些节目已有已支付的来源订单，这笔不能再付款，请重新下单"
+_PAID_SERVICE = ("pending", "accepted", "done")
+_CLOSED_TRADE_STATES = frozenset({"CLOSED", "REVOKED"})
+
+
+def _align(value: datetime, now: datetime) -> datetime:
+    if value.tzinfo is None and now.tzinfo is not None:
+        return value.replace(tzinfo=now.tzinfo)
+    if value.tzinfo is not None and now.tzinfo is None:
+        return value.replace(tzinfo=None)
+    return value
+
+
+def _wechat_code(exc: WeChatUpstreamError) -> str:
+    return (exc.code or "").upper().replace("-", "_")
+
+
+def _wechat_closed(exc: WeChatUpstreamError) -> bool:
+    if _wechat_code(exc) in {"ORDER_CLOSED", "ORDERCLOSED"}:
+        return True
+    text = exc.message or ""
+    return "订单已关闭" in text or "订单已失效" in text
+
+
+def _wechat_paid(exc: WeChatUpstreamError) -> bool:
+    if _wechat_code(exc) in {"ORDERPAID", "ORDER_PAID"}:
+        return True
+    return "订单已支付" in (exc.message or "")
+
+
+def pay_description(order: V3Order) -> str:
+    """Same description sent on the first prepay, so a re-entry is not rejected."""
+    stored = (order.price_snapshot or {}).get("pay_description")
+    if isinstance(stored, str) and stored.strip():
+        return stored[:120]
+    if order.kind == "source":
+        return f"飞刀帮-来源 {len(order.items or [])} 条"[:120]
+    name = order.program_name or ""
+    if not name and order.items:
+        first = order.items[0]
+        if isinstance(first, dict):
+            name = str(first.get("program_name") or "")
+    return f"飞刀帮-委托取证 {name}"[:120]
+
+
+def _remember_prepay(order: V3Order, description: str, now: datetime) -> None:
+    snap = dict(order.price_snapshot or {})
+    snap["pay_description"] = description[:120]
+    snap["prepay_at"] = iso(now)
+    order.price_snapshot = snap
+
+
+def _prepay_issued_at(order: V3Order, now: datetime) -> datetime:
+    raw = (order.price_snapshot or {}).get("prepay_at")
+    if isinstance(raw, str):
+        try:
+            return _align(datetime.fromisoformat(raw), now)
+        except ValueError:
+            pass
+    return _align(order.created_at, now)
+
+
+def prepay_still_valid(order: V3Order, now: datetime) -> bool:
+    if not order.prepay_id:
+        return False
+    return now < _prepay_issued_at(order, now) + PREPAY_TTL
+
+
+def jsapi_order_expired(order: V3Order, now: datetime) -> bool:
+    if (order.price_snapshot or {}).get("pay_closed"):
+        return True
+    return now >= _align(order.created_at, now) + JSAPI_ORDER_TTL
+
+
+def _mark_pay_closed(order: V3Order, now: datetime) -> None:
+    snap = dict(order.price_snapshot or {})
+    snap["pay_closed"] = True
+    order.price_snapshot = snap
+    order.updated_at = now
+
+
+def _source_touch(order: V3Order) -> set[tuple]:
+    found: set[tuple] = set()
+    for it in order.items or []:
+        if not isinstance(it, dict):
+            continue
+        listing_id = it.get("listing_id")
+        if listing_id:
+            found.add(("listing", listing_id))
+        name = it.get("program_name")
+        plat = it.get("platform_name") or it.get("platform_raw")
+        if name and plat:
+            found.add(("pair", name, plat))
+    return found
 
 
 def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = None) -> dict:
@@ -257,9 +356,10 @@ class Orders:
             config = pay.pay_config()
             if not self.user.wechat_openid:
                 raise V3Error(409, "no_openid", "缺少微信 openid，请重新登录")
+            sent = description[:120]
             try:
                 order.prepay_id = pay.build_gateway(config).prepay(
-                    description=description[:120],
+                    description=sent,
                     out_trade_no=order.order_no,
                     amount_fen=order.amount_fen,
                     openid=self.user.wechat_openid,
@@ -267,6 +367,7 @@ class Orders:
                 )
             except WeChatUpstreamError as exc:
                 raise pay.upstream(exc, "下单") from None
+            _remember_prepay(order, sent, self.now)
             self.session.add(order)
             self.session.flush()
             return {"wechat_pay": pay.client_pay(config, order.prepay_id, self.now)}
@@ -628,6 +729,198 @@ class Orders:
         )
         payload = self._start_payment(order, f"飞刀帮-委托取证 {listing.program_name}", code, None)
         return {"order": order_view(order), **payload}
+
+    # ------------------------------------------------------------ continue pay
+
+    def present(self, order: V3Order, *, pdf_url: str | None = None) -> dict:
+        body = order_view(order, pdf_url=pdf_url)
+        hint = self.continue_pay_view(order)
+        if hint is not None:
+            body["continue_pay"] = hint
+        return body
+
+    def continue_pay_view(self, order: V3Order) -> dict | None:
+        """来源/取证的待支付单才有继续支付。会员和灵石只展示，这里返回 None。"""
+        if order.kind not in ("source", "evidence") or order.status != "unpaid":
+            return None
+        if order.channel != "jsapi":
+            return None
+        blocked = self._superseded_message(order)
+        if blocked:
+            return {"payable": False, "reason": "superseded", "message": blocked}
+        if jsapi_order_expired(order, self.now):
+            return {"payable": False, "reason": "expired", "message": EXPIRED_MESSAGE}
+        return {"payable": True, "reason": None, "message": None}
+
+    def _superseded_message(self, order: V3Order) -> str | None:
+        if order.kind == "evidence":
+            return self._evidence_superseded(order)
+        if order.kind == "source":
+            return self._source_superseded(order)
+        return None
+
+    def _evidence_superseded(self, order: V3Order) -> str | None:
+        if not order.listing_id:
+            return None
+        others = self.session.scalars(
+            select(V3Order).where(
+                V3Order.user_id == order.user_id,
+                V3Order.kind == "evidence",
+                V3Order.listing_id == order.listing_id,
+                V3Order.order_no != order.order_no,
+                V3Order.status.in_(_PAID_SERVICE),
+            )
+        )
+        created = _align(order.created_at, self.now)
+        for other in others:
+            if other.status in ("pending", "accepted"):
+                return EVIDENCE_SUPERSEDED
+            if _align(other.created_at, self.now) >= created:
+                return EVIDENCE_SUPERSEDED
+        return None
+
+    def _source_superseded(self, order: V3Order) -> str | None:
+        mine = _source_touch(order)
+        if not mine:
+            return None
+        others = self.session.scalars(
+            select(V3Order).where(
+                V3Order.user_id == order.user_id,
+                V3Order.kind == "source",
+                V3Order.order_no != order.order_no,
+                V3Order.status.in_(_PAID_SERVICE),
+            )
+        )
+        for other in others:
+            if mine & _source_touch(other):
+                return SOURCE_SUPERSEDED
+        return None
+
+    def repay(self, order_no: str) -> dict:
+        """继续支付同一笔来源/取证订单。不新开单，避免两笔扣款。"""
+        order = self.own(order_no)
+        order = lock_order(self.session, order.order_no) or order
+        if order.user_id != self.user.id:
+            raise not_found("订单")
+        if order.kind not in ("source", "evidence") or order.channel != "jsapi":
+            raise V3Error(409, "not_repayable", "这笔订单不能继续支付")
+        if order.status != "unpaid":
+            label = STATUS_TEXT.get(order.status, order.status)
+            raise V3Error(409, "bad_status", f"当前状态（{label}）不能继续支付")
+        blocked = self._superseded_message(order)
+        if blocked:
+            raise V3Error(409, "order_superseded", blocked)
+        if jsapi_order_expired(order, self.now):
+            return self._repay_body(
+                order, payable=False, reused=False, reason="expired", message=EXPIRED_MESSAGE
+            )
+        from nadou.acceptance import enabled
+
+        if enabled():
+            return self._repay_body(order, payable=True, reused=False, acceptance=True)
+        config = pay.pay_config()
+        openid = self.user.wechat_openid
+        if not openid:
+            raise V3Error(409, "no_openid", "缺少微信 openid，请重新登录")
+        if prepay_still_valid(order, self.now):
+            return self._repay_body(
+                order,
+                payable=True,
+                reused=True,
+                wechat_pay=pay.client_pay(config, order.prepay_id or "", self.now),
+            )
+        return self._reissue(order, config, openid)
+
+    def _repay_body(
+        self,
+        order: V3Order,
+        *,
+        payable: bool,
+        reused: bool,
+        reason: str | None = None,
+        message: str | None = None,
+        wechat_pay: dict | None = None,
+        acceptance: bool = False,
+    ) -> dict:
+        body = order_view(order)
+        if order.status == "unpaid" and order.kind in ("source", "evidence"):
+            body["continue_pay"] = {
+                "payable": payable,
+                "reason": reason,
+                "message": message,
+            }
+        out: dict = {"order": body, "payable": payable, "reused": reused}
+        if reason:
+            out["reason"] = reason
+        if message:
+            out["message"] = message
+        if wechat_pay is not None:
+            out["wechat_pay"] = wechat_pay
+        if acceptance:
+            out["acceptance_settle"] = True
+        return out
+
+    def _reissue(self, order: V3Order, config, openid: str) -> dict:
+        gateway = pay.build_gateway(config)
+        try:
+            txn = gateway.query(order.order_no)
+        except WeChatUpstreamError as exc:
+            raise pay.upstream(exc, "查询") from None
+        if isinstance(txn, dict) and txn.get("trade_state") == "SUCCESS":
+            confirm_jsapi(self.session, order, config, txn, self.now)
+            return self._repay_body(
+                order, payable=False, reused=False, reason="paid", message="这笔订单已支付"
+            )
+        state = txn.get("trade_state") if isinstance(txn, dict) else "NOT_FOUND"
+        if state in _CLOSED_TRADE_STATES:
+            _mark_pay_closed(order, self.now)
+            self.session.flush()
+            return self._repay_body(
+                order, payable=False, reused=False, reason="expired", message=EXPIRED_MESSAGE
+            )
+        if state == "USERPAYING":
+            raise V3Error(409, "user_paying", "正在支付中，请稍后再试")
+        description = pay_description(order)
+        try:
+            prepay_id = gateway.prepay(
+                description=description,
+                out_trade_no=order.order_no,
+                amount_fen=order.amount_fen,
+                openid=openid,
+                notify_url=pay.notify_url(config),
+            )
+        except WeChatUpstreamError as exc:
+            if _wechat_closed(exc):
+                _mark_pay_closed(order, self.now)
+                self.session.flush()
+                return self._repay_body(
+                    order, payable=False, reused=False, reason="expired", message=EXPIRED_MESSAGE
+                )
+            if _wechat_paid(exc):
+                return self._fulfil_reported_paid(order, config, gateway)
+            raise pay.upstream(exc, "下单") from None
+        order.prepay_id = prepay_id
+        _remember_prepay(order, description, self.now)
+        order.updated_at = self.now
+        self.session.flush()
+        return self._repay_body(
+            order,
+            payable=True,
+            reused=False,
+            wechat_pay=pay.client_pay(config, prepay_id, self.now),
+        )
+
+    def _fulfil_reported_paid(self, order: V3Order, config, gateway) -> dict:
+        try:
+            txn = gateway.query(order.order_no)
+        except WeChatUpstreamError as exc:
+            raise pay.upstream(exc, "查询") from None
+        if isinstance(txn, dict) and txn.get("trade_state") == "SUCCESS":
+            confirm_jsapi(self.session, order, config, txn, self.now)
+            return self._repay_body(
+                order, payable=False, reused=False, reason="paid", message="这笔订单已支付"
+            )
+        raise V3Error(409, "pay_pending", "微信支付显示已支付，请稍后刷新订单")
 
     # ------------------------------------------------------------ sync
 

@@ -1116,7 +1116,7 @@ HTTP 402
 
 ### GET `/api/v3/orders`
 
-订单列表。来源/取证不显示未支付和已关闭的单。
+订单列表。all / source / evidence / member / gem 列出待支付，已关闭的单不列。会员和灵石的待支付只展示，不能继续支付。
 
 - 鉴权：用户 Bearer
 - 原型页：U24 U25 U27 U32
@@ -1282,6 +1282,62 @@ HTTP 200
   "deliverable": null
  },
  "balance": 18
+}
+```
+
+### POST `/api/v3/orders/{order_no}/repay`
+
+继续支付同一笔来源或取证订单。不新开订单号，金额和商品与原单相同。`prepay_id` 仍在约 2 小时内则只重签；否则向微信用同一 `out_trade_no` 重新下单。下单未传 `time_expire`，超过 7 天或微信侧已关单时返回 200，`payable` 为 false，提示重新下单，不当成错误。同一线索已有另一笔已支付订单时返回 409。会员和灵石不能走这个接口。支付成功仍走原来的回调入账。
+
+- 鉴权：用户 Bearer
+- 原型页：订单详情
+- 输入：path：order_no
+- 错误码：401；404 not_found；409 not_repayable / bad_status / order_superseded / user_paying / no_openid；502 wechat_error
+
+`prepay_id` 仍有效：
+
+```
+HTTP 200
+{
+ "order": {
+  "order_no": "NS2611211200002284fbdd",
+  "kind": "source",
+  "status": "unpaid",
+  "status_text": "待支付",
+  "amount_fen": 19900,
+  "continue_pay": {"payable": true, "reason": null, "message": null}
+ },
+ "payable": true,
+ "reused": true,
+ "wechat_pay": {
+  "timeStamp": "1700000000",
+  "nonceStr": "example",
+  "package": "prepay_id=example",
+  "signType": "RSA",
+  "paySign": "example"
+ }
+}
+```
+
+超过支付时限：
+
+```
+HTTP 200
+{
+ "payable": false,
+ "reused": false,
+ "reason": "expired",
+ "message": "这笔订单已超过支付时限，请重新下单"
+}
+```
+
+已被另一笔已支付订单取代：
+
+```
+HTTP 409
+{
+ "code": "order_superseded",
+ "message": "该平台已有已支付的取证订单，这笔不能再付款，请查看已支付的订单"
 }
 ```
 

@@ -108,6 +108,28 @@ function match(path, data, options) {
     if (bad) return bad
     return Promise.resolve({ order: orderView(kind, data), replayed: false, support: supports.contact })
   }
+  if (method === 'POST' && /\/api\/v3\/orders\/[^/]+\/repay$/.test(path)) {
+    var parts = path.split('/')
+    var repayNo = parts[parts.length - 2]
+    var repayKind = repayNo.indexOf('NE') === 0 ? 'evidence' : 'source'
+    var again = orderView(repayKind, { contact_phone: PHONE })
+    again.order_no = repayNo
+    again.status = 'unpaid'
+    again.status_text = '待支付'
+    again.continue_pay = { payable: true, reason: null, message: null }
+    return Promise.resolve({
+      order: again,
+      payable: true,
+      reused: true,
+      wechat_pay: {
+        timeStamp: '1700000000',
+        nonceStr: 'example',
+        package: 'prepay_id=example',
+        signType: 'RSA',
+        paySign: 'example'
+      }
+    })
+  }
   if (method === 'GET' && path === '/api/v3/support') return Promise.resolve(supports.contact)
   if (method === 'GET' && path.indexOf('/api/v3/orders/') === 0) {
     var no = path.split('/').pop()

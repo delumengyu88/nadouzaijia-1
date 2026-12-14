@@ -1,5 +1,6 @@
 var api = require('../../api/v3')
 var guard = require('../../utils/guard')
+var pay = require('../../utils/pay')
 var media = require('../../utils/media')
 var filename = require('../../utils/filename')
 var nav = require('../../utils/nav')
@@ -30,7 +31,12 @@ Page({
     kindTone: '',
     stepTone: '',
     disclaimer: false,
-    showService: false
+    showService: false,
+    showContinue: false,
+    paying: false,
+    headIcon: 'check',
+    headTone: 'success',
+    headWait: false
   },
   onLoad: function (query) {
     this.setData(nav.layout())
@@ -62,9 +68,27 @@ Page({
     var kindLabel = ''
     var title = '订单详情'
     var infos = []
+    var payHint = order.continue_pay || null
+    var showContinue = false
+    var headIcon = 'check'
+    var headTone = 'success'
+    var headWait = false
     if (books) infos.push({ k: '节目', v: books })
     if (n.platforms.length) infos.push({ k: '平台', v: n.platforms.join('、') })
-    if (order.kind === 'evidence') {
+    if (s === 'unpaid') {
+      headIcon = 'clock'
+      headTone = 'warning'
+      headWait = true
+      headline = '待支付'
+    }
+    if ((order.kind === 'source' || order.kind === 'evidence') && s === 'unpaid') {
+      title = order.kind === 'evidence' ? '取证详情' : '来源详情'
+      kindLabel = order.kind === 'evidence' ? (order.tier_title || '委托取证') : '获取来源'
+      if (payHint && payHint.payable === false && payHint.message) note = payHint.message
+      else note = '还未支付。点下方继续支付完成付款。'
+      infos.push({ k: '应付', v: paid })
+      showContinue = !!(payHint && payHint.payable)
+    } else if (order.kind === 'evidence') {
       title = '取证详情'
       kindLabel = order.tier_title || '委托取证'
       if (s === 'refunding' || s === 'refunded') {
@@ -124,7 +148,8 @@ Page({
         if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
       } else {
         infos.push({ k: text.isMember(order) ? '档位' : '商品', v: String(text.title(order) || '').replace(/^购买 /, '') })
-        infos.push({ k: '实付', v: paid })
+        infos.push({ k: s === 'unpaid' ? '应付' : '实付', v: paid })
+        if (s === 'unpaid') note = '充值订单不支持继续支付，如需购买请重新下单'
       }
     }
     if (order.created_at) infos.push({ k: '下单时间', v: view.dateTime(order.created_at) })
@@ -163,7 +188,57 @@ Page({
       infos: infos,
       disclaimer: order.kind === 'source' && s === 'done',
       showService: order.kind === 'source' || order.kind === 'evidence',
+      showContinue: showContinue,
+      paying: false,
+      headIcon: headIcon,
+      headTone: headTone,
+      headWait: headWait,
       deliverable: file
+    })
+  },
+  continuePay: function () {
+    var self = this
+    if (!this.no || this.data.paying || !this.data.showContinue) return
+    this.setData({ paying: true })
+    ui.loading(true)
+    api.repay(this.no).then(function (body) {
+      ui.loading(false)
+      if (!body || body.payable === false || !body.wechat_pay) {
+        self.setData({ paying: false })
+        var order = (body && body.order) || {}
+        if (body && body.payable === false) {
+          order.continue_pay = order.continue_pay || {
+            payable: false,
+            reason: body.reason,
+            message: body.message
+          }
+        }
+        self.render(order)
+        return
+      }
+      return pay.checkout(body).then(function (result) {
+        self.setData({ paying: false })
+        var synced = result && result.order
+        if (synced) self.render(synced)
+        else self.load()
+      }, function (error) {
+        if (error && error.code === 'cancel') {
+          self.setData({ paying: false })
+          ui.fail(error)
+          return
+        }
+        return api.sync(self.no).then(function (synced) {
+          self.setData({ paying: false })
+          self.render((synced && synced.order) || {})
+        }, function () {
+          self.setData({ paying: false })
+          ui.fail(error)
+        })
+      })
+    }, function (error) {
+      ui.loading(false)
+      self.setData({ paying: false })
+      ui.fail(error)
     })
   },
   service: function () {

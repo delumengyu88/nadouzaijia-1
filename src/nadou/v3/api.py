@@ -858,6 +858,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         policy = Policy.load(session)
         if not Access(session, user.id, now, policy).listing_unlocked(row):
             raise V3Error(403, "not_unlocked", "请先解锁该节目")
+        # 只认已付款。待支付不能变成「查看订单」，否则线索页会挡住再次购买。
         open_orders = {
             o.kind: order_view(o)
             for o in session.scalars(
@@ -1177,7 +1178,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         """订单记录（3.9 合成一页）：all | unlock | source | evidence | member | gem。
-        recharge = member + gem（旧客户端）。未支付和已关闭的单不列。"""
+        recharge = member + gem（旧客户端）。待支付要列出来；已关闭的单不列。"""
         q = select(V3Order).where(V3Order.user_id == user.id)
         if kind == "member":
             q = q.where(V3Order.kind == "recharge", V3Order.package_id == "member")
@@ -1189,7 +1190,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         elif kind != "all":
             q = q.where(V3Order.kind == kind)
         if kind in ("all", "source", "evidence", "member", "gem"):
-            q = q.where(V3Order.status != "unpaid", V3Order.status != "closed")
+            q = q.where(V3Order.status != "closed")
         rows = session.scalars(q.order_by(V3Order.created_at.desc()).limit(limit).offset(offset))
         return JSONResponse({"items": [order_view(o) for o in rows]}, headers=NO_STORE)
 
@@ -1199,7 +1200,8 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
-        order = Orders(session, user, clock()).own(order_no)
+        orders = Orders(session, user, clock())
+        order = orders.own(order_no)
         pdf = None
         if order.status == "done" and order.deliver_pdf_key:
             # 4.0.7：给小程序的是本站接口路径，小程序先 downloadFile（带登录）再 openDocument。
@@ -1207,7 +1209,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             # 直接把远程地址交给 openDocument，打不开；
             # 签名地址 300 秒也会过期。
             pdf = f"/api/v3/orders/{order.order_no}/pdf"
-        return JSONResponse(order_view(order, pdf_url=pdf), headers=NO_STORE)
+        return JSONResponse(orders.present(order, pdf_url=pdf), headers=NO_STORE)
 
     @app.get("/api/v3/orders/{order_no}/pdf")
     def order_pdf(
@@ -1241,6 +1243,17 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         result = Orders(session, user, clock()).sync(order_no)
+        session.commit()
+        return JSONResponse(result, headers=NO_STORE)
+
+    @app.post("/api/v3/orders/{order_no}/repay")
+    def order_repay(
+        order_no: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """继续支付同一笔来源或取证订单。prepay_id 还在有效期内就重签，否则按原单重下单。"""
+        result = Orders(session, user, clock()).repay(order_no)
         session.commit()
         return JSONResponse(result, headers=NO_STORE)
 
