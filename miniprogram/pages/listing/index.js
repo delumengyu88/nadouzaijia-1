@@ -7,20 +7,15 @@ var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var contact = require('../../utils/contact')
 
-// 3.9：获取来源第 1 条 ¥199，第 2 条起每条 ¥99.5；委托取证四档；都只能微信支付。
+// 获取来源第 1 条 ¥199，第 2 条起每条半价；委托取证两档。价格以 /api/v3/pricing 为准，这里只是接口没回来时的兜底。
 var DEFAULT_TIERS = [
-  { id: 'w1', title: '一周内交付', hours: 168, amount_fen: 49900, default: false },
-  { id: 'h48', title: '48 小时内交付', hours: 48, amount_fen: 99900, default: true },
-  { id: 'h24', title: '24 小时内交付', hours: 24, amount_fen: 149900, default: false },
-  { id: 'h12', title: '12 小时内交付', hours: 12, amount_fen: 199900, default: false }
+  { id: 'w1', title: '一周内交付', hours: 168, amount_fen: 49900 },
+  { id: 'h48', title: '48 小时内交付', hours: 48, amount_fen: 99900 }
 ]
 
-function tierRows(list, pick) {
-  var on = pick
-  if (!on) list.forEach(function (t) { if (t.default) on = t.id })
-  if (!on && list[0]) on = list[0].id
-  return list.map(function (t) {
-    return { id: t.id, name: t.title, price: view.yuanLabel(t.amount_fen), fen: t.amount_fen, on: t.id === on }
+function tierRows(list) {
+  return (list || []).map(function (t) {
+    return { id: t.id, name: t.title, price: view.yuanLabel(t.amount_fen), fen: t.amount_fen }
   })
 }
 
@@ -32,8 +27,7 @@ Page({
     error: '',
     program: '',
     platform: '',
-    firstSeen: '',
-    lastSeen: '',
+    listedOn: '',
     fuzzy: false,
     shot: '',
     shotState: 'empty',
@@ -41,6 +35,7 @@ Page({
     sourceLabel: '¥199 获取',
     evidenceLabel: '¥499 起',
     unitPrice: '¥199',
+    sourcePayLabel: '获取来源 ¥199',
     bulkPrice: '¥99.5',
     bulkMin: 2,
     failFee: '¥200',
@@ -59,6 +54,7 @@ Page({
     noteErr: '',
     phoneState: 'default',
     phoneTouched: false,
+    paying: '',
     intent: 'evidence',
     sourceRule: '同一平台 2 个起，第 2 条起每条',
     sourceOrder: false,
@@ -77,9 +73,7 @@ Page({
       api.markSearchSeen(this.searchId).then(function () {}, function () {})
     }
     this.tierList = DEFAULT_TIERS
-    var seeded = tierRows(this.tierList)
-    var picked = seeded.filter(function (row) { return row.on })[0] || {}
-    this.setData({ tiers: seeded, evidencePrice: picked.price || '¥999', intent: 'evidence' })
+    this.setData({ tiers: tierRows(this.tierList), intent: 'evidence' })
     if (query.match === 'fuzzy') this.setData({ fuzzy: true })
     if (!guard.loggedIn()) {
       this.setData({ ready: false, error: '登录后查看完整线索' })
@@ -94,11 +88,8 @@ Page({
       if (body.source_bulk_fen) patch.bulkPrice = view.yuanLabel(body.source_bulk_fen)
       if (body.source_bulk_min) patch.bulkMin = body.source_bulk_min
       if (body.evidence_fail_fee_fen !== undefined) patch.failFee = view.yuanLabel(body.evidence_fail_fee_fen)
-      var pickedId = (self.data.tiers.filter(function (row) { return row.on })[0] || {}).id
-      var tiers = tierRows(self.tierList, pickedId)
-      var on = tiers.filter(function (row) { return row.on })[0] || {}
-      patch.tiers = tiers
-      patch.evidencePrice = on.price || self.data.evidencePrice
+      patch.tiers = tierRows(self.tierList)
+      if (!self.data.totalText && patch.unitPrice) patch.sourcePayLabel = '获取来源 ' + patch.unitPrice
       patch.sourceRule = '同一平台 2 个起，第 2 条起每条 ' + (patch.bulkPrice || self.data.bulkPrice)
       self.setData(patch)
       self.labels()
@@ -155,8 +146,7 @@ Page({
         platform: row.platform_name || '',
         kind: row.platform_type || row.group || '',
         online: !row.delisted,
-        firstSeen: (row.first_seen_on || '').slice(0, 10),
-        lastSeen: (row.last_seen_on || '').slice(0, 10),
+        listedOn: view.listedDay(row.last_seen_on || row.first_seen_on),
         shot: '',
         shotState: row.image_url ? 'loading' : 'empty',
         shotHint: row.image_url ? '截图原图 · 点开可放大' : (pending ? '截图补充中' : '截图原图 · 点开可放大')
@@ -210,7 +200,12 @@ Page({
       self.pendingIds = lines.map(function (it) { return it.listing_id })
       self.expected = quote.total
       self.quoteRequest = api.requestId()
-      self.setData({ totalText: view.yuanLabel(quote.total), lineCount: lines.length })
+      var priced = quote.total > 0 ? view.yuanLabel(quote.total) : (self.data.unitPrice || '¥199')
+      self.setData({
+        totalText: view.yuanLabel(quote.total),
+        lineCount: lines.length,
+        sourcePayLabel: '获取来源 ' + priced
+      })
       return quote
     })
   },
@@ -221,29 +216,6 @@ Page({
       return self.quote()
     }).then(function () {}, function () {})
   },
-  onSource: function () {
-    var order = this.row && this.row.source_order
-    if (order) {
-      wx.navigateTo({ url: '/pages/order/index?no=' + order.order_no })
-      return
-    }
-    var self = this
-    ui.loading(true)
-    this.findSiblings().then(function (siblings) {
-      self.setData({ siblings: siblings })
-      return self.quote()
-    }).then(function (quote) {
-      ui.loading(false)
-      if (contact.quoteBoughtAll(quote)) {
-        ui.tell('这个平台已有来源订单')
-        return
-      }
-      self.setData({ intent: 'source', needContact: true, phoneErr: '', wechatErr: '', noteErr: '' })
-    }, function (error) {
-      ui.loading(false)
-      ui.fail(error)
-    })
-  },
   pickSibling: function (e) {
     var id = e.currentTarget.dataset.id
     var self = this
@@ -253,52 +225,27 @@ Page({
     this.setData({ siblings: list })
     this.quote().then(function () {}, function (error) { ui.fail(error); self.setData({ siblings: self.data.siblings }) })
   },
-  onEvidence: function () {
-    var order = this.row && this.row.evidence_order
-    if (order) {
-      wx.navigateTo({ url: '/pages/order/index?no=' + order.order_no })
-      return
-    }
-    this.quoteRequest = api.requestId()
-    var tiers = tierRows(this.tierList)
-    var on = tiers.filter(function (t) { return t.on })[0] || {}
-    this.setData({
-      intent: 'evidence',
-      tiers: tiers,
-      evidencePrice: on.price || '¥999',
-      needContact: true,
-      phoneErr: '',
-      wechatErr: '',
-      noteErr: ''
-    })
-  },
   paySource: function () {
     var order = this.row && this.row.source_order
     if (order) {
       wx.navigateTo({ url: '/pages/order/index?no=' + order.order_no })
       return
     }
-    this.setData({ intent: 'source' })
-    this.confirm('source')
+    this.confirm('source', 'source')
   },
   payEvidence: function () {
+    var order = this.row && this.row.evidence_order
+    if (order) wx.navigateTo({ url: '/pages/order/index?no=' + order.order_no })
+  },
+  payTier: function (e) {
     var order = this.row && this.row.evidence_order
     if (order) {
       wx.navigateTo({ url: '/pages/order/index?no=' + order.order_no })
       return
     }
-    this.setData({ intent: 'evidence' })
-    this.confirm('evidence')
-  },
-  payCurrent: function () {
-    if (this.data.intent === 'source') this.paySource()
-    else this.payEvidence()
-  },
-  pickTier: function (e) {
-    var tiers = tierRows(this.tierList, e.currentTarget.dataset.id)
-    var on = tiers.filter(function (t) { return t.on })[0] || {}
-    this.quoteRequest = api.requestId()
-    this.setData({ tiers: tiers, evidencePrice: on.price || '' })
+    var id = e.currentTarget.dataset.id
+    if (!id) return
+    this.confirm('evidence', id)
   },
   closeSheet: function () { this.setData({ sheet: '' }) },
   noop: function () {},
@@ -312,10 +259,14 @@ Page({
   openDoc: function (e) {
     wx.navigateTo({ url: '/pages/legal-doc/index?id=' + e.currentTarget.dataset.id })
   },
-  confirm: function (kindArg) {
+  stopPaying: function () {
+    this._paying = false
+    this.setData({ busy: false, paying: '' })
+  },
+  confirm: function (kindArg, payKey) {
     var self = this
     if (!guard.ensure()) return
-    if (self.data.busy) return
+    if (self._paying || self.data.busy) return
     var kind = typeof kindArg === 'string' ? kindArg : (self.data.intent || 'evidence')
     var phone = self.data.phone || ''
     var masked = self.data.phoneState === 'maskedPrefill' && phone.indexOf('*') !== -1
@@ -340,11 +291,11 @@ Page({
       fields = contact.payload(checked)
     }
     var rid = self.quoteRequest || api.requestId()
-    self.setData({ busy: true })
+    self._paying = true
+    self.setData({ busy: true, paying: payKey || kind, intent: kind })
     var job
     if (kind === 'evidence') {
-      var tier = self.data.tiers.filter(function (t) { return t.on })[0] || {}
-      job = api.evidenceOrder(self.id, tier.id, rid, '', pay.clientOs(), fields)
+      job = api.evidenceOrder(self.id, payKey, rid, '', pay.clientOs(), fields)
     } else {
       job = api.sourceOrder(self.pendingIds || [self.id], rid, self.expected, '', fields)
     }
@@ -353,7 +304,7 @@ Page({
       contact.keepSupport(created && created.support)
       return pay.checkout(created)
     }).then(function (result) {
-      self.setData({ busy: false, sheet: '' })
+      self.stopPaying()
       if (contact.orderBoughtAll(result)) {
         ui.tell('这个平台已有来源订单')
         return
@@ -361,7 +312,7 @@ Page({
       var order = (result && result.order) || {}
       wx.navigateTo({ url: '/pages/done/index?no=' + (order.order_no || '') + '&kind=' + (kind === 'evidence' ? 'evidence' : 'source') })
     }, function (error) {
-      self.setData({ busy: false })
+      self.stopPaying()
       var inline = contact.fieldErrors(error && error.code)
       if (inline) {
         self.setData(inline)

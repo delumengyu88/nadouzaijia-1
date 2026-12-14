@@ -8,8 +8,10 @@ Channel per order type comes from pricing config (``recharge_channel``,
   灵石 is bought by quantity (1 灵石 = ``gem_fen``); members by tier. Channel per OS.
 * source: WeChat Pay (jsapi) only, unpaid → pending → accepted → done. ¥199 per record,
   ¥99 each when one platform has 2+ records in the order. No refund.
-* evidence: WeChat Pay (jsapi) only, four turnaround tiers. unpaid → pending → accepted →
-  done, or failed → refunding → refunded (amount minus ``evidence_fail_fee_fen``).
+* evidence: WeChat Pay (jsapi) only, two turnaround tiers (48 hours / one week).
+  unpaid → pending → accepted → done, or failed → refunding → refunded
+  (amount minus ``evidence_fail_fee_fen``). The hours on ``price_snapshot.tier``
+  are the SLA, including retired 24-hour orders.
 """
 
 import logging
@@ -30,7 +32,7 @@ from nadou.v3.beans import BeanBook
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
 from nadou.v3.models import AccessPass, Listing, V3Order
-from nadou.v3.policy import Policy, evidence_tier
+from nadou.v3.policy import Policy, evidence_refund_ladder, evidence_tier
 from nadou.v3.search import (
     Access,
     listing_for_user,
@@ -844,7 +846,13 @@ def refund_amount(order: V3Order, *, full: bool = False) -> int:
 
 
 def quote_evidence_diff(session: Session, order: V3Order, now: datetime) -> int:
-    """Refund the gap when delivery took longer than the bought tier. Week tier never refunds."""
+    """Refund the gap when delivery took longer than the bought tier. Week tier never refunds.
+
+    The deadline is the hours stored on this order, not the tiers currently for sale.
+    A retired 24-hour order delivered inside those 24 hours is on time. The price
+    ladder for a late delivery is the tiers still for sale, this order's snapshot,
+    and the retired 12-hour / 24-hour offers at their original prices.
+    """
     if order.kind != "evidence" or order.paid_at is None or order.refund_no:
         return 0
     bought = (order.price_snapshot or {}).get("tier") or {}
@@ -857,7 +865,11 @@ def quote_evidence_diff(session: Session, order: V3Order, now: datetime) -> int:
     elif paid_at.tzinfo is not None and now.tzinfo is None:
         paid_at = paid_at.replace(tzinfo=None)
     elapsed = (now - paid_at).total_seconds() / 3600
-    tiers = sorted(Policy.load(session).c["evidence_tiers"], key=lambda item: int(item["hours"]))
+    if bought_hours and elapsed <= bought_hours:
+        return 0
+    tiers = evidence_refund_ladder(Policy.load(session).c["evidence_tiers"], bought)
+    if not tiers:
+        return 0
     actual = tiers[-1]
     for tier in tiers:
         if elapsed <= int(tier["hours"]):

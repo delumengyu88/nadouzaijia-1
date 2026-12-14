@@ -98,7 +98,7 @@ function markFresh(model, body) {
           listing_id: row.listing_id,
           state: 'new',
           platform: row.platform_name || row.name,
-          date: row.first || '新增',
+          date: row.listed || row.first || '新增',
           shot: row.shot || '',
           program_name: program.program_name
         })
