@@ -4,7 +4,7 @@
   <view class="hf-stack">
     <view class="filt">
       <view class="hf-chips">
-        <xl-chip label="全部" state="{{filter === 'all' ? 'selected' : 'default'}}" data-filter="all" bind:tap="setFilter" />
+        <xl-chip label="{{'全部' + (allCount !== '' ? ' ' + allCount : '')}}" state="{{filter === 'all' ? 'selected' : 'default'}}" data-filter="all" bind:tap="setFilter" />
         <xl-chip label="{{'已解锁' + (unlockedCount !== '' ? ' ' + unlockedCount : '')}}" state="{{filter === 'unlocked' ? 'selected' : 'default'}}" data-filter="unlocked" bind:tap="setFilter" />
       </view>
       <xl-button wx:if="{{filter === 'unlocked' && groups.length}}" size="small" type="outline" label="全部下载" showIcon="{{true}}" icon="download" bind:tap="downloadAll" />

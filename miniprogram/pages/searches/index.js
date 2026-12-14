@@ -42,6 +42,13 @@ function writeFilterPref(filter) {
   try { wx.setStorageSync(FILTER_PREF, filter) } catch (err) {}
 }
 
+function countText(total, fallback) {
+  var n = Number(total)
+  if (!isFinite(n)) n = Number(fallback)
+  if (!isFinite(n) || n < 0) return ''
+  return String(Math.floor(n))
+}
+
 function copyShots(prevGroup, group) {
   var shots = {}
   ;((prevGroup && prevGroup.rows) || []).forEach(function (row) {
@@ -144,11 +151,13 @@ function rowView(row) {
   var isNew = !!row.is_new
   var date = String(row.first_seen_on || row.last_seen_on || '').slice(0, 10)
   // 已解锁的新增行都标「新增」，不限 APP。IPTV、有线等付费平台补解锁后同样要能看见。
+  // 截图地址跟普通行一样走 listingShotUrl：已解锁用清晰图，未解锁只用模糊图，清晰原图不会进未付费行。
+  var remote = view.listingShotUrl(row)
   if (isNew && unlocked) {
-    return { listing_id: row.listing_id, state: 'new', platform: row.platform_name || row.platform_label || '', date: date || '新增', image: '' }
+    return { listing_id: row.listing_id, state: 'new', platform: row.platform_name || row.platform_label || '', date: date || '新增', image: '', remote: remote, shot: '' }
   }
   if (isNew && !unlocked) {
-    return { listing_id: row.listing_id, state: 'paywall', platform: row.platform_label || row.platform_type || '', date: '', image: '' }
+    return { listing_id: row.listing_id, state: 'paywall', platform: row.platform_label || row.platform_type || '', date: '', image: '', remote: remote, shot: '' }
   }
   return {
     listing_id: row.listing_id,
@@ -161,7 +170,7 @@ function rowView(row) {
 }
 
 Page({
-  data: { filter: 'all', days: [], groups: [], loaded: false, unlockedCount: '' },
+  data: { filter: 'all', days: [], groups: [], loaded: false, allCount: '', unlockedCount: '' },
   onLoad: function (query) {
     // 带 unlocked=1 进来是这一次的指定。否则页面重建时用上次手动选的筛选，不用新增红点改选。
     if (query && query.unlocked === '1') {
@@ -246,10 +255,15 @@ Page({
   loadAll: function (ticket) {
     var self = this
     if (!ticket) ticket = self.beginLoad()
-    return Promise.all([api.searches(50, 0, 0), api.listSearchJobs(0, 20).catch(function () { return { items: [] } })]).then(function (pair) {
+    return Promise.all([
+      api.searches(50, 0, 0),
+      api.listSearchJobs(0, 20).catch(function () { return { items: [] } }),
+      api.unlockedPrograms(1, 0, 0).catch(function () { return null })
+    ]).then(function (pair) {
       if (ticket.seq !== self._loadSeq) return
       var body = pair[0] || {}
       var jobs = (pair[1] && pair[1].items) || []
+      var unlocked = pair[2]
       var days = []
       function bucketFor(label) {
         var bucket = days[days.length - 1]
@@ -328,7 +342,12 @@ Page({
       var hasRows = prevDays.some(function (bucket) { return bucket && bucket.rows && bucket.rows.length })
       // 返回刷新时新增标记已清，按新状态重排会让刚看过的行跳走。下拉刷新仍按新状态排。
       if (hasRows && !ticket.reorder) days = mergeDays(prevDays, days)
-      var patch = { loaded: true, days: days }
+      var patch = {
+        loaded: true,
+        days: days,
+        allCount: countText(body.total, (body.items || []).length)
+      }
+      if (unlocked) patch.unlockedCount = countText(unlocked.total, (unlocked.items || []).length)
       if (ticket.filter) patch.filter = ticket.filter
       self.setData(patch)
     }, function (error) {
@@ -340,8 +359,13 @@ Page({
   loadUnlocked: function (ticket) {
     var self = this
     if (!ticket) ticket = self.beginLoad()
-    return api.unlockedPrograms(20, 0, 1).then(function (body) {
+    return Promise.all([
+      api.unlockedPrograms(20, 0, 1),
+      api.searches(1, 0, 0).catch(function () { return null })
+    ]).then(function (pair) {
       if (ticket.seq !== self._loadSeq) return
+      var body = pair[0] || {}
+      var history = pair[1]
       var groups = (body.items || []).map(function (item, index) {
         var rows = (item.listings || []).map(rowView).filter(function (row) { return row.listing_id })
         var unseen = Number(item.new_unseen) || 0
@@ -373,8 +397,9 @@ Page({
       var patch = {
         loaded: true,
         groups: groups,
-        unlockedCount: String((body && body.total) || groups.length || '')
+        unlockedCount: countText(body && body.total, groups.length)
       }
+      if (history) patch.allCount = countText(history.total, (history.items || []).length)
       if (ticket.filter) patch.filter = ticket.filter
       self.setData(patch)
       self.fillThumbs(groups)

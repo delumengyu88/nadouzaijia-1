@@ -918,6 +918,21 @@ if (searchesJs.indexOf('nadou.searchesFilterPref') === -1) fail('clue filter cho
 if (searchesJs.indexOf("wx.removeStorageSync('nadou.searchesFilter')") === -1) {
   fail('one-shot searchesFilter flag must still be consumed')
 }
+var rowViewSrc = searchesJs.slice(searchesJs.indexOf('function rowView'), searchesJs.indexOf('\nPage({'))
+function clueBranch(src, marker, next) {
+  var at = src.indexOf(marker)
+  var end = src.indexOf(next, at + marker.length)
+  if (at < 0 || end < 0) return ''
+  return src.slice(at, end)
+}
+var newBranch = clueBranch(rowViewSrc, "state: 'new'", "state: 'paywall'")
+var payBranch = clueBranch(rowViewSrc, "state: 'paywall'", "state: 'default'")
+if (newBranch.indexOf('remote:') === -1) fail('new clue rows must set remote')
+if (payBranch.indexOf('remote:') === -1) fail('paywall clue rows must set remote')
+if (rowViewSrc.indexOf('listingShotUrl') === -1) fail('clue thumbs must use listingShotUrl so locked rows stay blurred')
+if (searchesWxml.indexOf('plat-lock') === -1 || searchesWxml.indexOf("row.state === 'paywall'") === -1) {
+  fail('paywall rows must stay on the lock template')
+}
 var showAt = resultJs.indexOf('  show: function (body, historical, open) {')
 var showEnd = resultJs.indexOf('  onPageScroll: function', showAt)
 if (showAt < 0 || showEnd < 0 || resultJs.slice(showAt, showEnd).indexOf('this.markSeen') !== -1) {
@@ -1252,6 +1267,73 @@ function checkSearchesStability() {
     queried.onLoad({ unlocked: '1' })
     assert(queried.data.filter === 'unlocked' && queried._filterChosen, 'unlocked=1 still wins for this open')
     assert(wx.getStorageSync('nadou.searchesFilterPref') === 'all', 'query open does not overwrite the saved choice')
+    var beforeShots = downloads
+    searchesBody = { total: 8, items: [searchRow('a', 0, 0, '甲'), searchRow('b', 0, 0, '乙')] }
+    unlockedBody = {
+      total: 3,
+      items: [{
+        search_id: 's',
+        program_name: '新增图',
+        unlocked_at: '2026-12-01T01:02:03',
+        new_unseen: 2,
+        listings: [
+          {
+            listing_id: 'clear',
+            unlocked: true,
+            is_new: true,
+            platform_name: '腾讯视频',
+            platform_type: 'APP',
+            image_url: '/api/v3/listings/clear/image?variant=shot'
+          },
+          {
+            listing_id: 'lock',
+            unlocked: false,
+            is_new: true,
+            platform_label: '██电信',
+            platform_type: 'IPTV',
+            thumb_url: '/api/v3/listings/lock/image?variant=blur',
+            image_url: '/api/v3/listings/lock/image?variant=shot'
+          },
+          {
+            listing_id: 'leak',
+            unlocked: false,
+            is_new: true,
+            platform_label: '████',
+            platform_type: 'OTT',
+            thumb_url: '/api/v3/listings/leak/image?variant=shot',
+            image_url: '/api/v3/listings/leak/image?variant=shot'
+          }
+        ]
+      }]
+    }
+    var cold = boot()
+    wx.setStorageSync('nadou.searchesFilterPref', 'all')
+    cold.onLoad({})
+    return show(cold).then(function () {
+      assert(cold.data.filter === 'all', 'cold start can stay on 全部')
+      assert(cold.data.allCount === '8', '全部 count comes from the search total, got ' + cold.data.allCount)
+      assert(cold.data.unlockedCount === '3', '已解锁 count is filled while 全部 is selected, got ' + cold.data.unlockedCount)
+      var opened = boot()
+      opened.onLoad({ unlocked: '1' })
+      return show(opened).then(function () {
+        assert(opened.data.allCount === '8', '全部 count stays correct while 已解锁 is selected, got ' + opened.data.allCount)
+        assert(opened.data.unlockedCount === '3', '已解锁 count comes from the unlocked total, got ' + opened.data.unlockedCount)
+        var rows = (opened.data.groups[0] && opened.data.groups[0].rows) || []
+        function row(id) {
+          var found = null
+          rows.forEach(function (item) { if (item.listing_id === id) found = item })
+          if (!found) throw new Error('missing listing ' + id)
+          return found
+        }
+        var clear = row('clear')
+        var lock = row('lock')
+        var leak = row('leak')
+        assert(clear.state === 'new' && clear.remote === '/api/v3/listings/clear/image?variant=shot', 'unlocked new row must carry the clear remote')
+        assert(lock.state === 'paywall' && lock.remote === '/api/v3/listings/lock/image?variant=blur', 'paywall new row must carry the blur remote')
+        assert(lock.remote.indexOf('variant=shot') === -1 && leak.state === 'paywall' && !leak.remote, 'a locked new row must not receive a clear shot url')
+        assert(downloads === beforeShots + 2, 'fillThumbs downloads the clear and blur shots only, got ' + (downloads - beforeShots))
+      })
+    })
   }).then(function () {
     restore()
   }, function (err) {
