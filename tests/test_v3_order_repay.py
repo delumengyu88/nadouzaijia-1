@@ -448,3 +448,57 @@ def test_callback_flags_duplicate_payment_without_refund(env, gateway, pay_keys,
         select(AuditLog).where(AuditLog.action == "duplicate_paid", AuditLog.object_id == dup_no)
     ).all()
     assert len(again) == 1
+
+
+def test_source_delivery_stays_visible_after_refund():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from nadou.v3.orders import order_view, source_delivery_kept
+
+    now = datetime(2026, 11, 21, 12, tzinfo=ZoneInfo("Asia/Shanghai"))
+    order = V3Order(
+        order_no="NS-KEEP",
+        user_id="user-keep",
+        kind="source",
+        status="refunded",
+        channel="jsapi",
+        amount_fen=19900,
+        items=[{"listing_id": "listing-keep", "program_name": "示例节目"}],
+        created_at=now,
+        updated_at=now,
+        completed_at=now,
+        refunded_at=now,
+        deliver_link="https://example.invalid/s/keep",
+        deliver_code="ab12",
+        deliver_pdf_name="来源.pdf",
+        deliver_pdf_size=16,
+        deliver_pdf_key="deliver/NS-KEEP/a.pdf",
+    )
+    assert source_delivery_kept(order) is True
+    body = order_view(order, pdf_url="/api/v3/orders/NS-KEEP/pdf")
+    assert body["deliverable"]["link"] == "https://example.invalid/s/keep"
+    assert body["deliverable"]["code"] == "ab12"
+    assert body["deliverable"]["pdf_url"] == "/api/v3/orders/NS-KEEP/pdf"
+    order.status = "refunding"
+    order.refunded_at = None
+    assert source_delivery_kept(order) is True
+    assert order_view(order)["deliverable"]["pdf_name"] == "来源.pdf"
+    order.completed_at = None
+    assert source_delivery_kept(order) is False
+    assert order_view(order)["deliverable"] is None
+    evidence = V3Order(
+        order_no="NE-KEEP",
+        user_id="user-keep",
+        kind="evidence",
+        status="refunded",
+        channel="jsapi",
+        amount_fen=99900,
+        created_at=now,
+        updated_at=now,
+        completed_at=now,
+        deliver_link="https://example.invalid/s/evidence",
+        deliver_pdf_key="deliver/NE-KEEP/a.pdf",
+    )
+    assert source_delivery_kept(evidence) is False
+    assert order_view(evidence)["deliverable"] is None

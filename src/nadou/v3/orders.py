@@ -240,6 +240,11 @@ def _other_paid(session: Session, order: V3Order) -> bool:
     return any(wanted & _listing_ids(other) for other in rows)
 
 
+def source_delivery_kept(order: V3Order) -> bool:
+    """A source order that was delivered keeps the pan link and PDF after refund."""
+    return order.kind == "source" and order.completed_at is not None
+
+
 def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = None) -> dict:
     body = {
         "order_no": order.order_no,
@@ -285,7 +290,7 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
                 "pdf_size": order.deliver_pdf_size,
                 "pdf_url": pdf_url,
             }
-            if order.status == "done" or staff
+            if order.status == "done" or staff or source_delivery_kept(order)
             else None
         )
     if order.kind == "evidence":

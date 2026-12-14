@@ -125,10 +125,25 @@ Page({
     } else if (order.kind === 'source') {
       title = '来源详情'
       kindLabel = '获取来源'
-      headline = s === 'done' ? '已完成' : s === 'accepted' ? '处理中' : '待接单'
-      steps = stepList(['已付款', '处理中', '已完成'], s === 'done' ? 2 : s === 'accepted' ? 1 : 0)
-      if (s !== 'done') note = '查到后会通知你，交付物会放在这里'
-      infos.push({ k: '实付', v: paid })
+      if (s === 'refunding' || s === 'refunded') {
+        var refunded = s === 'refunded'
+        var delivered = !!order.completed_at
+        stepTone = 'refund'
+        headline = refunded ? '已退款' : '退款中'
+        steps = delivered
+          ? stepList(['已付款', '已完成', refunded ? '已退款' : '退款中'], 2)
+          : stepList(['已付款', refunded ? '已退款' : '退款中'], 1)
+        note = delivered
+          ? (refunded ? '来源已交付，款项已原路退回。交付物仍可查看。' : '来源已交付，款项正在原路退回。交付物仍可查看。')
+          : (refunded ? '款项已原路退回。' : '款项正在原路退回。')
+        infos.push({ k: '实付', v: paid })
+        if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
+      } else {
+        headline = s === 'done' ? '已完成' : s === 'accepted' ? '处理中' : '待接单'
+        steps = stepList(['已付款', '处理中', '已完成'], s === 'done' ? 2 : s === 'accepted' ? 1 : 0)
+        if (s !== 'done') note = '查到后会通知你，交付物会放在这里'
+        infos.push({ k: '实付', v: paid })
+      }
     } else if (order.kind === 'unlock') {
       title = '解锁详情'
       kindLabel = '解锁'
@@ -192,7 +207,7 @@ Page({
       steps: steps,
       note: note,
       infos: infos,
-      disclaimer: order.kind === 'source' && s === 'done',
+      disclaimer: order.kind === 'source' && (s === 'done' || !!order.completed_at),
       showService: order.kind === 'source' || order.kind === 'evidence',
       showContinue: showContinue,
       paying: false,
