@@ -917,6 +917,21 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             .order_by(AuditLog.created_at, AuditLog.id)
             .limit(100)
         )
+
+        def timeline_item(row: AuditLog) -> dict:
+            item = {
+                "action": row.action,
+                "actor": row.actor_username,
+                "created_at": iso(row.created_at),
+            }
+            before = row.before_json if isinstance(row.before_json, dict) else {}
+            # 退款当时已交付：状态是 done，或完成时间已经记下。处理记录据此换文案。
+            if row.action == "source_refund" and (
+                before.get("status") == "done" or before.get("completed_at")
+            ):
+                item["delivered"] = True
+            return item
+
         return {
             **masked_order(order_view(order, staff=True, pdf_url=pdf)),
             "user": {
@@ -926,14 +941,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             }
             if user
             else None,
-            "timeline": [
-                {
-                    "action": row.action,
-                    "actor": row.actor_username,
-                    "created_at": iso(row.created_at),
-                }
-                for row in logs
-            ],
+            "timeline": [timeline_item(row) for row in logs],
         }
 
     def transition(session, account, request, order_no, action, fn):

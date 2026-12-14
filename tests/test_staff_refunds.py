@@ -301,6 +301,9 @@ def test_source_refund_before_delivery(env, gateway, pay_keys):  # noqa: F811
     notice = find(env.session, "refund", source_refund_no(number))
     assert "¥298.50" in notice.body
     assert "获取来源退款" in notice.body and "操作人 v3-support" in notice.body
+    open_detail = env.client.get(f"/api/v1/admin/v3/orders/{number}", headers=env.support).json()
+    open_refunds = [x for x in open_detail["timeline"] if x["action"] == "source_refund"]
+    assert open_refunds and "delivered" not in open_refunds[0]
     refunded = {
         "mchid": MCH_ID,
         "out_trade_no": number,
@@ -353,6 +356,9 @@ def test_delivered_source_refunds_in_full_and_keeps_the_files(env, gateway, pay_
     assert first.json()["status"] == "refunding"
     assert first.json()["deliverable"]["link"] == "https://pan.example.test/s/test"
     assert first.json()["deliverable"]["code"] == "ab12"
+    detail = env.client.get(f"/api/v1/admin/v3/orders/{number}", headers=env.admin).json()
+    delivered_rows = [x for x in detail["timeline"] if x["action"] == "source_refund"]
+    assert delivered_rows and delivered_rows[0]["delivered"] is True
     assert gateway.refunds[-1]["refund_fen"] == 19900
     assert gateway.refunds[-1]["out_refund_no"] == source_refund_no(number)
     calls = len(gateway.refunds)

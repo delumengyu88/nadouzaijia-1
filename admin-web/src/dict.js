@@ -37,7 +37,8 @@ export const LEDGER = {
 };
 export const ACTION = {
   accept: '接单', deliverable: '保存网盘链接', upload_pdf: '上传 PDF', complete: '完成交付',
-  not_retrieved: '取证失败并退款', full_refund: '取证失败全额退款', source_refund: '获取来源退款',
+  not_retrieved: '取证失败并退款', full_refund: '取证失败全额退款',
+  source_refund: '获取来源退款', source_refund_delivered: '获取来源已交付后退款',
   recharge_refund: '退充值灵石', member_refund: '退会员',
   refund_sync: '查询退款结果', note: '修改内部备注',
   reveal_contact: '查看完整手机号', close: '关闭订单（已先在微信侧关单）', close_found_paid: '关单前发现已支付，按支付成功入账',
