@@ -7,7 +7,9 @@ Channel per order type comes from pricing config (``recharge_channel``,
 * recharge: unpaid → paid (灵石 credited or a member tier granted once) | closed.
   灵石 is bought by quantity (1 灵石 = ``gem_fen``); members by tier. Channel per OS.
 * source: WeChat Pay (jsapi) only, unpaid → pending → accepted → done. ¥199 per record,
-  ¥99 each when one platform has 2+ records in the order. No refund.
+  ¥99 each when one platform has 2+ records in the order. Staff may refund the full
+  amount paid while it is pending, accepted, or already delivered (``done``).
+  A delivered refund does not take the files back.
 * evidence: WeChat Pay (jsapi) only, two turnaround tiers (48 hours / one week).
   unpaid → pending → accepted → done, or failed → refunding → refunded
   (amount minus ``evidence_fail_fee_fen``). The hours on ``price_snapshot.tier``
@@ -100,7 +102,7 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
                 "pdf_size": order.deliver_pdf_size,
                 "pdf_url": pdf_url,
             }
-            if order.status == "done" or staff
+            if order.status == "done" or staff or source_delivery_kept(order)
             else None
         )
     if order.kind == "evidence":
@@ -112,6 +114,9 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
         body["tier_hours"] = tier.get("hours")
         body["fail_fee_fen"] = snap.get("fail_fee_fen")
         body["refund_fen"] = snap.get("refund_fen")
+    if order.kind == "source":
+        body["refund_reason"] = order.refund_reason
+        body["refund_fen"] = (order.price_snapshot or {}).get("refund_fen")
     if order.kind in ("evidence", "source"):
         if staff:
             body["contact_phone"] = order.contact_phone
@@ -944,17 +949,24 @@ def start_refund(
     *,
     full: bool = False,
     alert: str = "refund",
+    actor: str | None = None,
 ) -> None:
-    """取证失败退款。默认扣下单时的失败扣款，其余原路退回；full=True 全额退（员工手动）。"""
+    """取证失败退款。默认扣下单时的失败扣款，其余原路退回；full=True 全额退（员工手动）。
+
+    灵石旧单不按金额扣款，不论 full 与否都退回全部灵石。
+    """
     if order.kind != "evidence":
         raise V3Error(409, "not_refundable", "只有取证订单可退款")
     if order.status not in ("pending", "accepted"):
         raise V3Error(409, "bad_status", f"当前状态（{STATUS_TEXT[order.status]}）不能退款")
+    snap = dict(order.price_snapshot or {})
     if order.channel != "beans":
-        refund_fen = refund_amount(order, full=full)
-        snap = dict(order.price_snapshot or {})
-        snap["refund_fen"] = refund_fen
-        order.price_snapshot = snap
+        snap["refund_fen"] = refund_amount(order, full=full)
+    if alert == "refund":
+        snap["refund_label"] = "后台全额退款" if full else "取证失败扣款退款"
+        if actor:
+            snap["refund_actor"] = actor[:64]
+    order.price_snapshot = snap
     order.refund_reason = (reason or "未取回")[:200]
     order.refund_requested_at = now
     order.refund_no = order.refund_no or f"RF{order.order_no}"[:32]
@@ -996,6 +1008,78 @@ def start_refund(
     _after_refund(session, order, now, alert)
 
 
+def source_delivery_kept(order: V3Order) -> bool:
+    """已交付的来源单退款后不收回交付物。完成时间还在，就说明客户已经拿到了。"""
+    return order.kind == "source" and order.completed_at is not None
+
+
+def source_refund_no(order_no: str) -> str:
+    """固定前缀 RS，和取证失败 RF、超时差价 RD、会员 RM、灵石分笔 RF+序号错开。"""
+    return f"RS{order_no}"[:32]
+
+
+def start_source_refund(
+    session: Session,
+    order: V3Order,
+    reason: str,
+    now: datetime,
+    *,
+    actor: str,
+) -> None:
+    """获取来源全额退实付。pending、accepted、done 都可以退。
+
+    done 是已交付。退款不删交付物，completed_at 留着，用户仍能看到已经拿到的内容。
+    同一 RS 单号在退款中再提交是幂等的；已经退完再退会被拒绝。
+    """
+    if order.kind != "source":
+        raise V3Error(409, "not_refundable", "只有获取来源订单可以这样退款")
+    number = source_refund_no(order.order_no)
+    if order.refund_no == number and order.status == "refunding":
+        return
+    if order.status == "refunded":
+        raise V3Error(409, "already_refunded", "这笔订单已经退过款")
+    if order.status == "unpaid":
+        raise V3Error(409, "unpaid", "订单未付款，不能退款")
+    if order.status not in ("pending", "accepted", "done"):
+        raise V3Error(409, "bad_status", f"当前状态（{STATUS_TEXT[order.status]}）不能退款")
+    if order.channel != "jsapi":
+        raise V3Error(409, "not_refundable", "只有微信支付的来源订单可以原路退款")
+    if order.amount_fen < 1:
+        raise V3Error(409, "not_refundable", "这笔订单没有实付金额")
+    text = (reason or "").strip()
+    if len(text) < 2:
+        raise V3Error(422, "reason_required", "请填写退款原因（至少 2 个字）")
+    snap = dict(order.price_snapshot or {})
+    snap["refund_fen"] = int(order.amount_fen)
+    snap["refund_label"] = "获取来源退款"
+    if actor:
+        snap["refund_actor"] = actor[:64]
+    order.price_snapshot = snap
+    order.refund_reason = text[:200]
+    order.refund_requested_at = now
+    order.refund_no = number
+    order.status = "refunding"
+    order.updated_at = now
+    config = pay.pay_config()
+    try:
+        result = pay.build_gateway(config).refund(
+            out_trade_no=order.order_no,
+            out_refund_no=order.refund_no,
+            total_fen=order.amount_fen,
+            refund_fen=int(order.amount_fen),
+            reason=order.refund_reason,
+            notify_url=pay.refund_notify_url(config),
+        )
+    except WeChatUpstreamError as exc:
+        raise pay.upstream(exc, "退款") from None
+    _apply_refund_status(order, result, now)
+    session.flush()
+    from nadou.v3.biz_notify import close_order_todo, notify_refund
+
+    notify_refund(session, order, now)
+    close_order_todo(session, order, now)
+
+
 def _apply_refund_status(order: V3Order, result: dict | None, now: datetime) -> None:
     if not isinstance(result, dict):
         return
@@ -1026,11 +1110,20 @@ def sync_refund(session: Session, order: V3Order, now: datetime) -> None:
 
 
 def _known_refund_nos(order: V3Order) -> set[str]:
+    """退款单号对得上才算我们发起的。对不上的是商户后台直接退的，要人工跟进。
+
+    取证失败固定是 RF+订单号。获取来源是 RS+订单号。只认 RF 的话，来源单自己的退款
+    回调会被当成商户后台退款；商户后台另起的单号仍然对不上，继续标记。
+    """
     snap = order.price_snapshot or {}
     known = {order.refund_no} if order.refund_no else set()
     for part in snap.get("refund_parts") or []:
         if isinstance(part, dict) and part.get("refund_no"):
             known.add(part["refund_no"])
+    if order.kind == "source":
+        known.add(source_refund_no(order.order_no))
+    elif order.kind == "evidence":
+        known.add(f"RF{order.order_no}"[:32])
     return known
 
 
@@ -1040,7 +1133,7 @@ def clawback_external_refund(
     """A refund started in the WeChat console, not by us. Take back what was granted.
 
     Beans may go negative. A negative balance freezes unlocks, gifts and downloads.
-    Source orders are not refundable, so they are only flagged for a person to look at.
+    A source refund we did not start ourselves is only flagged for a person to look at.
     """
     refund_id = (refund_id or "")[:64] or f"ext-{order.order_no}"
     invite.on_refund(session, order, now)

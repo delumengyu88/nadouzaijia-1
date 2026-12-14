@@ -58,7 +58,9 @@ from nadou.v3.orders import (
     STATUS_TEXT,
     close_unpaid,
     order_view,
+    source_refund_no,
     start_refund,
+    start_source_refund,
     sync_refund,
 )
 from nadou.v3.policy import ConfigError, ConfigStore
@@ -105,10 +107,16 @@ class NoteIn(BaseModel):
 
 
 class RefundIn(BaseModel):
-    reason: str = Field(default="取证失败", max_length=200)
+    # 全额退款时必填（至少 2 个字）。扣失败扣款时后端不用这个字段。
+    reason: str = Field(default="", max_length=200)
     confirm: bool = False
-    # 默认按取证失败扣款（下单时快照，默认 ¥200）后退回；full=true 全额退（如我方原因）。
+    # 默认按取证失败扣款（下单时快照）后退回；full=true 全额退（如我方原因）。
     full: bool = False
+
+
+class SourceRefundIn(BaseModel):
+    reason: str = Field(default="", max_length=200)
+    confirm: bool = False
 
 
 class PlatformTypeIn(BaseModel):
@@ -909,6 +917,21 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             .order_by(AuditLog.created_at, AuditLog.id)
             .limit(100)
         )
+
+        def timeline_item(row: AuditLog) -> dict:
+            item = {
+                "action": row.action,
+                "actor": row.actor_username,
+                "created_at": iso(row.created_at),
+            }
+            before = row.before_json if isinstance(row.before_json, dict) else {}
+            # 退款当时已交付：状态是 done，或完成时间已经记下。处理记录据此换文案。
+            if row.action == "source_refund" and (
+                before.get("status") == "done" or before.get("completed_at")
+            ):
+                item["delivered"] = True
+            return item
+
         return {
             **masked_order(order_view(order, staff=True, pdf_url=pdf)),
             "user": {
@@ -918,14 +941,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             }
             if user
             else None,
-            "timeline": [
-                {
-                    "action": row.action,
-                    "actor": row.actor_username,
-                    "created_at": iso(row.created_at),
-                }
-                for row in logs
-            ],
+            "timeline": [timeline_item(row) for row in logs],
         }
 
     def transition(session, account, request, order_no, action, fn):
@@ -1111,19 +1127,59 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
     ):
         if not payload.confirm:
             raise V3Error(422, "confirm_required", "需要二次确认（confirm=true）")
+        if payload.full:
+            reason = payload.reason.strip()
+            if len(reason) < 2:
+                raise V3Error(422, "reason_required", "全额退款需要填写原因（至少 2 个字）")
+            action = "full_refund"
+        else:
+            reason = "平台已下架、无法完成录屏公证"
+            action = "not_retrieved"
         result = transition(
             session,
             account,
             request,
             order_no,
-            "not_retrieved",
+            action,
             lambda order, now: start_refund(
                 session,
                 order,
-                "平台已下架、无法完成录屏公证",
+                reason,
                 now,
                 full=payload.full,
+                actor=account.username,
             ),
+        )
+        session.commit()
+        return result
+
+    @app.post(f"{PREFIX}/orders/{{order_no}}/source-refund")
+    def source_refund(
+        order_no: str,
+        payload: SourceRefundIn,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """获取来源全额退实付，含已交付。admin 和 support 都可以。"""
+        if not payload.confirm:
+            raise V3Error(422, "confirm_required", "需要二次确认（confirm=true）")
+        order = order_or_404(session, order_no)
+        number = source_refund_no(order.order_no)
+        if order.refund_no == number and order.status == "refunding":
+            return order_view(order, staff=True)
+        if order.status == "refunded":
+            raise V3Error(409, "already_refunded", "这笔订单已经退过款")
+        reason = payload.reason.strip()
+        if len(reason) < 2:
+            raise V3Error(422, "reason_required", "请填写退款原因（至少 2 个字）")
+        result = transition(
+            session,
+            account,
+            request,
+            order_no,
+            "source_refund",
+            lambda row, now: start_source_refund(session, row, reason, now, actor=account.username),
         )
         session.commit()
         return result

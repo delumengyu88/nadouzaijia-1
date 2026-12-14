@@ -185,6 +185,31 @@ def _changes(row: AuditLog) -> list[dict]:
     ]
 
 
+def _yuan_short(fen: int) -> str:
+    """整元不带 .00，有角分才保留两位。"""
+    whole, frac = divmod(abs(int(fen)), 100)
+    sign = "-" if int(fen) < 0 else ""
+    if frac == 0:
+        return f"{sign}¥{whole}"
+    return f"{sign}¥{whole}.{frac:02d}"
+
+
+def _deduct_refund_text(no: str, after: dict) -> str:
+    if after.get("channel") == "beans":
+        beans = after.get("beans")
+        if isinstance(beans, int):
+            return f"取证失败扣款退款：{no}（退回全部 {beans} 灵石）"
+        return f"取证失败扣款退款：{no}"
+    fee = after.get("fail_fee_fen")
+    back = after.get("refund_fen")
+    amount = after.get("amount_fen")
+    if not isinstance(back, int) and isinstance(amount, int) and isinstance(fee, int):
+        back = max(0, amount - fee)
+    if isinstance(fee, int) and isinstance(back, int):
+        return f"取证失败扣款退款：{no}（扣 {_yuan_short(fee)}，退 {_yuan_short(back)}）"
+    return f"取证失败扣款退款：{no}"
+
+
 def describe(row: AuditLog, names: dict | None = None) -> str:
     """One Chinese sentence per audit row. Unknown kinds fall back to a generic phrase."""
     t, a = row.object_type, row.action
@@ -193,12 +218,24 @@ def describe(row: AuditLog, names: dict | None = None) -> str:
     oid = row.object_id
     if t == "v3_order":
         no = f"订单 {oid}"
+        reason = (after.get("refund_reason") or "").strip()
+        reason_bit = f"（{reason}）" if reason else ""
+        fen = after.get("amount_fen")
+        money = f"¥{fen / 100:.2f}" if isinstance(fen, int) else ""
         return {
             "accept": f"接单：{no}",
             "deliverable": f"保存交付物链接：{no}",
             "upload_pdf": f"上传交付物 PDF：{no}",
             "complete": f"完成订单：{no}",
-            "not_retrieved": f"标记未取回并退款：{no}",
+            "not_retrieved": _deduct_refund_text(no, after),
+            "full_refund": f"取证失败全额退款：{no}{reason_bit}",
+            "source_refund": (
+                f"获取来源已交付后退款：{no}{reason_bit}"
+                if before.get("status") == "done"
+                else f"获取来源退款：{no}{reason_bit}"
+            ),
+            "recharge_refund": f"退充值灵石 {after.get('beans', 0)} 灵石，退款 {money}：{no}",
+            "member_refund": f"退会员 {money}：{no}",
             "refund_sync": f"查询退款结果：{no}",
             "note": f"修改内部备注：{no}",
             "reveal_contact": f"查看完整手机号：{no}",

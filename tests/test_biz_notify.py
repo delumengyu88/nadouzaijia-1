@@ -359,8 +359,12 @@ def test_anomalies_refunds_timeout_and_phase_update(session, clock):
         },
     )
     assert quote_evidence_diff(session, diff, clock) == 50000
-    assert find(session, "refund", "RDNDIFF").payload["phase"] == "requested"
-    assert "超时退差价" in find(session, "refund", "RDNDIFF").body
+    diff_row = find(session, "refund", "RDNDIFF")
+    assert diff_row.payload["phase"] == "requested"
+    assert diff_row.payload["amount_fen"] == 50000
+    assert "超时退差价" in diff_row.body
+    assert "¥500" in diff_row.body
+    assert "¥999" not in diff_row.body
     _order(
         session,
         user,
@@ -381,6 +385,72 @@ def test_anomalies_refunds_timeout_and_phase_update(session, clock):
     assert "余额不足" in blob
     assert "取证超时退款" in blob
     _assert_masked(session)
+
+
+def test_refund_notice_shows_this_refund_and_who_did_it(session, clock):
+    user = _user(session, clock)
+    kept = _order(
+        session,
+        user,
+        clock,
+        order_no="N299",
+        status="refunding",
+        amount_fen=49900,
+        refund_no="RFN299",
+        refund_reason="平台已下架、无法完成录屏公证",
+        price_snapshot={
+            "tier": {"id": "w1", "title": "一周内交付", "hours": 168, "amount_fen": 49900},
+            "fail_fee_fen": 20000,
+            "refund_fen": 29900,
+            "refund_label": "取证失败扣款退款",
+            "refund_actor": "v3-support",
+        },
+    )
+    notify_refund(session, kept, clock)
+    body = find(session, "refund", "RFN299").body
+    assert "¥299" in body and "¥499" not in body
+    assert "取证失败扣款退款" in body and "操作人 v3-support" in body
+    whole = _order(
+        session,
+        user,
+        clock,
+        order_no="NFULL",
+        status="refunding",
+        amount_fen=49900,
+        refund_no="RFNFULL",
+        refund_reason="我方原因",
+        price_snapshot={
+            "refund_fen": 49900,
+            "refund_label": "后台全额退款",
+            "refund_actor": "v3-support",
+            "tier": {"id": "w1", "title": "一周内交付", "hours": 168, "amount_fen": 49900},
+        },
+    )
+    notify_refund(session, whole, clock)
+    full_body = find(session, "refund", "RFNFULL").body
+    assert "¥499" in full_body and "后台全额退款" in full_body and "操作人 v3-support" in full_body
+    source = _order(
+        session,
+        user,
+        clock,
+        order_no="NSRC",
+        kind="source",
+        status="refunding",
+        amount_fen=29850,
+        refund_no="RSNSRC",
+        refund_reason="用户不要了",
+        price_snapshot={
+            "refund_fen": 29850,
+            "refund_label": "获取来源退款",
+            "refund_actor": "v3-support",
+        },
+        program_name="示例节目",
+    )
+    notify_refund(session, source, clock)
+    source_body = find(session, "refund", "RSNSRC").body
+    assert "¥298.50" in source_body
+    assert "获取来源退款" in source_body and "操作人 v3-support" in source_body
+    assert "用户不要了" in source_body
 
 
 def test_bean_refund_notifies_once_per_refund_number(session, clock):

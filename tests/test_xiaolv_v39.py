@@ -806,7 +806,7 @@ def test_evidence_tiers_and_failure_refund_keeps_200(env, gateway, pay_keys):  #
     )
     full = env.client.post(
         f"/api/v1/admin/v3/orders/{o2['order_no']}/not-retrieved",
-        json={"confirm": True, "full": True},
+        json={"confirm": True, "full": True, "reason": "我方原因"},
         headers=env.support,
     )
     assert full.status_code == 200 and gateway.refunds[-1]["refund_fen"] == 49900

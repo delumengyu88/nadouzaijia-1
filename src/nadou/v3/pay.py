@@ -115,6 +115,44 @@ def decrypt_notify(config: WeChatPaySettings, body: bytes, headers, now: datetim
         raise V3Error(exc.status_code, "notify_rejected", exc.detail) from None
 
 
+# 微信退款错误码 → 后台能直接看懂的说明。未知码仍带上微信原文，避免只显示「微信支付退款失败」。
+_REFUND_CODE_ZH = {
+    "NOT_ENOUGH": "商户余额不足，请先往微信商户号充值后再退",
+    "USER_ACCOUNT_ABNORMAL": "用户账户异常，无法原路退回",
+    "FREQUENCY_LIMITED": "退款请求过于频繁，请稍后再试",
+    "TRADE_OVERDUE": "订单已超过退款期限",
+    "INVALID_REQUEST": "退款请求不符合微信规则",
+    "RESOURCE_NOT_EXISTS": "微信侧找不到这笔支付",
+    "ORDER_NOT_EXIST": "微信侧找不到这笔支付",
+    "ORDERNOTEXIST": "微信侧找不到这笔支付",
+    "NO_AUTH": "商户号没有退款权限",
+    "SYSTEM_ERROR": "微信支付系统繁忙，请稍后再试",
+    "SIGN_ERROR": "微信支付签名校验失败",
+    "PARAM_ERROR": "退款参数有误",
+    "MCH_NOT_EXISTS": "商户号不存在",
+    "APPID_MCHID_NOT_MATCH": "应用与商户号不匹配",
+    "INVALID_TRANSACTIONID": "微信交易号无效",
+    "RULE_LIMIT": "这笔退款受到微信规则限制",
+    "REQUEST_BLOCKED": "退款请求被微信拦截",
+    "ACCOUNT_ERROR": "商户账户异常，暂时不能退款",
+}
+
+
+def _refund_failure_text(exc: WeChatUpstreamError) -> str:
+    code = (exc.code or "").strip()
+    known = _REFUND_CODE_ZH.get(code)
+    if known:
+        return f"{known}（{code}）"
+    detail = (exc.message or "").strip()
+    if code and detail:
+        return f"微信退款失败：{detail}（{code}）"
+    if detail:
+        return f"微信退款失败：{detail}"
+    if code:
+        return f"微信退款失败（{code}）"
+    return "微信支付退款失败"
+
+
 def upstream(exc: WeChatUpstreamError, what: str) -> V3Error:
     logger.warning(
         "wechat %s failed status=%s code=%s message=%s",
@@ -123,10 +161,11 @@ def upstream(exc: WeChatUpstreamError, what: str) -> V3Error:
         exc.code,
         exc.message,
     )
+    message = _refund_failure_text(exc) if what == "退款" else f"微信支付{what}失败"
     return V3Error(
         502,
         "wechat_error",
-        f"微信支付{what}失败",
+        message,
         wechat_code=exc.code,
         wechat_message=exc.message,
     )

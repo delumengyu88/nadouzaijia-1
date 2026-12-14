@@ -405,15 +405,53 @@ def _phase(order: V3Order) -> str:
     return "requested"
 
 
+def _refund_fen(order: V3Order) -> int:
+    """本次实退（分）。分笔退款取对上退款单号的那一笔，否则用快照里的 refund_fen。"""
+    snap = order.price_snapshot if isinstance(order.price_snapshot, dict) else {}
+    parts = snap.get("refund_parts")
+    if isinstance(parts, list):
+        for part in reversed(parts):
+            if not isinstance(part, dict):
+                continue
+            number = part.get("refund_no")
+            if order.refund_no and number and number != order.refund_no:
+                continue
+            fen = part.get("amount_fen")
+            if type(fen) is int:
+                return fen
+    fen = snap.get("refund_fen")
+    if type(fen) is int:
+        return fen
+    return int(order.amount_fen or 0)
+
+
+def _refund_reason_line(order: V3Order) -> str:
+    snap = order.price_snapshot if isinstance(order.price_snapshot, dict) else {}
+    label = snap.get("refund_label") if isinstance(snap.get("refund_label"), str) else ""
+    actor = snap.get("refund_actor") if isinstance(snap.get("refund_actor"), str) else ""
+    reason = (order.refund_reason or "").strip()
+    parts: list[str] = []
+    if label.strip():
+        parts.append(label.strip())
+    if actor.strip():
+        parts.append("操作人 " + actor.strip())
+    if reason:
+        parts.append(reason)
+    return "，".join(parts)
+
+
 def _refund_copy(
     order: V3Order, user: User | None, now: datetime, phase: str
 ) -> tuple[str, str, dict]:
     label = "退款已到账" if phase == "settled" else "退款已发起"
     extra = [("进度", "已到账" if phase == "settled" else "已发起")]
-    if order.refund_reason:
-        extra.append(("原因", scrub(order.refund_reason)[:80]))
-    title, body = _render_order(label, order, user, now, extra)
+    reason = _refund_reason_line(order)
+    if reason:
+        extra.append(("原因", scrub(reason)[:120]))
+    money = _refund_fen(order)
+    title, body = _render_order(label, order, user, now, extra, amount_fen=money)
     payload = _order_payload(order, user, phase=phase, refund_no=order.refund_no or "")
+    payload["amount_fen"] = money
     return title, body, payload
 
 

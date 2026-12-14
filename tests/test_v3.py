@@ -66,9 +66,12 @@ class V3Gateway(FakeGateway):
         super().__init__()
         self.refunds = []
         self.refund_status = "PROCESSING"
+        self.fail_refund = None
 
     def refund(self, **kwargs):
         self.refunds.append(kwargs)
+        if self.fail_refund:
+            raise self.fail_refund
         return {"refund_id": "wxr-1", "status": self.refund_status}
 
     def refund_query(self, out_refund_no):

@@ -39,6 +39,7 @@ from nadou.v3.orders import (
     masked_contact_phone,
     member_state,
     order_view,
+    source_delivery_kept,
 )
 from nadou.v3.placeholder import placeholder_blur_jpeg
 from nadou.v3.policy import ConfigStore, Policy, public_evidence_tiers, public_tiers
@@ -1201,7 +1202,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
     ):
         order = Orders(session, user, clock()).own(order_no)
         pdf = None
-        if order.status == "done" and order.deliver_pdf_key:
+        if order.deliver_pdf_key and (order.status == "done" or source_delivery_kept(order)):
             # 4.0.7：给小程序的是本站接口路径，小程序先 downloadFile（带登录）再 openDocument。
             # 之前给 COS 签名地址，小程序对非 /api/ 地址不下载，
             # 直接把远程地址交给 openDocument，打不开；
@@ -1218,7 +1219,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         order = Orders(session, user, clock()).own(order_no)
         data = (
             storage().get(order.deliver_pdf_key)
-            if order.status == "done" and order.deliver_pdf_key
+            if order.deliver_pdf_key and (order.status == "done" or source_delivery_kept(order))
             else None
         )
         if data is None:

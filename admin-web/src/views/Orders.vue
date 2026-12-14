@@ -82,7 +82,21 @@
       <t-pagination v-model:current="page" v-model:page-size="size" :total="total" :page-size-options="[20, 50, 100]" class="pager" show-jumper @change="load" />
     </div>
 
-    <order-drawer v-model:visible="drawer" :order-no="current" @changed="load" @upload="openUpload" @miss="askMiss" @close-order="askClose" @user="openUser" />
+    <order-drawer v-model:visible="drawer" :order-no="current" @changed="load" @upload="openUpload" @miss="askMiss" @source-refund="askSource" @close-order="askClose" @user="openUser" />
+    <t-dialog v-model:visible="missDlg.open" header="确认退款？" :confirm-btn="{ content: '确认并退款', theme: 'danger', loading: missDlg.saving }" @confirm="doMiss">
+      <p v-if="missDlg.order">订单 {{ missDlg.order.order_no }}：{{ contentText(missDlg.order) }}。此操作不可撤销。</p>
+      <t-radio-group v-model="missDlg.mode">
+        <t-radio value="fee">{{ missFeeLabel }}</t-radio>
+        <t-radio value="full">全额退款</t-radio>
+      </t-radio-group>
+      <p class="miss-note">{{ missText }}</p>
+      <t-input v-if="missDlg.mode === 'full'" v-model="missDlg.reason" placeholder="原因，至少 2 个字" />
+    </t-dialog>
+    <t-dialog v-model:visible="srcDlg.open" header="确认退款？" :confirm-btn="{ content: '确认并退款', theme: 'danger', loading: srcDlg.saving }" @confirm="doSource">
+      <p v-if="srcDlg.order">订单 {{ srcDlg.order.order_no }} 实付 {{ yuanTrim(srcDlg.order.amount_fen) }}，将全额原路退回微信。此操作不可撤销。</p>
+      <p v-if="srcDlg.order && srcDlg.order.status === 'done'">该订单已交付来源，退款后客户已获取的内容不收回。</p>
+      <t-input v-model="srcDlg.reason" placeholder="原因，至少 2 个字" />
+    </t-dialog>
     <upload-dialog v-model:visible="uploading" :order-no="current" @saved="afterChange" />
     <user-drawer v-model:visible="userOpen" :user-id="userId" />
   </div>
@@ -95,7 +109,7 @@ import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
 import { ChevronDownIcon, DownloadIcon, SearchIcon } from 'tdesign-icons-vue-next';
 import { V3, call, isAdmin, qs } from '../api.js';
 import { CHANNEL, KIND, KIND_CHANNELS, KIND_STATUSES, STATUS } from '../dict.js';
-import { maskPhone, time, userLabel, yuan } from '../format.js';
+import { maskPhone, time, userLabel, yuanTrim } from '../format.js';
 import { loadPricing, packageTitle } from '../components/pricing.js';
 import { paid } from '../components/money.js';
 import { C, MORE, W, keepVisible } from '../components/table.js';
@@ -110,8 +124,8 @@ const UNPAID_SWITCH_KINDS = ['all', 'evidence', 'source'];
 const KIND_THEME = { evidence: 'warning', source: 'primary', unlock: 'success', recharge: 'default' };
 const NOTE = {
   all: '四类订单合在一起，按下单时间从新到旧排列。默认不含未付款、已关闭的获取来源和委托取证单，打开「含未付款」可一起看。',
-  evidence: '接单后上传网盘链接和 PDF 才能完成；取证失败时点「取证失败并退款」，扣失败扣款（默认 ¥200），其余原路退回。',
-  source: '接单后上传网盘链接和 PDF 才能完成；获取来源不退款。',
+  evidence: '接单后上传网盘链接和 PDF 才能完成；取证失败时点「取证失败并退款」，默认扣该订单记下的失败扣款，其余原路退回，也可以改成全额退款。',
+  source: '接单后上传网盘链接和 PDF 才能完成。交付前和已交付都可以全额退实付；已交付的退款不收回客户已经拿到的内容。',
   unlock: '用户解锁节目的记录（先扣会员查看次数，没有次数再扣灵石），即时生效，无需处理。',
   recharge: '购买灵石和会员的记录，支付成功即到账。',
 };
@@ -204,6 +218,7 @@ function more(o) {
   if (p !== 'detail') list.push({ content: '查看详情', value: 'detail' });
   if (o.status === 'accepted' && ready(o)) list.push({ content: '重新上传交付物', value: 'upload' });
   if (o.kind === 'evidence' && (o.status === 'pending' || o.status === 'accepted')) list.push({ content: '取证失败并退款', value: 'miss', theme: 'error' });
+  if (o.kind === 'source' && ['pending', 'accepted', 'done'].includes(o.status)) list.push({ content: '退款', value: 'source-refund', theme: 'error' });
   if (admin.value && o.status === 'unpaid' && o.channel === 'jsapi') list.push({ content: '关闭订单', value: 'close', theme: 'error' });
   return list;
 }
@@ -213,6 +228,7 @@ async function act(key, o) {
   if (key === 'detail') { drawer.value = true; return; }
   if (key === 'upload') { uploading.value = true; return; }
   if (key === 'miss') { askMiss(o.order_no); return; }
+  if (key === 'source-refund') { askSource(o.order_no); return; }
   if (key === 'close') { askClose(o.order_no); return; }
   try {
     if (key === 'accept') { await call(`/orders/${o.order_no}/accept`, { method: 'POST' }); MessagePlugin.success('已接单'); }
@@ -238,19 +254,86 @@ function confirm(header, body, danger) {
   });
 }
 
+const missDlg = reactive({ open: false, order: null, mode: 'fee', reason: '', saving: false });
+const srcDlg = reactive({ open: false, order: null, reason: '', saving: false });
+
+function missFee(o) {
+  if (!o || o.fail_fee_fen == null) return 0;
+  return Math.min(Number(o.fail_fee_fen) || 0, Number(o.amount_fen) || 0);
+}
+const missFeeLabel = computed(() => {
+  const o = missDlg.order;
+  if (!o) return '扣失败扣款退余额';
+  if (o.channel === 'beans') return `退回全部 ${o.beans || 0} 灵石`;
+  return `扣 ${yuanTrim(missFee(o))} 退余额`;
+});
+const missText = computed(() => {
+  const o = missDlg.order;
+  if (!o) return '';
+  if (o.channel === 'beans') {
+    const n = o.beans || 0;
+    return missDlg.mode === 'full' ? `全额 ${n} 灵石退回用户灵石余额` : `全部 ${n} 灵石退回用户灵石余额`;
+  }
+  if (missDlg.mode === 'full') return `全额 ${yuanTrim(o.amount_fen)} 原路退回`;
+  const fee = missFee(o);
+  const back = Math.max(0, (Number(o.amount_fen) || 0) - fee);
+  return `将扣 ${yuanTrim(fee)}，${yuanTrim(back)} 原路退回微信`;
+});
+
 async function askMiss(no) {
   try {
     const o = await call('/orders/' + no);
-    const beans = o.channel === 'beans';
-    const fee = o.fail_fee_fen == null ? 0 : Math.min(o.fail_fee_fen, o.amount_fen);
-    const money = beans ? `${o.beans} 灵石退回用户灵石余额` : `扣 ${yuan(fee)}，${yuan(o.amount_fen - fee)} 原路退回微信`;
-    const ok = await confirm('确认取证失败并退款？',
-      `订单 ${no}：${contentText(o)}。将${money}，订单变为「${beans ? '已退款' : '退款中'}」。此操作不可撤销。`, true);
-    if (!ok) return;
-    await call(`/orders/${no}/not-retrieved`, { method: 'POST', json: { confirm: true, reason: '取证失败' } });
-    MessagePlugin.success(beans ? '已退灵石' : '已发起退款');
-    afterChange();
+    missDlg.order = o;
+    missDlg.mode = 'fee';
+    missDlg.reason = '';
+    missDlg.open = true;
   } catch (e) { MessagePlugin.error(e.message); }
+}
+
+async function doMiss() {
+  const o = missDlg.order;
+  if (!o) return;
+  const full = missDlg.mode === 'full';
+  const reason = missDlg.reason.trim();
+  if (full && reason.length < 2) {
+    MessagePlugin.warning('请填写原因（至少 2 个字）');
+    return;
+  }
+  missDlg.saving = true;
+  try {
+    const json = { confirm: true, full };
+    if (full) json.reason = reason;
+    await call(`/orders/${o.order_no}/not-retrieved`, { method: 'POST', json });
+    MessagePlugin.success(o.channel === 'beans' ? '已退灵石' : '已发起退款');
+    missDlg.open = false;
+    afterChange();
+  } catch (e) { MessagePlugin.error(e.message); } finally { missDlg.saving = false; }
+}
+
+async function askSource(no) {
+  try {
+    const o = await call('/orders/' + no);
+    srcDlg.order = o;
+    srcDlg.reason = '';
+    srcDlg.open = true;
+  } catch (e) { MessagePlugin.error(e.message); }
+}
+
+async function doSource() {
+  const o = srcDlg.order;
+  if (!o) return;
+  const reason = srcDlg.reason.trim();
+  if (reason.length < 2) {
+    MessagePlugin.warning('请填写原因（至少 2 个字）');
+    return;
+  }
+  srcDlg.saving = true;
+  try {
+    await call(`/orders/${o.order_no}/source-refund`, { method: 'POST', json: { confirm: true, reason } });
+    MessagePlugin.success('已发起退款');
+    srcDlg.open = false;
+    afterChange();
+  } catch (e) { MessagePlugin.error(e.message); } finally { srcDlg.saving = false; }
 }
 
 async function askClose(no) {
@@ -327,6 +410,7 @@ onMounted(async () => {
 .badge { margin-left: 6px; display: inline-block; min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; border-radius: 9px; background: var(--td-error-color); color: #fff; font-size: 12px; text-align: center; box-sizing: border-box; }
 .pager { margin-top: 16px; }
 .unpaid-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
+.miss-note { margin: 12px 0; }
 .danger { color: var(--td-error-color); }
 .clickable { cursor: pointer; }
 :deep(.t-tabs__nav-item) { font-size: 14px; }

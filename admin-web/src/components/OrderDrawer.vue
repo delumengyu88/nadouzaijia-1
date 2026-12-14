@@ -10,6 +10,7 @@
           <t-button v-if="canGemRefund" size="small" theme="danger" variant="outline" @click="openGem">退灵石</t-button>
           <t-button v-if="canMemberRefund" size="small" theme="danger" variant="outline" :disabled="memberOffer && memberOffer.refundable === false" @click="openMember">退会员</t-button>
           <t-button v-if="canMiss" size="small" theme="danger" variant="outline" @click="$emit('miss', o.order_no)">取证失败（平台已下架）</t-button>
+          <t-button v-if="canSourceRefund" size="small" theme="danger" variant="outline" @click="$emit('source-refund', o.order_no)">退款</t-button>
           <t-button v-if="canSync" size="small" variant="outline" @click="syncRefund">查询退款</t-button>
           <t-button v-if="canClose" size="small" theme="danger" variant="outline" @click="$emit('close-order', o.order_no)">关闭订单</t-button>
         </div>
@@ -69,7 +70,7 @@
           <t-timeline-item :label="time(o.created_at)">用户下单</t-timeline-item>
           <t-timeline-item v-if="o.paid_at" :label="time(o.paid_at)">支付成功</t-timeline-item>
           <t-timeline-item v-for="(t, i) in o.timeline || []" :key="i" :label="time(t.created_at)">
-            {{ ACTION[t.action] || '其他操作' }}<span class="muted"> · {{ t.actor || '系统' }}</span>
+            {{ actionText(t) }}<span class="muted"> · {{ t.actor || '系统' }}</span>
           </t-timeline-item>
           <t-timeline-item v-if="o.refunded_at" :label="time(o.refunded_at)">退款完成</t-timeline-item>
         </t-timeline>
@@ -108,7 +109,7 @@ import OrderNo from './OrderNo.vue';
 import StatusTag from './StatusTag.vue';
 
 const props = defineProps({ visible: Boolean, orderNo: String });
-const emit = defineEmits(['update:visible', 'changed', 'upload', 'miss', 'close-order', 'user']);
+const emit = defineEmits(['update:visible', 'changed', 'upload', 'miss', 'source-refund', 'close-order', 'user']);
 const o = ref(null);
 const loading = ref(false);
 const saving = ref(false);
@@ -120,6 +121,11 @@ const d = computed(() => (o.value && o.value.deliverable) || {});
 const canUpload = computed(() => service.value && o.value.status === 'accepted');
 const canClose = computed(() => o.value && isAdmin() && o.value.status === 'unpaid' && o.value.channel === 'jsapi');
 const canMiss = computed(() => o.value && o.value.kind === 'evidence' && ['pending', 'accepted'].includes(o.value.status));
+const canSourceRefund = computed(() => o.value && o.value.kind === 'source' && ['pending', 'accepted', 'done'].includes(o.value.status));
+function actionText(entry) {
+  if (entry.action === 'source_refund' && entry.delivered) return ACTION.source_refund_delivered;
+  return ACTION[entry.action] || '其他操作';
+}
 const canSync = computed(() => o.value && (o.value.status === 'refunding' || (o.value.price_snapshot && o.value.price_snapshot.refund_state === 'pending_wechat')));
 const canGemRefund = computed(() => o.value && o.value.kind === 'recharge' && o.value.package_id === 'gem' && o.value.status === 'paid' && isAdmin());
 const canMemberRefund = computed(() => o.value && o.value.package_id === 'member' && o.value.status === 'paid' && isAdmin());
