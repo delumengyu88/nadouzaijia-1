@@ -10,6 +10,7 @@
           <t-button v-if="canGemRefund" size="small" theme="danger" variant="outline" @click="openGem">退灵石</t-button>
           <t-button v-if="canMemberRefund" size="small" theme="danger" variant="outline" :disabled="memberOffer && memberOffer.refundable === false" @click="openMember">退会员</t-button>
           <t-button v-if="canMiss" size="small" theme="danger" variant="outline" @click="$emit('miss', o.order_no)">取证失败（平台已下架）</t-button>
+          <t-button v-if="canSourceRefund" size="small" theme="danger" variant="outline" @click="$emit('source-refund', o.order_no)">退款</t-button>
           <t-button v-if="canSync" size="small" variant="outline" @click="syncRefund">查询退款</t-button>
           <t-button v-if="canClose" size="small" theme="danger" variant="outline" @click="$emit('close-order', o.order_no)">关闭订单</t-button>
         </div>
@@ -108,7 +109,7 @@ import OrderNo from './OrderNo.vue';
 import StatusTag from './StatusTag.vue';
 
 const props = defineProps({ visible: Boolean, orderNo: String });
-const emit = defineEmits(['update:visible', 'changed', 'upload', 'miss', 'close-order', 'user']);
+const emit = defineEmits(['update:visible', 'changed', 'upload', 'miss', 'source-refund', 'close-order', 'user']);
 const o = ref(null);
 const loading = ref(false);
 const saving = ref(false);
@@ -120,6 +121,7 @@ const d = computed(() => (o.value && o.value.deliverable) || {});
 const canUpload = computed(() => service.value && o.value.status === 'accepted');
 const canClose = computed(() => o.value && isAdmin() && o.value.status === 'unpaid' && o.value.channel === 'jsapi');
 const canMiss = computed(() => o.value && o.value.kind === 'evidence' && ['pending', 'accepted'].includes(o.value.status));
+const canSourceRefund = computed(() => o.value && o.value.kind === 'source' && ['pending', 'accepted'].includes(o.value.status));
 const canSync = computed(() => o.value && (o.value.status === 'refunding' || (o.value.price_snapshot && o.value.price_snapshot.refund_state === 'pending_wechat')));
 const canGemRefund = computed(() => o.value && o.value.kind === 'recharge' && o.value.package_id === 'gem' && o.value.status === 'paid' && isAdmin());
 const canMemberRefund = computed(() => o.value && o.value.package_id === 'member' && o.value.status === 'paid' && isAdmin());

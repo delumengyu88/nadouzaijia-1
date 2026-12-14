@@ -193,12 +193,20 @@ def describe(row: AuditLog, names: dict | None = None) -> str:
     oid = row.object_id
     if t == "v3_order":
         no = f"订单 {oid}"
+        reason = (after.get("refund_reason") or "").strip()
+        reason_bit = f"（{reason}）" if reason else ""
+        fen = after.get("amount_fen")
+        money = f"¥{fen / 100:.2f}" if isinstance(fen, int) else ""
         return {
             "accept": f"接单：{no}",
             "deliverable": f"保存交付物链接：{no}",
             "upload_pdf": f"上传交付物 PDF：{no}",
             "complete": f"完成订单：{no}",
             "not_retrieved": f"标记未取回并退款：{no}",
+            "full_refund": f"取证失败全额退款：{no}{reason_bit}",
+            "source_refund": f"获取来源退款：{no}{reason_bit}",
+            "recharge_refund": f"退充值灵石 {after.get('beans', 0)} 灵石，退款 {money}：{no}",
+            "member_refund": f"退会员 {money}：{no}",
             "refund_sync": f"查询退款结果：{no}",
             "note": f"修改内部备注：{no}",
             "reveal_contact": f"查看完整手机号：{no}",
