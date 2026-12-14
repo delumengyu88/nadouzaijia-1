@@ -1415,11 +1415,6 @@ def start_refund(
     _after_refund(session, order, now, alert)
 
 
-def source_delivery_kept(order: V3Order) -> bool:
-    """已交付的来源单退款后不收回交付物。完成时间还在，就说明客户已经拿到了。"""
-    return order.kind == "source" and order.completed_at is not None
-
-
 def source_refund_no(order_no: str) -> str:
     """固定前缀 RS，和取证失败 RF、超时差价 RD、会员 RM、灵石分笔 RF+序号错开。"""
     return f"RS{order_no}"[:32]
