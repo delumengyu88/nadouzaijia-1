@@ -121,7 +121,7 @@ const d = computed(() => (o.value && o.value.deliverable) || {});
 const canUpload = computed(() => service.value && o.value.status === 'accepted');
 const canClose = computed(() => o.value && isAdmin() && o.value.status === 'unpaid' && o.value.channel === 'jsapi');
 const canMiss = computed(() => o.value && o.value.kind === 'evidence' && ['pending', 'accepted'].includes(o.value.status));
-const canSourceRefund = computed(() => o.value && o.value.kind === 'source' && ['pending', 'accepted'].includes(o.value.status));
+const canSourceRefund = computed(() => o.value && o.value.kind === 'source' && ['pending', 'accepted', 'done'].includes(o.value.status));
 const canSync = computed(() => o.value && (o.value.status === 'refunding' || (o.value.price_snapshot && o.value.price_snapshot.refund_state === 'pending_wechat')));
 const canGemRefund = computed(() => o.value && o.value.kind === 'recharge' && o.value.package_id === 'gem' && o.value.status === 'paid' && isAdmin());
 const canMemberRefund = computed(() => o.value && o.value.package_id === 'member' && o.value.status === 'paid' && isAdmin());

@@ -43,6 +43,9 @@ def test_refund_audit_lines_are_chinese():
         describe(_row("source_refund", "NS1", {"refund_reason": "用户不要了"}))
         == "获取来源退款：订单 NS1（用户不要了）"
     )
+    delivered = _row("source_refund", "NS2", {"refund_reason": "交付后仍要退"})
+    delivered.before_json = {"status": "done"}
+    assert describe(delivered) == "获取来源已交付后退款：订单 NS2（交付后仍要退）"
     assert (
         describe(_row("recharge_refund", "NR1", {"beans": 2, "amount_fen": 19800}))
         == "退充值灵石 2 灵石，退款 ¥198.00：订单 NR1"
@@ -323,18 +326,63 @@ def test_source_refund_before_delivery(env, gateway, pay_keys):  # noqa: F811
     assert synced.status_code == 200, synced.text
     assert synced.json()["status"] == "refunded"
 
-    done_no = _source(env, headers, [one("三体", "北京歌华有线")], "req-src-done", 19900)
-    _pay(env, pay_keys, done_no, 19900)
-    _deliver(env, done_no)
-    blocked = env.client.post(
-        f"/api/v1/admin/v3/orders/{done_no}/source-refund",
-        json={"confirm": True, "reason": "交付了还想退"},
-        headers=env.support,
-    )
-    assert blocked.status_code == 409 and blocked.json()["code"] == "already_delivered"
     logs = env.client.get("/api/v1/admin/v3/audit-logs?group=orders&limit=50", headers=env.admin)
     texts = [item["summary"] for item in logs.json()["items"]]
     assert any(text == f"获取来源退款：订单 {number}（用户不要了）" for text in texts)
+
+
+def test_delivered_source_refunds_in_full_and_keeps_the_files(env, gateway, pay_keys):  # noqa: F811
+    user, headers = env.user()
+    one = _ready(env, user, headers)
+    number = _source(env, headers, [one("三体", "北京歌华有线")], "req-src-delivered", 19900)
+    _pay(env, pay_keys, number, 19900)
+    _deliver(env, number)
+    path = f"/api/v1/admin/v3/orders/{number}/source-refund"
+    stranger = env.client.post(
+        path, json={"confirm": True, "reason": "用户自己想退"}, headers=headers
+    )
+    assert stranger.status_code == 401
+    missing = env.client.post(path, json={"confirm": True}, headers=env.support)
+    assert missing.status_code == 422 and missing.json()["code"] == "reason_required"
+    short = env.client.post(path, json={"confirm": True, "reason": "好"}, headers=env.admin)
+    assert short.status_code == 422
+    first = env.client.post(
+        path, json={"confirm": True, "reason": "交付后仍要退"}, headers=env.admin
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["status"] == "refunding"
+    assert first.json()["deliverable"]["link"] == "https://pan.example.test/s/test"
+    assert first.json()["deliverable"]["code"] == "ab12"
+    assert gateway.refunds[-1]["refund_fen"] == 19900
+    assert gateway.refunds[-1]["out_refund_no"] == source_refund_no(number)
+    calls = len(gateway.refunds)
+    again = env.client.post(
+        path, json={"confirm": True, "reason": "交付后仍要退"}, headers=env.support
+    )
+    assert again.status_code == 200 and again.json()["status"] == "refunding"
+    assert len(gateway.refunds) == calls
+    env.session.expire_all()
+    stored = env.session.get(V3Order, number)
+    assert stored.completed_at is not None and stored.deliver_link
+    notice = find(env.session, "refund", source_refund_no(number))
+    assert "¥199" in notice.body and "获取来源退款" in notice.body
+    seen = env.client.get(f"/api/v3/orders/{number}", headers=headers)
+    assert seen.status_code == 200, seen.text
+    assert seen.json()["deliverable"]["code"] == "ab12"
+    assert seen.json()["deliverable"]["link"] == "https://pan.example.test/s/test"
+    gateway.refund_status = "SUCCESS"
+    synced = env.client.post(f"/api/v1/admin/v3/orders/{number}/refund-sync", headers=env.support)
+    assert synced.status_code == 200 and synced.json()["status"] == "refunded"
+    blocked = env.client.post(path, json={"confirm": True, "reason": "再退一次"}, headers=env.admin)
+    assert blocked.status_code == 409 and blocked.json()["code"] == "already_refunded"
+    env.session.expire_all()
+    kept = env.session.get(V3Order, number)
+    assert kept.deliver_pdf_key and kept.deliver_link
+    still = env.client.get(f"/api/v3/orders/{number}", headers=headers).json()
+    assert still["deliverable"]["pdf_name"] == "report.pdf"
+    logs = env.client.get("/api/v1/admin/v3/audit-logs?group=orders&limit=20", headers=env.admin)
+    texts = [item["summary"] for item in logs.json()["items"]]
+    assert any(text == f"获取来源已交付后退款：订单 {number}（交付后仍要退）" for text in texts)
 
 
 def test_source_rs_refund_is_ours_console_refund_stays_flagged(env, monkeypatch):  # noqa: F811

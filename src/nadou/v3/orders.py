@@ -8,8 +8,8 @@ Channel per order type comes from pricing config (``recharge_channel``,
   灵石 is bought by quantity (1 灵石 = ``gem_fen``); members by tier. Channel per OS.
 * source: WeChat Pay (jsapi) only, unpaid → pending → accepted → done. ¥199 per record,
   ¥99 each when one platform has 2+ records in the order. Staff may refund the full
-  amount paid while it is still pending or accepted. ``done`` means delivered and
-  cannot be refunded.
+  amount paid while it is pending, accepted, or already delivered (``done``).
+  A delivered refund does not take the files back.
 * evidence: WeChat Pay (jsapi) only, two turnaround tiers (48 hours / one week).
   unpaid → pending → accepted → done, or failed → refunding → refunded
   (amount minus ``evidence_fail_fee_fen``). The hours on ``price_snapshot.tier``
@@ -102,7 +102,7 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
                 "pdf_size": order.deliver_pdf_size,
                 "pdf_url": pdf_url,
             }
-            if order.status == "done" or staff
+            if order.status == "done" or staff or source_delivery_kept(order)
             else None
         )
     if order.kind == "evidence":
@@ -1008,6 +1008,11 @@ def start_refund(
     _after_refund(session, order, now, alert)
 
 
+def source_delivery_kept(order: V3Order) -> bool:
+    """已交付的来源单退款后不收回交付物。完成时间还在，就说明客户已经拿到了。"""
+    return order.kind == "source" and order.completed_at is not None
+
+
 def source_refund_no(order_no: str) -> str:
     """固定前缀 RS，和取证失败 RF、超时差价 RD、会员 RM、灵石分笔 RF+序号错开。"""
     return f"RS{order_no}"[:32]
@@ -1021,20 +1026,21 @@ def start_source_refund(
     *,
     actor: str,
 ) -> None:
-    """获取来源全额退实付。尚未交付（pending / accepted）才可退；done 是已交付。
+    """获取来源全额退实付。pending、accepted、done 都可以退。
 
-    交付物可以先上传，用户要等状态变成 done 才能看到。所以 accepted 仍算未交付。
+    done 是已交付。退款不删交付物，completed_at 留着，用户仍能看到已经拿到的内容。
+    同一 RS 单号在退款中再提交是幂等的；已经退完再退会被拒绝。
     """
     if order.kind != "source":
         raise V3Error(409, "not_refundable", "只有获取来源订单可以这样退款")
     number = source_refund_no(order.order_no)
-    if order.refund_no == number and order.status in ("refunding", "refunded"):
+    if order.refund_no == number and order.status == "refunding":
         return
-    if order.status == "done":
-        raise V3Error(409, "already_delivered", "来源已交付，不能退款")
+    if order.status == "refunded":
+        raise V3Error(409, "already_refunded", "这笔订单已经退过款")
     if order.status == "unpaid":
         raise V3Error(409, "unpaid", "订单未付款，不能退款")
-    if order.status not in ("pending", "accepted"):
+    if order.status not in ("pending", "accepted", "done"):
         raise V3Error(409, "bad_status", f"当前状态（{STATUS_TEXT[order.status]}）不能退款")
     if order.channel != "jsapi":
         raise V3Error(409, "not_refundable", "只有微信支付的来源订单可以原路退款")

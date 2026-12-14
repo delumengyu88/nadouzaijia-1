@@ -1153,15 +1153,15 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         account=Depends(staff),
         session: Session = Depends(get_session, scope="function"),
     ):
-        """获取来源未交付全额退实付。admin 和 support 都可以，与取证失败退款相同。"""
+        """获取来源全额退实付，含已交付。admin 和 support 都可以。"""
         if not payload.confirm:
             raise V3Error(422, "confirm_required", "需要二次确认（confirm=true）")
         order = order_or_404(session, order_no)
-        if order.refund_no == source_refund_no(order.order_no) and order.status in (
-            "refunding",
-            "refunded",
-        ):
+        number = source_refund_no(order.order_no)
+        if order.refund_no == number and order.status == "refunding":
             return order_view(order, staff=True)
+        if order.status == "refunded":
+            raise V3Error(409, "already_refunded", "这笔订单已经退过款")
         reason = payload.reason.strip()
         if len(reason) < 2:
             raise V3Error(422, "reason_required", "请填写退款原因（至少 2 个字）")

@@ -94,6 +94,7 @@
     </t-dialog>
     <t-dialog v-model:visible="srcDlg.open" header="确认退款？" :confirm-btn="{ content: '确认并退款', theme: 'danger', loading: srcDlg.saving }" @confirm="doSource">
       <p v-if="srcDlg.order">订单 {{ srcDlg.order.order_no }} 实付 {{ yuanTrim(srcDlg.order.amount_fen) }}，将全额原路退回微信。此操作不可撤销。</p>
+      <p v-if="srcDlg.order && srcDlg.order.status === 'done'">该订单已交付来源，退款后客户已获取的内容不收回。</p>
       <t-input v-model="srcDlg.reason" placeholder="原因，至少 2 个字" />
     </t-dialog>
     <upload-dialog v-model:visible="uploading" :order-no="current" @saved="afterChange" />
@@ -124,7 +125,7 @@ const KIND_THEME = { evidence: 'warning', source: 'primary', unlock: 'success', 
 const NOTE = {
   all: '四类订单合在一起，按下单时间从新到旧排列。默认不含未付款、已关闭的获取来源和委托取证单，打开「含未付款」可一起看。',
   evidence: '接单后上传网盘链接和 PDF 才能完成；取证失败时点「取证失败并退款」，默认扣该订单记下的失败扣款，其余原路退回，也可以改成全额退款。',
-  source: '接单后上传网盘链接和 PDF 才能完成；尚未交付可以全额退实付，交付后不能退。',
+  source: '接单后上传网盘链接和 PDF 才能完成。交付前和已交付都可以全额退实付；已交付的退款不收回客户已经拿到的内容。',
   unlock: '用户解锁节目的记录（先扣会员查看次数，没有次数再扣灵石），即时生效，无需处理。',
   recharge: '购买灵石和会员的记录，支付成功即到账。',
 };
@@ -217,7 +218,7 @@ function more(o) {
   if (p !== 'detail') list.push({ content: '查看详情', value: 'detail' });
   if (o.status === 'accepted' && ready(o)) list.push({ content: '重新上传交付物', value: 'upload' });
   if (o.kind === 'evidence' && (o.status === 'pending' || o.status === 'accepted')) list.push({ content: '取证失败并退款', value: 'miss', theme: 'error' });
-  if (o.kind === 'source' && (o.status === 'pending' || o.status === 'accepted')) list.push({ content: '退款', value: 'source-refund', theme: 'error' });
+  if (o.kind === 'source' && ['pending', 'accepted', 'done'].includes(o.status)) list.push({ content: '退款', value: 'source-refund', theme: 'error' });
   if (admin.value && o.status === 'unpaid' && o.channel === 'jsapi') list.push({ content: '关闭订单', value: 'close', theme: 'error' });
   return list;
 }

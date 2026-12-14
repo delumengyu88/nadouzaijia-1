@@ -229,7 +229,11 @@ def describe(row: AuditLog, names: dict | None = None) -> str:
             "complete": f"完成订单：{no}",
             "not_retrieved": _deduct_refund_text(no, after),
             "full_refund": f"取证失败全额退款：{no}{reason_bit}",
-            "source_refund": f"获取来源退款：{no}{reason_bit}",
+            "source_refund": (
+                f"获取来源已交付后退款：{no}{reason_bit}"
+                if before.get("status") == "done"
+                else f"获取来源退款：{no}{reason_bit}"
+            ),
             "recharge_refund": f"退充值灵石 {after.get('beans', 0)} 灵石，退款 {money}：{no}",
             "member_refund": f"退会员 {money}：{no}",
             "refund_sync": f"查询退款结果：{no}",
