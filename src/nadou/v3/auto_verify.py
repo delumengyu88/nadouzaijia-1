@@ -7,7 +7,16 @@
   ``pending`` 的记录一起拿来核（定向实测、定向清理用）。已有终结结论的不重复调。
 * 同一（截图, 片名）在 ``v3_listing_ocr`` 里有同一模型的结论就直接用缓存，不再花钱。
 * ``VLM_VERIFY_DAILY_LIMIT`` 是每日（北京时间）调用张数上限，到了就停手，下次再来。
-* ``--dry-run`` 只调模型和输出判定清单，不写库（缓存、计数、白名单都不写）。
+* 纯符号（没有任何 Unicode 字母或数字：标点、箭头、空白）和非汉字单字
+  （去掉空白后只剩 1 个且不是汉字，如 ``!`` ``あ`` ``한`` ``A`` ``1``）在调用视觉模型之前
+  直接 ``auto_rejected``，原因「规则直拒：纯符号或非汉字单字」。不读截图、不调模型、不占当日额度。
+  汉字单字，以及多字符假名 / 韩文 / 西里尔文等，仍交给模型。报告单列 ``rule_rejected``。
+* 未指定 ``--program`` 时，规则直拒先扫完全部候选，再对剩余记录应用 ``--limit``。
+  这样小批量试跑仍优先汉字片名，排在后面的纯符号也不会被截掉。
+  报告用 ``candidate_total`` 表示总候选，``submitted`` 表示本次送审条数；``candidates`` 仍保留。
+* ``--dry-run`` 只调模型和输出判定清单，不写库（缓存、计数、白名单、规则直拒都不写）。
+  规则直拒仍计入 ``rule_rejected``。
+* 报告 ``token_usage`` 汇总本次真实调用的 prompt / completion / total；缺省按 0，缓存命中不计。
 * 密钥只从环境变量读，不进日志、不进输出。
 
 高置信度（>= ``VLM_VERIFY_CONFIDENCE_THRESHOLD``）的处置：
@@ -26,6 +35,7 @@ import base64
 import json
 import re
 import time
+import unicodedata
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -91,6 +101,9 @@ class Verdict:
     confidence: float
     reason: str
     title_seen: str = ""
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
 
 
 def build_prompt(program_name: str) -> str:
@@ -152,6 +165,59 @@ def parse_verdict(text: str) -> Verdict:
 
 def _plain(text: str) -> str:
     return re.sub(r"[\s\W_]+", "", TextNormalizer.fold(text or ""))
+
+
+RULE_REJECT_REASON = "规则直拒：纯符号或非汉字单字"
+
+
+def _is_han(ch: str) -> bool:
+    name = unicodedata.name(ch, "")
+    return name.startswith(("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH"))
+
+
+def _compact(name: str) -> str:
+    return "".join(ch for ch in TextNormalizer.fold(name or "") if not ch.isspace())
+
+
+def is_symbol_or_non_han_single(name: str) -> bool:
+    """纯符号，或去掉空白后只剩一个非汉字字符。
+
+    纯符号 = 没有任何 Unicode 字母或数字（标点、箭头、空白）。
+    非汉字单字 = 去掉空白后长度为 1 且不是汉字（``!`` ``あ`` ``한`` ``A`` ``1``）。
+    多字符假名、韩文、西里尔文等返回 False，交给视觉模型。汉字单字也不直拒。
+    """
+    compact = _compact(name)
+    if not any(ch.isalnum() for ch in compact):
+        return True
+    return len(compact) == 1 and not _is_han(compact)
+
+
+def _blocks_auto_rename(name: str) -> bool:
+    """与直拒同一口径：纯符号或非汉字单字不允许 auto_renamed。多字符外文片名不拦。"""
+    return is_symbol_or_non_han_single(name)
+
+
+def _token_count(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return 0
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return number if number >= 0 else 0
+
+
+def _token_counts(payload: object) -> tuple[int, int, int]:
+    usage = payload.get("usage") if isinstance(payload, dict) else None
+    if not isinstance(usage, dict):
+        usage = {}
+    prompt = _token_count(usage.get("prompt_tokens", 0))
+    completion = _token_count(usage.get("completion_tokens", 0))
+    if "total_tokens" not in usage or usage.get("total_tokens") is None:
+        total = prompt + completion
+    else:
+        total = _token_count(usage.get("total_tokens"))
+    return prompt, completion, total
 
 
 def harden(v: Verdict, name: str) -> Verdict:
@@ -248,14 +314,20 @@ class VlmClient:
             else:
                 if resp.status_code == 200:
                     try:
-                        content = resp.json()["choices"][0]["message"]["content"]
+                        payload = resp.json()
+                        content = payload["choices"][0]["message"]["content"]
                     except (ValueError, KeyError, IndexError, TypeError) as exc:
                         raise VlmError("模型返回结构不符合 OpenAI 兼容格式") from exc
                     if isinstance(content, list):
                         content = "".join(
                             str(p.get("text", "")) for p in content if isinstance(p, dict)
                         )
-                    return harden(parse_verdict(str(content)), program_name)
+                    verdict = harden(parse_verdict(str(content)), program_name)
+                    prompt, completion, total = _token_counts(payload)
+                    verdict.prompt_tokens = prompt
+                    verdict.completion_tokens = completion
+                    verdict.total_tokens = total
+                    return verdict
                 last = f"HTTP {resp.status_code} {self._scrub(resp.text)}"
                 if resp.status_code not in (429, 500, 502, 503, 504):
                     break
@@ -271,7 +343,13 @@ class VlmClient:
 
 
 def clean_full_title(name: str, full: str) -> str | None:
-    """AI 还原的完整片名是否可用：不带省略号、比原名长、且包含原名。"""
+    """AI 还原的完整片名是否可用：不带省略号、比原名长、且包含原名。
+
+    原名是纯符号或非汉字单字时直接放弃，避免「!」被改成「成为年级第一吧!少年」。
+    汉字单字和多字符外文片名仍可还原。
+    """
+    if _blocks_auto_rename(name):
+        return None
     full = (full or "").strip()
     if not full or review.ends_with_ellipsis(full) or "…" in full or "..." in full:
         return None
@@ -309,9 +387,7 @@ class AutoVerifier:
         self.config = config
 
     # -- 候选与计数
-    def _candidates(
-        self, session: Session, program: str | None, limit: int | None
-    ) -> list[Listing]:
+    def _candidates(self, session: Session, program: str | None) -> list[Listing]:
         if program:
             name = ProgramNormalizer.canonical(program)
             query = select(Listing).where(
@@ -320,12 +396,17 @@ class AutoVerifier:
             )
         else:
             query = select(Listing).where(Listing.review_state == "pending")
-        query = query.where(Listing.source_frame_key.is_not(None)).order_by(
-            Listing.program_name, Listing.platform_raw
+        query = query.where(Listing.source_frame_key.is_not(None))
+        rows = list(session.scalars(query))
+        # 含汉字的片名优先，组内再按片名、平台稳定排序。--limit 在规则直拒之后再截，见 run。
+        rows.sort(
+            key=lambda row: (
+                0 if any(_is_han(ch) for ch in row.program_name) else 1,
+                row.program_name,
+                row.platform_raw,
+            )
         )
-        if limit:
-            query = query.limit(limit)
-        return list(session.scalars(query))
+        return rows
 
     @staticmethod
     def _day(now: datetime) -> str:
@@ -398,8 +479,12 @@ class AutoVerifier:
             "threshold": self.config.threshold,
             "daily_limit": self.config.daily_limit,
             "candidates": 0,
+            "candidate_total": 0,
+            "submitted": 0,
             "cache_hits": 0,
             "api_calls": 0,
+            "rule_rejected": 0,
+            "token_usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
             "errors": [],
             "verdicts": {},
             "actions": {},
@@ -407,15 +492,43 @@ class AutoVerifier:
             "items": [],
         }
         with self.session_factory() as session:
-            todo = self._candidates(session, program, limit)
-            report["candidates"] = len(todo)
+            all_rows = self._candidates(session, program)
+            report["candidate_total"] = len(all_rows)
+            # --program 仍先按 limit 截断，和原先定向复核一致。
+            # 未指定节目时先扫完全部做规则直拒，再对剩下要送审的记录截 limit，
+            # 避免汉字优先排序把排在后面的纯符号整批留在库里。
+            scoped = all_rows[:limit] if program and limit else all_rows
+            rule_rows = [
+                listing for listing in scoped if is_symbol_or_non_han_single(listing.program_name)
+            ]
+            rule_ids = {listing.id for listing in rule_rows}
+            vlm_rows = [listing for listing in scoped if listing.id not in rule_ids]
+            if not program and limit:
+                vlm_rows = vlm_rows[:limit]
+            report["candidates"] = len(scoped if program else all_rows)
+            report["submitted"] = len(vlm_rows)
+            report["rule_rejected"] = len(rule_ids)
+            if not dry_run:
+                for listing in rule_rows:
+                    review.set_review(
+                        listing,
+                        "auto_rejected",
+                        now,
+                        reason=RULE_REJECT_REASON,
+                        by="rule",
+                    )
+                if rule_ids:
+                    session.commit()
+            selected = rule_ids | {listing.id for listing in vlm_rows}
+            todo = [listing for listing in scoped if listing.id in selected]
             used = self._used_today(session, now)
             jobs: list[tuple[Listing, Verdict | None]] = []
-            for listing in todo:
+            for listing in vlm_rows:
                 cached = self._cached(
                     session, listing.source_frame_key or "", listing.program_name, self.config.model
                 )
                 jobs.append((listing, cached))
+            cached_by_id = {listing.id: cached for listing, cached in jobs}
             calls_left = max(self.config.daily_limit - used, 0)
             pending_calls = [listing for listing, cached in jobs if cached is None]
             to_call = pending_calls[:calls_left]
@@ -424,12 +537,20 @@ class AutoVerifier:
             results: dict[str, Verdict | str] = {}
             if to_call:
                 results = self._call_all(to_call, max(1, concurrency))
-            for listing, cached in jobs:
+            for listing in todo:
                 item = {
                     "program_name": listing.program_name,
                     "platform": listing.platform_name,
                     "listing_id": listing.id,
                 }
+                if listing.id in rule_ids:
+                    item["action"] = "rule_reject"
+                    item["reason"] = RULE_REJECT_REASON
+                    if not dry_run:
+                        item["outcome"] = "auto_rejected"
+                    report["items"].append(item)
+                    continue
+                cached = cached_by_id[listing.id]
                 if cached is not None:
                     v: Verdict | None = cached
                     report["cache_hits"] += 1
@@ -447,6 +568,9 @@ class AutoVerifier:
                         continue
                     v = got
                     report["api_calls"] += 1
+                    report["token_usage"]["prompt_tokens"] += v.prompt_tokens
+                    report["token_usage"]["completion_tokens"] += v.completion_tokens
+                    report["token_usage"]["total_tokens"] += v.total_tokens
                     if not dry_run:
                         self._count_call(session, now)
                 action = planned_action(listing, v, self.config.threshold)
