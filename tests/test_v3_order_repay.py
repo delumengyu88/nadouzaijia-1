@@ -428,14 +428,14 @@ def test_callback_flags_duplicate_payment_without_refund(env, gateway, pay_keys,
         transaction_id="tx-dup-manual",
         amount={"total": amount, "payer_total": amount, "currency": "CNY"},
     )
-    with caplog.at_level("WARNING"):
+    with caplog.at_level("WARNING", logger="nadou.v3.orders"):
         assert _notify(env, pay_keys, dup_txn).status_code == 204
-    assert "需人工退款" in caplog.text
     assert gateway.refunds == []
     saved = env.client.get(f"/api/v3/orders/{dup_no}", headers=headers).json()
     kept = env.client.get(f"/api/v3/orders/{paid_no}", headers=headers).json()
     assert saved["status"] == "closed"
     assert kept["status"] == "pending"
+    assert "需人工退款" in caplog.text
     env.session.expire_all()
     flags = env.session.scalars(
         select(AuditLog).where(AuditLog.action == "duplicate_paid", AuditLog.object_id == dup_no)
