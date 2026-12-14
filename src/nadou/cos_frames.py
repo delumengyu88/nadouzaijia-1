@@ -22,12 +22,13 @@ import os
 import re
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FuturesTimeout
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
+from xml.etree import ElementTree as ET
 
 import httpx
 
@@ -68,8 +69,63 @@ class CosResponse:
         self.etag = etag
 
 
+class CosListError(RuntimeError):
+    """A prefix listing failed. The message never includes the response body."""
+
+
+def canonical_cos_query(params: dict[str, str]) -> tuple[str, str]:
+    """Return ``(query, q-url-param-list)`` for a COS v5 header signature.
+
+    Parameter names are URL-encoded and lowercased. Values are URL-encoded and
+    not lowercased, with uppercase hex, matching the COS v5 rules used for
+    object GET (an empty query leaves ``q-url-param-list`` blank).
+    """
+    encoded: list[tuple[str, str]] = []
+    for key, value in params.items():
+        encoded.append((quote(str(key), safe="-_.~").lower(), quote(str(value), safe="-_.~")))
+    encoded.sort()
+    query = "&".join(f"{key}={value}" for key, value in encoded)
+    names = ";".join(key for key, _value in encoded)
+    return query, names
+
+
+def parse_list_bucket(body: bytes) -> tuple[list[str], bool, str]:
+    """Keys, whether the page is truncated, and the next marker.
+
+    When the response says ``encoding-type=url``, keys and the marker are
+    percent-decoded. Directory placeholders are left for the caller to skip.
+    """
+    if body.startswith(b"\xef\xbb\xbf"):
+        body = body[3:]
+    try:
+        root = ET.fromstring(body)
+    except ET.ParseError as exc:
+        raise CosListError("COS 列举结果无法解析") from exc
+    encoding = ""
+    truncated = False
+    next_marker = ""
+    keys: list[str] = []
+    for child in list(root):
+        name = child.tag.rsplit("}", 1)[-1]
+        if name == "EncodingType":
+            encoding = (child.text or "").strip()
+        elif name == "IsTruncated":
+            truncated = (child.text or "").strip().lower() == "true"
+        elif name == "NextMarker":
+            next_marker = child.text or ""
+        elif name == "Contents":
+            for node in list(child):
+                if node.tag.rsplit("}", 1)[-1] == "Key" and node.text:
+                    keys.append(node.text)
+    if encoding == "url":
+        keys = [unquote(key) for key in keys]
+        if next_marker:
+            next_marker = unquote(next_marker)
+    return keys, truncated, next_marker
+
+
 class CosObjectClient:
-    """GET one private object with a COS v5 signature over httpx. Short timeouts."""
+    """Private COS reads: one object, or a paginated prefix listing."""
 
     SIGN_TTL = 600
 
@@ -94,20 +150,83 @@ class CosObjectClient:
             follow_redirects=False,
         )
 
-    def authorization(self, method: str, path: str) -> str:
+    def authorization(self, method: str, path: str, params: dict[str, str] | None = None) -> str:
         start = int(self._now()) - 60
         key_time = f"{start};{start + self.SIGN_TTL}"
         sign_key = hmac.new(self._key.encode(), key_time.encode(), hashlib.sha1).hexdigest()
         headers = f"host={quote(self._host, safe='')}"
-        http_string = f"{method.lower()}\n{path}\n\n{headers}\n"
+        if params:
+            query, param_list = canonical_cos_query(params)
+        else:
+            query, param_list = "", ""
+        http_string = f"{method.lower()}\n{path}\n{query}\n{headers}\n"
         digest = hashlib.sha1(http_string.encode()).hexdigest()
         to_sign = f"sha1\n{key_time}\n{digest}\n"
         signature = hmac.new(sign_key.encode(), to_sign.encode(), hashlib.sha1).hexdigest()
         return (
             f"q-sign-algorithm=sha1&q-ak={self._id}&q-sign-time={key_time}"
-            f"&q-key-time={key_time}&q-header-list=host&q-url-param-list="
+            f"&q-key-time={key_time}&q-header-list=host&q-url-param-list={param_list}"
             f"&q-signature={signature}"
         )
+
+    def close(self) -> None:
+        self._http.close()
+
+    def list_keys(self, prefix: str, *, page_size: int = 1000) -> Iterator[str]:
+        """Yield object keys under ``prefix``, one page at a time (at most 1000).
+
+        This is a single logical listing. Callers that only need membership
+        should keep a compact index of the yielded keys, not HEAD each one.
+        """
+        if page_size < 1 or page_size > 1000:
+            raise ValueError("page_size 必须在 1 到 1000 之间")
+        marker = ""
+        seen_markers: set[str] = set()
+        while True:
+            params = {
+                "prefix": prefix,
+                "max-keys": str(page_size),
+                "encoding-type": "url",
+            }
+            if marker:
+                if marker in seen_markers:
+                    raise CosListError("COS 列举分页没有前进")
+                seen_markers.add(marker)
+                params["marker"] = marker
+            headers = {
+                "Host": self._host,
+                "Authorization": self.authorization("get", "/", params),
+            }
+            response = self._get_list(f"https://{self._host}/", params, headers)
+            keys, truncated, next_marker = parse_list_bucket(response.content)
+            yield from keys
+            if not truncated:
+                return
+            if not next_marker:
+                next_marker = keys[-1] if keys else ""
+            if not next_marker or next_marker == marker:
+                raise CosListError("COS 列举分页没有前进")
+            marker = next_marker
+
+    def _get_list(
+        self, url: str, params: dict[str, str], headers: dict[str, str]
+    ) -> httpx.Response:
+        """GET one list page. Retries transport errors, 429 and 5xx. Never returns the body."""
+        last_status = 0
+        for _attempt in range(3):
+            try:
+                response = self._http.get(url, params=params, headers=headers)
+            except httpx.HTTPError:
+                last_status = 0
+                continue
+            if response.status_code == 200:
+                return response
+            last_status = response.status_code
+            if response.status_code < 500 and response.status_code != 429:
+                break
+        if last_status:
+            raise CosListError(f"COS 列举返回 {last_status}")
+        raise CosListError("COS 列举失败")
 
     def get(self, key: str, *, if_none_match: str = "") -> CosResponse:
         path = "/" + key.lstrip("/")

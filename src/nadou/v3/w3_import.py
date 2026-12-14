@@ -15,6 +15,8 @@ Rights hits delayed, 五分类, then screenshots copied to the new bucket. Each
 step has its own transaction; a failed import keeps serving the previous data.
 
     python -m nadou v3-w3-import [--source DIR] [--full] [--no-frames | --copy-frames]
+    python -m nadou v3-w3-import --rewrite-frame-paths [--dry-run] [--limit N] [--log PATH]
+    python -m nadou v3-w3-import --rollback-frame-paths --log PATH [--dry-run]
     python -m nadou v3-copy-frames [--source DIR] [--limit N] [--retry-failed]
     python -m nadou v3-import-rights --titles FILE [--alias-map FILE] [--version V]
 """
@@ -203,14 +205,57 @@ def run_import(argv: list[str]) -> int:
         help="只给 source_frame_key 为空的记录补对照表路径，不入库、不覆盖已有、不拷帧",
     )
     parser.add_argument(
-        "--dry-run", action="store_true", help="与 --fill-empty-frames 连用：只统计不写库"
+        "--rewrite-frame-paths",
+        action="store_true",
+        help="把以 OCR图片/ 开头的 source_frame_key 改写到 w2-index-export/frames/，只改这一列",
     )
     parser.add_argument(
-        "--batch-size", type=int, default=5000, help="--fill-empty-frames 每批提交行数"
+        "--rollback-frame-paths",
+        action="store_true",
+        help="按 --log 把 source_frame_key 改回，仅当当前键仍等于日志里的 new_key",
     )
-    parser.add_argument("--log", help="--fill-empty-frames 被改 id 记录文件（JSON，供回滚）")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="与补路径、改写帧路径或回滚连用：只统计不写库",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=5000,
+        help="补路径或改写帧路径时每批提交行数",
+    )
+    parser.add_argument(
+        "--log",
+        help="补路径的 JSON，或改写帧路径的 JSON 行。回滚必须带它",
+    )
+    parser.add_argument("--limit", type=int, help="改写或回滚时最多处理多少条，用于分批")
     args = parser.parse_args(argv)
+    if args.rewrite_frame_paths or args.rollback_frame_paths:
+        if args.rewrite_frame_paths and args.rollback_frame_paths:
+            parser.error("--rewrite-frame-paths 与 --rollback-frame-paths 不能同时使用")
+        if args.rollback_frame_paths and not args.log:
+            parser.error("--rollback-frame-paths 必须同时给出 --log")
+        blocked = []
+        if args.full:
+            blocked.append("--full")
+        if args.fill_empty_frames:
+            blocked.append("--fill-empty-frames")
+        if args.copy_frames:
+            blocked.append("--copy-frames")
+        if args.no_frames:
+            blocked.append("--no-frames")
+        if blocked:
+            flag = (
+                "--rollback-frame-paths" if args.rollback_frame_paths else "--rewrite-frame-paths"
+            )
+            parser.error(f"{flag} 不能与 {'、'.join(blocked)} 同时使用")
+        from nadou.v3.rewrite_frame_paths import run_paths
+
+        return run_paths(args)
     if args.fill_empty_frames:
+        if args.limit is not None:
+            parser.error("--limit 不能与 --fill-empty-frames 同时使用")
         if args.full or args.copy_frames:
             parser.error("--fill-empty-frames 不能与 --full 或 --copy-frames 同时使用")
         from nadou.v3.fill_frames import run_fill
@@ -225,8 +270,11 @@ def run_import(argv: list[str]) -> int:
         if args.log:
             fill_argv += ["--log", args.log]
         return run_fill(fill_argv)
-    if args.dry_run or args.log:
-        parser.error("--dry-run / --log 只能与 --fill-empty-frames 同时使用")
+    if args.dry_run or args.log or args.limit is not None:
+        parser.error(
+            "--dry-run / --log / --limit 只能与 --fill-empty-frames、"
+            "--rewrite-frame-paths 或 --rollback-frame-paths 同时使用"
+        )
     if args.copy_frames and args.no_frames:
         parser.error("不能同时使用 --copy-frames 和 --no-frames")
     copy_flag = True if args.copy_frames else False if args.no_frames else None
