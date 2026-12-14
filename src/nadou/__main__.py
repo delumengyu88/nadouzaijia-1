@@ -96,6 +96,10 @@ class NadouCommand:
             from nadou.v3.evidence_timeout import run as evidence_timeout
 
             raise SystemExit(evidence_timeout(args[1:]))
+        if args[:1] == ["v3-biz-notify"]:
+            from nadou.v3.biz_notify import run as biz_notify
+
+            raise SystemExit(biz_notify(args[1:]))
         if args[:1] == ["v3-recognize-cleanup"]:
             from nadou.v3.recognize_cleanup import run as recognize_cleanup
 
@@ -139,6 +143,7 @@ class NadouCommand:
             "| python -m nadou v3-copy-frames | python -m nadou v3-import-rights --titles FILE "
             "| python -m nadou v3-convert-legacy [--apply] "
             "| python -m nadou v3-evidence-timeout [--apply] "
+            "| python -m nadou v3-biz-notify drain | python -m nadou v3-biz-notify daily "
             "| python -m nadou v3-recognize-cleanup [--apply] "
             "| python -m nadou v3-auto-verify [--limit N] [--dry-run] [--program NAME] "
             "[--concurrency N] [--source DIR] "

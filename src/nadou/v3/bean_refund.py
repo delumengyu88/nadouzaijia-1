@@ -267,6 +267,9 @@ def apply_order(
     quoted["confirmed"] = True
     quoted["refund_state"] = snap["refund_state"]
     quoted["refund_no"] = refund_no
+    from nadou.v3.biz_notify import notify_refund
+
+    notify_refund(session, order, now)
     return quoted
 
 

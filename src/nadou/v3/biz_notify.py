@@ -1,0 +1,1261 @@
+"""订单变动的钉钉分级通知。
+
+业务事务里只写发件箱（``v3_biz_notifies``）。定时任务在提交之后发送。
+钉钉超时或失败只改发件箱的重试状态，不回滚订单、支付或退款。
+
+群机器人用 ``NADOU_BIZ_DINGTALK_*``，和运维告警的 ``NADOU_DINGTALK_WEBHOOK_*`` 分开。
+待办用企业内部应用的 accessToken，执行人是配置里的多个 unionId。
+应用凭证或执行人为空时跳过待办，群消息照常落库。
+
+消息只保留打码后的昵称、订单号、金额和节目名。不写手机号、openid、unionid、IP、密钥或机器人地址。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from urllib.parse import quote
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from nadou.admin.notify import DingTalkSigner
+from nadou.config import Settings, get_settings
+from nadou.db import Database
+from nadou.models import User
+from nadou.text import RecordAge
+from nadou.v3.fmt import iso
+from nadou.v3.gifts import mask_name
+from nadou.v3.models import BizNotify, Gift, GiftClaim, ProgramUnlock, V3Order
+
+logger = logging.getLogger("nadou.biz_notify")
+
+BEIJING = ZoneInfo("Asia/Shanghai")
+API_ROOT = "https://api.dingtalk.com"
+TOKEN_PATH = "/v1.0/oauth2/accessToken"
+RATE_PER_MINUTE = 15
+BURST_AFTER = 3
+BURST_WINDOW = timedelta(minutes=5)
+MAX_ATTEMPTS = 6
+TOKEN_SKEW_SECONDS = 120
+WAIT_FOR_TODO = timedelta(hours=24)
+DUE_LIMIT = 200
+
+GROUP_EVENTS = (
+    "evidence_paid",
+    "source_paid",
+    "pay_anomaly",
+    "recharge_paid",
+    "member_paid",
+    "refund",
+    "bean_adjust",
+    "evidence_timeout",
+    "daily_summary",
+    "burst_summary",
+    "rate_summary",
+)
+TODO_CREATE = {
+    "evidence_paid": "todo_evidence_paid",
+    "source_paid": "todo_source_paid",
+    "pay_anomaly": "todo_pay_anomaly",
+}
+AGGREGATE = {"recharge_paid", "member_paid"}
+LABELS = {
+    "evidence_paid": "委托取证付款成功",
+    "source_paid": "获取来源付款成功",
+    "pay_anomaly": "支付异常",
+    "recharge_paid": "灵石充值成功",
+    "member_paid": "会员购买成功",
+    "refund": "退款",
+    "bean_adjust": "后台调整灵石",
+    "evidence_timeout": "取证超时退款",
+    "daily_summary": "每日汇总",
+    "burst_summary": "通知汇总",
+    "rate_summary": "通知汇总",
+}
+TODO_LABELS = {
+    "evidence_paid": "委托取证",
+    "source_paid": "获取来源",
+    "pay_anomaly": "支付异常",
+}
+ANOMALY_TEXT = {
+    "paid_after_close": "关单后收到付款，未入账，请人工退款",
+    "merchant_refund_clawback": "商户后台直接退款，已按原订单收回",
+    "merchant_refund_frozen": "商户后台直接退款，回收后余额不足，账户已冻结",
+    "merchant_refund_source": "商户后台直接退款，来源订单请人工处理",
+}
+
+Transport = Callable[[str, str, dict, dict | None], tuple[int, dict]]
+_MISSING = object()
+
+
+class DingTalkError(Exception):
+    def __init__(self, status: int, code: str) -> None:
+        self.status = status
+        self.code = (code or "error")[:80]
+        super().__init__(f"dingtalk {status} {self.code}")
+
+
+def yuan(fen: int) -> str:
+    value = int(fen)
+    sign = "-" if value < 0 else ""
+    whole, frac = divmod(abs(value), 100)
+    if frac == 0:
+        return f"{sign}¥{whole}"
+    return f"{sign}¥{whole}.{frac:02d}"
+
+
+def _err(exc: BaseException) -> str:
+    if isinstance(exc, DingTalkError):
+        return f"dingtalk {exc.status} {exc.code}"[:200]
+    return type(exc).__name__[:200]
+
+
+def _guard(event: str, fn: Callable[[], None]) -> None:
+    try:
+        fn()
+    except Exception as exc:
+        logger.warning("biz notify hook failed event=%s error=%s", event, _err(exc))
+
+
+def nickname(user: User | None) -> str:
+    if user is None:
+        return mask_name(None)
+    return mask_name(user.display_name)
+
+
+def _user(session: Session, user_id: str | None) -> User | None:
+    if not user_id:
+        return None
+    return session.get(User, user_id)
+
+
+def scrub(text: str, *, secrets: tuple[str, ...] = ()) -> str:
+    """Drop phones, addresses and anything the caller knows is a credential."""
+    import re
+
+    cleaned = text or ""
+    cleaned = re.sub(r"https?://\S+", "", cleaned, flags=re.I)
+    cleaned = re.sub(
+        r"(?<!\d)(1[3-9]\d)\d{4}(\d{4})(?!\d)",
+        lambda match: "尾号" + match.group(2),
+        cleaned,
+    )
+    cleaned = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "地址已隐藏", cleaned)
+    for secret in secrets:
+        if secret:
+            cleaned = cleaned.replace(secret, "")
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    return cleaned.strip()
+
+
+def _lines(pairs: list[tuple[str, str]]) -> str:
+    return "\n".join(f"{label}：{value}" for label, value in pairs if value)
+
+
+def find(session: Session, event_type: str, dedupe_key: str) -> BizNotify | None:
+    return session.scalar(
+        select(BizNotify).where(
+            BizNotify.event_type == event_type,
+            BizNotify.dedupe_key == dedupe_key[:128],
+        )
+    )
+
+
+def enqueue(
+    session: Session,
+    *,
+    event_type: str,
+    dedupe_key: str,
+    title: str,
+    body: str,
+    now: datetime,
+    payload: dict | None = None,
+    order_no: str | None = None,
+    due_at: datetime | None = None,
+) -> BizNotify | None:
+    """Insert one outbox row. A duplicate key returns the existing row and does not raise."""
+    key = dedupe_key[:128]
+    title = scrub(title)[:200]
+    body = scrub(body)
+    row = BizNotify(
+        event_type=event_type,
+        dedupe_key=key,
+        title=title,
+        body=body,
+        payload=payload,
+        status="pending",
+        attempts=0,
+        next_attempt_at=now,
+        order_no=(order_no or None) and str(order_no)[:32],
+        due_at=due_at,
+        created_at=now,
+        updated_at=now,
+    )
+    try:
+        with session.begin_nested():
+            session.add(row)
+            session.flush()
+        return row
+    except IntegrityError:
+        if row in session:
+            session.expunge(row)
+        return find(session, event_type, key)
+    except Exception as exc:
+        logger.warning("biz notify enqueue failed event=%s error=%s", event_type, _err(exc))
+        return None
+
+
+def _order_payload(order: V3Order, user: User | None, **extra: object) -> dict:
+    item = {
+        "order_no": order.order_no,
+        "kind": order.kind,
+        "amount_fen": int(order.amount_fen or 0),
+        "beans": int(order.beans or 0),
+        "nickname": nickname(user),
+        "program_name": order.program_name or "",
+    }
+    item.update(extra)
+    return item
+
+
+def _render_order(
+    label: str,
+    order: V3Order,
+    user: User | None,
+    now: datetime,
+    extra: list[tuple[str, str]] | None = None,
+    amount_fen: int | None = None,
+) -> tuple[str, str]:
+    title = f"【飞刀帮】{label}"
+    money = int(order.amount_fen or 0) if amount_fen is None else int(amount_fen)
+    pairs = [
+        ("订单号", order.order_no),
+        ("类型", label),
+        ("金额", yuan(money)),
+        ("用户", nickname(user)),
+        ("节目", order.program_name or ""),
+    ]
+    if order.kind == "recharge" and order.beans:
+        pairs.append(("灵石", str(int(order.beans))))
+    pairs.extend(_tier_bits(order))
+    pairs.extend(extra or [])
+    pairs.append(("时间", iso(now) or ""))
+    return title, _lines(pairs)
+
+
+def _tier_bits(order: V3Order) -> list[tuple[str, str]]:
+    """档位和时效来自下单快照。在售是一周 / 48 小时；旧单快照里的小时数原样展示。"""
+    if order.kind != "evidence":
+        return []
+    snap = order.price_snapshot or {}
+    tier = snap.get("tier") if isinstance(snap.get("tier"), dict) else {}
+    if not isinstance(tier, dict):
+        return []
+    lines: list[tuple[str, str]] = []
+    title = str(tier.get("title") or "").strip()
+    if title:
+        lines.append(("档位", title))
+    try:
+        hours = int(tier["hours"]) if tier.get("hours") is not None else None
+    except (TypeError, ValueError):
+        hours = None
+    if hours:
+        lines.append(("时效", f"{hours} 小时"))
+    return lines
+
+
+def _evidence_due(order: V3Order) -> datetime | None:
+    snap = order.price_snapshot or {}
+    tier = snap.get("tier") if isinstance(snap.get("tier"), dict) else {}
+    hours = tier.get("hours") if isinstance(tier, dict) else None
+    start = order.paid_at or order.created_at
+    if not hours or start is None:
+        return None
+    try:
+        return start + timedelta(hours=int(hours))
+    except (TypeError, ValueError):
+        return None
+
+
+def _paid_event(order: V3Order) -> str | None:
+    if order.kind == "evidence":
+        return "evidence_paid"
+    if order.kind == "source":
+        return "source_paid"
+    if order.kind != "recharge":
+        return None
+    item = (order.items or [{}])[0] if isinstance(order.items, list) else {}
+    if order.package_id == "member" or (isinstance(item, dict) and item.get("kind") == "pass"):
+        return "member_paid"
+    return "recharge_paid"
+
+
+def _queue_event(
+    session: Session,
+    order: V3Order,
+    now: datetime,
+    event_type: str,
+    *,
+    dedupe_key: str,
+    extra: list[tuple[str, str]] | None = None,
+    payload_extra: dict | None = None,
+    with_todo: bool = False,
+    amount_fen: int | None = None,
+) -> None:
+    user = _user(session, order.user_id)
+    label = LABELS[event_type]
+    title, body = _render_order(label, order, user, now, extra, amount_fen=amount_fen)
+    due = _evidence_due(order) if event_type == "evidence_paid" else None
+    if due is not None:
+        body = body + "\n" + _lines([("截止", iso(due) or "")])
+    payload = _order_payload(order, user, **(payload_extra or {}))
+    if amount_fen is not None:
+        payload["amount_fen"] = int(amount_fen)
+    enqueue(
+        session,
+        event_type=event_type,
+        dedupe_key=dedupe_key,
+        title=title,
+        body=body,
+        now=now,
+        payload=payload,
+        order_no=order.order_no,
+        due_at=due,
+    )
+    if not with_todo:
+        return
+    money = int(order.amount_fen or 0) if amount_fen is None else int(amount_fen)
+    subject = f"【飞刀帮】{TODO_LABELS[event_type]} {yuan(money)} 订单 {order.order_no}"
+    enqueue(
+        session,
+        event_type=TODO_CREATE[event_type],
+        dedupe_key=dedupe_key,
+        title=subject,
+        body=body,
+        now=now,
+        payload=payload,
+        order_no=order.order_no,
+        due_at=due,
+    )
+
+
+def notify_paid(session: Session, order: V3Order, now: datetime) -> None:
+    def work() -> None:
+        event = _paid_event(order)
+        if event is None:
+            return
+        _queue_event(
+            session,
+            order,
+            now,
+            event,
+            dedupe_key=order.order_no,
+            with_todo=event in TODO_CREATE,
+        )
+
+    _guard("paid", work)
+
+
+def notify_pay_anomaly(
+    session: Session,
+    order: V3Order,
+    now: datetime,
+    *,
+    kind: str,
+    dedupe_key: str,
+    amount_fen: int | None = None,
+) -> None:
+    def work() -> None:
+        note = ANOMALY_TEXT.get(kind, "支付异常，请人工处理")
+        _queue_event(
+            session,
+            order,
+            now,
+            "pay_anomaly",
+            dedupe_key=dedupe_key,
+            extra=[("说明", note)],
+            payload_extra={"anomaly": kind},
+            with_todo=True,
+            amount_fen=int(amount_fen) if amount_fen is not None else None,
+        )
+
+    _guard("pay_anomaly", work)
+
+
+def _phase(order: V3Order) -> str:
+    if order.refunded_at is not None or order.status == "refunded":
+        return "settled"
+    snap = order.price_snapshot or {}
+    if snap.get("refund_state") == "refunded":
+        return "settled"
+    return "requested"
+
+
+def _refund_copy(
+    order: V3Order, user: User | None, now: datetime, phase: str
+) -> tuple[str, str, dict]:
+    label = "退款已到账" if phase == "settled" else "退款已发起"
+    extra = [("进度", "已到账" if phase == "settled" else "已发起")]
+    if order.refund_reason:
+        extra.append(("原因", scrub(order.refund_reason)[:80]))
+    title, body = _render_order(label, order, user, now, extra)
+    payload = _order_payload(order, user, phase=phase, refund_no=order.refund_no or "")
+    return title, body, payload
+
+
+def notify_refund(session: Session, order: V3Order, now: datetime) -> None:
+    """One row per refund number. A later arrival updates the unsent row instead of adding one."""
+
+    def work() -> None:
+        phase = _phase(order)
+        key = (order.refund_no or order.order_no)[:128]
+        user = _user(session, order.user_id)
+        title, body, payload = _refund_copy(order, user, now, phase)
+        row = find(session, "refund", key)
+        if row is None:
+            enqueue(
+                session,
+                event_type="refund",
+                dedupe_key=key,
+                title=title,
+                body=body,
+                now=now,
+                payload=payload,
+                order_no=order.order_no,
+            )
+            return
+        stored = (row.payload or {}).get("phase")
+        if stored == phase:
+            return
+        if row.status not in ("pending", "retry"):
+            return
+        row.title = title[:200]
+        row.body = body
+        row.payload = payload
+        row.updated_at = now
+
+    _guard("refund", work)
+
+
+def notify_refund_progress(session: Session, order: V3Order, now: datetime) -> None:
+    """Settlement callback. A timeout refund updates that row; anything else is a normal refund."""
+
+    def work() -> None:
+        if find(session, "evidence_timeout", order.order_no[:128]) is not None:
+            _refresh_timeout(session, order, now)
+            return
+        notify_refund(session, order, now)
+
+    _guard("refund_progress", work)
+
+
+def _refresh_timeout(session: Session, order: V3Order, now: datetime) -> None:
+    row = find(session, "evidence_timeout", order.order_no[:128])
+    if row is None or row.status not in ("pending", "retry"):
+        return
+    phase = _phase(order)
+    if (row.payload or {}).get("phase") == phase:
+        return
+    user = _user(session, order.user_id)
+    title, body = _render_order(
+        LABELS["evidence_timeout"],
+        order,
+        user,
+        now,
+        [
+            ("进度", "已到账" if phase == "settled" else "已发起"),
+            ("原因", order.refund_reason or ""),
+        ],
+    )
+    row.title = title[:200]
+    row.body = body
+    row.payload = _order_payload(order, user, phase=phase)
+    row.updated_at = now
+
+
+def notify_evidence_timeout(session: Session, order: V3Order, now: datetime) -> None:
+    def work() -> None:
+        user = _user(session, order.user_id)
+        phase = _phase(order)
+        title, body = _render_order(
+            LABELS["evidence_timeout"],
+            order,
+            user,
+            now,
+            [
+                ("进度", "已到账" if phase == "settled" else "已发起"),
+                ("原因", order.refund_reason or "超过交付期限"),
+            ],
+        )
+        enqueue(
+            session,
+            event_type="evidence_timeout",
+            dedupe_key=order.order_no,
+            title=title,
+            body=body,
+            now=now,
+            payload=_order_payload(order, user, phase=phase),
+            order_no=order.order_no,
+        )
+
+    _guard("evidence_timeout", work)
+
+
+def notify_adjust(
+    session: Session,
+    user: User | None,
+    delta: int,
+    note: str,
+    operator: str,
+    now: datetime,
+    request_id: str,
+) -> None:
+    def work() -> None:
+        hidden = []
+        if user is not None:
+            if user.phone:
+                hidden.append(user.phone)
+            if user.wechat_openid:
+                hidden.append(user.wechat_openid)
+        reason = scrub(note or "", secrets=tuple(hidden))[:80]
+        sign = f"+{delta}" if delta > 0 else str(delta)
+        title = "【飞刀帮】后台调整灵石"
+        body = _lines(
+            [
+                ("操作员", scrub(operator)[:64]),
+                ("增减", f"{sign} 灵石"),
+                ("原因", reason),
+                ("用户", nickname(user)),
+                ("时间", iso(now) or ""),
+            ]
+        )
+        enqueue(
+            session,
+            event_type="bean_adjust",
+            dedupe_key=request_id,
+            title=title,
+            body=body,
+            now=now,
+            payload={
+                "operator": scrub(operator)[:64],
+                "delta": int(delta),
+                "reason": reason,
+                "nickname": nickname(user),
+            },
+        )
+
+    _guard("bean_adjust", work)
+
+
+def _enqueue_closes(
+    session: Session, order_no: str, event_types: tuple[str, ...], now: datetime
+) -> None:
+    rows = list(
+        session.scalars(
+            select(BizNotify).where(
+                BizNotify.order_no == order_no,
+                BizNotify.event_type.in_(event_types),
+            )
+        )
+    )
+    for row in rows:
+        enqueue(
+            session,
+            event_type="todo_close",
+            dedupe_key=f"{row.event_type}:{row.dedupe_key}",
+            title=row.title,
+            body=row.body,
+            now=now,
+            payload={"create_event": row.event_type, "create_key": row.dedupe_key},
+            order_no=order_no,
+        )
+
+
+def close_order_todo(session: Session, order: V3Order, now: datetime) -> None:
+    def work() -> None:
+        event = TODO_CREATE.get(_paid_event(order) or "")
+        if event is None and order.kind == "evidence":
+            event = "todo_evidence_paid"
+        elif event is None and order.kind == "source":
+            event = "todo_source_paid"
+        if event is None:
+            return
+        _enqueue_closes(session, order.order_no, (event,), now)
+
+    _guard("todo_close", work)
+
+
+def close_anomaly_todos(session: Session, order_no: str, now: datetime) -> None:
+    def work() -> None:
+        _enqueue_closes(session, order_no, ("todo_pay_anomaly",), now)
+
+    _guard("todo_close_anomaly", work)
+
+
+# ---------------------------------------------------------------- daily
+
+
+def _window(now: datetime) -> tuple[datetime, datetime, str]:
+    local = now.astimezone(BEIJING)
+    start_today = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    start = start_today - timedelta(days=1)
+    return start, start_today, start.date().isoformat()
+
+
+def _count_sum(session: Session, column, start: datetime, end: datetime) -> tuple[int, int]:
+    count, total = session.execute(
+        select(func.count(), func.coalesce(func.sum(Gift.beans), 0)).where(
+            column >= start, column < end
+        )
+    ).one()
+    return int(count or 0), int(total or 0)
+
+
+def _is_member(order: V3Order) -> bool:
+    if order.package_id == "member":
+        return True
+    item = (order.items or [{}])[0] if isinstance(order.items, list) else {}
+    return isinstance(item, dict) and item.get("kind") == "pass"
+
+
+def daily_stats(session: Session, now: datetime) -> dict:
+    """Yesterday in Beijing, plus evidence orders whose refund deadline falls within 3 days."""
+    start, end, day = _window(now)
+    sent_n, sent_beans = _count_sum(session, Gift.created_at, start, end)
+    claimed_n, claimed_beans = session.execute(
+        select(func.count(), func.coalesce(func.sum(GiftClaim.amount), 0)).where(
+            GiftClaim.claimed_at >= start, GiftClaim.claimed_at < end
+        )
+    ).one()
+    claimed_n, claimed_beans = int(claimed_n or 0), int(claimed_beans or 0)
+    returned_n, returned_beans = session.execute(
+        select(func.count(), func.coalesce(func.sum(Gift.refunded_beans), 0)).where(
+            Gift.refunded_at >= start, Gift.refunded_at < end
+        )
+    ).one()
+    returned_n, returned_beans = int(returned_n or 0), int(returned_beans or 0)
+    unlocks = int(
+        session.scalar(
+            select(func.count())
+            .select_from(ProgramUnlock)
+            .where(ProgramUnlock.created_at >= start, ProgramUnlock.created_at < end)
+        )
+        or 0
+    )
+    paid = list(
+        session.scalars(
+            select(V3Order).where(
+                V3Order.paid_at >= start,
+                V3Order.paid_at < end,
+                V3Order.status.notin_(("unpaid", "closed")),
+            )
+        )
+    )
+    recharge = [o for o in paid if o.kind == "recharge" and not _is_member(o)]
+    member = [o for o in paid if o.kind == "recharge" and _is_member(o)]
+    evidence = [o for o in paid if o.kind == "evidence"]
+    from nadou.v3.evidence_timeout import deadline_of, watch_orders
+    from nadou.v3.policy import Policy
+
+    days = int(Policy.load(session).c["evidence_refund_days"])
+    horizon = now + timedelta(days=3)
+    due_soon = 0
+    for order in watch_orders(session):
+        due = deadline_of(order, days)
+        if due is not None and now <= due <= horizon:
+            due_soon += 1
+    return {
+        "date": day,
+        "gifts_sent_count": sent_n,
+        "gifts_sent_beans": sent_beans,
+        "gifts_claimed_count": claimed_n,
+        "gifts_claimed_beans": claimed_beans,
+        "gifts_returned_count": returned_n,
+        "gifts_returned_beans": returned_beans,
+        "unlocks": unlocks,
+        "recharge_count": len(recharge),
+        "recharge_fen": sum(int(o.amount_fen or 0) for o in recharge),
+        "member_count": len(member),
+        "member_fen": sum(int(o.amount_fen or 0) for o in member),
+        "evidence_count": len(evidence),
+        "evidence_fen": sum(int(o.amount_fen or 0) for o in evidence),
+        "evidence_due_soon": due_soon,
+    }
+
+
+def render_daily(stats: dict) -> tuple[str, str]:
+    title = f"【飞刀帮】每日汇总 {stats['date']}"
+    body = _lines(
+        [
+            ("日期", f"{stats['date']}（北京时间昨日）"),
+            ("红包发出", f"{stats['gifts_sent_count']} 笔 / {stats['gifts_sent_beans']} 灵石"),
+            (
+                "红包领取",
+                f"{stats['gifts_claimed_count']} 笔 / {stats['gifts_claimed_beans']} 灵石",
+            ),
+            (
+                "红包退回",
+                f"{stats['gifts_returned_count']} 笔 / {stats['gifts_returned_beans']} 灵石",
+            ),
+            ("解锁线索", f"{stats['unlocks']} 次"),
+            (
+                "灵石充值",
+                f"{stats['recharge_count']} 笔 / {yuan(stats['recharge_fen'])}",
+            ),
+            ("会员购买", f"{stats['member_count']} 笔 / {yuan(stats['member_fen'])}"),
+            ("委托取证", f"{stats['evidence_count']} 笔 / {yuan(stats['evidence_fen'])}"),
+            (
+                "3天内到期取证",
+                f"{stats['evidence_due_soon']} 笔（按未交付退款天数，不按交付时效）",
+            ),
+        ]
+    )
+    return title, body
+
+
+def enqueue_daily(session: Session, now: datetime) -> BizNotify | None:
+    stats = daily_stats(session, now)
+    title, body = render_daily(stats)
+    existing = find(session, "daily_summary", stats["date"])
+    if existing is None:
+        return enqueue(
+            session,
+            event_type="daily_summary",
+            dedupe_key=stats["date"],
+            title=title,
+            body=body,
+            now=now,
+            payload=stats,
+        )
+    if existing.status in ("pending", "retry"):
+        existing.title = title[:200]
+        existing.body = body
+        existing.payload = stats
+        existing.updated_at = now
+    return existing
+
+
+# ---------------------------------------------------------------- ding talk
+
+
+def urllib_transport(
+    method: str, url: str, headers: dict, payload: dict | None
+) -> tuple[int, dict]:
+    data = None if payload is None else json.dumps(payload).encode()
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            raw = response.read()
+            status = getattr(response, "status", 200)
+    except urllib.error.HTTPError as exc:
+        raw = exc.read()
+        status = exc.code
+    except Exception as exc:
+        raise DingTalkError(0, type(exc).__name__) from None
+    if not raw:
+        return status, {}
+    try:
+        body = json.loads(raw.decode())
+    except (UnicodeError, json.JSONDecodeError):
+        return status, {}
+    return status, body if isinstance(body, dict) else {}
+
+
+class AccessTokenCache:
+    def __init__(self, clock: Callable[[], float]) -> None:
+        self.clock = clock
+        self.token = ""
+        self.refresh_after = 0.0
+
+    def invalidate(self) -> None:
+        self.token = ""
+        self.refresh_after = 0.0
+
+    def get(self, app_key: str, app_secret: str, transport: Transport) -> str:
+        now = self.clock()
+        if self.token and now < self.refresh_after:
+            return self.token
+        status, body = transport(
+            "POST",
+            API_ROOT + TOKEN_PATH,
+            {"Content-Type": "application/json"},
+            {"appKey": app_key, "appSecret": app_secret},
+        )
+        token = body.get("accessToken") if status < 400 else None
+        if not isinstance(token, str) or not token:
+            raise DingTalkError(status, str(body.get("code") or "token"))
+        expire = int(body.get("expireIn") or 7200)
+        self.token = token
+        self.refresh_after = now + max(30, expire - TOKEN_SKEW_SECONDS)
+        return token
+
+
+class GroupRobot:
+    def __init__(
+        self,
+        webhook_url: str,
+        secret: str,
+        poster: Callable[[str, dict], None] | None = None,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        self.webhook_url = webhook_url
+        self.secret = secret
+        self.poster = poster or _post_json
+        self.clock = clock or _epoch
+
+    def send(self, title: str, body: str) -> None:
+        url = DingTalkSigner.signed_url(self.webhook_url, self.secret, self.clock())
+        try:
+            self.poster(url, {"msgtype": "text", "text": {"content": f"{title}\n{body}"}})
+        except DingTalkError:
+            raise
+        except Exception as exc:
+            raise DingTalkError(0, type(exc).__name__) from None
+
+
+def _epoch() -> float:
+    import time
+
+    return time.time()
+
+
+def _post_json(url: str, payload: dict) -> None:
+    status, body = urllib_transport(
+        "POST",
+        url,
+        {"Content-Type": "application/json"},
+        payload,
+    )
+    if status >= 400:
+        raise DingTalkError(status, str(body.get("code") or body.get("errcode") or "http"))
+
+
+class TodoClient:
+    def __init__(
+        self,
+        app_key: str,
+        app_secret: str,
+        executors: list[str],
+        creator: str,
+        transport: Transport | None = None,
+        clock: Callable[[], float] | None = None,
+        cache: AccessTokenCache | None = None,
+    ) -> None:
+        self.app_key = app_key
+        self.app_secret = app_secret
+        self.executors = executors
+        self.creator = creator
+        self.transport = transport or urllib_transport
+        self.clock = clock or _epoch
+        self.cache = cache or AccessTokenCache(self.clock)
+
+    def _token(self) -> str:
+        return self.cache.get(self.app_key, self.app_secret, self.transport)
+
+    def _call(self, method: str, path: str, payload: dict) -> dict:
+        creator = quote(self.creator, safe="")
+        url = f"{API_ROOT}{path}?operatorId={creator}"
+        for attempt in (1, 2):
+            token = self._token()
+            status, body = self.transport(
+                method,
+                url,
+                {
+                    "Content-Type": "application/json",
+                    "x-acs-dingtalk-access-token": token,
+                },
+                payload,
+            )
+            if status == 401 and attempt == 1:
+                self.cache.invalidate()
+                continue
+            if status >= 400:
+                raise DingTalkError(status, str(body.get("code") or "http"))
+            return body
+        raise DingTalkError(401, "token")
+
+    def create(
+        self, *, subject: str, description: str, due_at: datetime | None, source_id: str
+    ) -> str:
+        payload: dict = {
+            "sourceId": source_id[:128],
+            "subject": subject[:1024],
+            "creatorId": self.creator,
+            "description": description[:4096],
+            "executorIds": list(self.executors),
+            "isOnlyShowExecutor": True,
+            "priority": 30,
+            "notifyConfigs": {"dingNotify": "1"},
+        }
+        if due_at is not None:
+            payload["dueTime"] = int(due_at.timestamp() * 1000)
+        path = f"/v1.0/todo/users/{quote(self.creator, safe='')}/tasks"
+        body = self._call("POST", path, payload)
+        task_id = body.get("id")
+        if not isinstance(task_id, str) or not task_id:
+            raise DingTalkError(200, "no_id")
+        return task_id[:128]
+
+    def complete(self, task_id: str) -> None:
+        path = f"/v1.0/todo/users/{quote(self.creator, safe='')}/tasks/{quote(task_id, safe='')}"
+        self._call("PUT", path, {"done": True})
+
+
+def group_robot(settings: Settings) -> GroupRobot | None:
+    if not settings.biz_notify_enabled:
+        return None
+    url = settings.biz_dingtalk_webhook_url.strip()
+    secret = settings.biz_dingtalk_webhook_secret.get_secret_value().strip()
+    if not url or not secret:
+        return None
+    return GroupRobot(url, secret)
+
+
+def todo_client(settings: Settings) -> TodoClient | None:
+    key = settings.dingtalk_app_key.strip()
+    secret = settings.dingtalk_app_secret.get_secret_value().strip()
+    executors = [
+        part.strip() for part in settings.dingtalk_todo_executor_unionids.split(",") if part.strip()
+    ]
+    if not key or not secret or not executors:
+        return None
+    creator = settings.dingtalk_todo_creator_unionid.strip() or executors[0]
+    return TodoClient(key, secret, executors, creator)
+
+
+# ---------------------------------------------------------------- drain
+
+
+def _backoff(attempts: int) -> timedelta:
+    return timedelta(seconds=min(60 * (2 ** (attempts - 1)), 32 * 60))
+
+
+def _due(session: Session, now: datetime, events: tuple[str, ...] | list[str]) -> list[BizNotify]:
+    return list(
+        session.scalars(
+            select(BizNotify)
+            .where(
+                BizNotify.status.in_(("pending", "retry")),
+                BizNotify.next_attempt_at <= now,
+                BizNotify.event_type.in_(events),
+            )
+            .order_by(BizNotify.id)
+            .limit(DUE_LIMIT)
+        )
+    )
+
+
+def _sent_recent(session: Session, now: datetime) -> int:
+    return int(
+        session.scalar(
+            select(func.count())
+            .select_from(BizNotify)
+            .where(
+                BizNotify.status == "sent",
+                BizNotify.sent_at.is_not(None),
+                BizNotify.sent_at >= now - timedelta(minutes=1),
+            )
+        )
+        or 0
+    )
+
+
+def _rank(row: BizNotify) -> tuple[int, int]:
+    # Create before close so a same-batch 接单 can mark the new todo done.
+    if row.event_type.startswith("todo_") and row.event_type != "todo_close":
+        return (0, row.id)
+    if row.event_type == "todo_close":
+        return (1, row.id)
+    if row.event_type in ("pay_anomaly", "evidence_paid", "source_paid"):
+        return (2, row.id)
+    if row.event_type in ("evidence_timeout", "refund", "bean_adjust", "daily_summary"):
+        return (3, row.id)
+    return (4, row.id)
+
+
+def _collapse_bursts(session: Session, now: datetime) -> None:
+    start = now - BURST_WINDOW
+    for event_type in sorted(AGGREGATE):
+        total = int(
+            session.scalar(
+                select(func.count())
+                .select_from(BizNotify)
+                .where(
+                    BizNotify.event_type == event_type,
+                    BizNotify.created_at >= start,
+                    BizNotify.created_at <= now,
+                    BizNotify.status.in_(("pending", "retry", "sent", "merged")),
+                )
+            )
+            or 0
+        )
+        if total <= BURST_AFTER:
+            continue
+        pending = list(
+            session.scalars(
+                select(BizNotify).where(
+                    BizNotify.event_type == event_type,
+                    BizNotify.status.in_(("pending", "retry")),
+                    BizNotify.created_at >= start,
+                    BizNotify.next_attempt_at <= now,
+                )
+            )
+        )
+        if not pending:
+            continue
+        ids = [row.id for row in pending]
+        key = f"burst:{event_type}:{min(ids)}-{max(ids)}"
+        amount = sum(int((row.payload or {}).get("amount_fen") or 0) for row in pending)
+        label = LABELS[event_type]
+        title = f"【飞刀帮】{label}汇总"
+        body = _lines(
+            [
+                ("范围", "近 5 分钟"),
+                ("类型", label),
+                ("笔数", str(len(pending))),
+                ("合计", yuan(amount)),
+                ("时间", iso(now) or ""),
+            ]
+        )
+        summary = enqueue(
+            session,
+            event_type="burst_summary",
+            dedupe_key=key,
+            title=title,
+            body=body,
+            now=now,
+            payload={"event_type": event_type, "count": len(pending), "amount_fen": amount},
+        )
+        if summary is None:
+            continue
+        for row in pending:
+            if row.id == summary.id:
+                continue
+            row.status = "merged"
+            row.updated_at = now
+            row.payload = {**(row.payload or {}), "merged_into": key}
+        session.flush()
+
+
+def _plan(rows: list[BizNotify], budget: int) -> tuple[list[BizNotify], list[BizNotify]]:
+    """Return rows to send, and group rows to fold into one summary.
+
+    Todos that do not fit stay pending. Group rows that do not fit become one summary
+    when a slot remains for that summary.
+    """
+    if budget <= 0 or not rows:
+        return [], []
+    ordered = sorted(rows, key=_rank)
+    todos = [row for row in ordered if row.event_type.startswith("todo_")]
+    groups = [row for row in ordered if not row.event_type.startswith("todo_")]
+    if len(ordered) <= budget:
+        return ordered, []
+    todo_slots = min(len(todos), budget)
+    group_slots = budget - todo_slots
+    send_todos = todos[:todo_slots]
+    if len(groups) <= group_slots:
+        return send_todos + groups, []
+    if group_slots <= 0:
+        return send_todos, []
+    return send_todos + groups[: group_slots - 1], groups[group_slots - 1 :]
+
+
+def _rate_summary(session: Session, rows: list[BizNotify], now: datetime) -> BizNotify | None:
+    if not rows:
+        return None
+    counts: dict[str, int] = {}
+    for row in rows:
+        counts[row.event_type] = counts.get(row.event_type, 0) + 1
+    parts = "、".join(f"{LABELS.get(name, name)} {count}" for name, count in sorted(counts.items()))
+    ids = [row.id for row in rows]
+    key = f"rate:{now.astimezone(BEIJING).strftime('%Y%m%d%H%M')}:{min(ids)}-{max(ids)}"
+    summary = enqueue(
+        session,
+        event_type="rate_summary",
+        dedupe_key=key,
+        title="【飞刀帮】通知汇总",
+        body=_lines(
+            [
+                ("说明", f"本分钟超出每分钟 {RATE_PER_MINUTE} 条，合并 {len(rows)} 条"),
+                ("明细", parts),
+                ("时间", iso(now) or ""),
+            ]
+        ),
+        now=now,
+        payload={"count": len(rows), "events": counts},
+    )
+    if summary is None:
+        return None
+    for row in rows:
+        if row.id == summary.id:
+            continue
+        row.status = "merged"
+        row.updated_at = now
+        row.payload = {**(row.payload or {}), "merged_into": key}
+    session.flush()
+    return summary
+
+
+def _mark_sent(
+    session: Session, row: BizNotify, now: datetime, external_id: str | None = None
+) -> None:
+    row.status = "sent"
+    row.sent_at = now
+    row.updated_at = now
+    row.last_error = None
+    if external_id:
+        row.external_id = external_id[:128]
+    session.commit()
+
+
+def _mark_failed(session: Session, row_id: int, exc: BaseException, now: datetime) -> None:
+    row = session.get(BizNotify, row_id)
+    if row is None:
+        return
+    row.attempts = int(row.attempts or 0) + 1
+    row.last_error = _err(exc)
+    row.updated_at = now
+    if row.attempts >= MAX_ATTEMPTS:
+        row.status = "failed"
+    else:
+        row.status = "retry"
+        row.next_attempt_at = now + _backoff(row.attempts)
+    session.commit()
+
+
+def _postpone(session: Session, row: BizNotify, now: datetime, reason: str) -> None:
+    if row.created_at <= now - WAIT_FOR_TODO:
+        row.status = "failed"
+        row.last_error = reason[:200]
+    else:
+        row.next_attempt_at = now + timedelta(seconds=30)
+        row.updated_at = now
+    session.commit()
+
+
+def _send_group(session: Session, row: BizNotify, robot: GroupRobot, now: datetime) -> bool:
+    try:
+        robot.send(row.title, row.body)
+    except Exception as exc:
+        _mark_failed(session, row.id, exc, now)
+        return False
+    _mark_sent(session, row, now)
+    return True
+
+
+def _send_todo(session: Session, row: BizNotify, client: TodoClient, now: datetime) -> bool:
+    try:
+        task_id = client.create(
+            subject=row.title,
+            description=row.body,
+            due_at=row.due_at,
+            source_id=f"{row.event_type}:{row.dedupe_key}",
+        )
+    except Exception as exc:
+        _mark_failed(session, row.id, exc, now)
+        return False
+    _mark_sent(session, row, now, external_id=task_id)
+    return True
+
+
+def _send_close(session: Session, row: BizNotify, client: TodoClient, now: datetime) -> bool:
+    payload = row.payload or {}
+    create = find(
+        session, str(payload.get("create_event") or ""), str(payload.get("create_key") or "")
+    )
+    if create is None or not create.external_id:
+        _postpone(session, row, now, "待办尚未创建")
+        return False
+    try:
+        client.complete(create.external_id)
+    except Exception as exc:
+        _mark_failed(session, row.id, exc, now)
+        return False
+    payload = {**payload, "closed": True}
+    row.payload = payload
+    _mark_sent(session, row, now)
+    return True
+
+
+def drain(
+    session: Session,
+    now: datetime,
+    *,
+    sender: object = _MISSING,
+    todo: object = _MISSING,
+    settings: Settings | None = None,
+) -> dict:
+    """Send due rows. Returns counts. Each successful or failed row is committed on its own."""
+    settings = settings or get_settings()
+    robot = group_robot(settings) if sender is _MISSING else sender
+    client = todo_client(settings) if todo is _MISSING else todo
+    _collapse_bursts(session, now)
+    session.commit()
+    budget = max(0, RATE_PER_MINUTE - _sent_recent(session, now))
+    wanted: list[str] = []
+    if robot is not None:
+        wanted.extend(GROUP_EVENTS)
+    if client is not None:
+        wanted.extend(("todo_close", *TODO_CREATE.values()))
+    rows = _due(session, now, wanted) if wanted else []
+    send, overflow = _plan(rows, budget)
+    summary = _rate_summary(session, overflow, now) if overflow and robot is not None else None
+    if summary is not None:
+        session.commit()
+        send.append(summary)
+    elif overflow:
+        session.commit()
+    sent = failed = 0
+    for row in send:
+        if row.status == "sent":
+            continue
+        if row.event_type == "todo_close":
+            if client is None:
+                continue
+            ok = _send_close(session, row, client, now)
+        elif row.event_type.startswith("todo_"):
+            if client is None:
+                continue
+            ok = _send_todo(session, row, client, now)
+        else:
+            if robot is None:
+                continue
+            ok = _send_group(session, row, robot, now)
+        if ok:
+            sent += 1
+        else:
+            failed += 1
+    return {"sent": sent, "failed": failed}
+
+
+# ---------------------------------------------------------------- command
+
+
+def run(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="v3-biz-notify")
+    parser.add_argument("command", choices=("drain", "daily"))
+    args = parser.parse_args(argv)
+    settings = get_settings()
+    database = Database(settings.database_url)
+    session = database.session()
+    now = datetime.now(RecordAge.TZ)
+    try:
+        if args.command == "daily":
+            enqueue_daily(session, now)
+            session.commit()
+        drain(session, now, settings=settings)
+        return 0
+    except Exception as exc:
+        logger.warning("biz notify command failed error=%s", _err(exc))
+        return 1
+    finally:
+        session.close()
+        database.engine.dispose()
