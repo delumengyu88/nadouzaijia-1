@@ -1104,11 +1104,20 @@ def sync_refund(session: Session, order: V3Order, now: datetime) -> None:
 
 
 def _known_refund_nos(order: V3Order) -> set[str]:
+    """退款单号对得上才算我们发起的。对不上的是商户后台直接退的，要人工跟进。
+
+    取证失败固定是 RF+订单号。获取来源是 RS+订单号。只认 RF 的话，来源单自己的退款
+    回调会被当成商户后台退款；商户后台另起的单号仍然对不上，继续标记。
+    """
     snap = order.price_snapshot or {}
     known = {order.refund_no} if order.refund_no else set()
     for part in snap.get("refund_parts") or []:
         if isinstance(part, dict) and part.get("refund_no"):
             known.add(part["refund_no"])
+    if order.kind == "source":
+        known.add(source_refund_no(order.order_no))
+    elif order.kind == "evidence":
+        known.add(f"RF{order.order_no}"[:32])
     return known
 
 

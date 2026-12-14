@@ -83,7 +83,7 @@
     </div>
 
     <order-drawer v-model:visible="drawer" :order-no="current" @changed="load" @upload="openUpload" @miss="askMiss" @source-refund="askSource" @close-order="askClose" @user="openUser" />
-    <t-dialog v-model:visible="missDlg.open" header="确认取证失败并退款？" :confirm-btn="{ content: '确认并退款', theme: 'danger', loading: missDlg.saving }" @confirm="doMiss">
+    <t-dialog v-model:visible="missDlg.open" header="确认退款？" :confirm-btn="{ content: '确认并退款', theme: 'danger', loading: missDlg.saving }" @confirm="doMiss">
       <p v-if="missDlg.order">订单 {{ missDlg.order.order_no }}：{{ contentText(missDlg.order) }}。此操作不可撤销。</p>
       <t-radio-group v-model="missDlg.mode">
         <t-radio value="fee">{{ missFeeLabel }}</t-radio>
@@ -93,7 +93,7 @@
       <t-input v-if="missDlg.mode === 'full'" v-model="missDlg.reason" placeholder="原因，至少 2 个字" />
     </t-dialog>
     <t-dialog v-model:visible="srcDlg.open" header="确认退款？" :confirm-btn="{ content: '确认并退款', theme: 'danger', loading: srcDlg.saving }" @confirm="doSource">
-      <p v-if="srcDlg.order">订单 {{ srcDlg.order.order_no }} 实付 {{ yuan(srcDlg.order.amount_fen) }}，将全额原路退回微信。此操作不可撤销。</p>
+      <p v-if="srcDlg.order">订单 {{ srcDlg.order.order_no }} 实付 {{ yuanTrim(srcDlg.order.amount_fen) }}，将全额原路退回微信。此操作不可撤销。</p>
       <t-input v-model="srcDlg.reason" placeholder="原因，至少 2 个字" />
     </t-dialog>
     <upload-dialog v-model:visible="uploading" :order-no="current" @saved="afterChange" />
@@ -108,7 +108,7 @@ import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next';
 import { ChevronDownIcon, DownloadIcon, SearchIcon } from 'tdesign-icons-vue-next';
 import { V3, call, isAdmin, qs } from '../api.js';
 import { CHANNEL, KIND, KIND_CHANNELS, KIND_STATUSES, STATUS } from '../dict.js';
-import { maskPhone, time, userLabel, yuan } from '../format.js';
+import { maskPhone, time, userLabel, yuanTrim } from '../format.js';
 import { loadPricing, packageTitle } from '../components/pricing.js';
 import { paid } from '../components/money.js';
 import { C, MORE, W, keepVisible } from '../components/table.js';
@@ -264,7 +264,7 @@ const missFeeLabel = computed(() => {
   const o = missDlg.order;
   if (!o) return '扣失败扣款退余额';
   if (o.channel === 'beans') return `退回全部 ${o.beans || 0} 灵石`;
-  return `扣 ${yuan(missFee(o))} 退余额`;
+  return `扣 ${yuanTrim(missFee(o))} 退余额`;
 });
 const missText = computed(() => {
   const o = missDlg.order;
@@ -273,10 +273,10 @@ const missText = computed(() => {
     const n = o.beans || 0;
     return missDlg.mode === 'full' ? `全额 ${n} 灵石退回用户灵石余额` : `全部 ${n} 灵石退回用户灵石余额`;
   }
-  if (missDlg.mode === 'full') return `全额 ${yuan(o.amount_fen)} 原路退回`;
+  if (missDlg.mode === 'full') return `全额 ${yuanTrim(o.amount_fen)} 原路退回`;
   const fee = missFee(o);
   const back = Math.max(0, (Number(o.amount_fen) || 0) - fee);
-  return `将扣 ${yuan(fee)}，${yuan(back)} 原路退回微信`;
+  return `将扣 ${yuanTrim(fee)}，${yuanTrim(back)} 原路退回微信`;
 });
 
 async function askMiss(no) {

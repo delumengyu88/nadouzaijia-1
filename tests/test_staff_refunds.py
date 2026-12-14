@@ -50,7 +50,21 @@ def test_refund_audit_lines_are_chinese():
     assert (
         describe(_row("member_refund", "NM1", {"amount_fen": 29900})) == "退会员 ¥299.00：订单 NM1"
     )
-    assert "标记未取回并退款" in describe(_row("not_retrieved", "NE2", {}))
+    assert (
+        describe(
+            _row(
+                "not_retrieved",
+                "NE2",
+                {
+                    "channel": "jsapi",
+                    "fail_fee_fen": 20000,
+                    "refund_fen": 29900,
+                    "amount_fen": 49900,
+                },
+            )
+        )
+        == "取证失败扣款退款：订单 NE2（扣 ¥200，退 ¥299）"
+    )
 
 
 def test_wechat_refund_errors_name_the_reason():
@@ -170,7 +184,7 @@ def test_evidence_partial_and_full_refund_amounts(env, gateway, pay_keys):  # no
     logs = env.client.get("/api/v1/admin/v3/audit-logs?group=orders&limit=20", headers=env.admin)
     texts = [item["summary"] for item in logs.json()["items"]]
     assert any(text == f"取证失败全额退款：订单 {other}（我方原因）" for text in texts)
-    assert any(text.startswith(f"标记未取回并退款：订单 {week}") for text in texts)
+    assert any(text == f"取证失败扣款退款：订单 {week}（扣 ¥200，退 ¥299）" for text in texts)
 
 
 def test_bean_evidence_full_refund_returns_every_bean(env, gateway):  # noqa: F811
@@ -321,3 +335,99 @@ def test_source_refund_before_delivery(env, gateway, pay_keys):  # noqa: F811
     logs = env.client.get("/api/v1/admin/v3/audit-logs?group=orders&limit=50", headers=env.admin)
     texts = [item["summary"] for item in logs.json()["items"]]
     assert any(text == f"获取来源退款：订单 {number}（用户不要了）" for text in texts)
+
+
+def test_source_rs_refund_is_ours_console_refund_stays_flagged(env, monkeypatch):  # noqa: F811
+    from types import SimpleNamespace
+
+    from nadou.models import AuditLog
+    from nadou.v3.orders import (
+        PAY_ANOMALY,
+        _known_refund_nos,
+        handle_refund_notify,
+        source_refund_no,
+    )
+
+    user, _headers = env.user()
+    now = env.clock.now
+
+    def add(order_no, status):
+        row = V3Order(
+            order_no=order_no,
+            user_id=user.id,
+            kind="source",
+            status=status,
+            channel="jsapi",
+            beans=0,
+            amount_fen=19900,
+            items=[],
+            paid_at=now,
+            created_at=now,
+            updated_at=now,
+        )
+        env.session.add(row)
+        return row
+
+    own = add("NSOWN0001", "refunding")
+    ext = add("NSEXT0001", "pending")
+    ext.refund_no = source_refund_no(ext.order_no)
+    env.session.commit()
+    evidence = V3Order(
+        order_no="NEOWN0001",
+        user_id=user.id,
+        kind="evidence",
+        status="pending",
+        channel="jsapi",
+        beans=0,
+        amount_fen=49900,
+        created_at=now,
+        updated_at=now,
+    )
+    assert source_refund_no(own.order_no) in _known_refund_nos(own)
+    assert f"RF{own.order_no}"[:32] not in _known_refund_nos(own)
+    assert "CONSOLE-1" not in _known_refund_nos(ext)
+    assert f"RF{evidence.order_no}"[:32] in _known_refund_nos(evidence)
+
+    box = {}
+
+    def decrypt(_config, _body, _headers, _now):
+        return box["data"]
+
+    monkeypatch.setattr("nadou.v3.orders.pay.decrypt_notify", decrypt)
+    monkeypatch.setattr("nadou.v3.orders.pay.pay_config", lambda: SimpleNamespace(mchid="mch-test"))
+
+    def notify(order_no, refund_no):
+        box["data"] = {
+            "mchid": "mch-test",
+            "out_trade_no": order_no,
+            "out_refund_no": refund_no,
+            "refund_id": "wxr-" + order_no,
+            "refund_status": "SUCCESS",
+            "amount": {"refund": 19900, "total": 19900},
+        }
+        handle_refund_notify(env.session, b"{}", {}, now)
+        env.session.commit()
+
+    notify(own.order_no, source_refund_no(own.order_no))
+    env.session.expire_all()
+    assert env.session.get(V3Order, own.order_no).status == "refunded"
+    own_flags = list(
+        env.session.scalars(
+            select(AuditLog).where(
+                AuditLog.object_type == PAY_ANOMALY, AuditLog.object_id == own.order_no
+            )
+        )
+    )
+    assert own_flags == []
+
+    notify(ext.order_no, "CONSOLE-1")
+    env.session.expire_all()
+    assert env.session.get(V3Order, ext.order_no).status == "pending"
+    flags = list(
+        env.session.scalars(
+            select(AuditLog).where(
+                AuditLog.object_type == PAY_ANOMALY, AuditLog.object_id == ext.order_no
+            )
+        )
+    )
+    assert [row.action for row in flags] == ["merchant_refund_source"]

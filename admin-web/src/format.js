@@ -1,5 +1,10 @@
 export const fen2yuan = (fen) => (Number(fen) || 0) / 100;
 export const yuan = (fen, digits = 2) => '¥' + fen2yuan(fen).toFixed(digits);
+// 整元不带 .00（¥200）；有角分才保留两位（¥298.50）。
+export function yuanTrim(fen) {
+  const value = (Number(fen) || 0) / 100;
+  return '¥' + (Number.isInteger(value) ? String(value) : value.toFixed(2));
+}
 
 export function time(iso) {
   if (!iso) return '—';
