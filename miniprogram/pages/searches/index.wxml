@@ -9,8 +9,8 @@
       </view>
       <xl-button wx:if="{{filter === 'unlocked' && groups.length}}" size="small" type="outline" label="全部下载" showIcon="{{true}}" icon="download" bind:tap="downloadAll" />
     </view>
-    <block wx:if="{{filter === 'all'}}">
-      <empty-state wx:if="{{loaded && !days.length}}" type="empty" title="还没有检索记录" caption="查过的节目会留在这里" action="去检索" bind:action="home" />
+    <block wx:if="{{listFilter === 'all'}}">
+      <empty-state wx:if="{{readyAll && !days.length}}" type="empty" title="还没有检索记录" caption="查过的节目会留在这里" action="去检索" bind:action="home" />
       <block wx:for="{{days}}" wx:key="key">
         <text class="hf-day">{{item.day}}</text>
         <view class="hf-lcard clue-card" wx:for="{{item.rows}}" wx:for-item="row" wx:key="key" data-id="{{row.search_id}}" data-job="{{row.job_id}}" bindtap="open">
@@ -23,8 +23,8 @@
         </view>
       </block>
     </block>
-    <block wx:else>
-      <empty-state wx:if="{{loaded && !groups.length}}" type="empty" title="还没有线索" caption="解锁节目后，平台和报告会留在这里" action="去检索" bind:action="home" />
+    <block wx:elif="{{listFilter === 'unlocked'}}">
+      <empty-state wx:if="{{readyUnlocked && !groups.length}}" type="empty" title="还没有线索" caption="解锁节目后，平台和报告会留在这里" action="去检索" bind:action="home" />
       <view class="hf-lcard" wx:for="{{groups}}" wx:key="key">
         <view class="head">
           <view class="hf-row hf-sp hf-gap3 head-top">

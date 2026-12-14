@@ -181,7 +181,17 @@ function rowView(row) {
 }
 
 Page({
-  data: { filter: 'all', days: [], groups: [], loaded: false, allCount: '', unlockedCount: '' },
+  data: {
+    filter: 'all',
+    listFilter: '',
+    days: [],
+    groups: [],
+    loaded: false,
+    readyAll: false,
+    readyUnlocked: false,
+    allCount: '',
+    unlockedCount: ''
+  },
   onLoad: function (query) {
     // 带 unlocked=1 进来是这一次的指定。否则页面重建时用上次手动选的筛选，不用新增红点改选。
     if (query && query.unlocked === '1') {
@@ -207,7 +217,10 @@ Page({
     }
     this.paintDot()
     if (!guard.loggedIn()) {
-      this.setData({ loaded: true, days: [], groups: [] })
+      var guest = { loaded: true, days: [], groups: [], listFilter: this.data.filter || 'all' }
+      if (guest.listFilter === 'unlocked') guest.readyUnlocked = true
+      else guest.readyAll = true
+      this.setData(guest)
       return
     }
     this.load()
@@ -370,6 +383,8 @@ Page({
       if (hasRows && !ticket.reorder) days = mergeDays(prevDays, days)
       self.setData({
         loaded: true,
+        readyAll: true,
+        listFilter: 'all',
         days: days,
         allCount: countText(body.total, (body.items || []).length)
       })
@@ -418,6 +433,8 @@ Page({
       else if (prev.length) groups = mergeGroups(prev, groups)
       self.setData({
         loaded: true,
+        readyUnlocked: true,
+        listFilter: 'unlocked',
         groups: groups,
         unlockedCount: countText(body && body.total, groups.length)
       })
@@ -468,9 +485,12 @@ Page({
     if (!filter || filter === this.data.filter) return
     this._filterChosen = true
     writeFilterPref(filter)
-    // 筛选马上生效并记住。列表等本次请求回来再换，旧数据先留着，避免空白。
-    // 之后的响应不许再改 filter。
-    this.setData({ filter: filter })
+    // 标签马上换成新筛选。这份筛选还没返回过时，先留着上一份列表，避免空状态或空白。
+    // 已经有结果的筛选直接显示缓存。之后的响应不许再改 filter。
+    var patch = { filter: filter }
+    if (filter === 'all' && this.data.readyAll) patch.listFilter = 'all'
+    if (filter === 'unlocked' && this.data.readyUnlocked) patch.listFilter = 'unlocked'
+    this.setData(patch)
     var ticket = this.beginLoad(filter)
     if (filter === 'unlocked') this.loadUnlocked(ticket)
     else this.loadAll(ticket)

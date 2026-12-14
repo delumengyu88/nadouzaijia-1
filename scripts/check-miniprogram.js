@@ -975,6 +975,12 @@ if (searchesWxml.indexOf('plat-lock') === -1 || searchesWxml.indexOf("row.state 
 if (searchesWxml.indexOf('wx:if="{{row.fresh}}"') === -1) {
   fail('paywall 新增 tag must hide after the row is seen')
 }
+if (/loaded\s*&&\s*!days\.length/.test(searchesWxml) || /loaded\s*&&\s*!groups\.length/.test(searchesWxml)) {
+  fail('clue empty state must not use the previous filter loaded flag')
+}
+if (searchesWxml.indexOf('readyAll && !days.length') === -1 || searchesWxml.indexOf('readyUnlocked && !groups.length') === -1) {
+  fail('clue empty state must wait for the current filter response')
+}
 var showAt = resultJs.indexOf('  show: function (body, historical, open) {')
 var showEnd = resultJs.indexOf('  onPageScroll: function', showAt)
 if (showAt < 0 || showEnd < 0 || resultJs.slice(showAt, showEnd).indexOf('this.markSeen') !== -1) {
@@ -1121,6 +1127,12 @@ function checkSearchesStability() {
     return (page.data.days || []).map(function (bucket) {
       return bucket.rows.map(function (row) { return row.key }).join(',')
     }).join('|')
+  }
+  function emptyState(page) {
+    var data = page.data || {}
+    if (data.listFilter === 'all') return !!(data.readyAll && !(data.days || []).length)
+    if (data.listFilter === 'unlocked') return !!(data.readyUnlocked && !(data.groups || []).length)
+    return false
   }
   function rowOf(page, key) {
     var found = null
@@ -1416,6 +1428,8 @@ function checkSearchesStability() {
       fromUnlocked._filterChosen = true
       fromUnlocked.setData({
         filter: 'unlocked',
+        listFilter: 'unlocked',
+        readyUnlocked: true,
         loaded: true,
         groups: [{ key: 'old|旧节目', program_name: '《旧节目》', rows: [], shown: [], open: false }]
       })
@@ -1430,6 +1444,8 @@ function checkSearchesStability() {
       fromUnlocked.setFilter({ currentTarget: { dataset: { filter: 'all' } } })
       fromUnlocked.loadAll = loadAll
       assert(fromUnlocked.data.filter === 'all', 'tap 全部 applies immediately')
+      assert(fromUnlocked.data.listFilter === 'unlocked', 'the previous list stays visible while 全部 is pending')
+      assert(!emptyState(fromUnlocked), 'no empty state while the first 全部 request is pending')
       assert(wx.getStorageSync('nadou.searchesFilterPref') === 'all', 'tap 全部 is saved')
       assert(waitAll.length === 1, 'switching to 全部 starts an all-list request')
       waitAll[0]({ total: 2, items: [searchRow('fatal', 3, 0, '致命筹码')] })
@@ -1448,6 +1464,8 @@ function checkSearchesStability() {
           fromAll._filterChosen = true
           fromAll.setData({
             filter: 'all',
+            listFilter: 'all',
+            readyAll: true,
             loaded: true,
             days: [{ day: '今天', key: 'today', rows: [{ key: 'old', label: '旧检索' }] }]
           })
@@ -1463,6 +1481,8 @@ function checkSearchesStability() {
           fromAll.setFilter({ currentTarget: { dataset: { filter: 'unlocked' } } })
           fromAll.loadUnlocked = loadUnlocked
           assert(fromAll.data.filter === 'unlocked', 'tap 已解锁 applies immediately')
+          assert(fromAll.data.listFilter === 'all', 'the previous list stays visible while 已解锁 is pending')
+          assert(!emptyState(fromAll), 'no empty state while the first 已解锁 request is pending')
           waitUnlocked[0]({ total: 1, items: [prog('earth', '流浪地球', 0, 1)] })
           return unlockedJob.then(function () {
             assert(orderOf(fromAll) === 'earth|流浪地球', '已解锁 response writes the unlocked list, got ' + orderOf(fromAll))
