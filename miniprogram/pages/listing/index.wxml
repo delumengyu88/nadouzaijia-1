@@ -11,7 +11,7 @@
         </view>
       </view>
       <text class="program-name">{{programPlain || program}}</text>
-      <text class="dates" wx:if="{{firstSeen}}">首次 {{firstSeen}}　最近 {{lastSeen || firstSeen}}</text>
+      <text class="dates" wx:if="{{listedOn}}">上架 {{listedOn}}</text>
       <view class="shot-frame" wx:if="{{shotState === 'ready' && shot}}" bindtap="preview">
         <image class="shot-pic" src="{{shot}}" mode="widthFix" binderror="onShotError" />
       </view>
@@ -19,22 +19,22 @@
       <view wx:else class="shot-hold">暂无截图</view>
       <text class="shot-note" bindtap="preview">{{shotState === 'ready' ? '截图原图 · 点开可放大' : shotHint}}</text>
     </view>
-    <service-card type="evidence" state="{{phoneErr ? 'error' : 'default'}}" title="委托取证" rule="{{'取证失败扣 ' + failFee + '，其余原路退回。'}}" error="{{phoneErr}}">
-      <view class="tiers">
-        <tier-option wx:for="{{tiers}}" wx:key="id" layout="inline" name="{{item.name}}" price="{{item.price}}" state="{{item.on ? 'selected' : 'default'}}" data-id="{{item.id}}" bind:tap="pickTier" />
-      </view>
-      <xl-button wx:if="{{evidenceOrder}}" type="outline" fill="{{true}}" label="查看进度" bind:tap="payEvidence" />
-      <xl-button wx:else fill="{{true}}" label="确认取证" bind:tap="payEvidence" />
-      <view class="pay-agree">支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
-    </service-card>
-    <service-card type="source" title="获取来源" price="{{unitPrice}}" rule="查明视频由谁提供，维权直达源头｜同平台第 2 条起半价">
+    <service-card type="source" title="获取来源" rule="查明视频由谁提供，维权直达源头｜同平台第 2 条起半价">
       <view class="sib" wx:for="{{siblings}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="pickSibling">
         <view class="tick {{item.on ? 'on' : ''}}"></view>
         <text class="hf-copy">{{item.title}}</text>
         <text class="hf-foot hf-g">一起买</text>
       </view>
       <xl-button wx:if="{{sourceOrder}}" type="outline" fill="{{true}}" label="查看订单" bind:tap="paySource" />
-      <xl-button wx:else fill="{{true}}" label="确认获取" bind:tap="paySource" />
+      <xl-button wx:else fill="{{true}}" label="{{sourcePayLabel}}" state="{{paying === 'source' ? 'loading' : (paying ? 'disabled' : 'default')}}" bind:tap="paySource" />
+      <view wx:if="{{!sourceOrder}}" class="pay-agree">支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
+    </service-card>
+    <service-card type="evidence" state="{{phoneErr ? 'error' : 'default'}}" title="委托取证" rule="{{'取证失败扣 ' + failFee + '，其余原路退回。'}}" error="{{phoneErr}}">
+      <xl-button wx:if="{{evidenceOrder}}" type="outline" fill="{{true}}" label="查看进度" bind:tap="payEvidence" />
+      <view wx:else class="pay-stack">
+        <xl-button wx:for="{{tiers}}" wx:key="id" fill="{{true}}" label="{{item.name}} {{item.price}}" state="{{paying === item.id ? 'loading' : (paying ? 'disabled' : 'default')}}" data-id="{{item.id}}" bind:tap="payTier" />
+      </view>
+      <view wx:if="{{!evidenceOrder}}" class="pay-agree">支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text></view>
     </service-card>
     <view class="hf-card contact">
       <xl-field layout="row" label="联系手机号" state="{{phoneState}}" value="{{phone}}" showHelper="{{phoneState === 'error'}}" helper="{{phoneErr}}" bind:input="onPhone" bind:edit="onPhoneEdit" />

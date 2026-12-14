@@ -1,4 +1,10 @@
-"""List and (optionally) auto-refund evidence orders still undelivered after the deadline."""
+"""List and (optionally) auto-refund evidence orders still undelivered after the deadline.
+
+The clock here is ``evidence_refund_days`` (default 30 days), a full refund when nothing
+was delivered. It is not the rush-tier SLA. That SLA is the hours on the order snapshot
+(48 hours for a new rush order, 24 hours for an order placed on the retired tier) and is
+applied when the order is completed, in ``quote_evidence_diff``.
+"""
 
 from __future__ import annotations
 

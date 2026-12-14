@@ -1,6 +1,6 @@
 """Pricing and entitlement policy. Every price, discount and channel comes from here.
 
-Defaults are the 3.9 plan (灵石 ¥99 / 会员三档 / 来源 ¥199·¥99 / 取证四档).
+Defaults are the 3.9 plan (灵石 ¥99 / 会员三档 / 来源 ¥199·¥99 / 取证两档).
 The workbench edits the stored copy; a
 change only affects orders created afterwards because orders keep a price snapshot.
 Switching to a pass (权益) plan or RMB-per-item is a config change, not a code change:
@@ -69,12 +69,12 @@ PRICING_DEFAULTS: dict = {
     # 同一平台第 1 条 source_unit_fen，第 2 条起每条 source_bulk_fen（¥99.5，不抹零）。
     "source_bulk_fen": 9950,
     "source_bulk_min": 2,
-    # 委托取证：四档时效，只走微信支付；失败扣 evidence_fail_fee_fen，其余原路退回。
+    # 委托取证：两档时效，只走微信支付；失败扣 evidence_fail_fee_fen，其余原路退回。
+    # 已停售的 24 小时 ¥1499（h24）和 12 小时 ¥1999（h12）不在这里。旧订单的时效在
+    # price_snapshot.tier 上，不跟着这份在售清单变。
     "evidence_tiers": [
         {"id": "w1", "title": "一周内交付", "hours": 168, "amount_fen": 49900},
         {"id": "h48", "title": "48 小时内交付", "hours": 48, "amount_fen": 99900},
-        {"id": "h24", "title": "24 小时内交付", "hours": 24, "amount_fen": 149900},
-        {"id": "h12", "title": "12 小时内交付", "hours": 12, "amount_fen": 199900},
     ],
     "evidence_default_tier": "h48",
     "evidence_fail_fee_fen": 20000,
@@ -231,7 +231,7 @@ SUPPORT_DEFAULTS: dict = {
         {
             "q": "委托取证多少钱？",
             "a": (
-                "¥499 起，按交付时效分四档，只能微信支付。"
+                "¥499 起，按交付时效分两档（一周内 ¥499、48 小时内 ¥999），只能微信支付。"
                 "取证失败（平台已下架、无法完成录屏公证）扣 ¥200，其余原路退回。"
                 "超时按实际用时退差价，超过 168 小时按一周档算，一周档不退。"
             ),
@@ -720,6 +720,99 @@ def validate_evidence_tiers(tiers, default_id) -> None:
                 raise ConfigError(f"取证档位 {name} 必须是 1–{high} 的整数")
     if default_id not in ids:
         raise ConfigError("evidence_default_tier 必须是已有档位")
+
+
+# 停售档。迁移会从在售配置里拿掉；订单快照里的同名档继续按当时的 hours 计时。
+# 原价只给超时退差价的参照表用，不进在售列表，也不进 /api/v3/pricing。
+RETIRED_EVIDENCE_TIER_IDS = frozenset({"h24", "h12"})
+RETIRED_EVIDENCE_LADDER: tuple[dict, ...] = (
+    {"id": "h12", "title": "12 小时内交付", "hours": 12, "amount_fen": 199900},
+    {"id": "h24", "title": "24 小时内交付", "hours": 24, "amount_fen": 149900},
+)
+# 和停售档一一对应的默认价，避免后台改过 id 但价格仍是旧加急档时继续卖。
+_RETIRED_EVIDENCE_OFFERS = frozenset({(24, 149900), (12, 199900)})
+_STANDARD_EVIDENCE_TIERS = (
+    {"id": "w1", "title": "一周内交付", "hours": 168, "amount_fen": 49900},
+    {"id": "h48", "title": "48 小时内交付", "hours": 48, "amount_fen": 99900},
+)
+
+
+def without_retired_evidence_tiers(tiers: list | None, default_id: str | None) -> tuple[list, str]:
+    """Drop the retired 24-hour and 12-hour offers. Keep any other admin-added tier.
+
+    Missing week / 48-hour tiers are filled with the standard prices. An existing
+    ``h48`` or ``w1`` row is left as the workbench saved it.
+    """
+    kept: list[dict] = []
+    for raw in tiers or []:
+        if not isinstance(raw, dict):
+            continue
+        tid = str(raw.get("id") or "")
+        if tid in RETIRED_EVIDENCE_TIER_IDS:
+            continue
+        try:
+            signature = (int(raw.get("hours")), int(raw.get("amount_fen")))
+        except (TypeError, ValueError):
+            signature = None
+        if signature in _RETIRED_EVIDENCE_OFFERS:
+            continue
+        kept.append(dict(raw))
+    ids = {str(row.get("id")) for row in kept}
+    for standard in _STANDARD_EVIDENCE_TIERS:
+        if standard["id"] in ids:
+            continue
+        insert_at = 0
+        if standard["id"] == "h48" and kept and kept[0].get("id") == "w1":
+            insert_at = 1
+        kept.insert(insert_at, dict(standard))
+        ids.add(standard["id"])
+    kept_ids = {str(row.get("id")) for row in kept}
+    chosen = default_id if default_id in kept_ids else "h48"
+    if chosen not in kept_ids and kept:
+        chosen = str(kept[0]["id"])
+    return kept, str(chosen or "")
+
+
+def evidence_refund_ladder(sellable: list | None, snapshot_tier: dict | None) -> list[dict]:
+    """Hours/price rows for a late delivery. Not the catalog customers can buy.
+
+    Order: tiers still for sale, then this order's snapshotted tier, then the
+    retired 12-hour and 24-hour offers at their original prices. The first copy
+    of an id wins, so a price the workbench still sells is not overwritten.
+    """
+    rows: list[dict] = []
+    seen: set[str] = set()
+
+    def add(raw: dict | None) -> None:
+        if not isinstance(raw, dict):
+            return
+        tid = str(raw.get("id") or "")
+        if not tid or tid in seen:
+            return
+        try:
+            hours = int(raw["hours"])
+            amount = int(raw["amount_fen"])
+        except (KeyError, TypeError, ValueError):
+            return
+        if isinstance(raw["hours"], bool) or isinstance(raw["amount_fen"], bool):
+            return
+        seen.add(tid)
+        rows.append(
+            {
+                "id": tid,
+                "title": raw.get("title") or tid,
+                "hours": hours,
+                "amount_fen": amount,
+            }
+        )
+
+    for raw in sellable or []:
+        add(raw)
+    add(snapshot_tier)
+    for raw in RETIRED_EVIDENCE_LADDER:
+        add(raw)
+    rows.sort(key=lambda item: item["hours"])
+    return rows
 
 
 def public_evidence_tiers(pricing: dict) -> list[dict]:
