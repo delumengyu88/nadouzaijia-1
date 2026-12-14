@@ -89,7 +89,7 @@ def process(session: Session, now: datetime, *, apply: bool) -> dict:
                 if order.channel == "beans"
                 else "超过交付期限未取回，系统自动原路退款"
             )
-            start_refund(session, order, reason, now, full=True)
+            start_refund(session, order, reason, now, full=True, alert="timeout")
             actioned.append(order.order_no)
         session.flush()
     summary["applied"] = len(actioned)

@@ -49,6 +49,33 @@ class Settings(BaseSettings):
         default="",
         validation_alias=AliasChoices("NADOU_DINGTALK_WEBHOOK_SECRET"),
     )
+    # 订单变动群通知。与上面的运维失败告警分开，不要复用同一机器人。
+    # 默认关闭。地址或签名为空时只把通知写入发件箱，不请求钉钉。
+    biz_notify_enabled: bool = Field(default=False, validation_alias="NADOU_BIZ_NOTIFY_ENABLED")
+    biz_dingtalk_webhook_url: str = Field(
+        default="",
+        validation_alias="NADOU_BIZ_DINGTALK_WEBHOOK_URL",
+    )
+    biz_dingtalk_webhook_secret: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias="NADOU_BIZ_DINGTALK_WEBHOOK_SECRET",
+    )
+    # 待办用企业内部应用，不走群机器人。任一项为空则只跳过待办，群消息照常。
+    dingtalk_app_key: str = Field(default="", validation_alias="NADOU_DINGTALK_APP_KEY")
+    dingtalk_app_secret: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias="NADOU_DINGTALK_APP_SECRET",
+    )
+    dingtalk_todo_executor_unionids: str = Field(
+        default="",
+        validation_alias="NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS",
+    )
+    dingtalk_todo_creator_unionid: str = Field(
+        default="",
+        validation_alias="NADOU_DINGTALK_TODO_CREATOR_UNIONID",
+    )
+    # 待办详情跳到后台订单列表。只写来源，不要带路径，也不要写真实域名进仓库。
+    admin_base_url: str = Field(default="", validation_alias="NADOU_ADMIN_BASE_URL")
     task_export_path: str = Field(
         default="",
         validation_alias=AliasChoices("NADOU_TASK_EXPORT_PATH"),

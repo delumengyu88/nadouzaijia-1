@@ -707,6 +707,9 @@ def fulfil(session: Session, order: V3Order, now: datetime, transaction_id: str)
     else:
         order.status = "pending"
     session.flush()
+    from nadou.v3.biz_notify import notify_paid
+
+    notify_paid(session, order, now)
 
 
 def member_state(session: Session, user_id: str, now: datetime, pricing: dict) -> dict:
@@ -771,6 +774,7 @@ def record_paid_after_close(session: Session, order: V3Order, txn: dict, now: da
         return
     amount = txn.get("amount") if isinstance(txn.get("amount"), dict) else {}
     logger.error("v3 paid after close order=%s", order.order_no)
+    paid_fen = amount.get("total", order.amount_fen)
     AuditWriter(session, now, None, None).write(
         PAY_ANOMALY,
         order.order_no,
@@ -781,9 +785,19 @@ def record_paid_after_close(session: Session, order: V3Order, txn: dict, now: da
             "kind": order.kind,
             "user_id": order.user_id,
             "transaction_id": tid,
-            "amount_fen": amount.get("total", order.amount_fen),
+            "amount_fen": paid_fen,
             "success_time": txn.get("success_time"),
         },
+    )
+    from nadou.v3.biz_notify import notify_pay_anomaly
+
+    notify_pay_anomaly(
+        session,
+        order,
+        now,
+        kind="paid_after_close",
+        dedupe_key=f"paid_after_close:{order.order_no}:{tid}",
+        amount_fen=int(paid_fen) if type(paid_fen) is int else order.amount_fen,
     )
 
 
@@ -906,11 +920,30 @@ def quote_evidence_diff(session: Session, order: V3Order, now: datetime) -> int:
         else:
             snap["refund_state"] = "pending_wechat"
         order.price_snapshot = snap
+    from nadou.v3.biz_notify import notify_refund
+
+    notify_refund(session, order, now)
     return diff
 
 
+def _after_refund(session: Session, order: V3Order, now: datetime, alert: str) -> None:
+    from nadou.v3.biz_notify import close_order_todo, notify_evidence_timeout, notify_refund
+
+    if alert == "timeout":
+        notify_evidence_timeout(session, order, now)
+    elif alert != "none":
+        notify_refund(session, order, now)
+    close_order_todo(session, order, now)
+
+
 def start_refund(
-    session: Session, order: V3Order, reason: str, now: datetime, *, full: bool = False
+    session: Session,
+    order: V3Order,
+    reason: str,
+    now: datetime,
+    *,
+    full: bool = False,
+    alert: str = "refund",
 ) -> None:
     """取证失败退款。默认扣下单时的失败扣款，其余原路退回；full=True 全额退（员工手动）。"""
     if order.kind != "evidence":
@@ -939,6 +972,7 @@ def start_refund(
         order.status = "refunded"
         order.refunded_at = now
         session.flush()
+        _after_refund(session, order, now, alert)
         return
     order.status = "refunding"
     if order.channel == "jsapi":
@@ -959,6 +993,7 @@ def start_refund(
         _apply_refund_status(order, result, now)
     # xpay: staff refunds the order in the WeChat MP backend; xpay_refund_notify finishes it.
     session.flush()
+    _after_refund(session, order, now, alert)
 
 
 def _apply_refund_status(order: V3Order, result: dict | None, now: datetime) -> None:
@@ -985,6 +1020,9 @@ def sync_refund(session: Session, order: V3Order, now: datetime) -> None:
         raise pay.upstream(exc, "退款查询") from None
     _apply_refund_status(order, result, now)
     session.flush()
+    from nadou.v3.biz_notify import notify_refund_progress
+
+    notify_refund_progress(session, order, now)
 
 
 def _known_refund_nos(order: V3Order) -> set[str]:
@@ -1057,6 +1095,16 @@ def clawback_external_refund(
         },
     )
     session.flush()
+    from nadou.v3.biz_notify import notify_pay_anomaly
+
+    notify_pay_anomaly(
+        session,
+        order,
+        now,
+        kind=kind,
+        dedupe_key=f"{kind}:{order.order_no}:{refund_id}",
+        amount_fen=fen,
+    )
     return kind
 
 
@@ -1072,6 +1120,9 @@ def handle_refund_notify(session: Session, body: bytes, headers, now: datetime) 
     incoming = str(data.get("out_refund_no") or "")
     if incoming and incoming in _known_refund_nos(order):
         _apply_refund_status(order, data, now)
+        from nadou.v3.biz_notify import notify_refund_progress
+
+        notify_refund_progress(session, order, now)
     else:
         amount = data.get("amount") if isinstance(data.get("amount"), dict) else {}
         fen = int(amount.get("refund") or data.get("refund") or order.amount_fen)

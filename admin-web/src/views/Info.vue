@@ -239,6 +239,15 @@
           </table>
         </div>
         <p>片单识别服务：<b>{{ d.recognize?.service_configured ? '已接入' : '未接入' }}</b>。任务 {{ num(d.recognize?.jobs_total) }} 个，已确认 {{ num(d.recognize?.jobs_confirmed) }} 个，升级人工 {{ num(d.recognize?.jobs_escalated) }} 个。源文件保留 30 天，识别结果保留 90 天，由识别清理任务执行。</p>
+        <h3>订单钉钉通知</h3>
+        <p>后台不在页面里弹下单提醒。订单变动写入发件箱，由每分钟的发送任务推到另一个钉钉群，和失败告警不是同一个机器人。开关是 <span class="mono">NADOU_BIZ_NOTIFY_ENABLED</span>，默认关。开关关闭或未配置时，发件箱行标成跳过，打开开关后不补发。</p>
+        <ul class="formula">
+          <li><b>逐条</b>：委托取证付款、获取来源付款、支付异常、退款、后台调灵石、取证超时退款。同一笔退款的发起和到账合成一条。</li>
+          <li><b>合并</b>：灵石充值和会员购买在 5 分钟内超过 3 条时合成一条。群消息每分钟最多 15 条，多出来的再合成一条。</li>
+          <li><b>每天 09:00</b>：昨日红包发出、领取、退回的笔数和灵石，解锁次数，充值与取证金额，以及 3 天内到期的取证。红包数字直接查库。</li>
+          <li><b>不推</b>：未付款、员工接单和备注本身、邀请奖励。昵称打码。不出现完整手机号、openid、unionid、IP 或密钥。</li>
+          <li><b>待办</b>：只给委托取证、获取来源和支付异常建钉钉待办，执行人写在 <span class="mono">NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS</span>，多人同时指派。企业内部应用要开通待办的写权限和读权限。AppKey、AppSecret 或执行人为空时只跳过待办，群消息照常。接单、完成、未取回、退款，以及支付异常被处理后，待办标为完成。待办失败不影响接单。取证的档位和截止时间读订单快照：在售是一周和 48 小时，旧单按自己的小时数，不写死 24 小时。每日汇总的「3 天内到期」是未交付退款期限临近，不是交付时效。</li>
+        </ul>
       </section>
 
       <section id="files" class="card">
@@ -305,6 +314,7 @@
           <table class="sheet">
             <thead><tr><th>日期</th><th>变更</th></tr></thead>
             <tbody>
+              <tr><td>2026-12-14</td><td>订单钉钉分级通知和待办。群机器人与失败告警分开。待办只覆盖委托取证、获取来源和支付异常。</td></tr>
               <tr><td>2026-12-13</td><td>数据说明页改为本手册。概览接口增加复核条数、缺截图、白名单、OCR 缓存和运行摘要。摘要不含密钥。</td></tr>
               <tr><td>2026-12-12</td><td>复核状态机、四条规则、Qwen 判定、同图同名缓存和短名白名单落地。导入改为每 2000 行提交一块。读图固定为目标桶、本地目录、只读源桶。</td></tr>
               <tr><td>2026-11-29</td><td>矩阵按五列口径入库。任务列表提供文件名日期和完成时间游标。</td></tr>
@@ -416,6 +426,8 @@ const jobs = [
   { name: '识别清理', when: '每天 03:40', what: '片单源文件超过 30 天、结果超过 90 天则清理。命令带 --apply。', on: '应启用', where: 'ops/v3/recognize-cleanup.timer' },
   { name: 'w3 导入', when: '每天 04:30（东京 05:30）', what: '增量入库，默认不拷截图。分块提交。', on: '应启用', where: 'ops/v3/w3-import.timer' },
   { name: '取证超时', when: '每天 03:17', what: '列出超期取证单。只有自动退款开关打开时 --apply 才会退款。', on: '默认不启用', where: 'ops/v3/evidence-timeout.timer' },
+  { name: '订单通知发送', when: '每分钟', what: '发送发件箱里的订单群消息和待办。钉钉失败只重试这一行。', on: '应启用', where: 'ops/v3/biz-notify-drain.timer' },
+  { name: '订单每日汇总', when: '每天 09:00', what: '昨日红包、解锁、充值和取证，以及 3 天内到期的取证。', on: '应启用', where: 'ops/v3/biz-notify-daily.timer' },
   { name: 'W2 拉取', when: '每小时第 23 分，最多随机推迟 1 分钟', what: '兼容链：把索引导出拉到中转。不替代 v3 导入。', on: '兼容保留', where: 'ops/w2-sync-puller/sync-puller.timer' },
   { name: 'W2 导入', when: '每小时第 43 分，最多随机推迟 1 分钟', what: '兼容链：旧索引导入。在架主链路是每天 04:30 的 v3 导入。', on: '兼容保留', where: 'ops/w2-sync-puller/w2-import.timer' },
   { name: '查询保留', when: '独立进程，默认每 24 小时只读统计', what: '统计到期的用户查询。真正删除要备份后再显式加 --apply。', on: '默认不启用', where: 'docker-compose 的 query-retention 档' },
@@ -435,7 +447,8 @@ const files = [
   { path: 'admin-web/src/views/Info.vue', role: '本手册页面。' },
   { path: 'admin-web/src/views/Data.vue', role: '入库批次，展开行展示待复核条数。' },
   { path: 'admin-web/src/views/Listings.vue', role: '在架查询、下架、恢复上架、撤销误判。' },
-  { path: 'ops/v3/', role: '红包、备份、识别清理、w3 导入、取证超时的定时单元。' },
+  { path: 'src/nadou/v3/biz_notify.py', role: '订单钉钉通知、待办和每日汇总。' },
+  { path: 'ops/v3/', role: '红包、备份、识别清理、w3 导入、取证超时、订单通知的定时单元。' },
   { path: 'ops/w2-sync-puller/', role: 'W2 兼容拉取与导入。' },
   { path: 'docs/v3-数据运维手册.md', role: '命令、演练和排障清单。' },
   { path: 'docs/v3-auto-verify.md', role: '自动复核的设计说明。' },
@@ -472,6 +485,14 @@ const envs = [
   { name: 'NADOU_RECOGNIZE_HMAC_SECRET', def: '空', use: '识别服务签名。页面只显示已接入 / 未接入。' },
   { name: 'NADOU_DINGTALK_WEBHOOK_URL', def: '空', use: '失败告警。禁止把地址写进仓库、页面或日志。' },
   { name: 'NADOU_DINGTALK_WEBHOOK_SECRET', def: '空', use: '告警签名。' },
+  { name: 'NADOU_BIZ_NOTIFY_ENABLED', def: '关', use: '订单群通知总开关。默认关闭。' },
+  { name: 'NADOU_BIZ_DINGTALK_WEBHOOK_URL', def: '空', use: '订单群机器人。不要复用失败告警。地址只留在环境里。' },
+  { name: 'NADOU_BIZ_DINGTALK_WEBHOOK_SECRET', def: '空', use: '订单群机器人签名。' },
+  { name: 'NADOU_DINGTALK_APP_KEY', def: '空', use: '待办用的企业内部应用 Key。空则只跳过待办。' },
+  { name: 'NADOU_DINGTALK_APP_SECRET', def: '空', use: '待办用的企业内部应用 Secret。只留在环境里。' },
+  { name: 'NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS', def: '空', use: '待办执行人 unionId，逗号分隔。多人同时指派。不要写进页面。' },
+  { name: 'NADOU_DINGTALK_TODO_CREATOR_UNIONID', def: '空', use: '待办创建人。必填，且不能是执行人。钉钉不提醒创建人。空则跳过待办。' },
+  { name: 'NADOU_ADMIN_BASE_URL', def: '空', use: '后台站点来源，不写路径、不写真实域名。待办详情打开订单列表。空则仍创建、不带链接。' },
   { name: 'DATABASE_URL', def: '不抄写', use: '数据库连接串。只存在于环境，恢复演练用单独的新库变量。' },
 ];
 const commands = `# 手动增量同步（默认不拷截图）。--full 会把本批快照里没有的记录标为下架，不删除。
@@ -495,7 +516,12 @@ python -m nadou v3-auto-verify --program 示例短名 --dry-run
 # 其余只读先行，--apply 才落库。
 python -m nadou v3-recognize-cleanup
 python -m nadou v3-evidence-timeout
-python -m nadou query-retention`;
+python -m nadou query-retention
+
+# 订单钉钉通知。在部署目录执行，和定时任务同一条容器命令。
+# drain 每分钟跑，daily 每天 09:00（北京时间）写昨日汇总再发送。
+docker compose -p nadou -f compose.prod.yml --env-file .env.prod run --rm --no-deps -T --entrypoint python api -m nadou v3-biz-notify drain
+docker compose -p nadou -f compose.prod.yml --env-file .env.prod run --rm --no-deps -T --entrypoint python api -m nadou v3-biz-notify daily`;
 const bans = [
   { ban: '连接或改写视频消消乐库', why: '检测方的库不是飞刀帮的库。只读导出文件，任何写入都会破坏对方数据。' },
   { ban: '直接删除生产在架表或整表清空', why: '订单、解锁和复核结论都挂在这些行上，导出文件补不回业务状态。' },

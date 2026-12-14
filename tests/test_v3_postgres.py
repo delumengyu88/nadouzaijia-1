@@ -23,7 +23,8 @@ from tests.test_postgres_integration import _database_url
 
 pytestmark = pytest.mark.postgres
 V3_TABLES = (
-    "v3_gift_claims, v3_gifts, v3_unlocks, v3_passes, v3_searches, v3_bean_ledger, "
+    "v3_biz_notifies, v3_gift_claims, v3_gifts, v3_unlocks, v3_passes, v3_searches, "
+    "v3_bean_ledger, "
     "v3_bean_accounts, v3_orders, "
     "v3_listings, v3_ingest_batches, v3_rights_titles, v3_platform_overrides, "
     "v3_config_history, v3_config, v3_recognize_reviews, v3_recognize_items, "
