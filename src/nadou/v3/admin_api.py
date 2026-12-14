@@ -1010,6 +1010,9 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         audit(session, account, request).write(
             PAY_ANOMALY, order_no, "resolve", None, {"order_no": order_no, "note": payload.note}
         )
+        from nadou.v3.biz_notify import close_anomaly_todos
+
+        close_anomaly_todos(session, order_no, clock())
         return {"items": open_anomalies(session)}
 
     @app.post(f"{PREFIX}/orders/{{order_no}}/accept")
@@ -1023,6 +1026,9 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             if order.kind not in ("source", "evidence") or order.status != "pending":
                 raise V3Error(409, "bad_status", "只有待处理的来源/取证订单可以接单")
             order.status, order.accepted_at = "accepted", now
+            from nadou.v3.biz_notify import close_order_todo
+
+            close_order_todo(session, order, now)
 
         return transition(session, account, request, order_no, "accept", fn)
 
@@ -1089,6 +1095,9 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                 from nadou.v3.orders import quote_evidence_diff
 
                 quote_evidence_diff(session, order, now)
+            from nadou.v3.biz_notify import close_order_todo
+
+            close_order_todo(session, order, now)
 
         return transition(session, account, request, order_no, "complete", fn)
 
@@ -1282,6 +1291,17 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             {"balance": before},
             {"balance": row.balance_after, "delta": payload.delta, "note": payload.note},
         )
+        from nadou.v3.biz_notify import notify_adjust
+
+        notify_adjust(
+            session,
+            session.get(User, user_id),
+            payload.delta,
+            payload.note,
+            account.username,
+            clock(),
+            payload.request_id,
+        )
         return {"balance": row.balance_after, "entry": ledger_view(row)}
 
     @app.get(f"{PREFIX}/users/{{user_id}}/bean-refund")
@@ -1424,6 +1444,9 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             None,
             {"amount_fen": order.amount_fen, "note": note, "state": state},
         )
+        from nadou.v3.biz_notify import notify_refund
+
+        notify_refund(session, order, clock())
         return {**quoted, "note": note, "refund_state": snap["refund_state"]}
 
     @app.post(f"{PREFIX}/support/restore-faq")

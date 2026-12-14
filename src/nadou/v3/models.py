@@ -513,6 +513,52 @@ def _fill_gift_shares(_mapper, _connection, target: Gift) -> None:
         target.claimed_shares = 1
 
 
+class BizNotify(Base):
+    """Outbox for order DingTalk messages and todos.
+
+    Rows are written in the business transaction. A timer sends them after commit.
+    ``(event_type, dedupe_key)`` stops a repeated WeChat callback from enqueueing twice.
+    ``external_id`` is the DingTalk todo id once the create call succeeds.
+    """
+
+    __tablename__ = "v3_biz_notifies"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ("
+            "'evidence_paid', 'source_paid', 'pay_anomaly', 'recharge_paid', 'member_paid', "
+            "'refund', 'bean_adjust', 'evidence_timeout', 'daily_summary', 'burst_summary', "
+            "'rate_summary', 'todo_evidence_paid', 'todo_source_paid', 'todo_pay_anomaly', "
+            "'todo_close')",
+            name="ck_v3_biz_notify_event",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'retry', 'sent', 'merged', 'failed', 'skipped')",
+            name="ck_v3_biz_notify_status",
+        ),
+        UniqueConstraint("event_type", "dedupe_key", name="uq_v3_biz_notify_event_key"),
+        Index("ix_v3_biz_notify_status_due", "status", "next_attempt_at"),
+        Index("ix_v3_biz_notify_event_created", "event_type", "created_at"),
+        Index("ix_v3_biz_notify_order", "order_no"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    dedupe_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    payload: Mapped[dict | None] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    last_error: Mapped[str | None] = mapped_column(String(200))
+    order_no: Mapped[str | None] = mapped_column(String(32))
+    external_id: Mapped[str | None] = mapped_column(String(128))
+    due_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    sent_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+
+
 class RateHit(Base):
     """One counted request for a rate limit. Shared across processes via the database."""
 
