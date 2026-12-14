@@ -29,6 +29,116 @@ function dayLabel(iso) {
   return day || '更早'
 }
 
+var FILTER_PREF = 'nadou.searchesFilterPref'
+
+function readFilterPref() {
+  var value = ''
+  try { value = wx.getStorageSync(FILTER_PREF) || '' } catch (err) { value = '' }
+  return value === 'unlocked' || value === 'all' ? value : ''
+}
+
+function writeFilterPref(filter) {
+  if (filter !== 'unlocked' && filter !== 'all') return
+  try { wx.setStorageSync(FILTER_PREF, filter) } catch (err) {}
+}
+
+function copyShots(prevGroup, group) {
+  var shots = {}
+  ;((prevGroup && prevGroup.rows) || []).forEach(function (row) {
+    if (row && row.listing_id && row.shot) shots[row.listing_id] = row
+  })
+  ;(group.rows || []).forEach(function (row) {
+    var prev = shots[row.listing_id]
+    if (prev && (prev.remote || '') === (row.remote || '')) row.shot = prev.shot
+  })
+}
+
+function withOpen(group, open) {
+  var rows = group.rows || []
+  group.open = !!open
+  group.shown = group.open ? rows : rows.slice(0, 3)
+  group.more = !group.open && rows.length > 3
+  return group
+}
+
+// 已有卡片保持原顺序和展开。新出现的 key 接在后面，并按当次的新增状态展开。
+function mergeGroups(prevGroups, nextGroups) {
+  var nextByKey = {}
+  ;(nextGroups || []).forEach(function (group) {
+    if (group && group.key != null) nextByKey[group.key] = group
+  })
+  var seen = {}
+  var groups = []
+  ;(prevGroups || []).forEach(function (prev) {
+    if (!prev) return
+    var fresh = nextByKey[prev.key]
+    if (!fresh) return
+    seen[prev.key] = true
+    copyShots(prev, fresh)
+    groups.push(withOpen(fresh, prev.open))
+  })
+  ;(nextGroups || []).forEach(function (group) {
+    if (!group || seen[group.key]) return
+    seen[group.key] = true
+    groups.push(group)
+  })
+  return groups
+}
+
+// 下拉刷新可以重排，但已经在列表里的卡片不因为新增标记清掉而重新收起。
+function keepOpens(nextGroups, prevGroups) {
+  var prevByKey = {}
+  ;(prevGroups || []).forEach(function (group) {
+    if (group && group.key != null) prevByKey[group.key] = group
+  })
+  return (nextGroups || []).map(function (group) {
+    var prev = prevByKey[group.key]
+    if (!prev) return group
+    copyShots(prev, group)
+    return withOpen(group, prev.open)
+  })
+}
+
+function mergeDays(prevDays, nextDays) {
+  var nextByKey = {}
+  ;(nextDays || []).forEach(function (bucket) {
+    ;(bucket.rows || []).forEach(function (row) {
+      if (row && row.key != null) nextByKey[row.key] = row
+    })
+  })
+  var seen = {}
+  var days = []
+  ;(prevDays || []).forEach(function (bucket) {
+    var rows = []
+    ;(bucket.rows || []).forEach(function (row) {
+      var fresh = row && nextByKey[row.key]
+      if (!fresh) return
+      seen[row.key] = true
+      rows.push(fresh)
+    })
+    if (rows.length) days.push({ day: bucket.day, key: bucket.key, rows: rows })
+  })
+  ;(nextDays || []).forEach(function (bucket) {
+    var extras = []
+    ;(bucket.rows || []).forEach(function (row) {
+      if (!row || row.key == null || seen[row.key]) return
+      seen[row.key] = true
+      extras.push(row)
+    })
+    if (!extras.length) return
+    var dest = null
+    for (var i = 0; i < days.length; i++) {
+      if (days[i].day === bucket.day) { dest = days[i]; break }
+    }
+    if (!dest) {
+      dest = { day: bucket.day, key: bucket.key, rows: [] }
+      days.push(dest)
+    }
+    extras.forEach(function (row) { dest.rows.push(row) })
+  })
+  return days
+}
+
 function rowView(row) {
   var unlocked = !!row.unlocked
   var isNew = !!row.is_new
@@ -53,11 +163,21 @@ function rowView(row) {
 Page({
   data: { filter: 'all', days: [], groups: [], loaded: false, unlockedCount: '' },
   onLoad: function (query) {
-    this._filterChosen = !!(query && query.unlocked === '1')
-    if (query && query.unlocked === '1') this.setData({ filter: 'unlocked' })
+    // 带 unlocked=1 进来是这一次的指定。否则页面重建时用上次手动选的筛选，不用新增红点改选。
+    if (query && query.unlocked === '1') {
+      this._filterChosen = true
+      this.setData({ filter: 'unlocked' })
+      return
+    }
+    var pref = readFilterPref()
+    if (pref) {
+      this._filterChosen = true
+      this.setData({ filter: pref })
+    }
   },
   onShow: function () {
     nav.syncTab(this, 0)
+    // nadou.searchesFilter 是别的页跳过来时的一次性指令，用完即删，不覆盖手动记住的筛选。
     var flag = ''
     try { flag = wx.getStorageSync('nadou.searchesFilter') || '' } catch (err) { flag = '' }
     if (flag) {
@@ -80,31 +200,54 @@ Page({
     }, function () {})
   },
   onPullDownRefresh: function () {
-    var job = guard.loggedIn() ? this.load() : Promise.resolve()
-    job.then(function () { wx.stopPullDownRefresh() }, function () { wx.stopPullDownRefresh() })
+    var self = this
+    self._reorder = true
+    var job = guard.loggedIn() ? self.load() : Promise.resolve()
+    function stop() {
+      self._reorder = false
+      wx.stopPullDownRefresh()
+    }
+    job.then(stop, stop)
   },
   home: function () { nav.home() },
+  beginLoad: function (filter) {
+    var seq = (this._loadSeq || 0) + 1
+    this._loadSeq = seq
+    return { seq: seq, filter: filter || '', reorder: !!this._reorder }
+  },
   load: function () {
     var self = this
-    if (self._filterChosen) {
-      return self.data.filter === 'unlocked' ? self.loadUnlocked() : self.loadAll()
+    if (!self._filterChosen) {
+      var pref = readFilterPref()
+      if (pref) {
+        self._filterChosen = true
+        if (pref !== self.data.filter) self.setData({ filter: pref })
+      }
     }
-    // 红点亮着、又没指定筛选时，直接落到「已解锁」，新增节目排在最前。
+    var ticket = self.beginLoad()
+    if (self._filterChosen) {
+      return self.data.filter === 'unlocked' ? self.loadUnlocked(ticket) : self.loadAll(ticket)
+    }
+    // 只有从没选过筛选时，才因为有新增落到「已解锁」。选过的记在本地，页面重建后仍然优先。
     return api.unlockedBadge().then(function (body) {
+      if (ticket.seq !== self._loadSeq) return
       nav.setDot(self, body && body.has_new)
       var filter = self.data.filter
       if (!self._filterChosen && body && body.has_new) filter = 'unlocked'
       self._filterChosen = true
       if (filter !== self.data.filter) self.setData({ filter: filter })
-      return filter === 'unlocked' ? self.loadUnlocked() : self.loadAll()
+      return filter === 'unlocked' ? self.loadUnlocked(ticket) : self.loadAll(ticket)
     }, function () {
+      if (ticket.seq !== self._loadSeq) return
       self._filterChosen = true
-      return self.loadAll()
+      return self.loadAll(ticket)
     })
   },
-  loadAll: function () {
+  loadAll: function (ticket) {
     var self = this
+    if (!ticket) ticket = self.beginLoad()
     return Promise.all([api.searches(50, 0, 0), api.listSearchJobs(0, 20).catch(function () { return { items: [] } })]).then(function (pair) {
+      if (ticket.seq !== self._loadSeq) return
       var body = pair[0] || {}
       var jobs = (pair[1] && pair[1].items) || []
       var days = []
@@ -181,15 +324,24 @@ Page({
           return row
         })
       })
-      self.setData({ loaded: true, days: days })
+      var prevDays = self.data.days || []
+      var hasRows = prevDays.some(function (bucket) { return bucket && bucket.rows && bucket.rows.length })
+      // 返回刷新时新增标记已清，按新状态重排会让刚看过的行跳走。下拉刷新仍按新状态排。
+      if (hasRows && !ticket.reorder) days = mergeDays(prevDays, days)
+      var patch = { loaded: true, days: days }
+      if (ticket.filter) patch.filter = ticket.filter
+      self.setData(patch)
     }, function (error) {
+      if (ticket.seq !== self._loadSeq) return
       self.setData({ loaded: true })
       ui.fail(error)
     })
   },
-  loadUnlocked: function () {
+  loadUnlocked: function (ticket) {
     var self = this
+    if (!ticket) ticket = self.beginLoad()
     return api.unlockedPrograms(20, 0, 1).then(function (body) {
+      if (ticket.seq !== self._loadSeq) return
       var groups = (body.items || []).map(function (item, index) {
         var rows = (item.listings || []).map(rowView).filter(function (row) { return row.listing_id })
         var unseen = Number(item.new_unseen) || 0
@@ -215,19 +367,27 @@ Page({
       })
       groups.sort(function (a, b) { return (b.unseen - a.unseen) || (a._i - b._i) })
       groups.forEach(function (group) { delete group._i })
-      self.setData({
+      var prev = self.data.groups || []
+      if (prev.length && ticket.reorder) groups = keepOpens(groups, prev)
+      else if (prev.length) groups = mergeGroups(prev, groups)
+      var patch = {
         loaded: true,
         groups: groups,
         unlockedCount: String((body && body.total) || groups.length || '')
-      })
+      }
+      if (ticket.filter) patch.filter = ticket.filter
+      self.setData(patch)
       self.fillThumbs(groups)
     }, function (error) {
+      if (ticket.seq !== self._loadSeq) return
       self.setData({ loaded: true })
       ui.fail(error)
     })
   },
   fillThumbs: function (groups) {
     var self = this
+    var gen = (self._thumbGen || 0) + 1
+    self._thumbGen = gen
     var jobs = []
     groups.forEach(function (group) {
       ;(group.rows || []).forEach(function (row) {
@@ -240,6 +400,7 @@ Page({
       if (timer) return
       timer = setTimeout(function () {
         timer = null
+        if (gen !== self._thumbGen) return
         self.setData({ groups: groups })
       }, 120)
     }
@@ -262,8 +423,11 @@ Page({
     var filter = e.currentTarget.dataset.filter
     if (!filter || filter === this.data.filter) return
     this._filterChosen = true
-    this.setData({ filter: filter, loaded: false })
-    this.load()
+    writeFilterPref(filter)
+    // 筛选和列表一起换。先不清 loaded，旧列表留着，避免切过去的空档整页空白。
+    var ticket = this.beginLoad(filter)
+    if (filter === 'unlocked') this.loadUnlocked(ticket)
+    else this.loadAll(ticket)
   },
   toggle: function (e) {
     var key = e.currentTarget.dataset.key
