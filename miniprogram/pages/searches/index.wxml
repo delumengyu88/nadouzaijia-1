@@ -57,7 +57,7 @@
           <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
           <view class="hf-g">
             <text class="plat-mask">{{row.platform}}</text>
-            <xl-tag size="sm" tone="warning" label="新增" />
+            <xl-tag wx:if="{{row.fresh}}" size="sm" tone="warning" label="新增" />
           </view>
         </view>
         <text class="hf-link more" wx:if="{{item.more}}" data-key="{{item.key}}" bindtap="toggle">展开全部 {{item.total}} 个平台</text>

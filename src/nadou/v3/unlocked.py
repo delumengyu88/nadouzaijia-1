@@ -4,8 +4,8 @@
 ``new_unseen`` counts platforms published after ``ProgramSeen.seen_at``, or after
 the latest unlock when the report has not been opened. Row-level ``is_new`` uses
 that same cutoff, so clearing the tab dot clears the row tag.
-New non-APP rows stay masked until paid: this module never adds ``platform_name``
-to a locked row.
+Locked non-APP rows stay masked until paid, whether or not they are still marked
+new: this module never adds ``platform_name`` to a locked row.
 """
 
 from datetime import datetime
@@ -347,7 +347,9 @@ def annotate_search(session: Session, user_id: str, now: datetime, body: dict) -
                     and row.publish_at > cutoff
                 )
                 item["is_new"] = fresh
-                if fresh and not item.get("unlocked"):
+                # 未付费行不论新增标记还在不在，都不下发真名、日期和清晰图。
+                # 已下架但付过费的行保留名字。APP 前 3 个的明文在 platform_label，不在这些字段里。
+                if not item.get("unlocked") and not item.get("delisted"):
                     for key in _LOCKED_DROP:
                         item.pop(key, None)
     return body

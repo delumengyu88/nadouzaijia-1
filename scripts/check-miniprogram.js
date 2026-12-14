@@ -925,13 +925,20 @@ function clueBranch(src, marker, next) {
   if (at < 0 || end < 0) return ''
   return src.slice(at, end)
 }
-var newBranch = clueBranch(rowViewSrc, "state: 'new'", "state: 'paywall'")
-var payBranch = clueBranch(rowViewSrc, "state: 'paywall'", "state: 'default'")
+var payBranch = clueBranch(rowViewSrc, "state: 'paywall'", "state: 'new'")
+var newBranch = clueBranch(rowViewSrc, "state: 'new'", "state: 'default'")
 if (newBranch.indexOf('remote:') === -1) fail('new clue rows must set remote')
 if (payBranch.indexOf('remote:') === -1) fail('paywall clue rows must set remote')
+if (payBranch.indexOf('fresh: isNew') === -1) fail('paywall 新增 badge must follow is_new')
+if (rowViewSrc.indexOf('!unlocked && (!app || isNew)') === -1) {
+  fail('seen locked non-APP rows must stay on the paywall layout')
+}
 if (rowViewSrc.indexOf('listingShotUrl') === -1) fail('clue thumbs must use listingShotUrl so locked rows stay blurred')
 if (searchesWxml.indexOf('plat-lock') === -1 || searchesWxml.indexOf("row.state === 'paywall'") === -1) {
   fail('paywall rows must stay on the lock template')
+}
+if (searchesWxml.indexOf('wx:if="{{row.fresh}}"') === -1) {
+  fail('paywall 新增 tag must hide after the row is seen')
 }
 var showAt = resultJs.indexOf('  show: function (body, historical, open) {')
 var showEnd = resultJs.indexOf('  onPageScroll: function', showAt)
@@ -1302,6 +1309,26 @@ function checkSearchesStability() {
             platform_type: 'OTT',
             thumb_url: '/api/v3/listings/leak/image?variant=shot',
             image_url: '/api/v3/listings/leak/image?variant=shot'
+          },
+          {
+            listing_id: 'seen',
+            unlocked: false,
+            is_new: false,
+            platform_type: 'IPTV',
+            platform_name: '广东移动IPTV',
+            platform_label: '██移动IPTV',
+            first_seen_on: '2026-01-02',
+            last_seen_on: '2026-02-03',
+            image_url: '/api/v3/listings/seen/image?variant=shot',
+            thumb_url: '/api/v3/listings/seen/image?variant=blur'
+          },
+          {
+            listing_id: 'app3',
+            unlocked: false,
+            is_new: false,
+            platform_type: 'APP',
+            platform_name: '腾讯视频',
+            platform_label: '腾讯视频'
           }
         ]
       }]
@@ -1329,9 +1356,15 @@ function checkSearchesStability() {
         var lock = row('lock')
         var leak = row('leak')
         assert(clear.state === 'new' && clear.remote === '/api/v3/listings/clear/image?variant=shot', 'unlocked new row must carry the clear remote')
-        assert(lock.state === 'paywall' && lock.remote === '/api/v3/listings/lock/image?variant=blur', 'paywall new row must carry the blur remote')
+        assert(lock.state === 'paywall' && lock.fresh && lock.remote === '/api/v3/listings/lock/image?variant=blur', 'paywall new row must carry the blur remote')
         assert(lock.remote.indexOf('variant=shot') === -1 && leak.state === 'paywall' && !leak.remote, 'a locked new row must not receive a clear shot url')
-        assert(downloads === beforeShots + 2, 'fillThumbs downloads the clear and blur shots only, got ' + (downloads - beforeShots))
+        var seen = row('seen')
+        var seenText = JSON.stringify(seen)
+        assert(seen.state === 'paywall' && !seen.fresh && seen.date === '', 'a seen locked non-APP row stays on the paywall without a date or 新增 tag')
+        assert(seen.platform === '██移动IPTV' && seenText.indexOf('广东移动IPTV') === -1, 'a seen locked non-APP row must not show the real platform name')
+        assert(seen.remote === '/api/v3/listings/seen/image?variant=blur' && seen.remote.indexOf('variant=shot') === -1, 'a seen locked non-APP row keeps the blur thumb')
+        assert(row('app3').state === 'default', 'a seen locked APP row keeps the existing APP layout')
+        assert(downloads === beforeShots + 3, 'fillThumbs downloads the clear and blur shots only, got ' + (downloads - beforeShots))
       })
     })
   }).then(function () {

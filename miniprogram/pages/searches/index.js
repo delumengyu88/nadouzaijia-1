@@ -150,14 +150,25 @@ function rowView(row) {
   var unlocked = !!row.unlocked
   var isNew = !!row.is_new
   var date = String(row.first_seen_on || row.last_seen_on || '').slice(0, 10)
+  var app = String(row.platform_type || '').trim() === 'APP'
   // 已解锁的新增行都标「新增」，不限 APP。IPTV、有线等付费平台补解锁后同样要能看见。
   // 截图地址跟普通行一样走 listingShotUrl：已解锁用清晰图，未解锁只用模糊图，清晰原图不会进未付费行。
+  // 未解锁的非 APP 始终走付费墙。新增标记只决定角标，不决定版式。APP 的前 3 个明文和第 4 个起打码保持原样。
   var remote = view.listingShotUrl(row)
+  if (!unlocked && (!app || isNew)) {
+    return {
+      listing_id: row.listing_id,
+      state: 'paywall',
+      fresh: isNew,
+      platform: row.platform_label || row.platform_type || '',
+      date: '',
+      image: '',
+      remote: remote,
+      shot: ''
+    }
+  }
   if (isNew && unlocked) {
     return { listing_id: row.listing_id, state: 'new', platform: row.platform_name || row.platform_label || '', date: date || '新增', image: '', remote: remote, shot: '' }
-  }
-  if (isNew && !unlocked) {
-    return { listing_id: row.listing_id, state: 'paywall', platform: row.platform_label || row.platform_type || '', date: '', image: '', remote: remote, shot: '' }
   }
   return {
     listing_id: row.listing_id,
