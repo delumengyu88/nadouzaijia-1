@@ -514,11 +514,13 @@ def _fill_gift_shares(_mapper, _connection, target: Gift) -> None:
 
 
 class BizNotify(Base):
-    """Outbox for order DingTalk messages and todos.
+    """Outbox for order DingTalk messages.
 
     Rows are written in the business transaction. A timer sends them after commit.
     ``(event_type, dedupe_key)`` stops a repeated WeChat callback from enqueueing twice.
-    ``external_id`` is the DingTalk todo id once the create call succeeds.
+    ``todo_*`` event names stay so the check constraint does not change. Those rows
+    are corp work notifications. ``external_id`` is the returned task_id.
+    ``NADOU_DINGTALK_TODO_ENABLED`` sends them as todos again and stores the todo id.
     """
 
     __tablename__ = "v3_biz_notifies"

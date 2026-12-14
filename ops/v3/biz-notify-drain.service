@@ -1,5 +1,5 @@
 [Unit]
-Description=nadou v3 发送订单钉钉通知和待办
+Description=nadou v3 发送订单群消息和工作通知
 After=docker.service
 OnFailure=nadou-alert@%n
 
