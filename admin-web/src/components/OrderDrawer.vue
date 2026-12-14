@@ -79,7 +79,7 @@
         <t-textarea v-model="note" :maxlength="500" :autosize="{ minRows: 3, maxRows: 6 }" placeholder="例如：已电话联系，用户同意顺延两天" />
         <div class="right"><t-button size="small" :disabled="note === (o.staff_note || '')" :loading="saving" @click="saveNote">保存备注</t-button></div>
 
-        <t-dialog v-model:visible="gem.open" header="退灵石" :confirm-btn="{ content: '确认退款', theme: 'danger', loading: gem.saving }" @confirm="doGem">
+        <t-dialog v-model:visible="gem.open" header="退灵石" :confirm-btn="{ content: '确认退款', theme: 'danger', loading: gem.saving, disabled: gem.saving }" @confirm="doGem">
           <p v-if="gem.quote">可退 {{ gem.quote.refundable_beans }} 个，截止 {{ gem.quote.deadline || '—' }}，原路退回。没有付款订单的充值灵石不会出现在这里。</p>
           <t-form label-align="top">
             <t-form-item label="退几个"><t-input-number v-model="gem.beans" :min="1" :max="gem.quote ? gem.quote.refundable_beans : 1" theme="normal" /></t-form-item>
@@ -87,7 +87,7 @@
           </t-form>
           <p v-if="gem.quote">金额 {{ yuan(gemFen) }}。确认后先扣灵石，再向微信退款。</p>
         </t-dialog>
-        <t-dialog v-model:visible="member.open" header="退会员" :confirm-btn="{ content: '确认退款', theme: 'danger', loading: member.saving }" @confirm="doMember">
+        <t-dialog v-model:visible="member.open" header="退会员" :confirm-btn="{ content: '确认退款', theme: 'danger', loading: member.saving, disabled: member.saving }" @confirm="doMember">
           <p v-if="memberOffer && memberOffer.refundable">全额退 {{ yuan(memberOffer.amount_fen) }}。{{ memberOffer.prior_member ? '会恢复到升级前的档位和次数。' : '会撤销这次购买加上的会员。' }}</p>
           <p v-else>{{ memberOffer && memberOffer.reason }}</p>
           <t-input v-model="member.note" placeholder="原因，至少 2 个字" />
@@ -162,7 +162,11 @@ async function reveal() {
   } catch (e) { MessagePlugin.error(e.message); }
 }
 const cp = (v, what) => copy(v, () => MessagePlugin.success(what + '已复制'));
+let gemBusy = false;
+let memberBusy = false;
 async function openGem() {
+  gemBusy = false;
+  gem.saving = false;
   try {
     gem.quote = await call('/orders/' + o.value.order_no + '/recharge-refund');
     gem.beans = gem.quote.refundable_beans || 1;
@@ -170,7 +174,9 @@ async function openGem() {
   } catch (e) { MessagePlugin.error(e.message); }
 }
 async function doGem() {
+  if (gemBusy) return;
   if (!gem.note || gem.note.trim().length < 2) return MessagePlugin.warning('请填写原因');
+  gemBusy = true;
   gem.saving = true;
   try {
     const quoted = await call('/orders/' + o.value.order_no + '/recharge-refund?beans=' + gem.beans);
@@ -182,14 +188,22 @@ async function doGem() {
     gem.open = false;
     await load();
     emit('changed');
-  } catch (e) { MessagePlugin.error(e.message); } finally { gem.saving = false; }
+  } catch (e) {
+    MessagePlugin.error(e.message);
+    gemBusy = false;
+    gem.saving = false;
+  }
 }
 async function openMember() {
   if (memberOffer.value && memberOffer.value.refundable === false) return MessagePlugin.warning(memberOffer.value.reason || '不可退');
+  memberBusy = false;
+  member.saving = false;
   member.open = true;
 }
 async function doMember() {
+  if (memberBusy) return;
   if (!member.note || member.note.trim().length < 2) return MessagePlugin.warning('请填写原因');
+  memberBusy = true;
   member.saving = true;
   try {
     await call('/orders/' + o.value.order_no + '/member-refund', { method: 'POST', json: { confirm: true, reason: member.note.trim() } });
@@ -197,7 +211,11 @@ async function doMember() {
     member.open = false;
     await load();
     emit('changed');
-  } catch (e) { MessagePlugin.error(e.message); } finally { member.saving = false; }
+  } catch (e) {
+    MessagePlugin.error(e.message);
+    memberBusy = false;
+    member.saving = false;
+  }
 }
 async function syncRefund() {
   try {

@@ -622,6 +622,42 @@ var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
 ;['侵权线索', '免费先查', '免费搜索', '解锁报告', '获取来源', '委托取证', '开始检索'].forEach(function (word) {
   if (home.indexOf(word) === -1) fail('home missing ' + word)
 })
+var homeJs = fs.readFileSync(path.join(root, 'pages/home/index.js'), 'utf8')
+var searchBar = fs.readFileSync(path.join(root, 'components/search-bar/index.wxml'), 'utf8')
+if (home.indexOf('readonly') === -1) fail('home search bar must be tap-only')
+if (/<search-bar[^>]*bindinput/.test(home) || /<search-bar[^>]*<input/.test(home)) {
+  fail('home search bar must not be an input')
+}
+if (searchBar.indexOf('wx:if="{{!readonly}}"') === -1) fail('search-bar readonly mode must not render an input')
+if (!/value="\{\{keywordInit\}\}"/.test(home)) fail('search sheet must set its initial value once')
+var onInputAt = homeJs.indexOf('  onInput: function')
+var openSearchAt = homeJs.indexOf('  openSearch: function')
+if (onInputAt < 0 || openSearchAt < onInputAt) fail('home onInput missing')
+var onInputBody = homeJs.slice(onInputAt, openSearchAt)
+if (onInputBody.indexOf('setData') !== -1) fail('typing in 检索节目 must not setData')
+if (onInputBody.indexOf('this._keyword') === -1) fail('search text must stay on the page instance')
+var onShowAt = homeJs.indexOf('  onShow: function')
+var dismissAt = homeJs.indexOf('  dismissOverlay: function')
+if (homeJs.slice(onShowAt, dismissAt).indexOf('preloadRecent') === -1) {
+  fail('recent searches must be loaded before the sheet opens')
+}
+var openedAt = homeJs.indexOf('  onSearchOpened: function')
+if (homeJs.slice(openSearchAt, openedAt).indexOf('loadRecent') !== -1) {
+  fail('opening search must not fetch recent searches after the sheet is shown')
+}
+if (homeJs.indexOf('keyboard-sheet') === -1) fail('both sheets must share the debounced keyboard handler')
+var keyboardSheet = require(path.join(root, 'utils/keyboard-sheet.js'))
+if (keyboardSheet.DEBOUNCE_MS < 50 || keyboardSheet.DEBOUNCE_MS > 80) {
+  fail('keyboard debounce must stay between 50 and 80 ms')
+}
+if (keyboardSheet.settle(0, [120, 280, 336]) !== 336) fail('keyboard open must use the highest sample in the window')
+if (keyboardSheet.settle(336, [380]) !== 336) fail('a small keyboard-height change must not move the sheet')
+if (keyboardSheet.settle(336, [336, 0]) !== 0) fail('dismissing the keyboard must drop the sheet')
+if (keyboardSheet.settle(336, [420]) === 336) fail('a large keyboard-height change must move the sheet')
+if (keyboardSheet.lift(0) !== 0) fail('a closed keyboard must not add a gap')
+if (keyboardSheet.lift(336) < 336 + keyboardSheet.THRESHOLD_PX) {
+  fail('the sheet must leave enough room above the keyboard for the candidate bar')
+}
 var login = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8')
 if (login.indexOf('微信一键登录') === -1 || login.indexOf('用户服务协议') === -1) fail('login copy')
 var shop = fs.readFileSync(path.join(root, 'pages/shop/body.wxml'), 'utf8')

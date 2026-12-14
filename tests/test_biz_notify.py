@@ -16,7 +16,7 @@ from nadou.admin.auth import StaffDirectory
 from nadou.config import get_settings
 from nadou.db import Base, Database
 from nadou.main import create_app
-from nadou.models import User
+from nadou.models import AuditLog, User
 from nadou.v3.bean_refund import apply as apply_bean_refund
 from nadou.v3.bean_refund import apply_order, preview_order
 from nadou.v3.beans import BeanBook
@@ -37,13 +37,22 @@ from nadou.v3.biz_notify import (
     purge_expired,
     run,
     todo_client,
+    user_ref,
     work_markdown,
     work_title,
     yuan,
 )
 from nadou.v3.evidence_timeout import process
 from nadou.v3.gifts import Gifts
-from nadou.v3.models import BizNotify, Gift, GiftClaim, InviteRelation, ProgramUnlock, V3Order
+from nadou.v3.models import (
+    BeanLedger,
+    BizNotify,
+    Gift,
+    GiftClaim,
+    InviteRelation,
+    ProgramUnlock,
+    V3Order,
+)
 from nadou.v3.orders import (
     _apply_refund_status,
     clawback_external_refund,
@@ -146,7 +155,8 @@ def _assert_masked(session) -> None:
     blob = _text(session) + json.dumps([row.payload for row in _rows(session)], ensure_ascii=False)
     for secret in FORBIDDEN:
         assert secret not in blob
-    assert "林**" in blob
+    assert "微信用户" not in blob
+    assert "林小满" not in blob
     assert "【飞刀帮】" in blob
 
 
@@ -189,6 +199,10 @@ def test_fulfil_masks_and_send_failure_does_not_undo_payment(session, clock, mon
     _assert_masked(session)
     body = _text(session)
     assert "NE001" in body and "示例节目" in body and "¥999" in body
+    assert f"用户：ID {user.id}" in body
+    assert "林**" not in body and "微信用户" not in body
+    assert "时间：2026-11-21 12:00" in body and "截止：2026-11-23 12:00" in body
+    assert "T12:00" not in body and "+08:00" not in body
     assert "48 小时内交付" in body and "时效：48 小时" in body
     assert "24 小时" not in body
     drain(session, clock, sender=Boom(), todo=None)
@@ -534,6 +548,8 @@ def test_recharge_burst_and_rate_limit(session, clock):
     assert len(sender.messages) == 1
     assert "汇总" in sender.messages[0][0]
     assert "4" in sender.messages[0][1] and "¥396" in sender.messages[0][1]
+    assert "时间：2026-11-21 12:00" in sender.messages[0][1]
+    assert "+08:00" not in sender.messages[0][1]
     later = clock + timedelta(minutes=2)
     for index in range(20):
         enqueue(
@@ -548,7 +564,9 @@ def test_recharge_burst_and_rate_limit(session, clock):
     sender = Recorder()
     drain(session, later, sender=sender, todo=None)
     assert len(sender.messages) == 15
-    assert any("合并 6" in body for _title, body in sender.messages)
+    folded = next(body for _title, body in sender.messages if "合并 6" in body)
+    assert "时间：2026-11-21 12:02" in folded
+    assert "+08:00" not in folded
     merged = [
         row
         for row in _rows(session)
@@ -1078,7 +1096,9 @@ def test_drain_creates_todo_once_and_closes_it(session, clock):
     drain(session, clock, sender=sender, todo=todo)
     assert len(todo.created) == 1
     assert todo.created[0]["subject"].startswith("【飞刀帮】委托取证 ¥999 订单 NE001")
-    assert "林**" in todo.created[0]["description"]
+    assert f"用户：ID {user.id}" in todo.created[0]["description"]
+    assert "林**" not in todo.created[0]["description"]
+    assert "微信用户" not in todo.created[0]["description"]
     assert PHONE not in todo.created[0]["description"]
     assert todo.created[0]["due_at"] == clock + timedelta(hours=48)
     assert todo.completed == ["task-1"]
@@ -1199,9 +1219,9 @@ def _enqueue_work(session, clock, event_type, order_no, amount_fen):
         event_type=event_type,
         dedupe_key=order_no,
         title=f"【飞刀帮】{kind} {yuan(amount_fen)} 订单 {order_no}",
-        body=f"订单号：{order_no}\n用户：林**",
+        body=f"订单号：{order_no}\n用户：ID user-1",
         now=clock,
-        payload={"order_no": order_no, "amount_fen": amount_fen, "nickname": "林**"},
+        payload={"order_no": order_no, "amount_fen": amount_fen, "user_ref": "ID user-1"},
         order_no=order_no,
     )
 
@@ -1260,7 +1280,9 @@ def test_work_notification_sends_action_card_once(session, clock, monkeypatch, c
         assert "类型：" in card["markdown"]
         assert "金额：" in card["markdown"]
         assert "订单号：" in card["markdown"]
-        assert "用户：林**" in card["markdown"]
+        assert "用户：ID user-1" in card["markdown"]
+        assert "林**" not in card["markdown"]
+        assert "微信用户" not in card["markdown"]
         assert "时间：2026-11-21 12:00" in card["markdown"]
         assert "T12:00" not in card["markdown"]
     assert titles == ["委托取证付款", "获取来源付款", "支付异常"]
@@ -1525,7 +1547,12 @@ def test_adjust_accept_complete_and_resolve(api, session, clock, monkeypatch):
     assert adjusted.status_code == 200, adjusted.text
     row = find(session, "bean_adjust", "adjust-req-1")
     assert row is not None
-    assert "v3-admin" in row.body and "+8" in row.body and "林**" in row.body
+    assert "v3-admin" in row.body and "+8" in row.body
+    assert f"用户：ID {user.id}" in row.body
+    assert "调整后余额：8 灵石（充值 8，赠送 0）" in row.body
+    assert "时间：2026-11-21 12:00" in row.body
+    assert "林**" not in row.body and "微信用户" not in row.body
+    assert "+08:00" not in row.body
     assert PHONE not in row.body and OPENID not in row.body and "10.1.2.3" not in row.body
     assert "尾号8000" in row.body and "地址已隐藏" in row.body
 
@@ -1607,6 +1634,68 @@ def test_adjust_accept_complete_and_resolve(api, session, clock, monkeypatch):
     _assert_masked(session)
 
 
+def test_user_ref_is_the_searchable_id_without_a_nickname():
+    named = User(id="user-id-1", display_name="林小满", phone=PHONE, public_no=42)
+    assert user_ref(named) == "SENH ID SENH00042"
+    assert PHONE not in user_ref(named) and "林" not in user_ref(named)
+    bare = User(id="user-id-1", display_name="", phone=PHONE, wechat_openid=OPENID)
+    assert user_ref(bare) == "ID user-id-1"
+    assert "微信用户" not in user_ref(bare)
+    assert PHONE not in user_ref(bare) and OPENID not in user_ref(bare)
+    assert user_ref(None) == ""
+
+
+def test_adjust_replays_the_first_result_and_formats_the_notice(api, session, clock):
+    user = _user(session, clock, name="")
+    user.public_no = 42
+    session.commit()
+    note = "补偿：服务问题：测试使用"
+    payload = {"delta": 8, "note": note, "request_id": "adjust-same-1", "book": "recharge"}
+    first = api.client.post(
+        f"/api/v1/admin/v3/users/{user.id}/adjust",
+        headers=api.headers,
+        json=payload,
+    )
+    assert first.status_code == 200, first.text
+    again = api.client.post(
+        f"/api/v1/admin/v3/users/{user.id}/adjust",
+        headers=api.headers,
+        json={
+            "delta": 5,
+            "note": "另一原因：不该入账",
+            "request_id": "adjust-same-1",
+            "book": "gift",
+        },
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["balance"] == first.json()["balance"] == 8
+    assert again.json()["entry"]["id"] == first.json()["entry"]["id"]
+    session.expire_all()
+    ledger = list(session.scalars(select(BeanLedger).where(BeanLedger.user_id == user.id)))
+    assert len(ledger) == 1 and ledger[0].delta == 8
+    audits = list(
+        session.scalars(
+            select(AuditLog).where(AuditLog.object_id == user.id, AuditLog.action == "adjust")
+        )
+    )
+    assert len(audits) == 1
+    notes = [
+        row
+        for row in _rows(session)
+        if row.event_type == "bean_adjust" and row.dedupe_key == "adjust-same-1"
+    ]
+    assert len(notes) == 1
+    body = notes[0].body
+    assert "用户：SENH ID SENH00042" in body
+    assert "原因：补偿 / 服务问题 / 测试使用" in body
+    assert "调整后余额：8 灵石（充值 8，赠送 0）" in body
+    assert "时间：2026-11-21 12:00" in body
+    assert "不该入账" not in body
+    assert "微信用户" not in body and "林**" not in body
+    assert PHONE not in body and OPENID not in body
+    assert "+08:00" not in body and "T12:00" not in body
+
+
 # ---------------------------------------------------------------- migration
 
 
@@ -1652,9 +1741,14 @@ def test_work_card_lines_are_separated_and_time_is_beijing_minutes():
     row = BizNotify(
         event_type="todo_source_paid",
         title="【飞刀帮】获取来源 ¥199 订单 NS261214101135d4640eef",
-        body="订单号：NS261214101135d4640eef\n用户：林**",
+        body="订单号：NS261214101135d4640eef\n用户：SENH ID SENH00042",
         order_no="NS261214101135d4640eef",
-        payload={"order_no": "NS261214101135d4640eef", "amount_fen": 19900, "nickname": "林**"},
+        payload={
+            "order_no": "NS261214101135d4640eef",
+            "amount_fen": 19900,
+            "user_ref": "SENH ID SENH00042",
+            "nickname": "林**",
+        },
         created_at=datetime(2026, 12, 14, 10, 8, 12, 337702, tzinfo=UTC),
     )
     md = work_markdown(row)
@@ -1664,9 +1758,10 @@ def test_work_card_lines_are_separated_and_time_is_beijing_minutes():
         "类型：获取来源",
         "金额：¥199.00",
         "订单号：NS261214101135d4640eef",
-        "用户：林**",
+        "用户：SENH ID SENH00042",
         "时间：2026-12-14 18:08",
     ]
+    assert "林**" not in md and "微信用户" not in md
     # 每一项之间必须有空行；单个换行会被钉钉折成空格。
     assert "\n" not in md.replace("\n\n", "")
     assert "T18:08" not in md and "+08:00" not in md

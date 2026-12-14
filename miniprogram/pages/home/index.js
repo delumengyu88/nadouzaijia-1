@@ -5,6 +5,7 @@ var titles = require('../../utils/titles')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var templateXlsx = require('../../utils/template-xlsx')
+var kb = require('../../utils/keyboard-sheet')
 
 var TABS = {
   '/pages/home/index': 1,
@@ -52,7 +53,7 @@ function fileFailMessage(err, action) {
 
 Page({
   data: {
-    keyword: '',
+    keywordInit: '',
     unlocked: [],
     sheet: false,
     searchOn: false,
@@ -82,8 +83,9 @@ Page({
     try { draft = wx.getStorageSync('nadou.homeDraft') || '' } catch (err) { draft = '' }
     if (draft) {
       try { wx.removeStorageSync('nadou.homeDraft') } catch (err) {}
-      this.setData({ keyword: draft })
+      this._pendingDraft = String(draft)
     }
+    this.preloadRecent()
     this.load()
     this.watchJobs()
     this.loadNotice()
@@ -91,7 +93,10 @@ Page({
     if (guard.loggedIn()) this.remindMember()
   },
   dismissOverlay: function () {
-    if (this.data.searchOn || this.data.sheet) this.setData({ searchOn: false, sheet: false })
+    this._dropKeyboard()
+    if (this.data.searchOn || this.data.sheet) {
+      this.setData({ searchOn: false, sheet: false, searchFocus: false, batchFocus: false, keyboardHeight: 0 })
+    }
     nav.setTab(this, false)
   },
   onHide: function () {
@@ -210,11 +215,22 @@ Page({
     this.cover({ privacyOn: !!(e.detail && e.detail.show) })
   },
   onInput: function (e) {
-    this.setData({ keyword: e.detail.value })
+    // 和批量框一样不受控：文字只记在实例上，不把 value 写回去。
+    this._keyword = e.detail.value || ''
   },
   openSearch: function () {
-    this.cover({ searchOn: true, searchFocus: false, keyboardHeight: 0 })
-    this.loadRecent()
+    this._dropKeyboard()
+    var init = this._pendingDraft ? String(this._pendingDraft) : String(this._keyword || '')
+    if (this._pendingDraft) this._pendingDraft = ''
+    this._keyword = init
+    var recent = this._recentReady ? (this._recent || []) : (this.data.recent || [])
+    this.cover({
+      searchOn: true,
+      searchFocus: false,
+      keyboardHeight: 0,
+      keywordInit: init,
+      recent: recent
+    })
   },
   onSearchOpened: function () {
     this.setData({ searchFocus: true })
@@ -222,39 +238,75 @@ Page({
   onBatchOpened: function () {
     this.setData({ batchFocus: true })
   },
-  onKeyboard: function (e) {
-    // 键盘动画期间会连发多次，只在高度真的变了才改一次容器位置；输入框本身不动。
-    var height = Math.round(Number(e.detail && e.detail.height) || 0)
-    if (height === this._kb) return
-    this._kb = height
-    this.setData({ keyboardHeight: height })
+  _dropKeyboard: function () {
+    if (this._kbTimer) {
+      clearTimeout(this._kbTimer)
+      this._kbTimer = 0
+    }
+    this._kbSamples = []
+    this._kb = 0
   },
-  loadRecent: function () {
+  onKeyboard: function (e) {
+    // 检索节目和批量检索共用这一套。动画和拼音候选栏会连发高度，先合并再决定要不要动弹层。
+    var height = Math.round(Number(e.detail && e.detail.height) || 0)
+    if (height < 0) height = 0
+    if (!this._kbSamples) this._kbSamples = []
+    this._kbSamples.push(height)
     var self = this
-    if (!guard.loggedIn()) return
+    if (this._kbTimer) clearTimeout(this._kbTimer)
+    this._kbTimer = setTimeout(function () {
+      self._kbTimer = 0
+      var samples = self._kbSamples || []
+      self._kbSamples = []
+      var next = kb.settle(self._kb || 0, samples)
+      if (next === (self._kb || 0)) return
+      self._kb = next
+      var lifted = kb.lift(next)
+      if (lifted !== self.data.keyboardHeight) self.setData({ keyboardHeight: lifted })
+    }, kb.DEBOUNCE_MS)
+  },
+  preloadRecent: function () {
+    var self = this
+    if (!guard.loggedIn()) {
+      self._recent = []
+      self._recentReady = true
+      if (!self.data.searchOn && self.data.recent.length) self.setData({ recent: [] })
+      return
+    }
+    var seq = (self._recentSeq || 0) + 1
+    self._recentSeq = seq
     api.searches(8, 0, 0).then(function (body) {
+      if (self._recentSeq !== seq) return
       var recent = []
       ;(body.items || []).forEach(function (item) {
         var names = item.names || []
         if (names.length === 1 && names[0] && recent.indexOf(names[0]) < 0) recent.push(names[0])
       })
-      self.setData({ recent: recent.slice(0, 4) })
+      recent = recent.slice(0, 4)
+      self._recent = recent
+      self._recentReady = true
+      // 弹层已经打开就不要再改高度，等下次打开再用这份缓存。
+      if (self.data.searchOn) return
+      var cur = self.data.recent || []
+      var same = cur.length === recent.length && cur.every(function (name, i) { return name === recent[i] })
+      if (!same) self.setData({ recent: recent })
     }, function () {})
   },
   useRecent: function (e) {
     var name = e.currentTarget.dataset.name || ''
     if (!name) return
-    this.setData({ keyword: name })
+    this._keyword = name
     this.go()
   },
   closeSearch: function () {
+    this._dropKeyboard()
     this.cover({ searchOn: false, searchFocus: false, keyboardHeight: 0 })
   },
   clearRecent: function () {
     this.setData({ recent: [] })
   },
   go: function () {
-    var name = (this.data.keyword || '').trim()
+    var name = String(this._keyword || '').trim()
     if (!name) {
       ui.tell('请输入节目名')
       return
@@ -300,9 +352,11 @@ Page({
     wx.switchTab({ url: '/pages/searches/index' })
   },
   openSheet: function () {
+    this._dropKeyboard()
     this.cover({ sheet: true, searchOn: false, searchFocus: false, batchFocus: false, keyboardHeight: 0 })
   },
   closeSheet: function () {
+    this._dropKeyboard()
     this.cover({ sheet: false, batchFocus: false, keyboardHeight: 0 })
   },
   noop: function () {},
@@ -326,6 +380,7 @@ Page({
     ui.loading(true)
     api.createSearchJob(names, api.requestId()).then(function (body) {
       ui.loading(false)
+      self._dropKeyboard()
       self.cover({ sheet: false, batchFocus: false, keyboardHeight: 0, liveJob: null })
       wx.navigateTo({ url: '/pages/result/index?job=' + body.job_id })
     }, function (error) {
@@ -533,13 +588,14 @@ Page({
     }
     this.ackNotice()
     if (mode === 'search') {
+      this._keyword = '小当家'
       this.cover({
         searchOn: true,
         sheet: false,
         noticeOn: false,
         privacyShot: false,
         searchFocus: false,
-        keyword: '小当家',
+        keywordInit: '小当家',
         recent: ['小当家', '批量 · 6 个节目', '不存在的片名', '中华一番']
       })
       return

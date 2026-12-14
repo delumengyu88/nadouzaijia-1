@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from nadou.admin.audit import AuditWriter
@@ -1367,35 +1368,56 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         if payload.delta == 0:
             raise V3Error(422, "zero", "调整数不能为 0")
         book = BeanBook(session, clock())
+        ledger_key = f"adjust:{payload.request_id}"
+        # 同一个 request_id 再提交时直接交回第一次的流水，不再加一次，也不再发一条通知。
+        existing = book.existing(user_id, ledger_key)
+        if existing is not None:
+            return {"balance": existing.balance_after, "entry": ledger_view(existing)}
         before = book.balance(user_id)
-        # A frozen account can still be adjusted, including further down. A healthy one cannot.
-        row = book.apply(
-            user_id,
-            payload.delta,
-            "adjust",
-            f"adjust:{payload.request_id}",
-            note=f"{account.username}: {payload.note}",
-            bucket=payload.book,
-            allow_negative=book.split(user_id)["frozen"],
-        )
-        audit(session, account, request).write(
-            "v3_beans",
-            user_id,
-            "adjust",
-            {"balance": before},
-            {"balance": row.balance_after, "delta": payload.delta, "note": payload.note},
-        )
-        from nadou.v3.biz_notify import notify_adjust
 
-        notify_adjust(
-            session,
-            session.get(User, user_id),
-            payload.delta,
-            payload.note,
-            account.username,
-            clock(),
-            payload.request_id,
-        )
+        def apply_once():
+            # A frozen account can still be adjusted, including further down. A healthy one cannot.
+            row = book.apply(
+                user_id,
+                payload.delta,
+                "adjust",
+                ledger_key,
+                note=f"{account.username}: {payload.note}",
+                bucket=payload.book,
+                allow_negative=book.split(user_id)["frozen"],
+            )
+            audit(session, account, request).write(
+                "v3_beans",
+                user_id,
+                "adjust",
+                {"balance": before},
+                {"balance": row.balance_after, "delta": payload.delta, "note": payload.note},
+            )
+            split = book.split(user_id)
+            from nadou.v3.biz_notify import notify_adjust
+
+            notify_adjust(
+                session,
+                session.get(User, user_id),
+                payload.delta,
+                payload.note,
+                account.username,
+                clock(),
+                payload.request_id,
+                balance=split["balance"],
+                recharge_balance=split["recharge_balance"],
+                gift_balance=split["gift_balance"],
+            )
+            return row
+
+        try:
+            with session.begin_nested():
+                row = apply_once()
+        except IntegrityError:
+            existing = book.existing(user_id, ledger_key)
+            if existing is None:
+                raise
+            return {"balance": existing.balance_after, "entry": ledger_view(existing)}
         return {"balance": row.balance_after, "entry": ledger_view(row)}
 
     @app.get(f"{PREFIX}/users/{{user_id}}/bean-refund")
