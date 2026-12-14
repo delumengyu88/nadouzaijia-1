@@ -439,12 +439,16 @@ def test_callback_flags_duplicate_payment_without_refund(env, gateway, pay_keys)
     grab = _Grab()
     pay_log.addHandler(grab)
     previous = pay_log.level
+    was_disabled = pay_log.disabled
+    pay_log.disabled = False
     pay_log.setLevel(logging.WARNING)
+    logging.disable(logging.NOTSET)
     try:
         assert _notify(env, pay_keys, dup_txn).status_code == 204
     finally:
         pay_log.removeHandler(grab)
         pay_log.setLevel(previous)
+        pay_log.disabled = was_disabled
     assert gateway.refunds == []
     saved = env.client.get(f"/api/v3/orders/{dup_no}", headers=headers).json()
     kept = env.client.get(f"/api/v3/orders/{paid_no}", headers=headers).json()
