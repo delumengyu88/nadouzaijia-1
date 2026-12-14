@@ -16,9 +16,11 @@
 .claim { width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .who { font-size: var(--font-size-footnote); color: var(--color-text-primary); white-space: nowrap; }
 .when { font-size: var(--font-size-caption); color: var(--color-text-tertiary); white-space: nowrap; }
-/* 多份不用全局 .flow（那是横向步骤条）。卡片显式用单份同宽并居中，按钮跟在卡片后面，页面自然往下滚。 */
+/* 单份卡片外沿 = left/right: var(--space-page-x) 再叠加 app.wxss .card 的左右 margin。
+   多份不改单份规则，也不清掉那条 margin；只在外面补上同一页边距变量。 */
 .stage.multi { display: block; width: 100%; box-sizing: border-box; }
 .multi-gap { width: 100%; }
-.stage.multi .card { position: relative; top: 0; left: 0; right: auto; width: var(--size-card); margin: 0 auto; box-sizing: border-box; }
+.stage.multi .multi-inset { display: block; width: 100%; box-sizing: border-box; padding: 0 var(--space-page-x); }
+.stage.multi .card { position: relative; top: 0; left: 0; right: auto; width: auto; box-sizing: border-box; }
 .stage.multi .go { position: relative; top: 0; left: 0; right: auto; width: calc(var(--size-card) - var(--space-page-x) - var(--space-page-x)); margin-top: var(--space-6); margin-left: auto; margin-right: auto; margin-bottom: calc(var(--space-8) + env(safe-area-inset-bottom)); box-sizing: border-box; }
 .go { position: absolute; left: 64rpx; right: 64rpx; top: 1130rpx; }
