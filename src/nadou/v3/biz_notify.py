@@ -10,7 +10,8 @@
 总开关关闭时，drain 把未发送的行标成 skipped，之后打开开关也不补发。
 AgentId 缺失或 userid 解析失败时，这一行按失败重试并最终告警，drain 不中断。
 
-消息只保留打码后的昵称、订单号、金额和节目名。不写手机号、openid、unionid、IP、密钥或机器人地址。
+消息里的用户只写后台能搜到的 SENH ID 或用户 ID，以及订单号、金额和节目名。
+不写昵称、手机号、openid、unionid、IP、密钥或机器人地址。
 """
 
 from __future__ import annotations
@@ -34,9 +35,8 @@ from nadou.config import Settings, get_settings
 from nadou.db import Database
 from nadou.models import User
 from nadou.text import RecordAge
-from nadou.v3.fmt import iso
-from nadou.v3.gifts import mask_name
 from nadou.v3.models import BizNotify, Gift, GiftClaim, ProgramUnlock, V3Order
+from nadou.v3.uid import format_uid
 
 logger = logging.getLogger("nadou.biz_notify")
 
@@ -145,10 +145,44 @@ def _guard(event: str, fn: Callable[[], None]) -> None:
         logger.warning("biz notify hook failed event=%s error=%s", event, _err(exc))
 
 
-def nickname(user: User | None) -> str:
+def user_ref(user: User | None) -> str:
+    """后台用户页能搜到的标识。有 SENH ID 用它，否则用用户 ID。
+
+    不带昵称、手机号或 openid。运营复制 SENH ID 或用户 ID 就能在用户列表里搜到人。
+    """
     if user is None:
-        return mask_name(None)
-    return mask_name(user.display_name)
+        return ""
+    uid = format_uid(user.public_no)
+    if uid:
+        return f"SENH ID {uid}"
+    user_id = str(user.id or "").strip()
+    if not user_id:
+        return ""
+    return f"ID {user_id}"
+
+
+def _reason_text(note: str) -> str:
+    """「补偿：服务问题：测试使用」改成「补偿 / 服务问题 / 测试使用」。"""
+    parts = [part.strip() for part in (note or "").split("：")]
+    return " / ".join(part for part in parts if part)
+
+
+def _after_balance(balance: int | None, recharge: int | None, gift: int | None) -> str:
+    if balance is None:
+        return ""
+    text = f"{int(balance)} 灵石"
+    if recharge is not None and gift is not None:
+        text += f"（充值 {int(recharge)}，赠送 {int(gift)}）"
+    return text
+
+
+def _work_time(value: datetime | None) -> str:
+    """北京时间，形如 2026-12-14 18:08。群消息和工作通知共用。"""
+    if value is None:
+        return ""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=RecordAge.TZ)
+    return value.astimezone(RecordAge.TZ).strftime("%Y-%m-%d %H:%M")
 
 
 def _user(session: Session, user_id: str | None) -> User | None:
@@ -239,7 +273,7 @@ def _order_payload(order: V3Order, user: User | None, **extra: object) -> dict:
         "kind": order.kind,
         "amount_fen": int(order.amount_fen or 0),
         "beans": int(order.beans or 0),
-        "nickname": nickname(user),
+        "user_ref": user_ref(user),
         "program_name": order.program_name or "",
     }
     item.update(extra)
@@ -260,14 +294,14 @@ def _render_order(
         ("订单号", order.order_no),
         ("类型", label),
         ("金额", yuan(money)),
-        ("用户", nickname(user)),
+        ("用户", user_ref(user)),
         ("节目", order.program_name or ""),
     ]
     if order.kind == "recharge" and order.beans:
         pairs.append(("灵石", str(int(order.beans))))
     pairs.extend(_tier_bits(order))
     pairs.extend(extra or [])
-    pairs.append(("时间", iso(now) or ""))
+    pairs.append(("时间", _work_time(now)))
     return title, _lines(pairs)
 
 
@@ -335,7 +369,7 @@ def _queue_event(
     title, body = _render_order(label, order, user, now, extra, amount_fen=amount_fen)
     due = _evidence_due(order) if event_type == "evidence_paid" else None
     if due is not None:
-        body = body + "\n" + _lines([("截止", iso(due) or "")])
+        body = body + "\n" + _lines([("截止", _work_time(due))])
     payload = _order_payload(order, user, **(payload_extra or {}))
     if amount_fen is not None:
         payload["amount_fen"] = int(amount_fen)
@@ -575,6 +609,10 @@ def notify_adjust(
     operator: str,
     now: datetime,
     request_id: str,
+    *,
+    balance: int | None = None,
+    recharge_balance: int | None = None,
+    gift_balance: int | None = None,
 ) -> None:
     def work() -> None:
         hidden = []
@@ -583,16 +621,18 @@ def notify_adjust(
                 hidden.append(user.phone)
             if user.wechat_openid:
                 hidden.append(user.wechat_openid)
-        reason = scrub(note or "", secrets=tuple(hidden))[:80]
+        reason = _reason_text(scrub(note or "", secrets=tuple(hidden)))[:80]
         sign = f"+{delta}" if delta > 0 else str(delta)
+        who = user_ref(user)
         title = "【飞刀帮】后台调整灵石"
         body = _lines(
             [
                 ("操作员", scrub(operator)[:64]),
                 ("增减", f"{sign} 灵石"),
                 ("原因", reason),
-                ("用户", nickname(user)),
-                ("时间", iso(now) or ""),
+                ("用户", who),
+                ("调整后余额", _after_balance(balance, recharge_balance, gift_balance)),
+                ("时间", _work_time(now)),
             ]
         )
         enqueue(
@@ -606,7 +646,10 @@ def notify_adjust(
                 "operator": scrub(operator)[:64],
                 "delta": int(delta),
                 "reason": reason,
-                "nickname": nickname(user),
+                "user_ref": who,
+                "balance": balance,
+                "recharge_balance": recharge_balance,
+                "gift_balance": gift_balance,
             },
         )
 
@@ -1056,15 +1099,6 @@ def _labeled(body: str, label: str) -> str:
     return ""
 
 
-def _work_time(value: datetime | None) -> str:
-    """北京时间，形如 2026-12-14 18:08。"""
-    if value is None:
-        return ""
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=RecordAge.TZ)
-    return value.astimezone(RecordAge.TZ).strftime("%Y-%m-%d %H:%M")
-
-
 def _work_yuan(fen: int) -> str:
     value = int(fen)
     sign = "-" if value < 0 else ""
@@ -1076,11 +1110,51 @@ def work_title(row: BizNotify) -> str:
     return WORK_TITLE.get(row.event_type) or (row.title or "订单通知")
 
 
-def work_markdown(row: BizNotify) -> str:
-    """类型、金额、订单号、打码昵称、北京时间，一项一行。
+def _stored_user_ref(text: str) -> str:
+    value = (text or "").strip()
+    if value.startswith("SENH ID ") or value.startswith("ID "):
+        return value
+    return ""
+
+
+def _user_for_card(session: Session, row: BizNotify) -> User | None:
+    """旧发件箱没有 user_ref。按订单找回用户，再取 SENH ID 或用户 ID。"""
+    payload = row.payload or {}
+    user_id = payload.get("user_id")
+    if isinstance(user_id, str) and user_id.strip():
+        found = _user(session, user_id.strip())
+        if found is not None:
+            return found
+    order_no = str(row.order_no or payload.get("order_no") or "").strip()
+    if not order_no:
+        return None
+    order = session.get(V3Order, order_no)
+    if order is None:
+        return None
+    return _user(session, order.user_id)
+
+
+def _card_user(row: BizNotify, session: Session | None = None) -> str:
+    """新消息用 user_ref。旧消息只有打码昵称时按用户查出 SENH ID，没有就用用户 ID。
+
+    查不到人就留空。不显示昵称，也不显示「微信用户」。
+    """
+    payload = row.payload or {}
+    ref = _stored_user_ref(str(payload.get("user_ref") or ""))
+    if ref:
+        return ref
+    labeled = _stored_user_ref(_labeled(row.body, "用户"))
+    if labeled:
+        return labeled
+    if session is None:
+        return ""
+    return user_ref(_user_for_card(session, row))
+
+
+def work_markdown(row: BizNotify, session: Session | None = None) -> str:
+    """类型、金额、订单号、可搜索的用户标识、北京时间，一项一行。
 
     钉钉 action_card 的 markdown 会把单个换行折成空格，所以行与行之间用空行分隔。
-    昵称用入队时已经打过码的值。
     """
     payload = row.payload or {}
     kind = WORK_KIND.get(row.event_type) or _labeled(row.body, "类型")
@@ -1093,13 +1167,12 @@ def work_markdown(row: BizNotify) -> str:
     if not amount:
         amount = _labeled(row.body, "金额")
     order_no = str(payload.get("order_no") or row.order_no or _labeled(row.body, "订单号") or "")
-    nick = str(payload.get("nickname") or _labeled(row.body, "用户") or "")
     text = _lines(
         [
             ("类型", kind),
             ("金额", amount),
             ("订单号", order_no),
-            ("用户", nick),
+            ("用户", _card_user(row, session)),
             ("时间", _work_time(row.created_at)),
         ]
     )
@@ -1265,12 +1338,12 @@ class WorkNotifyClient:
         if isinstance(invalid, list) and invalid:
             logger.warning("work notification invalid users count=%s", len(invalid))
 
-    def send(self, row: BizNotify) -> str:
+    def send(self, row: BizNotify, session: Session | None = None) -> str:
         agent = self._agent()
         users = self.recipients()
         card: dict = {
             "title": work_title(row)[:64],
-            "markdown": work_markdown(row),
+            "markdown": work_markdown(row, session),
         }
         link = _admin_orders_url(self.admin_base)
         if link:
@@ -1397,7 +1470,7 @@ def _collapse_bursts(session: Session, now: datetime) -> None:
                 ("类型", label),
                 ("笔数", str(len(pending))),
                 ("合计", yuan(amount)),
-                ("时间", iso(now) or ""),
+                ("时间", _work_time(now)),
             ]
         )
         summary = enqueue(
@@ -1461,7 +1534,7 @@ def _rate_summary(session: Session, rows: list[BizNotify], now: datetime) -> Biz
             [
                 ("说明", f"本分钟超出每分钟 {RATE_PER_MINUTE} 条，合并 {len(rows)} 条"),
                 ("明细", parts),
-                ("时间", iso(now) or ""),
+                ("时间", _work_time(now)),
             ]
         ),
         now=now,
@@ -1565,7 +1638,7 @@ def _send_todo(session: Session, row: BizNotify, client: TodoClient, now: dateti
 
 def _send_work(session: Session, row: BizNotify, client: WorkNotifyClient, now: datetime) -> str:
     try:
-        task_id = client.send(row)
+        task_id = client.send(row, session)
     except Exception as exc:
         detail = exc.detail if isinstance(exc, DingTalkError) and exc.detail else _err(exc)
         logger.error("work notification failed event=%s error=%s", row.event_type, detail)

@@ -45,7 +45,7 @@
       </template>
     </t-loading>
 
-    <t-dialog v-model:visible="adj.open" :header="adj.step === 1 ? '调整灵石余额' : '确认调整'" :confirm-btn="{ content: adj.step === 1 ? '下一步' : '确认调整', loading: adj.saving }" @confirm="adjustNext" @cancel="adj.open = false">
+    <t-dialog v-model:visible="adj.open" :header="adj.step === 1 ? '调整灵石余额' : '确认调整'" :confirm-btn="{ content: adj.step === 1 ? '下一步' : '确认调整', loading: adj.saving, disabled: adj.saving }" @confirm="adjustNext" @cancel="adj.open = false">
       <template v-if="adj.step === 1">
         <t-form label-align="top">
           <t-form-item label="账户"><t-radio-group v-model="adj.book"><t-radio value="recharge">充值</t-radio><t-radio value="gift">赠送</t-radio></t-radio-group></t-form-item>
@@ -66,7 +66,7 @@
       </template>
     </t-dialog>
 
-    <t-dialog v-model:visible="ref_.open" :header="ref_.preview ? '确认退灵石退款' : '退灵石退款'" :confirm-btn="{ content: ref_.preview ? '确认退款' : '计算退款金额', theme: ref_.preview ? 'danger' : 'primary', loading: ref_.saving }" @confirm="refundNext" @cancel="ref_.open = false">
+    <t-dialog v-model:visible="ref_.open" :header="ref_.preview ? '确认退灵石退款' : '退灵石退款'" :confirm-btn="{ content: ref_.preview ? '确认退款' : '计算退款金额', theme: ref_.preview ? 'danger' : 'primary', loading: ref_.saving, disabled: ref_.saving }" @confirm="refundNext" @cancel="ref_.open = false">
       <template v-if="!ref_.preview">
         <t-form label-align="top">
           <t-form-item label="退灵石数" help="按用户实际购买价计算退款金额"><t-input-number v-model="ref_.n" :min="1" theme="normal" /></t-form-item>
@@ -168,34 +168,58 @@ async function unban() {
 const cpId = () => copy(u.value.id, () => MessagePlugin.success('用户 ID 已复制'));
 const cpUid = () => copy(u.value.uid, () => MessagePlugin.success('SENH ID 已复制'));
 
-const adj = reactive({ open: false, step: 1, dir: '1', n: 1, book: 'recharge', reason: '补偿：服务问题', extra: '', saving: false });
+const adj = reactive({ open: false, step: 1, dir: '1', n: 1, book: 'recharge', reason: '补偿：服务问题', extra: '', saving: false, requestId: '' });
 const reasonText = computed(() => adj.reason + (adj.extra.trim() ? '：' + adj.extra.trim() : ''));
-const openAdjust = () => Object.assign(adj, { open: true, step: 1, dir: '1', n: 1, book: 'recharge', reason: '补偿：服务问题', extra: '' });
+// loading 要等下一次渲染才挡住按钮，连点必须先看这个同步标志。
+let adjBusy = false;
+let adjArmedUntil = 0;
+function openAdjust() {
+  adjBusy = false;
+  adjArmedUntil = 0;
+  Object.assign(adj, {
+    open: true, step: 1, dir: '1', n: 1, book: 'recharge', reason: '补偿：服务问题', extra: '', saving: false,
+    requestId: crypto.randomUUID(),
+  });
+}
 async function adjustNext() {
   if (adj.step === 1) {
     if (!adj.n || adj.n < 1) return MessagePlugin.warning('请填写灵石数');
     if (adj.reason === '其他' && adj.extra.trim().length < 2) return MessagePlugin.warning('选「其他」时请写补充说明');
     if (adj.dir === '-1' && adj.n > u.value.balance) return MessagePlugin.warning('扣减不能超过当前余额');
     adj.step = 2;
+    // 连点「下一步」时，第二次会落在已经变成「确认调整」的按钮上。
+    adjArmedUntil = Date.now() + 400;
     return;
   }
+  if (adjBusy || Date.now() < adjArmedUntil) return;
+  adjBusy = true;
   adj.saving = true;
   try {
-    await call(`/users/${u.value.id}/adjust`, { method: 'POST', json: { delta: Number(adj.dir) * adj.n, note: reasonText.value, request_id: crypto.randomUUID(), book: adj.book || 'recharge' } });
+    await call(`/users/${u.value.id}/adjust`, { method: 'POST', json: { delta: Number(adj.dir) * adj.n, note: reasonText.value, request_id: adj.requestId, book: adj.book || 'recharge' } });
     MessagePlugin.success('灵石余额已调整');
     adj.open = false;
     await load();
     emit('changed');
-  } catch (e) { MessagePlugin.error(e.message); } finally { adj.saving = false; }
+  } catch (e) {
+    MessagePlugin.error(e.message);
+    adjBusy = false;
+    adj.saving = false;
+  }
 }
 
 const ref_ = reactive({ open: false, n: 1, note: '', preview: null, saving: false });
-const openRefund = () => Object.assign(ref_, { open: true, n: 1, note: '', preview: null });
+let refundBusy = false;
+const openRefund = () => {
+  refundBusy = false;
+  Object.assign(ref_, { open: true, n: 1, note: '', preview: null, saving: false });
+};
 async function refundNext() {
+  if (refundBusy) return;
+  if (!ref_.preview && ref_.note.trim().length < 2) return MessagePlugin.warning('请填写退款原因');
+  refundBusy = true;
   ref_.saving = true;
   try {
     if (!ref_.preview) {
-      if (ref_.note.trim().length < 2) return MessagePlugin.warning('请填写退款原因');
       ref_.preview = await call(`/users/${u.value.id}/bean-refund?beans=${ref_.n}`);
       return;
     }
@@ -204,7 +228,12 @@ async function refundNext() {
     ref_.open = false;
     await load();
     emit('changed');
-  } catch (e) { MessagePlugin.error(e.message); } finally { ref_.saving = false; }
+  } catch (e) { MessagePlugin.error(e.message); } finally {
+    if (ref_.open) {
+      refundBusy = false;
+      ref_.saving = false;
+    }
+  }
 }
 </script>
 

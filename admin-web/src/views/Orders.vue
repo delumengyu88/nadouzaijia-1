@@ -83,7 +83,7 @@
     </div>
 
     <order-drawer v-model:visible="drawer" :order-no="current" @changed="load" @upload="openUpload" @miss="askMiss" @source-refund="askSource" @close-order="askClose" @user="openUser" />
-    <t-dialog v-model:visible="missDlg.open" header="确认退款？" :confirm-btn="{ content: '确认并退款', theme: 'danger', loading: missDlg.saving }" @confirm="doMiss">
+    <t-dialog v-model:visible="missDlg.open" header="确认退款？" :confirm-btn="{ content: '确认并退款', theme: 'danger', loading: missDlg.saving, disabled: missDlg.saving }" @confirm="doMiss">
       <p v-if="missDlg.order">订单 {{ missDlg.order.order_no }}：{{ contentText(missDlg.order) }}。此操作不可撤销。</p>
       <t-radio-group v-model="missDlg.mode">
         <t-radio value="fee">{{ missFeeLabel }}</t-radio>
@@ -92,7 +92,7 @@
       <p class="miss-note">{{ missText }}</p>
       <t-input v-if="missDlg.mode === 'full'" v-model="missDlg.reason" placeholder="原因，至少 2 个字" />
     </t-dialog>
-    <t-dialog v-model:visible="srcDlg.open" header="确认退款？" :confirm-btn="{ content: '确认并退款', theme: 'danger', loading: srcDlg.saving }" @confirm="doSource">
+    <t-dialog v-model:visible="srcDlg.open" header="确认退款？" :confirm-btn="{ content: '确认并退款', theme: 'danger', loading: srcDlg.saving, disabled: srcDlg.saving }" @confirm="doSource">
       <p v-if="srcDlg.order">订单 {{ srcDlg.order.order_no }} 实付 {{ yuanTrim(srcDlg.order.amount_fen) }}，将全额原路退回微信。此操作不可撤销。</p>
       <p v-if="srcDlg.order && srcDlg.order.status === 'done'">该订单已交付来源，退款后客户已获取的内容不收回。</p>
       <t-input v-model="srcDlg.reason" placeholder="原因，至少 2 个字" />
@@ -256,6 +256,9 @@ function confirm(header, body, danger) {
 
 const missDlg = reactive({ open: false, order: null, mode: 'fee', reason: '', saving: false });
 const srcDlg = reactive({ open: false, order: null, reason: '', saving: false });
+let missBusy = false;
+let sourceBusy = false;
+let closeBusy = false;
 
 function missFee(o) {
   if (!o || o.fail_fee_fen == null) return 0;
@@ -281,6 +284,8 @@ const missText = computed(() => {
 });
 
 async function askMiss(no) {
+  missBusy = false;
+  missDlg.saving = false;
   try {
     const o = await call('/orders/' + no);
     missDlg.order = o;
@@ -291,6 +296,7 @@ async function askMiss(no) {
 }
 
 async function doMiss() {
+  if (missBusy) return;
   const o = missDlg.order;
   if (!o) return;
   const full = missDlg.mode === 'full';
@@ -299,6 +305,7 @@ async function doMiss() {
     MessagePlugin.warning('请填写原因（至少 2 个字）');
     return;
   }
+  missBusy = true;
   missDlg.saving = true;
   try {
     const json = { confirm: true, full };
@@ -307,10 +314,16 @@ async function doMiss() {
     MessagePlugin.success(o.channel === 'beans' ? '已退灵石' : '已发起退款');
     missDlg.open = false;
     afterChange();
-  } catch (e) { MessagePlugin.error(e.message); } finally { missDlg.saving = false; }
+  } catch (e) {
+    MessagePlugin.error(e.message);
+    missBusy = false;
+    missDlg.saving = false;
+  }
 }
 
 async function askSource(no) {
+  sourceBusy = false;
+  srcDlg.saving = false;
   try {
     const o = await call('/orders/' + no);
     srcDlg.order = o;
@@ -320,6 +333,7 @@ async function askSource(no) {
 }
 
 async function doSource() {
+  if (sourceBusy) return;
   const o = srcDlg.order;
   if (!o) return;
   const reason = srcDlg.reason.trim();
@@ -327,31 +341,54 @@ async function doSource() {
     MessagePlugin.warning('请填写原因（至少 2 个字）');
     return;
   }
+  sourceBusy = true;
   srcDlg.saving = true;
   try {
     await call(`/orders/${o.order_no}/source-refund`, { method: 'POST', json: { confirm: true, reason } });
     MessagePlugin.success('已发起退款');
     srcDlg.open = false;
     afterChange();
-  } catch (e) { MessagePlugin.error(e.message); } finally { srcDlg.saving = false; }
+  } catch (e) {
+    MessagePlugin.error(e.message);
+    sourceBusy = false;
+    srcDlg.saving = false;
+  }
 }
 
-async function askClose(no) {
-  const ok = await new Promise((resolve) => {
-    const d = DialogPlugin.confirm({
-      header: '确认关闭这笔待支付订单？',
-      body: `订单 ${no}。会先向微信查询：确认未支付才在微信侧关单，再把这里改为「已关闭」；如果微信显示已支付，会按支付成功入账，不会关单。操作记入日志。`,
-      theme: 'warning', confirmBtn: { content: '查询并关单', theme: 'danger' }, cancelBtn: '取消',
-      onConfirm: () => { d.destroy(); resolve(true); }, onClose: () => { d.destroy(); resolve(false); },
-    });
+function askClose(no) {
+  if (closeBusy) return;
+  closeBusy = true;
+  let started = false;
+  const confirmBtn = { content: '查询并关单', theme: 'danger', loading: false, disabled: false };
+  const d = DialogPlugin.confirm({
+    header: '确认关闭这笔待支付订单？',
+    body: `订单 ${no}。会先向微信查询：确认未支付才在微信侧关单，再把这里改为「已关闭」；如果微信显示已支付，会按支付成功入账，不会关单。操作记入日志。`,
+    theme: 'warning',
+    confirmBtn,
+    cancelBtn: '取消',
+    closeOnOverlayClick: false,
+    onConfirm: () => {
+      if (started) return;
+      started = true;
+      d.update({ confirmBtn: { content: '查询并关单', theme: 'danger', loading: true, disabled: true } });
+      call(`/orders/${no}/close`, { method: 'POST', json: { confirm: true, reason: '后台关单' } }).then((r) => {
+        if (r.outcome === 'closed') MessagePlugin.success('已关闭（微信侧已同步关单）');
+        else MessagePlugin.warning('微信显示这笔订单已支付，已按支付成功入账，没有关单');
+        closeBusy = false;
+        d.destroy();
+        afterChange();
+      }, (e) => {
+        MessagePlugin.error(e.message);
+        started = false;
+        d.update({ confirmBtn: { content: '查询并关单', theme: 'danger', loading: false, disabled: false } });
+      });
+    },
+    onClose: () => {
+      if (started) return;
+      closeBusy = false;
+      d.destroy();
+    },
   });
-  if (!ok) return;
-  try {
-    const r = await call(`/orders/${no}/close`, { method: 'POST', json: { confirm: true, reason: '后台关单' } });
-    if (r.outcome === 'closed') MessagePlugin.success('已关闭（微信侧已同步关单）');
-    else MessagePlugin.warning('微信显示这笔订单已支付，已按支付成功入账，没有关单');
-    afterChange();
-  } catch (e) { MessagePlugin.error(e.message); }
 }
 
 const openUpload = (no) => { current.value = no; uploading.value = true; };
