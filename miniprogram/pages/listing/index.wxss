@@ -17,8 +17,9 @@
 .ph { color: var(--color-text-placeholder); }
 .err { color: var(--color-danger-default); font-size: var(--font-size-footnote); margin-top: var(--space-2); }
 .sib { display: flex; align-items: center; gap: var(--space-3); }
-/* 委托按钮下方的一行：与 components/pay-sheet 的 .agree 同一套 token */
-.pay-agree { display: block; margin-top: var(--space-3); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); text-align: center; line-height: var(--font-line-height-relaxed); }
+/* 390 宽（iPhone 12/13）卡片内容宽约 622rpx。整句 28 字，脚注 24rpx 会把末尾「明）」挤到第二行。
+   单独把这一行收到 22rpx，并略收字距，保证一行放得下、不溢出。 */
+.pay-agree { display: block; margin-top: var(--space-3); font-size: 22rpx; letter-spacing: -0.5rpx; white-space: nowrap; color: var(--color-text-tertiary); text-align: center; line-height: 1.4; }
 .pay-agree-link { color: var(--color-brand-primary); }
 .tick { width: 36rpx; height: 36rpx; border-radius: var(--radius-sm); border: 3rpx solid var(--color-border-default); box-sizing: border-box; flex: none; }
 .tick.on { background: var(--color-brand-primary); border-color: var(--color-brand-primary); }

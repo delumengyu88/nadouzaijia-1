@@ -860,6 +860,16 @@ var sourceAt = listingWxml.indexOf('title="获取来源"')
 var evidenceAt = listingWxml.indexOf('title="委托取证"')
 if (sourceAt < 0 || evidenceAt < 0 || sourceAt > evidenceAt) fail('获取来源 must sit above 委托取证')
 if (listingWxml.indexOf('上架 {{listedOn}}') === -1 || listingWxml.indexOf('首次 ') !== -1) fail('listing date must be a single 上架 date')
+if (listingWxml.indexOf('type="source" title="获取来源"') === -1 || /type="source"[^>]*phoneErr/.test(listingWxml)) {
+  fail('source card must not repeat the phone error')
+}
+if (listingWxml.indexOf('wx:if="{{!sourceOrder}}" class="pay-agree"') === -1 || listingWxml.indexOf('wx:if="{{!evidenceOrder}}" class="pay-agree"') === -1) {
+  fail('agreement line must hide when the order already exists')
+}
+var listingWxss = fs.readFileSync(path.join(root, 'pages/listing/index.wxss'), 'utf8')
+if (listingWxss.indexOf('white-space: nowrap') === -1 || !/\.pay-agree\s*\{[^}]*font-size:\s*22rpx/.test(listingWxss)) {
+  fail('pay-agree must stay one line at iPhone 12/13 width')
+}
 if (listingJs.indexOf('24 小时内交付') !== -1 || listingJs.indexOf("id: 'h24'") !== -1) fail('listing fallback must not sell the retired 24 hour tier')
 if (resultPage.indexOf('上架 {{item.listed}}') === -1 || resultPage.indexOf('上架日期') !== -1) fail('result cards must say 上架 plus the latest date')
 var searchesWxml = fs.readFileSync(path.join(root, 'pages/searches/index.wxml'), 'utf8')
