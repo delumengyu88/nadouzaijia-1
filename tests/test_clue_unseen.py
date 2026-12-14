@@ -1,5 +1,6 @@
 """线索新增：检索历史的 new_unseen、行标和红点用同一截止时间。"""
 
+import json
 from datetime import timedelta
 from uuid import uuid4
 
@@ -172,3 +173,49 @@ def test_unlocked_iptv_stays_new_until_the_report_is_seen(env):  # noqa: F811
     assert done["new_unseen"] == 0 and done["new_programs"] == []
     dot = env.client.get("/api/v3/unlocked-programs/badge", headers=headers).json()
     assert dot["has_new"] is False and dot["new_total"] == 0
+
+
+def _assert_masked_locked(row, raw):
+    assert row["is_new"] is False and row["unlocked"] is False
+    assert row["platform_type"] == "IPTV"
+    assert row.get("platform_label") != raw
+    assert raw not in row.get("platform_label", "")
+    for key in ("platform_name", "platform_raw", "first_seen_on", "last_seen_on", "image_url"):
+        assert key not in row
+    thumb = row.get("thumb_url") or ""
+    assert "variant=shot" not in thumb
+    assert raw not in json.dumps(row, ensure_ascii=False)
+
+
+def test_seen_locked_non_app_stays_masked(env):  # noqa: F811
+    """已看过的未解锁非 APP 行仍然打码，列表和详情都不带真实平台名、日期或清晰图。"""
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user("openid-seen-locked-iptv")
+    _beans(env, user, 4)
+    _named_listing(env, program_name="已读未付", program_title="已读未付")
+    sid = _search(env, headers, ["已读未付"])["search_id"]
+    _unlock(env, headers, sid, ["已读未付"], "req-seen-locked-1", 1)
+    env.clock.advance(timedelta(hours=1))
+    seen = env.client.post(f"/api/v3/searches/{sid}/seen", headers=headers)
+    assert seen.status_code == 200, seen.text
+    env.clock.advance(timedelta(hours=1))
+    raw = "广东移动IPTV"
+    extra = _iptv(env, "已读未付", raw)
+    tmpl = env.session.scalar(select(Listing).where(Listing.id == extra.id))
+    donor = env.session.scalar(select(Listing).where(Listing.program_name == "狂飙").limit(1))
+    tmpl.first_seen_on = env.clock.now
+    tmpl.last_seen_on = env.clock.now
+    tmpl.shot_key = donor.shot_key if donor is not None else tmpl.shot_key
+    tmpl.blur_key = donor.blur_key if donor is not None else tmpl.blur_key
+    env.session.commit()
+    env.clock.advance(timedelta(hours=1))
+    cleared = env.client.post(f"/api/v3/searches/{sid}/seen", headers=headers)
+    assert cleared.status_code == 200, cleared.text
+
+    detail = _detail_row(env, headers, sid, extra.id)
+    _assert_masked_locked(detail, raw)
+    page = env.client.get("/api/v3/unlocked-programs?limit=20&with_listings=1", headers=headers)
+    assert page.status_code == 200, page.text
+    program = next(row for row in page.json()["items"] if row["program_name"] == "已读未付")
+    listed = next(row for row in program["listings"] if row["listing_id"] == extra.id)
+    _assert_masked_locked(listed, raw)

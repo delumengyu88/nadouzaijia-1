@@ -944,6 +944,43 @@ if (searchesJs.indexOf('isNew && unlocked') === -1) fail('searches row view must
 if (searchesJs.indexOf('body.has_new') === -1 && searchesJs.indexOf('body && body.has_new') === -1) {
   fail('clue page must open 已解锁 when the tab dot is on')
 }
+var setFilterSrc = searchesJs.slice(searchesJs.indexOf('setFilter: function'), searchesJs.indexOf('toggle: function'))
+if (setFilterSrc.indexOf('setFilter: function') !== 0) fail('clue setFilter missing')
+if (setFilterSrc.indexOf('loaded: false') !== -1 || setFilterSrc.indexOf('loaded:false') !== -1) {
+  fail('switching clue filters must not blank the list')
+}
+if (searchesJs.indexOf('nadou.searchesFilterPref') === -1) fail('clue filter choice must persist locally')
+if (searchesJs.indexOf("wx.removeStorageSync('nadou.searchesFilter')") === -1) {
+  fail('one-shot searchesFilter flag must still be consumed')
+}
+var rowViewSrc = searchesJs.slice(searchesJs.indexOf('function rowView'), searchesJs.indexOf('\nPage({'))
+function clueBranch(src, marker, next) {
+  var at = src.indexOf(marker)
+  var end = src.indexOf(next, at + marker.length)
+  if (at < 0 || end < 0) return ''
+  return src.slice(at, end)
+}
+var payBranch = clueBranch(rowViewSrc, "state: 'paywall'", "state: 'new'")
+var newBranch = clueBranch(rowViewSrc, "state: 'new'", "state: 'default'")
+if (newBranch.indexOf('remote:') === -1) fail('new clue rows must set remote')
+if (payBranch.indexOf('remote:') === -1) fail('paywall clue rows must set remote')
+if (payBranch.indexOf('fresh: isNew') === -1) fail('paywall 新增 badge must follow is_new')
+if (rowViewSrc.indexOf('!unlocked && (!app || isNew)') === -1) {
+  fail('seen locked non-APP rows must stay on the paywall layout')
+}
+if (rowViewSrc.indexOf('listingShotUrl') === -1) fail('clue thumbs must use listingShotUrl so locked rows stay blurred')
+if (searchesWxml.indexOf('plat-lock') === -1 || searchesWxml.indexOf("row.state === 'paywall'") === -1) {
+  fail('paywall rows must stay on the lock template')
+}
+if (searchesWxml.indexOf('wx:if="{{row.fresh}}"') === -1) {
+  fail('paywall 新增 tag must hide after the row is seen')
+}
+if (/loaded\s*&&\s*!days\.length/.test(searchesWxml) || /loaded\s*&&\s*!groups\.length/.test(searchesWxml)) {
+  fail('clue empty state must not use the previous filter loaded flag')
+}
+if (searchesWxml.indexOf('readyAll && !days.length') === -1 || searchesWxml.indexOf('readyUnlocked && !groups.length') === -1) {
+  fail('clue empty state must wait for the current filter response')
+}
 var showAt = resultJs.indexOf('  show: function (body, historical, open) {')
 var showEnd = resultJs.indexOf('  onPageScroll: function', showAt)
 if (showAt < 0 || showEnd < 0 || resultJs.slice(showAt, showEnd).indexOf('this.markSeen') !== -1) {
@@ -953,9 +990,6 @@ if (resultJs.indexOf('onPageScroll: function') === -1) fail('result page must ma
 if (resultJs.indexOf('this.lineIsNew(id)') === -1) fail('result page must mark seen when a new row is opened')
 var listingJsSeen = fs.readFileSync(path.join(root, 'pages/listing/index.js'), 'utf8')
 if (listingJsSeen.indexOf('markSearchSeen') === -1) fail('listing page must mark the search seen when opened from a clue')
-
-if (failed) process.exit(1)
-console.log('miniprogram check ok')
 
 // 4.0.8：灵石红包先领先得——give 不再有填 ID 的输入；分享卡片按位数取字号、整体居中、不超 680
 var give408 = fs.readFileSync(path.join(root, 'pages/give/index.wxml'), 'utf8') + fs.readFileSync(path.join(root, 'pages/give/index.js'), 'utf8')
@@ -974,3 +1008,514 @@ var fakeMeasure = function (text, px) { return text.length * px * (/\d/.test(tex
 var wide408 = cover408.layout(88888, function (text, px) { return text.length * px * 1.2 })
 if (wide408.total > 680 && wide408.numSize !== 64) fail('share card must shrink to fit 680 or stop at 64')
 if (cover408.layout(88888, function () { return 10000 }).numSize !== 64) fail('share card min font size is 64')
+
+function checkSearchesStability() {
+  var api = require(path.join(root, 'api/v3'))
+  var state = require(path.join(root, 'api/state'))
+  var saved = {
+    searches: api.searches,
+    listSearchJobs: api.listSearchJobs,
+    unlockedPrograms: api.unlockedPrograms,
+    unlockedBadge: api.unlockedBadge,
+    downloadFile: wx.downloadFile
+  }
+  var downloads = 0
+  var searchesBody = { items: [] }
+  var unlockedBody = { items: [], total: 0 }
+  var hasNew = true
+  var releaseSearches = null
+
+  function restore() {
+    api.searches = saved.searches
+    api.listSearchJobs = saved.listSearchJobs
+    api.unlockedPrograms = saved.unlockedPrograms
+    api.unlockedBadge = saved.unlockedBadge
+    if (saved.downloadFile) wx.downloadFile = saved.downloadFile
+    else delete wx.downloadFile
+    state.clearSession()
+    wx.removeStorageSync('nadou.searchesFilterPref')
+    wx.removeStorageSync('nadou.searchesFilter')
+  }
+  function assert(cond, message) {
+    if (!cond) throw new Error(message)
+  }
+  function boot() {
+    var def = defs['pages/searches/index']
+    var page = {
+      data: { filter: 'all', days: [], groups: [], loaded: false, unlockedCount: '' },
+      setData: function (patch) {
+        var next = {}
+        var key
+        for (key in this.data) {
+          if (Object.prototype.hasOwnProperty.call(this.data, key)) next[key] = this.data[key]
+        }
+        for (key in patch) {
+          if (Object.prototype.hasOwnProperty.call(patch, key)) next[key] = patch[key]
+        }
+        this.data = next
+      }
+    }
+    Object.keys(def).forEach(function (key) {
+      if (key !== 'data') page[key] = def[key]
+    })
+    return page
+  }
+  function show(page) {
+    var job = Promise.resolve()
+    var load = page.load
+    page.load = function () {
+      job = load.apply(page, arguments)
+      return job
+    }
+    page.onShow()
+    page.load = load
+    return job
+  }
+  function stamp(offset, hour) {
+    var now = new Date()
+    now.setDate(now.getDate() + offset)
+    var month = now.getMonth() + 1
+    var day = now.getDate()
+    function pad(n) { return n < 10 ? '0' + n : '' + n }
+    return now.getFullYear() + '-' + pad(month) + '-' + pad(day) + 'T' + pad(hour) + ':00:00'
+  }
+  function searchRow(id, unseen, offset, name) {
+    return {
+      search_id: id,
+      searched_at: stamp(offset, 9),
+      names: [name || id],
+      query_count: 1,
+      hit_programs: 1,
+      platform_count: 2,
+      new_unseen: unseen
+    }
+  }
+  function prog(id, name, unseen, count, firstName) {
+    var listings = []
+    for (var i = 0; i < count; i++) {
+      var row = {
+        listing_id: id + '-' + i,
+        unlocked: true,
+        platform_name: i === 0 && firstName ? firstName : (id + '平台' + i),
+        platform_type: 'APP',
+        is_new: i < unseen
+      }
+      if (id === 'b' && i === 4) row.image_url = '/api/v3/listings/b-4/image?variant=shot'
+      listings.push(row)
+    }
+    return {
+      search_id: id,
+      program_name: name,
+      unlocked_at: '2026-12-01T01:02:03',
+      new_unseen: unseen,
+      listings: listings
+    }
+  }
+  function groupOf(page, id, name) {
+    var key = id + '|' + name
+    var found = null
+    ;(page.data.groups || []).forEach(function (group) {
+      if (group.key === key) found = group
+    })
+    if (!found) throw new Error('missing group ' + key + ' in ' + (page.data.groups || []).map(function (g) { return g.key }).join(','))
+    return found
+  }
+  function orderOf(page) {
+    return (page.data.groups || []).map(function (group) { return group.key }).join(',')
+  }
+  function dayKeys(page) {
+    return (page.data.days || []).map(function (bucket) {
+      return bucket.rows.map(function (row) { return row.key }).join(',')
+    }).join('|')
+  }
+  function emptyState(page) {
+    var data = page.data || {}
+    if (data.listFilter === 'all') return !!(data.readyAll && !(data.days || []).length)
+    if (data.listFilter === 'unlocked') return !!(data.readyUnlocked && !(data.groups || []).length)
+    return false
+  }
+  function rowOf(page, key) {
+    var found = null
+    ;(page.data.days || []).forEach(function (bucket) {
+      ;(bucket.rows || []).forEach(function (row) {
+        if (row.key === key) found = row
+      })
+    })
+    if (!found) throw new Error('missing row ' + key + ' in ' + dayKeys(page))
+    return found
+  }
+
+  wx.downloadFile = function (opts) {
+    downloads += 1
+    if (opts && opts.fail) opts.fail({ errMsg: 'fail' })
+  }
+  api.unlockedBadge = function () { return Promise.resolve({ has_new: hasNew }) }
+  api.listSearchJobs = function () { return Promise.resolve({ items: [] }) }
+  api.searches = function () {
+    if (releaseSearches) {
+      var pending = new Promise(function (resolve) { releaseSearches = resolve })
+      return pending
+    }
+    return Promise.resolve(searchesBody)
+  }
+  api.unlockedPrograms = function () { return Promise.resolve(unlockedBody) }
+  state.setSession({
+    token: 'check-clue',
+    expires_at: new Date(Date.now() + 3600000).toISOString(),
+    user: { id: 'check-clue' }
+  })
+  wx.removeStorageSync('nadou.searchesFilterPref')
+  wx.removeStorageSync('nadou.searchesFilter')
+
+  var page
+  var rebuilt
+  var todayKey
+  return Promise.resolve().then(function () {
+    hasNew = true
+    unlockedBody = { total: 2, items: [prog('a', '甲', 0, 5), prog('b', '乙', 2, 5)] }
+    page = boot()
+    page.onLoad({ unlocked: '1' })
+    assert(page.data.filter === 'unlocked', 'query unlocked=1 selects 已解锁')
+    return show(page)
+  }).then(function () {
+    assert(orderOf(page) === 'b|乙,a|甲', 'fresh load sorts new cards first, got ' + orderOf(page))
+    var freshB = groupOf(page, 'b', '乙')
+    var freshA = groupOf(page, 'a', '甲')
+    assert(freshB.open && freshB.shown.length === 5 && freshB.badge === '+2 新增', 'new card starts expanded')
+    assert(freshB.shown[0].state === 'new', 'new platform row is marked 新增')
+    assert(!freshA.open && freshA.shown.length === 3 && freshA.more, 'card without new rows stays at 3')
+    assert(downloads === 1, 'first thumb download, got ' + downloads)
+    var shot = freshB.rows.filter(function (row) { return row.listing_id === 'b-4' })[0]
+    assert(shot && shot.remote, 'unlocked shot row keeps a remote url')
+    shot.shot = 'mem://shot'
+    page.toggle({ currentTarget: { dataset: { key: 'a|甲' } } })
+    page.toggle({ currentTarget: { dataset: { key: 'b|乙' } } })
+    assert(groupOf(page, 'a', '甲').open && groupOf(page, 'a', '甲').shown.length === 5, 'manual expand')
+    assert(!groupOf(page, 'b', '乙').open && groupOf(page, 'b', '乙').shown.length === 3, 'manual collapse')
+    unlockedBody = {
+      total: 3,
+      items: [prog('a', '甲', 0, 6), prog('b', '乙', 0, 5, '乙改名'), prog('c', '丙', 3, 4)]
+    }
+    return show(page)
+  }).then(function () {
+    assert(orderOf(page) === 'b|乙,a|甲,c|丙', 'return refresh keeps order and appends new cards, got ' + orderOf(page))
+    var keptA = groupOf(page, 'a', '甲')
+    var keptB = groupOf(page, 'b', '乙')
+    var addedC = groupOf(page, 'c', '丙')
+    assert(keptA.open && keptA.shown.length === 6 && keptA.summary === '命中 6 个平台', 'manual expand survives and content updates')
+    assert(!keptB.open && keptB.shown.length === 3 && keptB.more, 'manual collapse survives after 新增 clears')
+    assert(keptB.badge === '' && keptB.shown[0].platform === '乙改名' && keptB.shown[0].state === 'default', 'badges and row content still update')
+    var shot = keptB.rows.filter(function (row) { return row.listing_id === 'b-4' })[0]
+    assert(shot && shot.shot === 'mem://shot', 'return refresh reuses the downloaded shot')
+    assert(downloads === 1, 'return refresh must not download the same shot again, got ' + downloads)
+    assert(addedC.open && addedC.shown.length === 4 && addedC.badge === '+3 新增', 'a genuinely new card still expands from its new state')
+    unlockedBody = {
+      total: 3,
+      items: [prog('a', '甲', 0, 6), prog('b', '乙', 5, 5, '乙改名'), prog('c', '丙', 9, 4)]
+    }
+    var load = page.load
+    var job
+    page.load = function () {
+      job = load.apply(page, arguments)
+      return job
+    }
+    page.onPullDownRefresh()
+    page.load = load
+    return job
+  }).then(function () {
+    assert(orderOf(page) === 'c|丙,b|乙,a|甲', 'pull-to-refresh re-sorts by new state, got ' + orderOf(page))
+    assert(groupOf(page, 'a', '甲').open && groupOf(page, 'a', '甲').shown.length === 6, 'pull does not collapse a card the user opened')
+    assert(!groupOf(page, 'b', '乙').open && groupOf(page, 'b', '乙').shown.length === 3, 'pull does not re-expand a card the user closed')
+    assert(groupOf(page, 'c', '丙').open && groupOf(page, 'c', '丙').shown.length === 4, 'pull keeps an already open card open')
+    assert(downloads === 1, 'pull reuses shots too, got ' + downloads)
+
+    wx.removeStorageSync('nadou.searchesFilterPref')
+    searchesBody = { items: [searchRow('a', 0, 0, '甲'), searchRow('b', 3, 0, '乙')] }
+    page = boot()
+    wx.setStorageSync('nadou.searchesFilterPref', 'all')
+    page.onLoad({})
+    assert(page.data.filter === 'all' && page._filterChosen, 'saved 全部 is restored on a new page')
+    return show(page)
+  }).then(function () {
+    assert(page.data.filter === 'all', 'saved 全部 wins over the new-item auto switch')
+    assert(dayKeys(page) === 'b,a', 'fresh 全部 list sorts new rows first, got ' + dayKeys(page))
+    assert(rowOf(page, 'b').badge === '+3 新增', 'fresh badge')
+    todayKey = page.data.days[0].key
+    searchesBody = {
+      items: [searchRow('a', 0, 0, '甲'), searchRow('b', 0, 0, '乙更新'), searchRow('d', 5, 0, '丁'), searchRow('c', 9, -1, '丙')]
+    }
+    return show(page)
+  }).then(function () {
+    assert(dayKeys(page) === 'b,a,d|c', 'return refresh keeps 全部 order and appends new rows, got ' + dayKeys(page))
+    assert(page.data.days[0].key === todayKey, 'existing day bucket keeps its key')
+    assert(page.data.days[0].day.indexOf('今天') === 0, 'today bucket stays first')
+    assert(rowOf(page, 'b').badge === '' && rowOf(page, 'b').label === '《乙更新》', '全部 row badge and title update in place')
+    assert(rowOf(page, 'd').badge === '+5 新增', 'appended row keeps its badge')
+    searchesBody = { items: [searchRow('b', 0, 0, '乙更新'), searchRow('d', 5, 0, '丁'), searchRow('c', 9, -1, '丙')] }
+    return show(page)
+  }).then(function () {
+    assert(dayKeys(page) === 'b,d|c', 'rows that disappeared are dropped without re-sorting the rest, got ' + dayKeys(page))
+    var load = page.load
+    var job
+    page.load = function () {
+      job = load.apply(page, arguments)
+      return job
+    }
+    page.onPullDownRefresh()
+    page.load = load
+    return job
+  }).then(function () {
+    assert(dayKeys(page) === 'd,b|c', 'pull-to-refresh re-sorts the 全部 list, got ' + dayKeys(page))
+
+    wx.removeStorageSync('nadou.searchesFilterPref')
+    hasNew = true
+    unlockedBody = { total: 1, items: [prog('a', '甲', 1, 4)] }
+    page = boot()
+    page.onLoad({})
+    assert(!page._filterChosen, 'no saved filter means the user has not chosen')
+    return show(page)
+  }).then(function () {
+    assert(page.data.filter === 'unlocked' && page.data.groups.length === 1, 'auto switch to 已解锁 still happens when nothing was saved')
+    assert(!wx.getStorageSync('nadou.searchesFilterPref'), 'auto switch must not become a saved choice')
+    var held = page.data.groups
+    var job
+    var loadAll = page.loadAll
+    releaseSearches = function () {}
+    page.loadAll = function () {
+      job = loadAll.apply(page, arguments)
+      return job
+    }
+    searchesBody = { items: [searchRow('a', 0, 0, '甲')] }
+    page.setFilter({ currentTarget: { dataset: { filter: 'all' } } })
+    page.loadAll = loadAll
+    assert(page.data.filter === 'all', 'filter chip changes as soon as the user taps')
+    assert(page.data.loaded === true, 'switching filters must not set loaded false')
+    assert(page.data.groups === held && held.length === 1, 'old 已解锁 data is not wiped')
+    assert(wx.getStorageSync('nadou.searchesFilterPref') === 'all', 'manual filter is saved immediately')
+    var resolve = releaseSearches
+    releaseSearches = null
+    resolve(searchesBody)
+    return job
+  }).then(function () {
+    assert(page.data.filter === 'all', 'a finished 全部 request must not put the filter back')
+    assert(page.data.loaded === true && page.data.days.length === 1, 'new 全部 list is shown')
+    assert(page.data.groups.length === 1, 'previous list data is not cleared')
+    rebuilt = boot()
+    rebuilt.onLoad({})
+    assert(rebuilt.data.filter === 'all' && rebuilt._filterChosen, 'rebuilt page prefers the saved filter')
+    wx.setStorageSync('nadou.searchesFilter', 'unlocked')
+    return show(rebuilt)
+  }).then(function () {
+    assert(rebuilt.data.filter === 'unlocked', 'one-shot navigation still opens 已解锁 for this visit')
+    assert(!wx.getStorageSync('nadou.searchesFilter'), 'one-shot flag is consumed')
+    assert(wx.getStorageSync('nadou.searchesFilterPref') === 'all', 'one-shot must not erase the saved choice')
+    var later = boot()
+    later.onLoad({})
+    assert(later.data.filter === 'all' && later._filterChosen, 'a rebuilt page returns to the saved filter')
+    wx.setStorageSync('nadou.searchesFilterPref', 'nope')
+    var junk = boot()
+    junk.onLoad({})
+    assert(!junk._filterChosen && junk.data.filter === 'all', 'unknown saved filter is ignored')
+    wx.setStorageSync('nadou.searchesFilterPref', 'all')
+    var queried = boot()
+    queried.onLoad({ unlocked: '1' })
+    assert(queried.data.filter === 'unlocked' && queried._filterChosen, 'unlocked=1 still wins for this open')
+    assert(wx.getStorageSync('nadou.searchesFilterPref') === 'all', 'query open does not overwrite the saved choice')
+    var beforeShots = downloads
+    searchesBody = { total: 8, items: [searchRow('a', 0, 0, '甲'), searchRow('b', 0, 0, '乙')] }
+    unlockedBody = {
+      total: 3,
+      items: [{
+        search_id: 's',
+        program_name: '新增图',
+        unlocked_at: '2026-12-01T01:02:03',
+        new_unseen: 2,
+        listings: [
+          {
+            listing_id: 'clear',
+            unlocked: true,
+            is_new: true,
+            platform_name: '腾讯视频',
+            platform_type: 'APP',
+            image_url: '/api/v3/listings/clear/image?variant=shot'
+          },
+          {
+            listing_id: 'lock',
+            unlocked: false,
+            is_new: true,
+            platform_label: '██电信',
+            platform_type: 'IPTV',
+            thumb_url: '/api/v3/listings/lock/image?variant=blur',
+            image_url: '/api/v3/listings/lock/image?variant=shot'
+          },
+          {
+            listing_id: 'leak',
+            unlocked: false,
+            is_new: true,
+            platform_label: '████',
+            platform_type: 'OTT',
+            thumb_url: '/api/v3/listings/leak/image?variant=shot',
+            image_url: '/api/v3/listings/leak/image?variant=shot'
+          },
+          {
+            listing_id: 'seen',
+            unlocked: false,
+            is_new: false,
+            platform_type: 'IPTV',
+            platform_name: '广东移动IPTV',
+            platform_label: '██移动IPTV',
+            first_seen_on: '2026-01-02',
+            last_seen_on: '2026-02-03',
+            image_url: '/api/v3/listings/seen/image?variant=shot',
+            thumb_url: '/api/v3/listings/seen/image?variant=blur'
+          },
+          {
+            listing_id: 'app3',
+            unlocked: false,
+            is_new: false,
+            platform_type: 'APP',
+            platform_name: '腾讯视频',
+            platform_label: '腾讯视频'
+          }
+        ]
+      }]
+    }
+    var cold = boot()
+    wx.setStorageSync('nadou.searchesFilterPref', 'all')
+    cold.onLoad({})
+    return show(cold).then(function () {
+      assert(cold.data.filter === 'all', 'cold start can stay on 全部')
+      assert(cold.data.allCount === '8', '全部 count comes from the search total, got ' + cold.data.allCount)
+      assert(cold.data.unlockedCount === '3', '已解锁 count is filled while 全部 is selected, got ' + cold.data.unlockedCount)
+      var opened = boot()
+      opened.onLoad({ unlocked: '1' })
+      return show(opened).then(function () {
+        assert(opened.data.allCount === '8', '全部 count stays correct while 已解锁 is selected, got ' + opened.data.allCount)
+        assert(opened.data.unlockedCount === '3', '已解锁 count comes from the unlocked total, got ' + opened.data.unlockedCount)
+        var rows = (opened.data.groups[0] && opened.data.groups[0].rows) || []
+        function row(id) {
+          var found = null
+          rows.forEach(function (item) { if (item.listing_id === id) found = item })
+          if (!found) throw new Error('missing listing ' + id)
+          return found
+        }
+        var clear = row('clear')
+        var lock = row('lock')
+        var leak = row('leak')
+        assert(clear.state === 'new' && clear.remote === '/api/v3/listings/clear/image?variant=shot', 'unlocked new row must carry the clear remote')
+        assert(lock.state === 'paywall' && lock.fresh && lock.remote === '/api/v3/listings/lock/image?variant=blur', 'paywall new row must carry the blur remote')
+        assert(lock.remote.indexOf('variant=shot') === -1 && leak.state === 'paywall' && !leak.remote, 'a locked new row must not receive a clear shot url')
+        var seen = row('seen')
+        var seenText = JSON.stringify(seen)
+        assert(seen.state === 'paywall' && !seen.fresh && seen.date === '', 'a seen locked non-APP row stays on the paywall without a date or 新增 tag')
+        assert(seen.platform === '██移动IPTV' && seenText.indexOf('广东移动IPTV') === -1, 'a seen locked non-APP row must not show the real platform name')
+        assert(seen.remote === '/api/v3/listings/seen/image?variant=blur' && seen.remote.indexOf('variant=shot') === -1, 'a seen locked non-APP row keeps the blur thumb')
+        assert(row('app3').state === 'default', 'a seen locked APP row keeps the existing APP layout')
+        assert(downloads === beforeShots + 3, 'fillThumbs downloads the clear and blur shots only, got ' + (downloads - beforeShots))
+      })
+    }).then(function () {
+      var waitAll = []
+      var waitUnlocked = []
+      api.searches = function (limit) {
+        if (limit === 1) return Promise.resolve({ total: 2, items: [] })
+        return new Promise(function (resolve) { waitAll.push(resolve) })
+      }
+      api.unlockedPrograms = function (limit, offset, withListings) {
+        if (withListings) return new Promise(function (resolve) { waitUnlocked.push(resolve) })
+        return Promise.resolve({ total: 20, items: [] })
+      }
+      var fromUnlocked = boot()
+      fromUnlocked._filterChosen = true
+      fromUnlocked.setData({
+        filter: 'unlocked',
+        listFilter: 'unlocked',
+        readyUnlocked: true,
+        loaded: true,
+        groups: [{ key: 'old|旧节目', program_name: '《旧节目》', rows: [], shown: [], open: false }]
+      })
+      var slowUnlocked = fromUnlocked.load()
+      assert(waitUnlocked.length === 1, 'staying on 已解锁 starts an unlocked list request')
+      var allJob
+      var loadAll = fromUnlocked.loadAll
+      fromUnlocked.loadAll = function () {
+        allJob = loadAll.apply(fromUnlocked, arguments)
+        return allJob
+      }
+      fromUnlocked.setFilter({ currentTarget: { dataset: { filter: 'all' } } })
+      fromUnlocked.loadAll = loadAll
+      assert(fromUnlocked.data.filter === 'all', 'tap 全部 applies immediately')
+      assert(fromUnlocked.data.listFilter === 'unlocked', 'the previous list stays visible while 全部 is pending')
+      assert(!emptyState(fromUnlocked), 'no empty state while the first 全部 request is pending')
+      assert(wx.getStorageSync('nadou.searchesFilterPref') === 'all', 'tap 全部 is saved')
+      assert(waitAll.length === 1, 'switching to 全部 starts an all-list request')
+      waitAll[0]({ total: 2, items: [searchRow('fatal', 3, 0, '致命筹码')] })
+      return allJob.then(function () {
+        assert(fromUnlocked.data.filter === 'all', '全部 response keeps 全部 selected')
+        assert(dayKeys(fromUnlocked) === 'fatal', '全部 response writes the 全部 list, got ' + dayKeys(fromUnlocked))
+        waitUnlocked[0]({
+          total: 20,
+          items: [prog('earth', '流浪地球', 0, 1)]
+        })
+        return slowUnlocked.then(function () {
+          assert(fromUnlocked.data.filter === 'all', 'a late 已解锁 response must not restore the filter')
+          assert(dayKeys(fromUnlocked) === 'fatal', 'a late 已解锁 response must not replace the 全部 list, got ' + dayKeys(fromUnlocked))
+          assert(orderOf(fromUnlocked).indexOf('流浪地球') === -1, 'a late 已解锁 response must not write the unlocked list')
+          var fromAll = boot()
+          fromAll._filterChosen = true
+          fromAll.setData({
+            filter: 'all',
+            listFilter: 'all',
+            readyAll: true,
+            loaded: true,
+            days: [{ day: '今天', key: 'today', rows: [{ key: 'old', label: '旧检索' }] }]
+          })
+          waitAll = []
+          waitUnlocked = []
+          var slowAll = fromAll.load()
+          var unlockedJob
+          var loadUnlocked = fromAll.loadUnlocked
+          fromAll.loadUnlocked = function () {
+            unlockedJob = loadUnlocked.apply(fromAll, arguments)
+            return unlockedJob
+          }
+          fromAll.setFilter({ currentTarget: { dataset: { filter: 'unlocked' } } })
+          fromAll.loadUnlocked = loadUnlocked
+          assert(fromAll.data.filter === 'unlocked', 'tap 已解锁 applies immediately')
+          assert(fromAll.data.listFilter === 'all', 'the previous list stays visible while 已解锁 is pending')
+          assert(!emptyState(fromAll), 'no empty state while the first 已解锁 request is pending')
+          waitUnlocked[0]({ total: 1, items: [prog('earth', '流浪地球', 0, 1)] })
+          return unlockedJob.then(function () {
+            assert(orderOf(fromAll) === 'earth|流浪地球', '已解锁 response writes the unlocked list, got ' + orderOf(fromAll))
+            waitAll[0]({ total: 1, items: [searchRow('fatal', 3, 0, '致命筹码')] })
+            return slowAll.then(function () {
+              assert(fromAll.data.filter === 'unlocked', 'a late 全部 response must not restore the filter')
+              assert(orderOf(fromAll) === 'earth|流浪地球', 'a late 全部 response must not replace the unlocked list')
+              assert(dayKeys(fromAll) === 'old', 'a late 全部 response must not write the 全部 list, got ' + dayKeys(fromAll))
+            })
+          })
+        })
+      })
+    })
+  }).then(function () {
+    restore()
+  }, function (err) {
+    restore()
+    throw err
+  })
+}
+
+// 线索页：从详情返回不重排、手动筛选记住、切换筛选不把列表清空。
+var stability
+try {
+  stability = checkSearchesStability()
+} catch (err) {
+  fail(err && err.stack ? err.stack : String(err))
+  stability = Promise.resolve()
+}
+stability.then(function () {
+  if (failed) process.exit(1)
+  console.log('miniprogram check ok')
+}, function (err) {
+  fail(err && err.stack ? err.stack : String(err))
+  process.exit(1)
+})

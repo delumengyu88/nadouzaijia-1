@@ -4,13 +4,13 @@
   <view class="hf-stack">
     <view class="filt">
       <view class="hf-chips">
-        <xl-chip label="全部" state="{{filter === 'all' ? 'selected' : 'default'}}" data-filter="all" bind:tap="setFilter" />
+        <xl-chip label="{{'全部' + (allCount !== '' ? ' ' + allCount : '')}}" state="{{filter === 'all' ? 'selected' : 'default'}}" data-filter="all" bind:tap="setFilter" />
         <xl-chip label="{{'已解锁' + (unlockedCount !== '' ? ' ' + unlockedCount : '')}}" state="{{filter === 'unlocked' ? 'selected' : 'default'}}" data-filter="unlocked" bind:tap="setFilter" />
       </view>
       <xl-button wx:if="{{filter === 'unlocked' && groups.length}}" size="small" type="outline" label="全部下载" showIcon="{{true}}" icon="download" bind:tap="downloadAll" />
     </view>
-    <block wx:if="{{filter === 'all'}}">
-      <empty-state wx:if="{{loaded && !days.length}}" type="empty" title="还没有检索记录" caption="查过的节目会留在这里" action="去检索" bind:action="home" />
+    <block wx:if="{{listFilter === 'all'}}">
+      <empty-state wx:if="{{readyAll && !days.length}}" type="empty" title="还没有检索记录" caption="查过的节目会留在这里" action="去检索" bind:action="home" />
       <block wx:for="{{days}}" wx:key="key">
         <text class="hf-day">{{item.day}}</text>
         <view class="hf-lcard clue-card" wx:for="{{item.rows}}" wx:for-item="row" wx:key="key" data-id="{{row.search_id}}" data-job="{{row.job_id}}" bindtap="open">
@@ -23,8 +23,8 @@
         </view>
       </block>
     </block>
-    <block wx:else>
-      <empty-state wx:if="{{loaded && !groups.length}}" type="empty" title="还没有线索" caption="解锁节目后，平台和报告会留在这里" action="去检索" bind:action="home" />
+    <block wx:elif="{{listFilter === 'unlocked'}}">
+      <empty-state wx:if="{{readyUnlocked && !groups.length}}" type="empty" title="还没有线索" caption="解锁节目后，平台和报告会留在这里" action="去检索" bind:action="home" />
       <view class="hf-lcard" wx:for="{{groups}}" wx:key="key">
         <view class="head">
           <view class="hf-row hf-sp hf-gap3 head-top">
@@ -57,7 +57,7 @@
           <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
           <view class="hf-g">
             <text class="plat-mask">{{row.platform}}</text>
-            <xl-tag size="sm" tone="warning" label="新增" />
+            <xl-tag wx:if="{{row.fresh}}" size="sm" tone="warning" label="新增" />
           </view>
         </view>
         <text class="hf-link more" wx:if="{{item.more}}" data-key="{{item.key}}" bindtap="toggle">展开全部 {{item.total}} 个平台</text>
