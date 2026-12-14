@@ -218,9 +218,8 @@ Page({
       }
       return pay.checkout(body).then(function (result) {
         self.setData({ paying: false })
-        var synced = result && result.order
-        if (synced) self.render(synced)
-        else self.load()
+        // sync 返回的订单不带 continue_pay，统一重新拉详情，避免仍待支付时按钮消失。
+        self.load()
       }, function (error) {
         if (error && error.code === 'cancel') {
           self.setData({ paying: false })
@@ -229,7 +228,7 @@ Page({
         }
         return api.sync(self.no).then(function (synced) {
           self.setData({ paying: false })
-          self.render((synced && synced.order) || {})
+          self.load()
         }, function () {
           self.setData({ paying: false })
           ui.fail(error)
