@@ -517,9 +517,10 @@ python -m nadou v3-recognize-cleanup
 python -m nadou v3-evidence-timeout
 python -m nadou query-retention
 
-# 订单钉钉通知。drain 每分钟跑，daily 每天 09:00（北京时间）写昨日汇总再发送。
-python -m nadou v3-biz-notify drain
-python -m nadou v3-biz-notify daily`;
+# 订单钉钉通知。在部署目录执行，和定时任务同一条容器命令。
+# drain 每分钟跑，daily 每天 09:00（北京时间）写昨日汇总再发送。
+docker compose -p nadou -f compose.prod.yml --env-file .env.prod run --rm --no-deps -T --entrypoint python api -m nadou v3-biz-notify drain
+docker compose -p nadou -f compose.prod.yml --env-file .env.prod run --rm --no-deps -T --entrypoint python api -m nadou v3-biz-notify daily`;
 const bans = [
   { ban: '连接或改写视频消消乐库', why: '检测方的库不是飞刀帮的库。只读导出文件，任何写入都会破坏对方数据。' },
   { ban: '直接删除生产在架表或整表清空', why: '订单、解锁和复核结论都挂在这些行上，导出文件补不回业务状态。' },
