@@ -1110,22 +1110,48 @@ def work_title(row: BizNotify) -> str:
     return WORK_TITLE.get(row.event_type) or (row.title or "订单通知")
 
 
-def _card_user(row: BizNotify) -> str:
-    """新消息用 user_ref。已经入队、还没发出的旧消息只有打码昵称，原样留着，避免卡片空一行。"""
+def _stored_user_ref(text: str) -> str:
+    value = (text or "").strip()
+    if value.startswith("SENH ID ") or value.startswith("ID "):
+        return value
+    return ""
+
+
+def _user_for_card(session: Session, row: BizNotify) -> User | None:
+    """旧发件箱没有 user_ref。按订单找回用户，再取 SENH ID 或用户 ID。"""
     payload = row.payload or {}
-    ref = str(payload.get("user_ref") or "").strip()
+    user_id = payload.get("user_id")
+    if isinstance(user_id, str) and user_id.strip():
+        found = _user(session, user_id.strip())
+        if found is not None:
+            return found
+    order_no = str(row.order_no or payload.get("order_no") or "").strip()
+    if not order_no:
+        return None
+    order = session.get(V3Order, order_no)
+    if order is None:
+        return None
+    return _user(session, order.user_id)
+
+
+def _card_user(row: BizNotify, session: Session | None = None) -> str:
+    """新消息用 user_ref。旧消息只有打码昵称时按用户查出 SENH ID，没有就用用户 ID。
+
+    查不到人就留空。不显示昵称，也不显示「微信用户」。
+    """
+    payload = row.payload or {}
+    ref = _stored_user_ref(str(payload.get("user_ref") or ""))
     if ref:
         return ref
-    labeled = _labeled(row.body, "用户")
-    if labeled.startswith("SENH ID ") or labeled.startswith("ID "):
+    labeled = _stored_user_ref(_labeled(row.body, "用户"))
+    if labeled:
         return labeled
-    nick = str(payload.get("nickname") or labeled or "").strip()
-    if not nick or nick == "微信用户":
+    if session is None:
         return ""
-    return nick
+    return user_ref(_user_for_card(session, row))
 
 
-def work_markdown(row: BizNotify) -> str:
+def work_markdown(row: BizNotify, session: Session | None = None) -> str:
     """类型、金额、订单号、可搜索的用户标识、北京时间，一项一行。
 
     钉钉 action_card 的 markdown 会把单个换行折成空格，所以行与行之间用空行分隔。
@@ -1146,7 +1172,7 @@ def work_markdown(row: BizNotify) -> str:
             ("类型", kind),
             ("金额", amount),
             ("订单号", order_no),
-            ("用户", _card_user(row)),
+            ("用户", _card_user(row, session)),
             ("时间", _work_time(row.created_at)),
         ]
     )
@@ -1312,12 +1338,12 @@ class WorkNotifyClient:
         if isinstance(invalid, list) and invalid:
             logger.warning("work notification invalid users count=%s", len(invalid))
 
-    def send(self, row: BizNotify) -> str:
+    def send(self, row: BizNotify, session: Session | None = None) -> str:
         agent = self._agent()
         users = self.recipients()
         card: dict = {
             "title": work_title(row)[:64],
-            "markdown": work_markdown(row),
+            "markdown": work_markdown(row, session),
         }
         link = _admin_orders_url(self.admin_base)
         if link:
@@ -1612,7 +1638,7 @@ def _send_todo(session: Session, row: BizNotify, client: TodoClient, now: dateti
 
 def _send_work(session: Session, row: BizNotify, client: WorkNotifyClient, now: datetime) -> str:
     try:
-        task_id = client.send(row)
+        task_id = client.send(row, session)
     except Exception as exc:
         detail = exc.detail if isinstance(exc, DingTalkError) and exc.detail else _err(exc)
         logger.error("work notification failed event=%s error=%s", row.event_type, detail)

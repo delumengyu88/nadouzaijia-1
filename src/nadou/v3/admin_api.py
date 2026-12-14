@@ -12,7 +12,7 @@ from urllib.parse import quote, unquote
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, inspect, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -1386,6 +1386,9 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
                 bucket=payload.book,
                 allow_negative=book.split(user_id)["frozen"],
             )
+            # apply 在并发下会直接交回已经存在的同一 request_id 流水，这时不能再写审计和通知。
+            if not inspect(row).info.get("created"):
+                return row
             audit(session, account, request).write(
                 "v3_beans",
                 user_id,

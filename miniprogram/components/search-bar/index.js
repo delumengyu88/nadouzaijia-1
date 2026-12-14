@@ -12,6 +12,10 @@ Component({
     onInput: function (e) { this.triggerEvent('input', { value: e.detail.value }) },
     onFocus: function () { this.triggerEvent('focus') },
     onBox: function () { if (this.data.readonly) this.triggerEvent('focus') },
+    onField: function () {
+      if (this.data.state === 'disabled' || !this.data.readonly) return
+      this.triggerEvent('focus')
+    },
     onGo: function () {
       if (this.data.state === 'disabled') return
       if (this.data.readonly) {

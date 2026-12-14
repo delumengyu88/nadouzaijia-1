@@ -53,6 +53,7 @@ function fileFailMessage(err, action) {
 
 Page({
   data: {
+    keyword: '',
     keywordInit: '',
     unlocked: [],
     sheet: false,
@@ -83,7 +84,10 @@ Page({
     try { draft = wx.getStorageSync('nadou.homeDraft') || '' } catch (err) { draft = '' }
     if (draft) {
       try { wx.removeStorageSync('nadou.homeDraft') } catch (err) {}
-      this._pendingDraft = String(draft)
+      var text = String(draft)
+      this._pendingDraft = text
+      this._keyword = text
+      this.setData({ keyword: text })
     }
     this.preloadRecent()
     this.load()
@@ -95,7 +99,9 @@ Page({
   dismissOverlay: function () {
     this._dropKeyboard()
     if (this.data.searchOn || this.data.sheet) {
-      this.setData({ searchOn: false, sheet: false, searchFocus: false, batchFocus: false, keyboardHeight: 0 })
+      var patch = { searchOn: false, sheet: false, searchFocus: false, batchFocus: false, keyboardHeight: 0 }
+      if (this.data.searchOn) patch.keyword = String(this._keyword || '')
+      this.setData(patch)
     }
     nav.setTab(this, false)
   },
@@ -300,18 +306,25 @@ Page({
   },
   closeSearch: function () {
     this._dropKeyboard()
-    this.cover({ searchOn: false, searchFocus: false, keyboardHeight: 0 })
+    this.cover({
+      searchOn: false,
+      searchFocus: false,
+      keyboardHeight: 0,
+      keyword: String(this._keyword || '')
+    })
   },
   clearRecent: function () {
     this.setData({ recent: [] })
   },
   go: function () {
-    var name = String(this._keyword || '').trim()
+    var raw = String(this._keyword || '')
+    var name = raw.trim()
     if (!name) {
       ui.tell('请输入节目名')
       return
     }
-    this.cover({ searchOn: false })
+    this._dropKeyboard()
+    this.cover({ searchOn: false, searchFocus: false, keyboardHeight: 0, keyword: raw })
     this.run([name])
   },
   run: function (names) {
@@ -595,6 +608,7 @@ Page({
         noticeOn: false,
         privacyShot: false,
         searchFocus: false,
+        keyword: '小当家',
         keywordInit: '小当家',
         recent: ['小当家', '批量 · 6 个节目', '不存在的片名', '中华一番']
       })

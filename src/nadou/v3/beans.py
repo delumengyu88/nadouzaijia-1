@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -155,6 +155,9 @@ class BeanBook:
             created_at=self.now,
         )
         self.session.add(row)
+        # 并发的另一笔请求可能已经插入同一条流水，apply 会把那条交回来。
+        # 只有这次真正插入的对象带这个标记，调用方据此决定要不要写审计和通知。
+        inspect(row).info["created"] = True
         self.session.flush()
         return row
 

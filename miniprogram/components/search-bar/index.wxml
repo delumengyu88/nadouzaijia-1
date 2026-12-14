@@ -1,9 +1,14 @@
 <view class="token-host wrap">
   <view class="box state-{{state}}" bindtap="onBox">
-    <xl-icon name="search" size="sm" tone="{{state === 'disabled' ? 'placeholder' : 'brand'}}" />
-    <input wx:if="{{!readonly}}" class="input" value="{{value}}" placeholder="{{placeholder}}" placeholder-class="ph"
-      disabled="{{state === 'disabled'}}" bindinput="onInput" bindfocus="onFocus" confirm-type="search" bindconfirm="onConfirm" />
-    <text wx:else class="input hold {{value ? '' : 'ph'}}">{{value || placeholder}}</text>
+    <view wx:if="{{readonly}}" class="query" catchtap="onField">
+      <xl-icon name="search" size="sm" tone="{{state === 'disabled' ? 'placeholder' : 'brand'}}" />
+      <text class="input hold {{value ? '' : 'ph'}}">{{value || placeholder}}</text>
+    </view>
+    <block wx:else>
+      <xl-icon name="search" size="sm" tone="{{state === 'disabled' ? 'placeholder' : 'brand'}}" />
+      <input wx:if="{{!readonly}}" class="input" value="{{value}}" placeholder="{{placeholder}}" placeholder-class="ph"
+        disabled="{{state === 'disabled'}}" bindinput="onInput" bindfocus="onFocus" confirm-type="search" bindconfirm="onConfirm" />
+    </block>
     <view class="go" catchtap="onGo"><text>{{action}}</text></view>
   </view>
   <text wx:if="{{showHelper}}" class="helper {{state === 'error' ? 'bad' : ''}}">{{helper}}</text>

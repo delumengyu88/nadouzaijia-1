@@ -1696,6 +1696,90 @@ def test_adjust_replays_the_first_result_and_formats_the_notice(api, session, cl
     assert "+08:00" not in body and "T12:00" not in body
 
 
+def test_adjust_skips_audit_when_apply_returns_an_existing_ledger(api, session, clock, monkeypatch):
+    """外层还没看见流水时，apply 可能已经把并发写入的同一条交回来。这时不能再记审计。"""
+    user = _user(session, clock)
+    seed = BeanBook(session, clock).apply(
+        user.id, 8, "adjust", "adjust:race-req-1", note="seed", bucket="recharge"
+    )
+    session.commit()
+    real = BeanBook.existing
+    calls = {"n": 0}
+
+    def existing(self, user_id, request_id):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return None
+        return real(self, user_id, request_id)
+
+    monkeypatch.setattr(BeanBook, "existing", existing)
+    again = api.client.post(
+        f"/api/v1/admin/v3/users/{user.id}/adjust",
+        headers=api.headers,
+        json={"delta": 5, "note": "不该入账", "request_id": "race-req-1", "book": "gift"},
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["balance"] == seed.balance_after == 8
+    assert again.json()["entry"]["id"] == seed.id
+    assert calls["n"] >= 2
+    session.expire_all()
+    audits = list(
+        session.scalars(
+            select(AuditLog).where(AuditLog.object_id == user.id, AuditLog.action == "adjust")
+        )
+    )
+    assert audits == []
+    assert find(session, "bean_adjust", "race-req-1") is None
+    ledger = list(session.scalars(select(BeanLedger).where(BeanLedger.user_id == user.id)))
+    assert len(ledger) == 1 and ledger[0].delta == 8
+
+
+def test_old_work_card_looks_up_the_user_instead_of_showing_a_nickname(session, clock):
+    named = _user(session, clock)
+    named.public_no = 7
+    _order(session, named, clock, order_no="NOLD1")
+    bare = _user(session, clock, name="微信用户", phone=None, openid=None)
+    _order(session, bare, clock, order_no="NOLD2")
+    session.commit()
+    senh = work_markdown(
+        BizNotify(
+            event_type="todo_evidence_paid",
+            title="t",
+            body="用户：林**\n订单号：NOLD1",
+            order_no="NOLD1",
+            payload={"nickname": "林**", "amount_fen": 99900, "order_no": "NOLD1"},
+            created_at=clock,
+        ),
+        session,
+    )
+    assert "用户：SENH ID SENH00007" in senh
+    assert "林**" not in senh and "微信用户" not in senh and "林小满" not in senh
+    plain = work_markdown(
+        BizNotify(
+            event_type="todo_source_paid",
+            title="t",
+            body="用户：微信用户\n订单号：NOLD2",
+            order_no="NOLD2",
+            payload={"nickname": "微信用户", "amount_fen": 100, "order_no": "NOLD2"},
+            created_at=clock,
+        ),
+        session,
+    )
+    assert f"用户：ID {bare.id}" in plain
+    assert "微信用户" not in plain
+    blank = work_markdown(
+        BizNotify(
+            event_type="todo_pay_anomaly",
+            title="",
+            body="用户：林**",
+            payload={"nickname": "林**", "amount_fen": 100},
+            created_at=clock,
+        )
+    )
+    assert "用户：" not in blank
+    assert "林**" not in blank and "微信用户" not in blank
+
+
 # ---------------------------------------------------------------- migration
 
 
