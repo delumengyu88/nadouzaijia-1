@@ -4,8 +4,11 @@
 钉钉超时或失败只改发件箱的重试状态，不回滚订单、支付或退款。
 
 群机器人用 ``NADOU_BIZ_DINGTALK_*``，和运维告警的 ``NADOU_DINGTALK_WEBHOOK_*`` 分开。
-待办用企业内部应用的 accessToken，执行人是配置里的多个 unionId。
-总开关关闭，或某一路没有配齐时，drain 把那一路未发送的行标成 skipped，之后打开开关也不补发。
+委托取证、获取来源和支付异常另发工作通知，不再建待办。
+工作通知用企业内部应用的 access_token，收件人是 userid。
+``NADOU_DINGTALK_TODO_ENABLED`` 默认关闭。打开后才走原来的待办创建和完成。
+总开关关闭时，drain 把未发送的行标成 skipped，之后打开开关也不补发。
+AgentId 缺失或 userid 解析失败时，这一行按失败重试并最终告警，drain 不中断。
 
 消息只保留打码后的昵称、订单号、金额和节目名。不写手机号、openid、unionid、IP、密钥或机器人地址。
 """
@@ -19,7 +22,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, func, select
@@ -39,7 +42,9 @@ logger = logging.getLogger("nadou.biz_notify")
 
 BEIJING = ZoneInfo("Asia/Shanghai")
 API_ROOT = "https://api.dingtalk.com"
+OAPI_ROOT = "https://oapi.dingtalk.com"
 TOKEN_PATH = "/v1.0/oauth2/accessToken"
+OAPI_TOKEN_REJECTED = frozenset({40001, 40014, 42001})
 RATE_PER_MINUTE = 15
 BURST_AFTER = 3
 BURST_WINDOW = timedelta(minutes=5)
@@ -63,6 +68,7 @@ GROUP_EVENTS = (
     "burst_summary",
     "rate_summary",
 )
+# 事件名沿用待办时期的取值，避免改检查约束。默认按这些行发工作通知。
 TODO_CREATE = {
     "evidence_paid": "todo_evidence_paid",
     "source_paid": "todo_source_paid",
@@ -87,6 +93,7 @@ TODO_LABELS = {
     "source_paid": "获取来源",
     "pay_anomaly": "支付异常",
 }
+WORK_KIND = {event: TODO_LABELS[kind] for kind, event in TODO_CREATE.items()}
 ANOMALY_TEXT = {
     "paid_after_close": "关单后收到付款，未入账，请人工退款",
     "merchant_refund_clawback": "商户后台直接退款，已按原订单收回",
@@ -99,9 +106,10 @@ _MISSING = object()
 
 
 class DingTalkError(Exception):
-    def __init__(self, status: int, code: str) -> None:
+    def __init__(self, status: int, code: str, detail: str = "") -> None:
         self.status = status
         self.code = (code or "error")[:80]
+        self.detail = (detail or "")[:200]
         super().__init__(f"dingtalk {status} {self.code}")
 
 
@@ -983,9 +991,249 @@ def _admin_orders_url(base: str) -> str | None:
     """订单页没有按单号打开的参数，链接只到列表。"""
     text = (base or "").strip().rstrip("/")
     if not text:
-        logger.warning("NADOU_ADMIN_BASE_URL is unset; creating the todo without a detail link")
+        logger.warning("NADOU_ADMIN_BASE_URL is unset; the detail link is omitted")
         return None
     return f"{text}/admin/next/#/orders"
+
+
+_USERID_BY_UNIONID: dict[str, str] = {}
+
+
+def clear_userid_cache() -> None:
+    """Drop the in-process unionId → userid cache. Tests use this between cases."""
+    _USERID_BY_UNIONID.clear()
+
+
+def _labeled(body: str, label: str) -> str:
+    prefix = f"{label}："
+    for line in (body or "").splitlines():
+        if line.startswith(prefix):
+            return line[len(prefix) :].strip()
+    return ""
+
+
+def work_markdown(row: BizNotify) -> str:
+    """类型、金额、订单号、打码昵称、北京时间。昵称用入队时已经打过码的值。"""
+    payload = row.payload or {}
+    kind = WORK_KIND.get(row.event_type) or _labeled(row.body, "类型")
+    if payload.get("amount_fen") is not None:
+        try:
+            amount = yuan(int(payload["amount_fen"]))
+        except (TypeError, ValueError):
+            amount = _labeled(row.body, "金额")
+    else:
+        amount = _labeled(row.body, "金额")
+    order_no = str(payload.get("order_no") or row.order_no or _labeled(row.body, "订单号") or "")
+    nick = str(payload.get("nickname") or _labeled(row.body, "用户") or "")
+    return _lines(
+        [
+            ("类型", kind),
+            ("金额", amount),
+            ("订单号", order_no),
+            ("用户", nick),
+            ("时间", iso(row.created_at) or ""),
+        ]
+    )
+
+
+class OapiTokenCache:
+    """access_token for oapi topapi. The newer api.dingtalk.com token is a different call."""
+
+    def __init__(self, clock: Callable[[], float]) -> None:
+        self.clock = clock
+        self.token = ""
+        self.refresh_after = 0.0
+
+    def invalidate(self) -> None:
+        self.token = ""
+        self.refresh_after = 0.0
+
+    def get(self, app_key: str, app_secret: str, transport: Transport) -> str:
+        now = self.clock()
+        if self.token and now < self.refresh_after:
+            return self.token
+        query = urlencode({"appkey": app_key, "appsecret": app_secret})
+        status, body = transport("GET", f"{OAPI_ROOT}/gettoken?{query}", {}, None)
+        errcode = _ding_errcode(body)
+        token = body.get("access_token") if status < 400 and errcode in (None, 0) else None
+        if not isinstance(token, str) or not token:
+            raise DingTalkError(
+                status,
+                str(body.get("errcode") or body.get("code") or "token"),
+                "failed to fetch the DingTalk access_token for work notifications",
+            )
+        expire = int(body.get("expires_in") or 7200)
+        self.token = token
+        self.refresh_after = now + max(30, expire - TOKEN_SKEW_SECONDS)
+        return token
+
+
+class WorkNotifyClient:
+    """Corp work notification. One action_card per outbox row. Does not create a todo."""
+
+    def __init__(
+        self,
+        app_key: str,
+        app_secret: str,
+        agent_id: str,
+        notify_userids: str,
+        executor_unionids: str,
+        transport: Transport | None = None,
+        clock: Callable[[], float] | None = None,
+        cache: OapiTokenCache | None = None,
+        admin_base: str = "",
+    ) -> None:
+        self.app_key = app_key
+        self.app_secret = app_secret
+        self.agent_id = agent_id
+        self.notify_userids = notify_userids
+        self.executor_unionids = executor_unionids
+        self.transport = transport or urllib_transport
+        self.clock = clock or _epoch
+        self.cache = cache or OapiTokenCache(self.clock)
+        self.admin_base = admin_base
+
+    def _token(self) -> str:
+        if not self.app_key or not self.app_secret:
+            raise DingTalkError(
+                0,
+                "app",
+                "NADOU_DINGTALK_APP_KEY or NADOU_DINGTALK_APP_SECRET is unset; "
+                "work notification was not sent",
+            )
+        return self.cache.get(self.app_key, self.app_secret, self.transport)
+
+    def _oapi(self, path: str, payload: dict) -> dict:
+        for attempt in (1, 2):
+            token = self._token()
+            url = f"{OAPI_ROOT}{path}?access_token={quote(token, safe='')}"
+            status, body = self.transport(
+                "POST",
+                url,
+                {"Content-Type": "application/json"},
+                payload,
+            )
+            errcode = _ding_errcode(body)
+            if errcode in OAPI_TOKEN_REJECTED and attempt == 1:
+                self.cache.invalidate()
+                continue
+            if status >= 400 or errcode not in (None, 0):
+                code = errcode if errcode is not None else "http"
+                detail = ""
+                if errcode in OAPI_TOKEN_REJECTED:
+                    detail = "failed to fetch the DingTalk access_token for work notifications"
+                raise DingTalkError(status or 200, str(code), detail)
+            return body
+        raise DingTalkError(
+            401,
+            "token",
+            "failed to fetch the DingTalk access_token for work notifications",
+        )
+
+    def _agent(self) -> int:
+        text = (self.agent_id or "").strip()
+        if not text.isdigit() or int(text) <= 0:
+            raise DingTalkError(
+                0,
+                "agent_id",
+                "NADOU_DINGTALK_AGENT_ID is unset; work notification was not sent",
+            )
+        return int(text)
+
+    def _userid(self, unionid: str) -> str:
+        cached = _USERID_BY_UNIONID.get(unionid)
+        if cached:
+            return cached
+        body = self._oapi("/topapi/user/getbyunionid", {"unionid": unionid})
+        result = body.get("result") if isinstance(body.get("result"), dict) else {}
+        userid = result.get("userid") if isinstance(result, dict) else None
+        if not isinstance(userid, str) or not userid.strip():
+            raise DingTalkError(200, "no_userid")
+        userid = userid.strip()
+        _USERID_BY_UNIONID[unionid] = userid
+        return userid
+
+    def recipients(self) -> str:
+        configured = [part.strip() for part in self.notify_userids.split(",") if part.strip()]
+        if configured:
+            return ",".join(configured)
+        unionids = [part.strip() for part in self.executor_unionids.split(",") if part.strip()]
+        if not unionids:
+            raise DingTalkError(
+                0,
+                "no_userid",
+                "work notification has no recipients; set NADOU_DINGTALK_NOTIFY_USERIDS "
+                "or NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS",
+            )
+        try:
+            found = [self._userid(item) for item in unionids]
+        except DingTalkError as exc:
+            if exc.detail:
+                raise
+            raise DingTalkError(
+                exc.status,
+                exc.code,
+                "failed to resolve work notification userids from "
+                "NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS",
+            ) from None
+        return ",".join(found)
+
+    def _warn_invalid(self, agent: int, task_id: str) -> None:
+        """Optional. A result that is not ready yet must not make the send look failed."""
+        try:
+            task_value: int | str = int(task_id) if task_id.isdigit() else task_id
+            body = self._oapi(
+                "/topapi/message/corpconversation/getsendresult",
+                {"agent_id": agent, "task_id": task_value},
+            )
+        except Exception as exc:
+            # The send is asynchronous. A result that is not ready yet is not a failure.
+            logger.debug("work notification getsendresult skipped error=%s", _err(exc))
+            return
+        result = body.get("send_result") if isinstance(body.get("send_result"), dict) else {}
+        invalid = result.get("invalid_user_id_list") if isinstance(result, dict) else None
+        if isinstance(invalid, list) and invalid:
+            logger.warning("work notification invalid users count=%s", len(invalid))
+
+    def send(self, row: BizNotify) -> str:
+        agent = self._agent()
+        users = self.recipients()
+        card: dict = {
+            "title": (row.title or "")[:64],
+            "markdown": work_markdown(row),
+        }
+        link = _admin_orders_url(self.admin_base)
+        if link:
+            card["single_title"] = "去处理"
+            card["single_url"] = link
+        body = self._oapi(
+            "/topapi/message/corpconversation/asyncsend_v2",
+            {
+                "agent_id": agent,
+                "userid_list": users,
+                "to_all_user": False,
+                "msg": {"msgtype": "action_card", "action_card": card},
+            },
+        )
+        task_id = body.get("task_id")
+        if task_id is None or task_id == "" or task_id == 0:
+            raise DingTalkError(200, "no_task_id")
+        task_text = str(task_id).strip()[:128]
+        self._warn_invalid(agent, task_text)
+        return task_text
+
+
+def work_notify_client(settings: Settings) -> WorkNotifyClient | None:
+    if not settings.biz_notify_enabled or settings.dingtalk_todo_enabled:
+        return None
+    return WorkNotifyClient(
+        app_key=settings.dingtalk_app_key.strip(),
+        app_secret=settings.dingtalk_app_secret.get_secret_value().strip(),
+        agent_id=settings.dingtalk_agent_id.strip(),
+        notify_userids=settings.dingtalk_notify_userids,
+        executor_unionids=settings.dingtalk_todo_executor_unionids,
+        admin_base=settings.admin_base_url,
+    )
 
 
 # ---------------------------------------------------------------- drain
@@ -1245,6 +1493,18 @@ def _send_todo(session: Session, row: BizNotify, client: TodoClient, now: dateti
     return "sent"
 
 
+def _send_work(session: Session, row: BizNotify, client: WorkNotifyClient, now: datetime) -> str:
+    try:
+        task_id = client.send(row)
+    except Exception as exc:
+        detail = exc.detail if isinstance(exc, DingTalkError) and exc.detail else _err(exc)
+        logger.error("work notification failed event=%s error=%s", row.event_type, detail)
+        return "failed" if _mark_failed(session, row.id, exc, now) else "retry"
+    row.payload = {**(row.payload or {}), "notify_channel": "work"}
+    _mark_sent(session, row, now, external_id=task_id)
+    return "sent"
+
+
 def _mark_skipped(session: Session, row: BizNotify, now: datetime) -> str:
     row.status = "skipped"
     row.updated_at = now
@@ -1259,6 +1519,8 @@ def _send_close(session: Session, row: BizNotify, client: TodoClient, now: datet
         session, str(payload.get("create_event") or ""), str(payload.get("create_key") or "")
     )
     if create is not None and create.status in ("skipped", "failed"):
+        return _mark_skipped(session, row, now)
+    if create is not None and (create.payload or {}).get("notify_channel") == "work":
         return _mark_skipped(session, row, now)
     if create is None or not create.external_id:
         return _postpone(session, row, now, "待办尚未创建")
@@ -1316,13 +1578,23 @@ def drain(
     """Send due rows. A row that reaches failed sets gave_up so the process can alert."""
     settings = settings or get_settings()
     robot = group_robot(settings) if sender is _MISSING else sender
-    client = todo_client(settings) if todo is _MISSING else todo
+    if todo is not _MISSING:
+        client = todo
+        notifier = None
+    elif settings.dingtalk_todo_enabled:
+        client = todo_client(settings)
+        notifier = None
+    else:
+        client = None
+        notifier = work_notify_client(settings)
     purged = purge_expired(session, now)
     skipped = 0
     if robot is None:
         skipped += _skip_open(session, now, set(GROUP_EVENTS))
-    if client is None:
+    if client is None and notifier is None:
         skipped += _skip_open(session, now, {"todo_close", *TODO_CREATE.values()})
+    elif notifier is not None:
+        skipped += _skip_open(session, now, {"todo_close"})
     if robot is not None:
         _collapse_bursts(session, now)
         session.commit()
@@ -1332,6 +1604,8 @@ def drain(
         wanted.extend(GROUP_EVENTS)
     if client is not None:
         wanted.extend(("todo_close", *TODO_CREATE.values()))
+    elif notifier is not None:
+        wanted.extend(tuple(TODO_CREATE.values()))
     rows = _due(session, now, wanted) if wanted else []
     send, overflow = _plan(rows, budget)
     summary = _rate_summary(session, overflow, now) if overflow and robot is not None else None
@@ -1346,6 +1620,8 @@ def drain(
             continue
         if row.event_type == "todo_close":
             outcome = _send_close(session, row, client, now)
+        elif row.event_type.startswith("todo_") and notifier is not None:
+            outcome = _send_work(session, row, notifier, now)
         elif row.event_type.startswith("todo_"):
             outcome = _send_todo(session, row, client, now)
         else:

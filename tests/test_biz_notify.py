@@ -1,4 +1,4 @@
-"""订单钉钉通知：去重、限流、打码、挂点和待办。不访问真实钉钉。"""
+"""订单钉钉通知：去重、限流、打码、挂点、工作通知和待办。不访问真实钉钉。"""
 
 import json
 from datetime import datetime, timedelta
@@ -25,6 +25,7 @@ from nadou.v3.biz_notify import (
     DingTalkRateLimit,
     TodoClient,
     _post_json,
+    clear_userid_cache,
     drain,
     enqueue,
     enqueue_daily,
@@ -36,6 +37,7 @@ from nadou.v3.biz_notify import (
     purge_expired,
     run,
     todo_client,
+    yuan,
 )
 from nadou.v3.evidence_timeout import process
 from nadou.v3.gifts import Gifts
@@ -1067,6 +1069,347 @@ def test_close_skips_when_the_todo_was_never_created(session, clock):
         row = find(session, "todo_close", f"todo_evidence_paid:dead-{status}")
         assert row.status == "skipped"
         assert row.last_error is None
+
+
+def _enable_work(monkeypatch, **overrides: str) -> None:
+    values = {
+        "NADOU_BIZ_NOTIFY_ENABLED": "1",
+        "NADOU_DINGTALK_APP_KEY": "app-key",
+        "NADOU_DINGTALK_APP_SECRET": "app-secret",
+        "NADOU_DINGTALK_AGENT_ID": "1",
+        "NADOU_DINGTALK_NOTIFY_USERIDS": "staff-a, staff-b",
+        "NADOU_ADMIN_BASE_URL": "https://example.invalid",
+        "NADOU_DINGTALK_TODO_ENABLED": "0",
+        "NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS": "",
+        "NADOU_DINGTALK_TODO_CREATOR_UNIONID": "",
+    }
+    values.update(overrides)
+    for key, value in values.items():
+        if value == "":
+            monkeypatch.delenv(key, raising=False)
+        else:
+            monkeypatch.setenv(key, value)
+    get_settings.cache_clear()
+
+
+def _work_calls():
+    """Record oapi paths only. The token URL carries the app secret and must not be stored."""
+    calls: list[dict] = []
+
+    def transport(method, url, headers, payload):
+        del headers
+        path = url.split("?", 1)[0]
+        calls.append({"method": method, "path": path, "payload": payload})
+        if path.endswith("/gettoken"):
+            return 200, {"errcode": 0, "access_token": "tok-1", "expires_in": 7200}
+        if path.endswith("/topapi/user/getbyunionid"):
+            unionid = (payload or {}).get("unionid") or ""
+            suffix = unionid.rsplit("-", 1)[-1] if unionid else "x"
+            return 200, {"errcode": 0, "result": {"userid": f"staff-{suffix}"}}
+        if path.endswith("/asyncsend_v2"):
+            sent = sum(1 for item in calls if item["path"].endswith("/asyncsend_v2"))
+            return 200, {"errcode": 0, "errmsg": "ok", "task_id": 7000 + sent}
+        if path.endswith("/getsendresult"):
+            return 200, {"errcode": 0, "send_result": {"invalid_user_id_list": []}}
+        raise AssertionError(path)
+
+    return calls, transport
+
+
+def _enqueue_work(session, clock, event_type, order_no, amount_fen):
+    kind = {
+        "todo_evidence_paid": "委托取证",
+        "todo_source_paid": "获取来源",
+        "todo_pay_anomaly": "支付异常",
+    }[event_type]
+    enqueue(
+        session,
+        event_type=event_type,
+        dedupe_key=order_no,
+        title=f"【飞刀帮】{kind} {yuan(amount_fen)} 订单 {order_no}",
+        body=f"订单号：{order_no}\n用户：林**",
+        now=clock,
+        payload={"order_no": order_no, "amount_fen": amount_fen, "nickname": "林**"},
+        order_no=order_no,
+    )
+
+
+def test_work_notification_sends_action_card_once(session, clock, monkeypatch, caplog):
+    _enable_work(monkeypatch)
+    calls, transport = _work_calls()
+    monkeypatch.setattr("nadou.v3.biz_notify.urllib_transport", transport)
+    cases = (
+        ("todo_evidence_paid", "委托取证", "NE001", 99900),
+        ("todo_source_paid", "获取来源", "NS001", 100),
+        ("todo_pay_anomaly", "支付异常", "NA001", 5000),
+    )
+    for event_type, _kind, order_no, amount in cases:
+        _enqueue_work(session, clock, event_type, order_no, amount)
+    enqueue(
+        session,
+        event_type="evidence_paid",
+        dedupe_key="NE001",
+        title="【飞刀帮】委托取证付款成功",
+        body="用户：林**\n订单号：NE001",
+        now=clock,
+        order_no="NE001",
+    )
+    group = Recorder()
+
+    def result_transport(method, url, headers, payload):
+        if url.split("?", 1)[0].endswith("/getsendresult"):
+            return 200, {
+                "errcode": 0,
+                "send_result": {"invalid_user_id_list": ["staff-missing"]},
+            }
+        return transport(method, url, headers, payload)
+
+    monkeypatch.setattr("nadou.v3.biz_notify.urllib_transport", result_transport)
+    with caplog.at_level("WARNING"):
+        result = drain(session, clock, sender=group)
+    assert result["sent"] == 4
+    assert result["gave_up"] == 0
+    assert group.messages == [("【飞刀帮】委托取证付款成功", "用户：林**\n订单号：NE001")]
+    sent = [item for item in calls if item["path"].endswith("/asyncsend_v2")]
+    assert len(sent) == 3
+    assert sum(1 for item in calls if item["path"].endswith("/gettoken")) == 1
+    titles = []
+    for item in sent:
+        payload = item["payload"]
+        assert payload["agent_id"] == 1
+        assert payload["userid_list"] == "staff-a,staff-b"
+        assert payload["to_all_user"] is False
+        card = payload["msg"]["action_card"]
+        assert payload["msg"]["msgtype"] == "action_card"
+        assert card["single_title"] == "去处理"
+        assert card["single_url"] == "https://example.invalid/admin/next/#/orders"
+        assert "app-secret" not in json.dumps(payload)
+        titles.append(card["title"])
+        assert "类型：" in card["markdown"]
+        assert "金额：" in card["markdown"]
+        assert "订单号：" in card["markdown"]
+        assert "用户：林**" in card["markdown"]
+        assert "时间：2026-11-21T12:00:00+08:00" in card["markdown"]
+    assert titles == [
+        "【飞刀帮】委托取证 ¥999 订单 NE001",
+        "【飞刀帮】获取来源 ¥1 订单 NS001",
+        "【飞刀帮】支付异常 ¥50 订单 NA001",
+    ]
+    assert "委托取证" in sent[0]["payload"]["msg"]["action_card"]["markdown"]
+    assert "获取来源" in sent[1]["payload"]["msg"]["action_card"]["markdown"]
+    assert "支付异常" in sent[2]["payload"]["msg"]["action_card"]["markdown"]
+    assert "invalid users count=1" in caplog.text
+    for event_type, _kind, order_no, _amount in cases:
+        row = find(session, event_type, order_no)
+        assert row.status == "sent"
+        assert row.external_id
+        assert (row.payload or {}).get("notify_channel") == "work"
+        assert "app-secret" not in (row.title + row.body + (row.external_id or ""))
+        assert "staff-missing" not in (row.title + row.body + (row.last_error or ""))
+    enqueue(
+        session,
+        event_type="todo_close",
+        dedupe_key="todo_evidence_paid:NE001",
+        title="close",
+        body="用户：林**",
+        now=clock,
+        payload={"create_event": "todo_evidence_paid", "create_key": "NE001"},
+        order_no="NE001",
+    )
+    before = len(sent)
+    drain(session, clock, sender=group)
+    assert len([item for item in calls if item["path"].endswith("/asyncsend_v2")]) == before
+    assert find(session, "todo_close", "todo_evidence_paid:NE001").status == "skipped"
+    enqueue(
+        session,
+        event_type="todo_close",
+        dedupe_key="todo_evidence_paid:NE001:later",
+        title="close",
+        body="用户：林**",
+        now=clock,
+        payload={"create_event": "todo_evidence_paid", "create_key": "NE001"},
+        order_no="NE001",
+    )
+    todo = FakeTodo()
+    drain(session, clock, sender=group, todo=todo)
+    assert todo.created == [] and todo.completed == []
+    assert find(session, "todo_close", "todo_evidence_paid:NE001:later").status == "skipped"
+    _assert_masked(session)
+
+
+def test_work_notification_missing_agent_id_alerts_without_crashing(
+    session, clock, monkeypatch, caplog
+):
+    _enable_work(monkeypatch, NADOU_DINGTALK_AGENT_ID="")
+    calls, transport = _work_calls()
+    monkeypatch.setattr("nadou.v3.biz_notify.urllib_transport", transport)
+    _enqueue_work(session, clock, "todo_evidence_paid", "NE001", 99900)
+    _enqueue_work(session, clock, "todo_source_paid", "NS001", 100)
+    with caplog.at_level("ERROR"):
+        result = drain(session, clock, sender=Recorder())
+    assert result["failed"] == 2
+    assert result["gave_up"] == 0
+    assert result["sent"] == 0
+    assert calls == []
+    assert "NADOU_DINGTALK_AGENT_ID is unset" in caplog.text
+    events = {"NE001": "todo_evidence_paid", "NS001": "todo_source_paid"}
+    for order_no, event_type in events.items():
+        row = find(session, event_type, order_no)
+        assert row.status == "retry"
+        assert row.attempts == 1
+        assert row.external_id is None
+        assert "app-secret" not in (row.last_error or "")
+    stuck = find(session, "todo_evidence_paid", "NE001")
+    stuck.attempts = 5
+    stuck.status = "retry"
+    stuck.next_attempt_at = clock
+    session.commit()
+    again = drain(session, clock, sender=Recorder())
+    assert again["gave_up"] == 1
+    assert find(session, "todo_evidence_paid", "NE001").status == "failed"
+    assert find(session, "todo_source_paid", "NS001").status == "retry"
+
+
+def test_work_notification_resolves_unionid_and_caches(session, clock, monkeypatch, caplog):
+    clear_userid_cache()
+    _enable_work(
+        monkeypatch,
+        NADOU_DINGTALK_NOTIFY_USERIDS="",
+        NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS="union-a, union-b",
+    )
+    calls, transport = _work_calls()
+    monkeypatch.setattr("nadou.v3.biz_notify.urllib_transport", transport)
+    _enqueue_work(session, clock, "todo_evidence_paid", "NE001", 99900)
+    _enqueue_work(session, clock, "todo_source_paid", "NS001", 100)
+    drain(session, clock, sender=Recorder())
+    lookups = [item for item in calls if item["path"].endswith("/getbyunionid")]
+    assert [item["payload"]["unionid"] for item in lookups] == ["union-a", "union-b"]
+    sent = [item for item in calls if item["path"].endswith("/asyncsend_v2")]
+    assert len(sent) == 2
+    assert sent[0]["payload"]["userid_list"] == "staff-a,staff-b"
+    assert sent[1]["payload"]["userid_list"] == "staff-a,staff-b"
+    for order_no, event_type in (("NE001", "todo_evidence_paid"), ("NS001", "todo_source_paid")):
+        row = find(session, event_type, order_no)
+        blob = row.title + row.body + (row.external_id or "") + (row.last_error or "")
+        assert "union-a" not in blob and "app-secret" not in blob
+    _enqueue_work(session, clock, "todo_pay_anomaly", "NA001", 5000)
+    drain(session, clock, sender=Recorder())
+    lookups_after = [item for item in calls if item["path"].endswith("/getbyunionid")]
+    assert len(lookups_after) == 2
+    assert len([item for item in calls if item["path"].endswith("/asyncsend_v2")]) == 3
+
+    clear_userid_cache()
+    calls.clear()
+
+    def broken(method, url, headers, payload):
+        path = url.split("?", 1)[0]
+        calls.append({"method": method, "path": path, "payload": payload})
+        if path.endswith("/gettoken"):
+            return 200, {"errcode": 0, "access_token": "tok-1", "expires_in": 7200}
+        if path.endswith("/getbyunionid"):
+            return 200, {"errcode": 60121, "errmsg": "not found"}
+        raise AssertionError(path)
+
+    monkeypatch.setattr("nadou.v3.biz_notify.urllib_transport", broken)
+    _enqueue_work(session, clock, "todo_evidence_paid", "NE002", 99900)
+    with caplog.at_level("ERROR"):
+        failed = drain(session, clock, sender=Recorder())
+    assert failed["gave_up"] == 0
+    assert not any(item["path"].endswith("/asyncsend_v2") for item in calls)
+    assert "NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS" in caplog.text
+    assert "union-a" not in caplog.text
+    row = find(session, "todo_evidence_paid", "NE002")
+    assert row.status == "retry" and row.external_id is None
+    assert "union-a" not in (row.last_error or "")
+    row.attempts = 5
+    row.status = "retry"
+    row.next_attempt_at = clock
+    session.commit()
+    alert = drain(session, clock, sender=Recorder())
+    assert alert["gave_up"] == 1
+    assert find(session, "todo_evidence_paid", "NE002").status == "failed"
+
+
+def test_work_notification_retry_does_not_send_a_duplicate(session, clock, monkeypatch):
+    _enable_work(monkeypatch)
+    calls: list[dict] = []
+    state = {"sends": 0}
+
+    def transport(method, url, headers, payload):
+        del method, headers
+        path = url.split("?", 1)[0]
+        calls.append({"path": path, "payload": payload})
+        if path.endswith("/gettoken"):
+            return 200, {"errcode": 0, "access_token": "tok-1", "expires_in": 7200}
+        if path.endswith("/asyncsend_v2"):
+            state["sends"] += 1
+            if state["sends"] == 1:
+                return 200, {"errcode": 500, "errmsg": "busy"}
+            return 200, {"errcode": 0, "task_id": 77}
+        if path.endswith("/getsendresult"):
+            return 200, {"errcode": 143103, "errmsg": "not ready"}
+        raise AssertionError(path)
+
+    monkeypatch.setattr("nadou.v3.biz_notify.urllib_transport", transport)
+    _enqueue_work(session, clock, "todo_evidence_paid", "NE001", 99900)
+    first = drain(session, clock, sender=Recorder())
+    assert first["sent"] == 0 and first["failed"] == 1 and first["gave_up"] == 0
+    row = find(session, "todo_evidence_paid", "NE001")
+    assert row.status == "retry" and row.external_id is None and row.attempts == 1
+    second = drain(session, row.next_attempt_at, sender=Recorder())
+    assert second["sent"] == 1
+    row = find(session, "todo_evidence_paid", "NE001")
+    assert row.status == "sent" and row.external_id == "77"
+    third = drain(session, row.next_attempt_at + timedelta(minutes=5), sender=Recorder())
+    assert third["sent"] == 0
+    assert state["sends"] == 2
+    assert sum(1 for item in calls if item["path"].endswith("/asyncsend_v2")) == 2
+
+
+def test_work_notification_omits_the_button_when_admin_base_is_unset(
+    session, clock, monkeypatch, caplog
+):
+    _enable_work(monkeypatch, NADOU_ADMIN_BASE_URL="")
+    calls, transport = _work_calls()
+    monkeypatch.setattr("nadou.v3.biz_notify.urllib_transport", transport)
+    _enqueue_work(session, clock, "todo_evidence_paid", "NE001", 99900)
+    with caplog.at_level("WARNING"):
+        drain(session, clock, sender=Recorder())
+    card = next(item["payload"] for item in calls if item["path"].endswith("/asyncsend_v2"))
+    action = card["msg"]["action_card"]
+    assert "single_url" not in action and "single_title" not in action
+    assert "NADOU_ADMIN_BASE_URL is unset" in caplog.text
+    assert find(session, "todo_evidence_paid", "NE001").status == "sent"
+
+
+def test_todo_flag_sends_todos_instead_of_work_notifications(session, clock, monkeypatch):
+    _enable_work(
+        monkeypatch,
+        NADOU_DINGTALK_TODO_ENABLED="1",
+        NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS="union-a,union-b",
+        NADOU_DINGTALK_TODO_CREATOR_UNIONID="union-admin",
+    )
+    calls: list[str] = []
+
+    def transport(method, url, headers, payload):
+        del method, headers, payload
+        path = url.split("?", 1)[0]
+        calls.append(path)
+        if path.endswith("/oauth2/accessToken"):
+            return 200, {"accessToken": "tok-1", "expireIn": 7200}
+        if "/v1.0/todo/" in path:
+            return 200, {"id": "todo-task-1"}
+        raise AssertionError(path)
+
+    monkeypatch.setattr("nadou.v3.biz_notify.urllib_transport", transport)
+    _enqueue_work(session, clock, "todo_evidence_paid", "NE001", 99900)
+    result = drain(session, clock, sender=Recorder())
+    assert result["sent"] == 1
+    assert any("/v1.0/todo/" in path for path in calls)
+    assert not any("asyncsend_v2" in path for path in calls)
+    row = find(session, "todo_evidence_paid", "NE001")
+    assert row.status == "sent" and row.external_id == "todo-task-1"
+    assert (row.payload or {}).get("notify_channel") != "work"
 
 
 def test_command_rejects_unknown_action():

@@ -60,11 +60,18 @@ class Settings(BaseSettings):
         default=SecretStr(""),
         validation_alias="NADOU_BIZ_DINGTALK_WEBHOOK_SECRET",
     )
-    # 待办用企业内部应用，不走群机器人。任一项为空则只跳过待办，群消息照常。
+    # 工作通知用企业内部应用，不走群机器人。AgentId 为空或收件人解析失败时，
+    # 这一行按失败重试并最终告警，不中断 drain。群消息照常。
     dingtalk_app_key: str = Field(default="", validation_alias="NADOU_DINGTALK_APP_KEY")
     dingtalk_app_secret: SecretStr = Field(
         default=SecretStr(""),
         validation_alias="NADOU_DINGTALK_APP_SECRET",
+    )
+    dingtalk_agent_id: str = Field(default="", validation_alias="NADOU_DINGTALK_AGENT_ID")
+    # 逗号分隔的 userid。空则用下面的 unionId 换 userid，并缓存在进程内存。
+    dingtalk_notify_userids: str = Field(
+        default="",
+        validation_alias="NADOU_DINGTALK_NOTIFY_USERIDS",
     )
     dingtalk_todo_executor_unionids: str = Field(
         default="",
@@ -74,7 +81,12 @@ class Settings(BaseSettings):
         default="",
         validation_alias="NADOU_DINGTALK_TODO_CREATOR_UNIONID",
     )
-    # 待办详情跳到后台订单列表。只写来源，不要带路径，也不要写真实域名进仓库。
+    # 默认关闭。打开后这三类事件改回创建待办，不再发工作通知。
+    dingtalk_todo_enabled: bool = Field(
+        default=False,
+        validation_alias="NADOU_DINGTALK_TODO_ENABLED",
+    )
+    # 工作通知按钮和待办详情都跳到后台订单列表。只写来源，不要带路径，也不要写真实域名进仓库。
     admin_base_url: str = Field(default="", validation_alias="NADOU_ADMIN_BASE_URL")
     task_export_path: str = Field(
         default="",
