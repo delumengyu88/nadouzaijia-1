@@ -94,6 +94,11 @@ TODO_LABELS = {
     "pay_anomaly": "支付异常",
 }
 WORK_KIND = {event: TODO_LABELS[kind] for kind, event in TODO_CREATE.items()}
+WORK_TITLE = {
+    "todo_evidence_paid": "委托取证付款",
+    "todo_source_paid": "获取来源付款",
+    "todo_pay_anomaly": "支付异常",
+}
 ANOMALY_TEXT = {
     "paid_after_close": "关单后收到付款，未入账，请人工退款",
     "duplicate_paid": "同一线索重复付款，未入账，请人工退款",
@@ -1051,28 +1056,54 @@ def _labeled(body: str, label: str) -> str:
     return ""
 
 
+def _work_time(value: datetime | None) -> str:
+    """北京时间，形如 2026-12-14 18:08。"""
+    if value is None:
+        return ""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=RecordAge.TZ)
+    return value.astimezone(RecordAge.TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def _work_yuan(fen: int) -> str:
+    value = int(fen)
+    sign = "-" if value < 0 else ""
+    whole, frac = divmod(abs(value), 100)
+    return f"{sign}¥{whole}.{frac:02d}"
+
+
+def work_title(row: BizNotify) -> str:
+    return WORK_TITLE.get(row.event_type) or (row.title or "订单通知")
+
+
 def work_markdown(row: BizNotify) -> str:
-    """类型、金额、订单号、打码昵称、北京时间。昵称用入队时已经打过码的值。"""
+    """类型、金额、订单号、打码昵称、北京时间，一项一行。
+
+    钉钉 action_card 的 markdown 会把单个换行折成空格，所以行与行之间用空行分隔。
+    昵称用入队时已经打过码的值。
+    """
     payload = row.payload or {}
     kind = WORK_KIND.get(row.event_type) or _labeled(row.body, "类型")
+    amount = ""
     if payload.get("amount_fen") is not None:
         try:
-            amount = yuan(int(payload["amount_fen"]))
+            amount = _work_yuan(int(payload["amount_fen"]))
         except (TypeError, ValueError):
-            amount = _labeled(row.body, "金额")
-    else:
+            amount = ""
+    if not amount:
         amount = _labeled(row.body, "金额")
     order_no = str(payload.get("order_no") or row.order_no or _labeled(row.body, "订单号") or "")
     nick = str(payload.get("nickname") or _labeled(row.body, "用户") or "")
-    return _lines(
+    text = _lines(
         [
             ("类型", kind),
             ("金额", amount),
             ("订单号", order_no),
             ("用户", nick),
-            ("时间", iso(row.created_at) or ""),
+            ("时间", _work_time(row.created_at)),
         ]
     )
+    return text.replace("\n", "\n\n")
 
 
 class OapiTokenCache:
@@ -1238,7 +1269,7 @@ class WorkNotifyClient:
         agent = self._agent()
         users = self.recipients()
         card: dict = {
-            "title": (row.title or "")[:64],
+            "title": work_title(row)[:64],
             "markdown": work_markdown(row),
         }
         link = _admin_orders_url(self.admin_base)
