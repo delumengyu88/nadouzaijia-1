@@ -867,7 +867,7 @@ if (listingWxml.indexOf('wx:if="{{!sourceOrder}}" class="pay-agree"') === -1 || 
   fail('agreement line must hide when the order already exists')
 }
 var listingWxss = fs.readFileSync(path.join(root, 'pages/listing/index.wxss'), 'utf8')
-if (listingWxss.indexOf('white-space: nowrap') === -1 || !/\.pay-agree\s*\{[^}]*font-size:\s*22rpx/.test(listingWxss)) {
+if (!/\.pay-agree\s*\{[^}]*font-size:\s*var\(--font-size-caption\)[^}]*white-space:\s*nowrap/.test(listingWxss)) {
   fail('pay-agree must stay one line at iPhone 12/13 width')
 }
 if (listingJs.indexOf('24 小时内交付') !== -1 || listingJs.indexOf("id: 'h24'") !== -1) fail('listing fallback must not sell the retired 24 hour tier')
