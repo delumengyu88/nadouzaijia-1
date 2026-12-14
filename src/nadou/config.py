@@ -74,6 +74,8 @@ class Settings(BaseSettings):
         default="",
         validation_alias="NADOU_DINGTALK_TODO_CREATOR_UNIONID",
     )
+    # 待办详情跳到后台订单列表。只写来源，不要带路径，也不要写真实域名进仓库。
+    admin_base_url: str = Field(default="", validation_alias="NADOU_ADMIN_BASE_URL")
     task_export_path: str = Field(
         default="",
         validation_alias=AliasChoices("NADOU_TASK_EXPORT_PATH"),

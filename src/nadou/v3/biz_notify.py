@@ -872,6 +872,7 @@ class TodoClient:
         transport: Transport | None = None,
         clock: Callable[[], float] | None = None,
         cache: AccessTokenCache | None = None,
+        admin_base: str = "",
     ) -> None:
         self.app_key = app_key
         self.app_secret = app_secret
@@ -880,6 +881,7 @@ class TodoClient:
         self.transport = transport or urllib_transport
         self.clock = clock or _epoch
         self.cache = cache or AccessTokenCache(self.clock)
+        self.admin_base = admin_base
 
     def _token(self) -> str:
         return self.cache.get(self.app_key, self.app_secret, self.transport)
@@ -921,6 +923,14 @@ class TodoClient:
         }
         if due_at is not None:
             payload["dueTime"] = int(due_at.timestamp() * 1000)
+        if self.creator and self.creator in self.executors:
+            logger.warning(
+                "todo creator is also an executor; DingTalk does not remind the creator. "
+                "NADOU_DINGTALK_TODO_CREATOR_UNIONID should be an admin who is not an executor"
+            )
+        link = _admin_orders_url(self.admin_base)
+        if link:
+            payload["detailUrl"] = {"appUrl": link, "pcUrl": link}
         path = f"/v1.0/todo/users/{quote(self.creator, safe='')}/tasks"
         body = self._call("POST", path, payload)
         task_id = body.get("id")
@@ -953,8 +963,29 @@ def todo_client(settings: Settings) -> TodoClient | None:
     ]
     if not key or not secret or not executors:
         return None
-    creator = settings.dingtalk_todo_creator_unionid.strip() or executors[0]
-    return TodoClient(key, secret, executors, creator)
+    creator = settings.dingtalk_todo_creator_unionid.strip()
+    if not creator:
+        logger.warning(
+            "NADOU_DINGTALK_TODO_CREATOR_UNIONID is unset; skipping todos. "
+            "Set it to an admin who is not an executor"
+        )
+        return None
+    if creator in executors:
+        logger.warning(
+            "NADOU_DINGTALK_TODO_CREATOR_UNIONID matches an executor; "
+            "DingTalk does not remind the creator. Todos are still created. "
+            "Use an admin who is not an executor"
+        )
+    return TodoClient(key, secret, executors, creator, admin_base=settings.admin_base_url)
+
+
+def _admin_orders_url(base: str) -> str | None:
+    """订单页没有按单号打开的参数，链接只到列表。"""
+    text = (base or "").strip().rstrip("/")
+    if not text:
+        logger.warning("NADOU_ADMIN_BASE_URL is unset; creating the todo without a detail link")
+        return None
+    return f"{text}/admin/next/#/orders"
 
 
 # ---------------------------------------------------------------- drain

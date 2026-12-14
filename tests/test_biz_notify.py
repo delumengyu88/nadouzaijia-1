@@ -913,19 +913,29 @@ def test_token_refresh_on_401():
     assert state["tokens"] == 2
 
 
-def test_creator_defaults_to_first_executor(monkeypatch):
+def test_creator_is_required_and_not_defaulted_to_an_executor(monkeypatch, caplog):
     monkeypatch.setenv("NADOU_BIZ_NOTIFY_ENABLED", "1")
     monkeypatch.setenv("NADOU_DINGTALK_APP_KEY", "app-key")
     monkeypatch.setenv("NADOU_DINGTALK_APP_SECRET", "app-secret")
     monkeypatch.setenv("NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS", "union-a, union-b,union-c")
     monkeypatch.delenv("NADOU_DINGTALK_TODO_CREATOR_UNIONID", raising=False)
     get_settings.cache_clear()
+    with caplog.at_level("WARNING"):
+        assert todo_client(get_settings()) is None
+    assert "NADOU_DINGTALK_TODO_CREATOR_UNIONID is unset" in caplog.text
+    caplog.clear()
+    monkeypatch.setenv("NADOU_DINGTALK_TODO_CREATOR_UNIONID", "union-admin")
+    get_settings.cache_clear()
     client = todo_client(get_settings())
-    assert client.creator == "union-a"
-    assert client.executors == ["union-a", "union-b", "union-c"]
+    assert client is not None
+    assert client.creator == "union-admin"
+    assert client.creator not in client.executors
     monkeypatch.setenv("NADOU_DINGTALK_TODO_CREATOR_UNIONID", "union-c")
     get_settings.cache_clear()
-    assert todo_client(get_settings()).creator == "union-c"
+    with caplog.at_level("WARNING"):
+        same = todo_client(get_settings())
+    assert same is not None and same.creator == "union-c"
+    assert "matches an executor" in caplog.text
     monkeypatch.setenv("NADOU_DINGTALK_APP_SECRET", "")
     get_settings.cache_clear()
     assert todo_client(get_settings()) is None
@@ -933,6 +943,52 @@ def test_creator_defaults_to_first_executor(monkeypatch):
     monkeypatch.setenv("NADOU_BIZ_NOTIFY_ENABLED", "0")
     get_settings.cache_clear()
     assert todo_client(get_settings()) is None
+
+
+def test_todo_detail_url_uses_admin_base_and_warns_when_missing(caplog):
+    seen: list[dict] = []
+
+    def transport(method, url, headers, payload):
+        del headers
+        if url.endswith("/oauth2/accessToken"):
+            return 200, {"accessToken": "tok-1", "expireIn": 7200}
+        seen.append(payload)
+        assert method == "POST"
+        return 200, {"id": "task-1"}
+
+    linked = TodoClient(
+        "app-key",
+        "app-secret",
+        ["union-a", "union-b", "union-c"],
+        "union-admin",
+        transport,
+        clock=lambda: 10.0,
+        admin_base="https://example.invalid/",
+    )
+    assert linked.create(subject="t", description="d", due_at=None, source_id="s") == "task-1"
+    detail = seen[-1]["detailUrl"]
+    assert detail == {
+        "appUrl": "https://example.invalid/admin/next/#/orders",
+        "pcUrl": "https://example.invalid/admin/next/#/orders",
+    }
+    assert seen[-1]["creatorId"] == "union-admin"
+    assert seen[-1]["notifyConfigs"] == {"dingNotify": "1"}
+    assert seen[-1]["priority"] == 30
+
+    bare = TodoClient(
+        "app-key",
+        "app-secret",
+        ["union-a"],
+        "union-a",
+        transport,
+        clock=lambda: 10.0,
+        admin_base="",
+    )
+    with caplog.at_level("WARNING"):
+        assert bare.create(subject="t", description="d", due_at=None, source_id="s2") == "task-1"
+    assert "detailUrl" not in seen[-1]
+    assert "NADOU_ADMIN_BASE_URL is unset" in caplog.text
+    assert "also an executor" in caplog.text
 
 
 def test_drain_creates_todo_once_and_closes_it(session, clock):

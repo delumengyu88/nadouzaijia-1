@@ -491,7 +491,8 @@ const envs = [
   { name: 'NADOU_DINGTALK_APP_KEY', def: '空', use: '待办用的企业内部应用 Key。空则只跳过待办。' },
   { name: 'NADOU_DINGTALK_APP_SECRET', def: '空', use: '待办用的企业内部应用 Secret。只留在环境里。' },
   { name: 'NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS', def: '空', use: '待办执行人 unionId，逗号分隔。多人同时指派。不要写进页面。' },
-  { name: 'NADOU_DINGTALK_TODO_CREATOR_UNIONID', def: '空', use: '待办创建人 unionId。空着就用第一个执行人。' },
+  { name: 'NADOU_DINGTALK_TODO_CREATOR_UNIONID', def: '空', use: '待办创建人。必填，且不能是执行人。钉钉不提醒创建人。空则跳过待办。' },
+  { name: 'NADOU_ADMIN_BASE_URL', def: '空', use: '后台站点来源，不写路径、不写真实域名。待办详情打开订单列表。空则仍创建、不带链接。' },
   { name: 'DATABASE_URL', def: '不抄写', use: '数据库连接串。只存在于环境，恢复演练用单独的新库变量。' },
 ];
 const commands = `# 手动增量同步（默认不拷截图）。--full 会把本批快照里没有的记录标为下架，不删除。
