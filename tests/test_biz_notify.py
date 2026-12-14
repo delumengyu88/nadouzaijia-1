@@ -1,7 +1,7 @@
 """订单钉钉通知：去重、限流、打码、挂点、工作通知和待办。不访问真实钉钉。"""
 
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
@@ -37,6 +37,8 @@ from nadou.v3.biz_notify import (
     purge_expired,
     run,
     todo_client,
+    work_markdown,
+    work_title,
     yuan,
 )
 from nadou.v3.evidence_timeout import process
@@ -1259,12 +1261,9 @@ def test_work_notification_sends_action_card_once(session, clock, monkeypatch, c
         assert "金额：" in card["markdown"]
         assert "订单号：" in card["markdown"]
         assert "用户：林**" in card["markdown"]
-        assert "时间：2026-11-21T12:00:00+08:00" in card["markdown"]
-    assert titles == [
-        "【飞刀帮】委托取证 ¥999 订单 NE001",
-        "【飞刀帮】获取来源 ¥1 订单 NS001",
-        "【飞刀帮】支付异常 ¥50 订单 NA001",
-    ]
+        assert "时间：2026-11-21 12:00" in card["markdown"]
+        assert "T12:00" not in card["markdown"]
+    assert titles == ["委托取证付款", "获取来源付款", "支付异常"]
     assert "委托取证" in sent[0]["payload"]["msg"]["action_card"]["markdown"]
     assert "获取来源" in sent[1]["payload"]["msg"]["action_card"]["markdown"]
     assert "支付异常" in sent[2]["payload"]["msg"]["action_card"]["markdown"]
@@ -1646,3 +1645,47 @@ def test_migration_0049_upgrades_and_downgrades(tmp_path, monkeypatch):
         eng.dispose()
     finally:
         get_settings.cache_clear()
+
+
+def test_work_card_lines_are_separated_and_time_is_beijing_minutes():
+
+    row = BizNotify(
+        event_type="todo_source_paid",
+        title="【飞刀帮】获取来源 ¥199 订单 NS261214101135d4640eef",
+        body="订单号：NS261214101135d4640eef\n用户：林**",
+        order_no="NS261214101135d4640eef",
+        payload={"order_no": "NS261214101135d4640eef", "amount_fen": 19900, "nickname": "林**"},
+        created_at=datetime(2026, 12, 14, 10, 8, 12, 337702, tzinfo=UTC),
+    )
+    md = work_markdown(row)
+    assert work_title(row) == "获取来源付款"
+    lines = md.split("\n\n")
+    assert lines == [
+        "类型：获取来源",
+        "金额：¥199.00",
+        "订单号：NS261214101135d4640eef",
+        "用户：林**",
+        "时间：2026-12-14 18:08",
+    ]
+    # 每一项之间必须有空行；单个换行会被钉钉折成空格。
+    assert "\n" not in md.replace("\n\n", "")
+    assert "T18:08" not in md and "+08:00" not in md
+
+
+def test_work_card_amount_keeps_two_decimals_for_half_yuan():
+    row = BizNotify(
+        event_type="todo_pay_anomaly",
+        title="",
+        body="",
+        order_no="NA002",
+        payload={"amount_fen": 9950},
+        created_at=datetime(2026, 12, 14, 18, 8, tzinfo=ZoneInfo("Asia/Shanghai")),
+    )
+    md = work_markdown(row)
+    assert work_title(row) == "支付异常"
+    assert md.split("\n\n") == [
+        "类型：支付异常",
+        "金额：¥99.50",
+        "订单号：NA002",
+        "时间：2026-12-14 18:08",
+    ]
