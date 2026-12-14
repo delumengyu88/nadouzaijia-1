@@ -175,9 +175,15 @@ function me() {
   return request('/api/v3/me')
 }
 
-// 4.0.8：不再填对方 ID，只传数量；转发出去先领先得
-function sendGift(beans, requestIdValue) {
-  return request('/api/v3/gifts', { beans: beans, request_id: requestIdValue || requestId() }, { method: 'POST' })
+// 等额多份：beans 是每份灵石，shares 默认 1（不传也是 1 份，和老版本一样）
+function sendGift(beans, requestIdValue, shares) {
+  var n = Number(shares) || 1
+  return request('/api/v3/gifts', {
+    beans: beans,
+    per_share_beans: beans,
+    shares: n,
+    request_id: requestIdValue || requestId()
+  }, { method: 'POST' })
 }
 
 function gifts(box, limit, offset) {

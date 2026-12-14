@@ -23,7 +23,8 @@ from tests.test_postgres_integration import _database_url
 
 pytestmark = pytest.mark.postgres
 V3_TABLES = (
-    "v3_gifts, v3_unlocks, v3_passes, v3_searches, v3_bean_ledger, v3_bean_accounts, v3_orders, "
+    "v3_gift_claims, v3_gifts, v3_unlocks, v3_passes, v3_searches, v3_bean_ledger, "
+    "v3_bean_accounts, v3_orders, "
     "v3_listings, v3_ingest_batches, v3_rights_titles, v3_platform_overrides, "
     "v3_config_history, v3_config, v3_recognize_reviews, v3_recognize_items, "
     "v3_recognize_files, v3_recognize_jobs, v3_program_aliases"
@@ -206,3 +207,88 @@ def test_open_gift_two_simultaneous_claims_only_one_wins(factory):
         assert len(credited) == 1 and credited[0].delta == 3
         row = s.execute(text("SELECT status, recipient_id FROM v3_gifts")).one()
         assert row.status == "claimed" and row.recipient_id == credited[0].user_id
+
+
+def test_multi_share_concurrent_claims_stop_at_total(factory):
+    """等额 2 份：三个人同时领，只有两份发出去，第三个人被拒绝。"""
+    from nadou.v3.gifts import Gifts
+
+    now = datetime(2026, 12, 13, 12, tzinfo=RecordAge.TZ)
+    with factory() as s, s.begin():
+        users = [User(id=str(uuid4()), created_at=now, display_name=n) for n in "甲乙丙丁"]
+        s.add_all(users)
+        s.flush()
+        BeanBook(s, now).apply(users[0].id, 10, "recharge", "seed-" + users[0].id)
+        gift_id = Gifts(s, users[0], now).send(2, "req-multi-pg", shares=2)["gift"]["id"]
+    barrier = threading.Barrier(3)
+    results = []
+
+    def attempt(user):
+        with factory() as s:
+            try:
+                with s.begin():
+                    me = s.get(User, user.id)
+                    g = Gifts(s, me, now)
+                    g._get(gift_id)
+                    barrier.wait(timeout=10)
+                    g.claim(gift_id)
+                results.append("ok")
+            except V3Error as exc:
+                results.append(exc.code)
+
+    threads = [threading.Thread(target=attempt, args=(u,)) for u in users[1:]]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == ["gift_taken", "ok", "ok"]
+    with factory() as s:
+        credited = s.scalars(select(BeanLedger).where(BeanLedger.kind == "gift")).all()
+        assert sorted(row.delta for row in credited) == [2, 2]
+        assert len({row.user_id for row in credited}) == 2
+        row = s.execute(text("SELECT status, claimed_shares, total_shares FROM v3_gifts")).one()
+        assert row.status == "claimed" and row.claimed_shares == 2 and row.total_shares == 2
+        assert s.execute(text("SELECT COUNT(*) FROM v3_gift_claims")).scalar() == 2
+
+
+def test_same_user_concurrent_claim_takes_one_share(factory):
+    """同一个人两下一起点，多份红包也只领到 1 份。"""
+    from nadou.v3.gifts import Gifts
+
+    now = datetime(2026, 12, 13, 12, tzinfo=RecordAge.TZ)
+    with factory() as s, s.begin():
+        sender = User(id=str(uuid4()), created_at=now, display_name="甲")
+        claimer = User(id=str(uuid4()), created_at=now, display_name="乙")
+        s.add_all([sender, claimer])
+        s.flush()
+        BeanBook(s, now).apply(sender.id, 10, "recharge", "seed-" + sender.id)
+        gift_id = Gifts(s, sender, now).send(2, "req-once-pg", shares=2)["gift"]["id"]
+        claimer_id = claimer.id
+    barrier = threading.Barrier(2)
+    results = []
+
+    def attempt():
+        with factory() as s:
+            try:
+                with s.begin():
+                    me = s.get(User, claimer_id)
+                    g = Gifts(s, me, now)
+                    g._get(gift_id)
+                    barrier.wait(timeout=10)
+                    g.claim(gift_id)
+                results.append("ok")
+            except V3Error as exc:
+                results.append(exc.code)
+
+    threads = [threading.Thread(target=attempt) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert results == ["ok", "ok"]
+    with factory() as s:
+        credited = s.scalars(select(BeanLedger).where(BeanLedger.kind == "gift")).all()
+        assert len(credited) == 1 and credited[0].delta == 2
+        row = s.execute(text("SELECT status, claimed_shares FROM v3_gifts")).one()
+        assert row.status == "claiming" and row.claimed_shares == 1
+        assert s.execute(text("SELECT COUNT(*) FROM v3_gift_claims")).scalar() == 1

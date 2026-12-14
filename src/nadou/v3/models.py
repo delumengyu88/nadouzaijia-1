@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -419,22 +420,35 @@ class V3Order(Base):
 
 
 class Gift(Base):
-    """送灵石红包。4.0.8 起「转发出去先领先得」：创建时不指定 recipient，第一个点的人领。
+    """送灵石红包。等额多份：``beans = total_shares * per_share_beans``，创建时一次扣完。
 
-    创建时从发送人余额扣（ledger gift_send）；领取人记在 recipient_id（ledger gift），
-    发送人不能自己领；4.0.8 之前按 SENH ID 指定的红包仍只给原指定的人；
-    24 小时没人领自动退回发送人（ledger gift_back）。pending → claimed | refunded。
+    4.0.8 起「转发出去先领先得」：创建时不指定 recipient，先点先得，每人 1 份。
+    发送人不能自己领；4.0.8 之前按 SENH ID 指定的红包仍只给原指定的人（``total_shares`` 为 1）。
+    ``recipient_id`` 记第一位领取人（单份红包也是唯一领取人）。
+    24 小时没领完，按剩余份数退回发送人（ledger gift_back）。
+    pending → claiming → claimed，或 pending/claiming → refunded / partial_refunded。
     ``id`` 是分享链接里的不可猜编号。
     """
 
     __tablename__ = "v3_gifts"
     __table_args__ = (
-        CheckConstraint("status IN ('pending', 'claimed', 'refunded')", name="ck_v3_gift_status"),
+        CheckConstraint(
+            "status IN ('pending', 'claiming', 'claimed', 'partial_refunded', 'refunded')",
+            name="ck_v3_gift_status",
+        ),
         CheckConstraint("beans > 0", name="ck_v3_gift_beans"),
         CheckConstraint("sender_id <> recipient_id", name="ck_v3_gift_not_self"),
         CheckConstraint(
             "status <> 'claimed' OR recipient_id IS NOT NULL", name="ck_v3_gift_claimed_by"
         ),
+        CheckConstraint("total_shares >= 1 AND total_shares <= 50", name="ck_v3_gift_shares"),
+        CheckConstraint(
+            "claimed_shares >= 0 AND claimed_shares <= total_shares",
+            name="ck_v3_gift_claimed_shares",
+        ),
+        CheckConstraint("per_share_beans > 0", name="ck_v3_gift_per_share"),
+        CheckConstraint("refunded_beans >= 0", name="ck_v3_gift_refunded"),
+        CheckConstraint("beans = total_shares * per_share_beans", name="ck_v3_gift_beans_split"),
         UniqueConstraint("sender_id", "request_id", name="uq_v3_gift_request"),
         Index("ix_v3_gift_sender", "sender_id", "created_at"),
         Index("ix_v3_gift_recipient", "recipient_id", "created_at"),
@@ -443,9 +457,19 @@ class Gift(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     sender_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
-    # 4.0.8：转发出去先领先得，创建时为空，第一个人领取时锁定
+    # 4.0.8：转发出去先领先得，创建时为空；第一位领取人写入。按 ID 指定的旧红包创建时就有值。
     recipient_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
     beans: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_shares: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    claimed_shares: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    per_share_beans: Mapped[int] = mapped_column(Integer, nullable=False)
+    refunded_beans: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     request_id: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
@@ -453,6 +477,40 @@ class Gift(Base):
     claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
     refunded_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class GiftClaim(Base):
+    """一份红包的一次领取。同一人同一红包只能有一行。"""
+
+    __tablename__ = "v3_gift_claims"
+    __table_args__ = (
+        UniqueConstraint("gift_id", "user_id", name="uq_v3_gift_claim_once"),
+        CheckConstraint("amount > 0", name="ck_v3_gift_claim_amount"),
+        Index("ix_v3_gift_claim_user", "user_id", "claimed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    gift_id: Mapped[str] = mapped_column(ForeignKey("v3_gifts.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    claimed_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+@event.listens_for(Gift, "before_insert")
+def _fill_gift_shares(_mapper, _connection, target: Gift) -> None:
+    """老调用只填 beans 时，按 1 份补齐，保证 beans = total_shares * per_share_beans。"""
+    shares = target.total_shares or 1
+    target.total_shares = shares
+    if target.claimed_shares is None:
+        target.claimed_shares = 0
+    if target.refunded_beans is None:
+        target.refunded_beans = 0
+    if not target.per_share_beans:
+        target.per_share_beans = target.beans // shares
+    if target.status == "refunded" and not target.refunded_beans:
+        target.refunded_beans = target.beans
+    if target.status == "claimed" and target.claimed_shares == 0:
+        target.claimed_shares = 1
 
 
 class RateHit(Base):
