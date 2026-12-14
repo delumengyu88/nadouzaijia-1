@@ -12,6 +12,7 @@
         <view class="ico"><xl-icon name="gift" size="sm" tone="vip" /></view>
         <view class="hf-g">
           <text class="hf-sm">{{item.title}}</text>
+          <text class="hf-foot" wx:if="{{item.claimsLine}}">{{item.claimsLine}}</text>
           <text class="hf-foot">{{item.when}}</text>
         </view>
         <view class="hf-col end">

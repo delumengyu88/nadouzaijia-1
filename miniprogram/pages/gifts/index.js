@@ -4,14 +4,22 @@ var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 
-var TONE = { pending: 'ice', claimed: 'line', refunded: 'pink' }
+var TONE = { pending: 'ice', claiming: 'ice', claimed: 'line', partial_refunded: 'pink', refunded: 'pink' }
 
-// 4.0.8：送出的红包显示是谁领的；没人领时说明状态。4.0.8 之前按 ID 发的仍显示对方 ID。
+// 送出的红包：单份显示是谁领的；多份显示份数，领取名单打码后跟在下面。
 function sentTitle(g) {
+  if ((g.total_shares || 1) > 1) {
+    return '共 ' + g.total_shares + ' 份 · 每份 ' + (g.per_share_beans || g.beans) + ' 灵石'
+  }
   if (g.to_name) return g.to_name + ' 领取了'
   if (g.open === false && g.to_uid) return '送给 ' + g.to_uid + ' ' + (g.to_masked_name || '')
   if (g.status === 'refunded') return '没人领，已退回'
   return '转发出去的红包 · 还没人领'
+}
+
+function claimsLine(g) {
+  if ((g.total_shares || 1) <= 1) return ''
+  return (g.claims || []).map(function (row) { return row.name }).filter(Boolean).join('、')
 }
 
 Page({
@@ -37,10 +45,11 @@ Page({
         items: (body.items || []).map(function (g) {
           return {
             id: g.id,
-            beans: g.beans,
+            beans: box === 'received' ? (g.per_share_beans || g.beans) : g.beans,
             status_text: g.status_text,
             tone: TONE[g.status] || '',
             title: box === 'sent' ? sentTitle(g) : '来自 ' + (g.from_name || '微信用户'),
+            claimsLine: claimsLine(g),
             when: view.dateTime(g.created_at)
           }
         })

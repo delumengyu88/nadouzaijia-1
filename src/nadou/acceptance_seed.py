@@ -210,6 +210,8 @@ def _ensure_claim_gift(session: Session, now: datetime) -> None:
     if gift is not None:
         if gift.status == "pending" and gift.beans != 5:
             gift.beans = 5
+            gift.per_share_beans = 5
+            gift.total_shares = 1
         return
     luming = session.scalar(select(User).where(User.wechat_openid == PERSONAS["luming"]))
     lin = session.scalar(select(User).where(User.wechat_openid == PERSONAS["lin"]))
@@ -221,6 +223,10 @@ def _ensure_claim_gift(session: Session, now: datetime) -> None:
             sender_id=luming.id,
             recipient_id=lin.id,
             beans=5,
+            total_shares=1,
+            claimed_shares=0,
+            per_share_beans=5,
+            refunded_beans=0,
             status="pending",
             request_id="acceptance-claim",
             created_at=now,
