@@ -89,6 +89,7 @@ TODO_LABELS = {
 }
 ANOMALY_TEXT = {
     "paid_after_close": "关单后收到付款，未入账，请人工退款",
+    "duplicate_paid": "同一线索重复付款，未入账，请人工退款",
     "merchant_refund_clawback": "商户后台直接退款，已按原订单收回",
     "merchant_refund_frozen": "商户后台直接退款，回收后余额不足，账户已冻结",
     "merchant_refund_source": "商户后台直接退款，来源订单请人工处理",

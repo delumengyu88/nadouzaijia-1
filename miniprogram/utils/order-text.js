@@ -1,5 +1,5 @@
 // 订单记录（3.9 合成一页）和订单详情共用的文案。
-// 状态颜色：进行中浅青，完成描边灰，失败或退款粉色；类型标签统一灰色。订单号只在详情里显示。
+// 状态颜色：待支付用提醒色，进行中浅青，完成描边灰，失败或退款粉色；类型标签统一灰色。订单号只在详情里显示。
 var view = require('./view')
 
 function tierShort(order) {
@@ -34,6 +34,7 @@ function refundParts(order) {
 
 function statusText(order) {
   var s = order.status
+  if (s === 'unpaid') return '待支付'
   if (order.kind === 'evidence') {
     if (s === 'refunding' || s === 'refunded') {
       var r = refundParts(order)
@@ -57,8 +58,9 @@ function statusText(order) {
 
 function tone(order) {
   var s = order.status
+  if (s === 'unpaid') return 'warn'
   if (s === 'refunding' || s === 'refunded' || s === 'closed') return 'pink'
-  if (s === 'pending' || s === 'accepted' || s === 'unpaid') return 'ice'
+  if (s === 'pending' || s === 'accepted') return 'ice'
   if (s === 'done' || s === 'paid') return 'ok'
   return 'line'
 }

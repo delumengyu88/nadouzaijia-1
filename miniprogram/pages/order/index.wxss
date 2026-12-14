@@ -2,6 +2,7 @@
 
 .col { display: flex; flex-direction: column; gap: var(--space-3); }
 .ok { width: 56rpx; height: 56rpx; border-radius: var(--radius-full); background: var(--color-success-subtle); display: flex; align-items: center; justify-content: center; }
+.ok.wait { background: var(--color-warning-subtle); }
 .steps { display: flex; margin-top: var(--space-4); }
 .st { flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .dot { width: 16rpx; height: 16rpx; border-radius: var(--radius-full); background: var(--color-border-default); }

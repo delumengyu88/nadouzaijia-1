@@ -496,6 +496,8 @@ function messageOf(error) {
   if (code === 'insufficient_beans') return '灵石不足，可以去灵石铺购买或开通会员'
   if (code === 'quote_changed') return '价格已变化，请重新确认'
   if (code === 'duplicate_open_order') return error.message || '已有处理中的订单'
+  if (code === 'already_paid') return '该线索已付款'
+  if (code === 'order_expired') return error.message || '这笔订单已超过支付时限，请重新下单'
   if (code === 'nothing_to_unlock') return '本次结果都已可查看，无需购买'
   if (code === 'member_views_used_up') return '本期会员查看次数已用完，可以用灵石解锁或升级会员'
   if (code === 'member_required') return '还没有开通会员'

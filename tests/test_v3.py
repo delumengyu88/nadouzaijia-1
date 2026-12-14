@@ -67,6 +67,15 @@ class V3Gateway(FakeGateway):
         self.refunds = []
         self.refund_status = "PROCESSING"
         self.fail_refund = None
+        self.closed = []
+        self.fail_close = False
+
+    def close(self, out_trade_no):
+        self.closed.append(out_trade_no)
+        if self.fail_close:
+            from nadou.payments.gateway import WeChatUpstreamError
+
+            raise WeChatUpstreamError(500, "SYSTEM_ERROR", "close failed")
 
     def refund(self, **kwargs):
         self.refunds.append(kwargs)
@@ -1912,11 +1921,15 @@ def test_source_already_purchased_is_free_on_quote_and_reorder(env, gateway, pay
     assert quoted["total"] == 0 and quoted["items"][0]["already_purchased"] is True
     again = env.client.post(
         "/api/v3/source/orders",
-        json={"listing_ids": ids[:1], "request_id": "req-own-2"},
+        json={
+            "listing_ids": ids[:1],
+            "request_id": "req-own-2",
+            "contact_phone": "13800138000",
+        },
         headers=headers,
     )
-    assert again.status_code == 200 and again.json()["order"] is None
-    assert again.json()["already_purchased"] is True
+    assert again.status_code == 409 and again.json()["code"] == "already_paid"
+    assert again.json()["message"] == "该线索已付款"
     # an already-bought record does not count toward the same-platform ¥99 rule
     both = env.client.post(
         "/api/v3/source/quote", json={"listing_ids": ids[:2]}, headers=headers

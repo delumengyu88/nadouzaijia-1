@@ -5,7 +5,7 @@
     <view class="hf-lcard">
       <view class="hf-row hf-sp">
         <view class="hf-row hf-gap2">
-          <view class="ok"><xl-icon name="check" size="sm" tone="success" /></view>
+          <view class="ok {{headWait ? 'wait' : ''}}"><xl-icon name="{{headIcon}}" size="sm" tone="{{headTone}}" /></view>
           <text class="hf-lg">{{headline}}</text>
         </view>
         <xl-tag wx:if="{{kindLabel}}" size="sm" label="{{kindLabel}}" />
@@ -45,7 +45,11 @@
     </view>
     <text class="hf-foot hf-center" wx:if="{{disclaimer}}">来源信息仅供参考</text>
     <view class="hf-center hf-foot" wx:if="{{showService}}">有疑问？<text class="hf-link" bindtap="service">联系客服</text></view>
+    <view wx:if="{{showContinue}}" class="dock-space"></view>
+    <view wx:else class="hf-safe"></view>
   </view>
-  <view class="hf-safe"></view>
+  <view class="paybar" wx:if="{{showContinue}}">
+    <xl-button fill="{{true}}" label="继续支付" loading-label="支付中" state="{{paying ? 'loading' : 'default'}}" bind:tap="continuePay" />
+  </view>
   <privacy-popup />
 </view>

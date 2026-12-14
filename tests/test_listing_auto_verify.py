@@ -656,7 +656,7 @@ def test_auto_verify_dry_run_calls_the_model_but_writes_nothing(session, clock):
     assert item["verdict"] == "mismatch" and item["action"] == "reject"
     assert "outcome" not in item
     report = _verifier(session, fake, clock).run(dry_run=True)
-    assert fake.calls == ["试跑正常片", "试跑片名"]
+    assert sorted(fake.calls) == ["试跑正常片", "试跑片名"]
     session.expire_all()
     session.refresh(row)
     session.refresh(ok_row)
@@ -899,7 +899,8 @@ def test_limit_rule_rejects_symbols_then_sends_two_han_titles(session, clock):
     assert report["candidates"] == report["candidate_total"]
     assert report["submitted"] == 2
     assert report["rule_rejected"] == len(symbols)
-    assert fake.calls == ["康熙", "繁花"]
+    # 送审名单按片名稳定，但并发完成顺序不保证。
+    assert sorted(fake.calls) == ["康熙", "繁花"]
     assert report["api_calls"] == 2
     usage = session.get(AiVerifyUsage, clock.strftime("%Y-%m-%d"))
     assert usage is not None and usage.calls == 2

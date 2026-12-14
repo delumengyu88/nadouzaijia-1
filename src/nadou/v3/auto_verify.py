@@ -398,12 +398,13 @@ class AutoVerifier:
             query = select(Listing).where(Listing.review_state == "pending")
         query = query.where(Listing.source_frame_key.is_not(None))
         rows = list(session.scalars(query))
-        # 含汉字的片名优先，组内再按片名、平台稳定排序。--limit 在规则直拒之后再截，见 run。
+        # 含汉字的片名优先，组内再按片名、平台、id 稳定排序。--limit 在规则直拒之后再截，见 run。
         rows.sort(
             key=lambda row: (
                 0 if any(_is_han(ch) for ch in row.program_name) else 1,
                 row.program_name,
                 row.platform_raw,
+                row.id,
             )
         )
         return rows
