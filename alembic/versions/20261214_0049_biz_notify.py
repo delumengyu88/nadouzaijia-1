@@ -45,7 +45,7 @@ def upgrade() -> None:
             name="ck_v3_biz_notify_event",
         ),
         sa.CheckConstraint(
-            "status IN ('pending', 'retry', 'sent', 'merged', 'failed')",
+            "status IN ('pending', 'retry', 'sent', 'merged', 'failed', 'skipped')",
             name="ck_v3_biz_notify_status",
         ),
         sa.UniqueConstraint("event_type", "dedupe_key", name="uq_v3_biz_notify_event_key"),

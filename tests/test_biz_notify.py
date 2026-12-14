@@ -21,7 +21,10 @@ from nadou.v3.bean_refund import apply as apply_bean_refund
 from nadou.v3.bean_refund import apply_order, preview_order
 from nadou.v3.beans import BeanBook
 from nadou.v3.biz_notify import (
+    DingTalkError,
+    DingTalkRateLimit,
     TodoClient,
+    _post_json,
     drain,
     enqueue,
     enqueue_daily,
@@ -30,6 +33,7 @@ from nadou.v3.biz_notify import (
     notify_paid,
     notify_refund,
     notify_refund_progress,
+    purge_expired,
     run,
     todo_client,
 )
@@ -189,7 +193,7 @@ def test_fulfil_masks_and_send_failure_does_not_undo_payment(session, clock, mon
     row = find(session, "evidence_paid", "NE001")
     assert row.status == "retry" and row.attempts == 1
     assert row.last_error == "RuntimeError"
-    assert find(session, "todo_evidence_paid", "NE001").status == "pending"
+    assert find(session, "todo_evidence_paid", "NE001").status == "skipped"
 
 
 def test_old_24_hour_order_keeps_its_snapshot_deadline(session, clock):
@@ -516,10 +520,150 @@ def test_disabled_settings_keep_the_row_and_do_not_call_out(session, clock, monk
         body="用户：林**",
         now=clock,
     )
-    assert drain(session, clock) == {"sent": 0, "failed": 0}
-    assert find(session, "source_paid", "quiet").status == "pending"
+    result = drain(session, clock)
+    assert result["sent"] == 0 and result["gave_up"] == 0 and result["skipped"] == 1
+    assert find(session, "source_paid", "quiet").status == "skipped"
     assert group_robot(get_settings()) is None
     assert todo_client(get_settings()) is None
+
+
+def test_robot_errcode_retries_and_rate_limit_waits_until_next_minute(session, clock, monkeypatch):
+    def transport(method, url, headers, payload):
+        return 200, {"errcode": 310000}
+
+    monkeypatch.setattr("nadou.v3.biz_notify.urllib_transport", transport)
+    with pytest.raises(DingTalkError) as caught:
+        _post_json("https://example.invalid/hook", {"msgtype": "text"})
+    assert caught.value.code == "310000"
+    assert not isinstance(caught.value, DingTalkRateLimit)
+
+    def limited(method, url, headers, payload):
+        return 200, {"errcode": 130101}
+
+    monkeypatch.setattr("nadou.v3.biz_notify.urllib_transport", limited)
+    with pytest.raises(DingTalkRateLimit):
+        _post_json("https://example.invalid/hook", {"msgtype": "text"})
+
+    def ok(method, url, headers, payload):
+        return 200, {"errcode": 0}
+
+    monkeypatch.setattr("nadou.v3.biz_notify.urllib_transport", ok)
+    _post_json("https://example.invalid/hook", {"msgtype": "text"})
+
+    class Limited:
+        def send(self, title: str, body: str) -> None:
+            raise DingTalkRateLimit(200, "130101")
+
+    enqueue(
+        session,
+        event_type="source_paid",
+        dedupe_key="rate-1",
+        title="【飞刀帮】获取来源付款成功",
+        body="用户：林**",
+        now=clock,
+    )
+    drain(session, clock, sender=Limited(), todo=None)
+    row = find(session, "source_paid", "rate-1")
+    assert row.attempts == 0 and row.status == "retry"
+    assert row.next_attempt_at == clock.replace(second=0, microsecond=0) + timedelta(minutes=1)
+    assert "example.invalid" not in (row.body + row.title + (row.last_error or ""))
+
+
+def test_final_failure_is_counted_for_the_alert(session, clock):
+    enqueue(
+        session,
+        event_type="bean_adjust",
+        dedupe_key="give-up",
+        title="【飞刀帮】后台调整灵石",
+        body="用户：林**",
+        now=clock,
+    )
+    row = find(session, "bean_adjust", "give-up")
+    row.attempts = 5
+    row.status = "retry"
+    session.commit()
+    result = drain(session, clock, sender=Boom(), todo=None)
+    assert result["gave_up"] == 1
+    assert find(session, "bean_adjust", "give-up").status == "failed"
+
+
+def test_drain_command_exits_nonzero_when_a_row_fails(tmp_path, monkeypatch):
+    url = f"sqlite:///{tmp_path / 'drain.db'}"
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    past = datetime(2026, 1, 1, tzinfo=ZoneInfo("Asia/Shanghai"))
+    with engine.begin() as conn:
+        conn.execute(
+            BizNotify.__table__.insert().values(
+                event_type="source_paid",
+                dedupe_key="cmd-fail",
+                title="【飞刀帮】获取来源付款成功",
+                body="用户：林**",
+                status="retry",
+                attempts=5,
+                next_attempt_at=past,
+                created_at=past,
+                updated_at=past,
+            )
+        )
+    engine.dispose()
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setenv("NADOU_BIZ_NOTIFY_ENABLED", "1")
+    monkeypatch.setenv("NADOU_BIZ_DINGTALK_WEBHOOK_URL", "https://example.invalid/hook")
+    monkeypatch.setenv("NADOU_BIZ_DINGTALK_WEBHOOK_SECRET", "test-secret")
+    get_settings.cache_clear()
+
+    def reject(url_arg, payload):
+        del url_arg, payload
+        raise DingTalkError(200, "310000")
+
+    monkeypatch.setattr("nadou.v3.biz_notify._post_json", reject)
+    try:
+        assert run(["drain"]) == 1
+    finally:
+        get_settings.cache_clear()
+
+
+def test_terminal_rows_older_than_90_days_are_deleted(session, clock):
+    old = clock - timedelta(days=91)
+    enqueue(
+        session,
+        event_type="source_paid",
+        dedupe_key="old-sent",
+        title="【飞刀帮】获取来源付款成功",
+        body="用户：林**",
+        now=old,
+    )
+    stale = find(session, "source_paid", "old-sent")
+    stale.status = "sent"
+    stale.sent_at = old
+    stale.updated_at = old
+    enqueue(
+        session,
+        event_type="source_paid",
+        dedupe_key="fresh-sent",
+        title="【飞刀帮】获取来源付款成功",
+        body="用户：林**",
+        now=clock,
+    )
+    fresh = find(session, "source_paid", "fresh-sent")
+    fresh.status = "sent"
+    fresh.sent_at = clock
+    enqueue(
+        session,
+        event_type="pay_anomaly",
+        dedupe_key="old-pending",
+        title="【飞刀帮】支付异常",
+        body="用户：林**",
+        now=old,
+    )
+    waiting = find(session, "pay_anomaly", "old-pending")
+    waiting.updated_at = old
+    session.commit()
+    assert purge_expired(session, clock) == 1
+    assert find(session, "source_paid", "old-sent") is None
+    assert find(session, "source_paid", "fresh-sent") is not None
+    assert find(session, "pay_anomaly", "old-pending") is not None
 
 
 def test_duplicate_enqueue_is_one_row(session, clock):
@@ -770,6 +914,7 @@ def test_token_refresh_on_401():
 
 
 def test_creator_defaults_to_first_executor(monkeypatch):
+    monkeypatch.setenv("NADOU_BIZ_NOTIFY_ENABLED", "1")
     monkeypatch.setenv("NADOU_DINGTALK_APP_KEY", "app-key")
     monkeypatch.setenv("NADOU_DINGTALK_APP_SECRET", "app-secret")
     monkeypatch.setenv("NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS", "union-a, union-b,union-c")
@@ -782,6 +927,10 @@ def test_creator_defaults_to_first_executor(monkeypatch):
     get_settings.cache_clear()
     assert todo_client(get_settings()).creator == "union-c"
     monkeypatch.setenv("NADOU_DINGTALK_APP_SECRET", "")
+    get_settings.cache_clear()
+    assert todo_client(get_settings()) is None
+    monkeypatch.setenv("NADOU_DINGTALK_APP_SECRET", "app-secret")
+    monkeypatch.setenv("NADOU_BIZ_NOTIFY_ENABLED", "0")
     get_settings.cache_clear()
     assert todo_client(get_settings()) is None
 

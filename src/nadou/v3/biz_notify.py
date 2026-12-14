@@ -5,7 +5,7 @@
 
 群机器人用 ``NADOU_BIZ_DINGTALK_*``，和运维告警的 ``NADOU_DINGTALK_WEBHOOK_*`` 分开。
 待办用企业内部应用的 accessToken，执行人是配置里的多个 unionId。
-应用凭证或执行人为空时跳过待办，群消息照常落库。
+总开关关闭，或某一路没有配齐时，drain 把那一路未发送的行标成 skipped，之后打开开关也不补发。
 
 消息只保留打码后的昵称、订单号、金额和节目名。不写手机号、openid、unionid、IP、密钥或机器人地址。
 """
@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -46,6 +46,8 @@ BURST_WINDOW = timedelta(minutes=5)
 MAX_ATTEMPTS = 6
 TOKEN_SKEW_SECONDS = 120
 WAIT_FOR_TODO = timedelta(hours=24)
+KEEP_DAYS = 90
+TERMINAL = ("sent", "merged", "failed", "skipped")
 DUE_LIMIT = 200
 
 GROUP_EVENTS = (
@@ -101,6 +103,10 @@ class DingTalkError(Exception):
         self.status = status
         self.code = (code or "error")[:80]
         super().__init__(f"dingtalk {status} {self.code}")
+
+
+class DingTalkRateLimit(DingTalkError):
+    """Robot returned errcode 130101. Retry at the next minute, not on the failure ladder."""
 
 
 def yuan(fen: int) -> str:
@@ -827,6 +833,25 @@ def _epoch() -> float:
     return time.time()
 
 
+def _ding_errcode(body: dict) -> int | None:
+    if not isinstance(body, dict) or "errcode" not in body:
+        return None
+    try:
+        return int(body.get("errcode"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _check_ding_response(status: int, body: dict) -> None:
+    """A 200 from the group robot can still be a failure. 130101 waits for the next minute."""
+    errcode = _ding_errcode(body)
+    if errcode == 130101:
+        raise DingTalkRateLimit(status or 200, "130101")
+    if status >= 400 or (errcode is not None and errcode != 0):
+        code = str(body.get("code") or errcode or "http")
+        raise DingTalkError(status, code)
+
+
 def _post_json(url: str, payload: dict) -> None:
     status, body = urllib_transport(
         "POST",
@@ -834,8 +859,7 @@ def _post_json(url: str, payload: dict) -> None:
         {"Content-Type": "application/json"},
         payload,
     )
-    if status >= 400:
-        raise DingTalkError(status, str(body.get("code") or body.get("errcode") or "http"))
+    _check_ding_response(status, body)
 
 
 class TodoClient:
@@ -920,6 +944,8 @@ def group_robot(settings: Settings) -> GroupRobot | None:
 
 
 def todo_client(settings: Settings) -> TodoClient | None:
+    if not settings.biz_notify_enabled:
+        return None
     key = settings.dingtalk_app_key.strip()
     secret = settings.dingtalk_app_secret.get_secret_value().strip()
     executors = [
@@ -1116,10 +1142,11 @@ def _mark_sent(
     session.commit()
 
 
-def _mark_failed(session: Session, row_id: int, exc: BaseException, now: datetime) -> None:
+def _mark_failed(session: Session, row_id: int, exc: BaseException, now: datetime) -> bool:
+    """Return True when this attempt used up the retries and the row is now failed."""
     row = session.get(BizNotify, row_id)
     if row is None:
-        return
+        return False
     row.attempts = int(row.attempts or 0) + 1
     row.last_error = _err(exc)
     row.updated_at = now
@@ -1129,29 +1156,51 @@ def _mark_failed(session: Session, row_id: int, exc: BaseException, now: datetim
         row.status = "retry"
         row.next_attempt_at = now + _backoff(row.attempts)
     session.commit()
+    return row.status == "failed"
 
 
-def _postpone(session: Session, row: BizNotify, now: datetime, reason: str) -> None:
-    if row.created_at <= now - WAIT_FOR_TODO:
-        row.status = "failed"
-        row.last_error = reason[:200]
-    else:
-        row.next_attempt_at = now + timedelta(seconds=30)
-        row.updated_at = now
+def _next_minute(now: datetime) -> datetime:
+    local = now.astimezone(BEIJING).replace(second=0, microsecond=0)
+    return local + timedelta(minutes=1)
+
+
+def _defer_rate_limit(session: Session, row_id: int, now: datetime) -> None:
+    row = session.get(BizNotify, row_id)
+    if row is None:
+        return
+    row.status = "retry"
+    row.last_error = "dingtalk 130101"
+    row.updated_at = now
+    row.next_attempt_at = _next_minute(now)
     session.commit()
 
 
-def _send_group(session: Session, row: BizNotify, robot: GroupRobot, now: datetime) -> bool:
+def _postpone(session: Session, row: BizNotify, now: datetime, reason: str) -> str:
+    if row.created_at <= now - WAIT_FOR_TODO:
+        row.status = "failed"
+        row.last_error = reason[:200]
+        row.updated_at = now
+        session.commit()
+        return "failed"
+    row.next_attempt_at = now + timedelta(seconds=30)
+    row.updated_at = now
+    session.commit()
+    return "retry"
+
+
+def _send_group(session: Session, row: BizNotify, robot: GroupRobot, now: datetime) -> str:
     try:
         robot.send(row.title, row.body)
+    except DingTalkRateLimit:
+        _defer_rate_limit(session, row.id, now)
+        return "retry"
     except Exception as exc:
-        _mark_failed(session, row.id, exc, now)
-        return False
+        return "failed" if _mark_failed(session, row.id, exc, now) else "retry"
     _mark_sent(session, row, now)
-    return True
+    return "sent"
 
 
-def _send_todo(session: Session, row: BizNotify, client: TodoClient, now: datetime) -> bool:
+def _send_todo(session: Session, row: BizNotify, client: TodoClient, now: datetime) -> str:
     try:
         task_id = client.create(
             subject=row.title,
@@ -1160,29 +1209,59 @@ def _send_todo(session: Session, row: BizNotify, client: TodoClient, now: dateti
             source_id=f"{row.event_type}:{row.dedupe_key}",
         )
     except Exception as exc:
-        _mark_failed(session, row.id, exc, now)
-        return False
+        return "failed" if _mark_failed(session, row.id, exc, now) else "retry"
     _mark_sent(session, row, now, external_id=task_id)
-    return True
+    return "sent"
 
 
-def _send_close(session: Session, row: BizNotify, client: TodoClient, now: datetime) -> bool:
+def _send_close(session: Session, row: BizNotify, client: TodoClient, now: datetime) -> str:
     payload = row.payload or {}
     create = find(
         session, str(payload.get("create_event") or ""), str(payload.get("create_key") or "")
     )
     if create is None or not create.external_id:
-        _postpone(session, row, now, "待办尚未创建")
-        return False
+        return _postpone(session, row, now, "待办尚未创建")
     try:
         client.complete(create.external_id)
     except Exception as exc:
-        _mark_failed(session, row.id, exc, now)
-        return False
+        return "failed" if _mark_failed(session, row.id, exc, now) else "retry"
     payload = {**payload, "closed": True}
     row.payload = payload
     _mark_sent(session, row, now)
-    return True
+    return "sent"
+
+
+def _skip_open(session: Session, now: datetime, events: set[str]) -> int:
+    if not events:
+        return 0
+    rows = list(
+        session.scalars(
+            select(BizNotify).where(
+                BizNotify.status.in_(("pending", "retry")),
+                BizNotify.event_type.in_(events),
+            )
+        )
+    )
+    for row in rows:
+        row.status = "skipped"
+        row.updated_at = now
+        row.last_error = None
+    if rows:
+        session.commit()
+    return len(rows)
+
+
+def purge_expired(session: Session, now: datetime) -> int:
+    """Drop terminal rows that have sat for 90 days. Pending and retry stay."""
+    cutoff = now - timedelta(days=KEEP_DAYS)
+    result = session.execute(
+        delete(BizNotify).where(
+            BizNotify.status.in_(TERMINAL),
+            BizNotify.updated_at < cutoff,
+        )
+    )
+    session.commit()
+    return int(result.rowcount or 0)
 
 
 def drain(
@@ -1193,12 +1272,19 @@ def drain(
     todo: object = _MISSING,
     settings: Settings | None = None,
 ) -> dict:
-    """Send due rows. Returns counts. Each successful or failed row is committed on its own."""
+    """Send due rows. A row that reaches failed sets gave_up so the process can alert."""
     settings = settings or get_settings()
     robot = group_robot(settings) if sender is _MISSING else sender
     client = todo_client(settings) if todo is _MISSING else todo
-    _collapse_bursts(session, now)
-    session.commit()
+    purged = purge_expired(session, now)
+    skipped = 0
+    if robot is None:
+        skipped += _skip_open(session, now, set(GROUP_EVENTS))
+    if client is None:
+        skipped += _skip_open(session, now, {"todo_close", *TODO_CREATE.values()})
+    if robot is not None:
+        _collapse_bursts(session, now)
+        session.commit()
     budget = max(0, RATE_PER_MINUTE - _sent_recent(session, now))
     wanted: list[str] = []
     if robot is not None:
@@ -1213,27 +1299,29 @@ def drain(
         send.append(summary)
     elif overflow:
         session.commit()
-    sent = failed = 0
+    sent = failed = gave_up = 0
     for row in send:
-        if row.status == "sent":
+        if row.status in ("sent", "skipped", "merged", "failed"):
             continue
         if row.event_type == "todo_close":
-            if client is None:
-                continue
-            ok = _send_close(session, row, client, now)
+            outcome = _send_close(session, row, client, now)
         elif row.event_type.startswith("todo_"):
-            if client is None:
-                continue
-            ok = _send_todo(session, row, client, now)
+            outcome = _send_todo(session, row, client, now)
         else:
-            if robot is None:
-                continue
-            ok = _send_group(session, row, robot, now)
-        if ok:
+            outcome = _send_group(session, row, robot, now)
+        if outcome == "sent":
             sent += 1
         else:
             failed += 1
-    return {"sent": sent, "failed": failed}
+            if outcome == "failed":
+                gave_up += 1
+    return {
+        "sent": sent,
+        "failed": failed,
+        "skipped": skipped,
+        "gave_up": gave_up,
+        "purged": purged,
+    }
 
 
 # ---------------------------------------------------------------- command
@@ -1251,8 +1339,8 @@ def run(argv: list[str] | None = None) -> int:
         if args.command == "daily":
             enqueue_daily(session, now)
             session.commit()
-        drain(session, now, settings=settings)
-        return 0
+        result = drain(session, now, settings=settings)
+        return 1 if result.get("gave_up") else 0
     except Exception as exc:
         logger.warning("biz notify command failed error=%s", _err(exc))
         return 1

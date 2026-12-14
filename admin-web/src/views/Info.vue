@@ -240,7 +240,7 @@
         </div>
         <p>片单识别服务：<b>{{ d.recognize?.service_configured ? '已接入' : '未接入' }}</b>。任务 {{ num(d.recognize?.jobs_total) }} 个，已确认 {{ num(d.recognize?.jobs_confirmed) }} 个，升级人工 {{ num(d.recognize?.jobs_escalated) }} 个。源文件保留 30 天，识别结果保留 90 天，由识别清理任务执行。</p>
         <h3>订单钉钉通知</h3>
-        <p>后台不在页面里弹下单提醒。订单变动写入发件箱，由每分钟的发送任务推到另一个钉钉群，和失败告警不是同一个机器人。开关是 <span class="mono">NADOU_BIZ_NOTIFY_ENABLED</span>，默认关。群地址或签名为空时只落库，不请求钉钉。</p>
+        <p>后台不在页面里弹下单提醒。订单变动写入发件箱，由每分钟的发送任务推到另一个钉钉群，和失败告警不是同一个机器人。开关是 <span class="mono">NADOU_BIZ_NOTIFY_ENABLED</span>，默认关。开关关闭或未配置时，发件箱行标成跳过，打开开关后不补发。</p>
         <ul class="formula">
           <li><b>逐条</b>：委托取证付款、获取来源付款、支付异常、退款、后台调灵石、取证超时退款。同一笔退款的发起和到账合成一条。</li>
           <li><b>合并</b>：灵石充值和会员购买在 5 分钟内超过 3 条时合成一条。群消息每分钟最多 15 条，多出来的再合成一条。</li>

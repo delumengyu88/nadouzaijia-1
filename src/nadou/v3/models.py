@@ -532,7 +532,7 @@ class BizNotify(Base):
             name="ck_v3_biz_notify_event",
         ),
         CheckConstraint(
-            "status IN ('pending', 'retry', 'sent', 'merged', 'failed')",
+            "status IN ('pending', 'retry', 'sent', 'merged', 'failed', 'skipped')",
             name="ck_v3_biz_notify_status",
         ),
         UniqueConstraint("event_type", "dedupe_key", name="uq_v3_biz_notify_event_key"),
