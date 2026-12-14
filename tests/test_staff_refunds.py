@@ -71,14 +71,38 @@ def test_refund_audit_lines_are_chinese():
 
 
 def test_wechat_refund_errors_name_the_reason():
+    from nadou.v3.pay import ALREADY_REFUNDED_MESSAGE, wechat_already_fully_refunded
+
     short = upstream(WeChatUpstreamError(403, "NOT_ENOUGH", "基本账户余额不足"), "退款")
     assert short.status == 502 and short.code == "wechat_error"
-    assert "商户余额不足" in short.message and "NOT_ENOUGH" in short.message
+    assert "商户余额不足" in short.message and "基本账户余额不足" in short.message
+    assert "NOT_ENOUGH" in short.message
     assert short.message != "微信支付退款失败"
     unknown = upstream(WeChatUpstreamError(400, "SOME_NEW", "账户受限"), "退款")
     assert "账户受限" in unknown.message and "SOME_NEW" in unknown.message
+    vague = upstream(
+        WeChatUpstreamError(400, "INVALID_REQUEST", "您的请求参数与订单信息不一致"),
+        "退款",
+    )
+    assert vague.status == 502
+    assert "您的请求参数与订单信息不一致" in vague.message
     query = upstream(WeChatUpstreamError(500, "NOT_ENOUGH", "余额不足"), "查询")
     assert query.message == "微信支付查询失败"
+
+    cases = (
+        WeChatUpstreamError(400, "INVALID_REQUEST", "订单已全额退款"),
+        WeChatUpstreamError(400, "268892177", ""),
+        WeChatUpstreamError(400, "INVALID_REQUEST", "order already refunded"),
+        WeChatUpstreamError(403, "NOT_ENOUGH", "订单已全额退款"),
+    )
+    for exc in cases:
+        assert wechat_already_fully_refunded(exc)
+        rejected = upstream(exc, "退款")
+        assert rejected.status == 409 and rejected.code == "already_refunded_wechat"
+        assert rejected.message == ALREADY_REFUNDED_MESSAGE
+    assert not wechat_already_fully_refunded(
+        WeChatUpstreamError(403, "NOT_ENOUGH", "基本账户余额不足")
+    )
 
 
 def _ready(env, user, headers):  # noqa: F811
@@ -332,6 +356,71 @@ def test_source_refund_before_delivery(env, gateway, pay_keys):  # noqa: F811
     logs = env.client.get("/api/v1/admin/v3/audit-logs?group=orders&limit=50", headers=env.admin)
     texts = [item["summary"] for item in logs.json()["items"]]
     assert any(text == f"获取来源退款：订单 {number}（用户不要了）" for text in texts)
+
+
+def test_wechat_full_refund_already_done_is_409_and_leaves_the_order(env, gateway, pay_keys):  # noqa: F811
+    user, _headers = env.user()
+    now = env.clock.now
+    evidence = V3Order(
+        order_no="NEalready01",
+        user_id=user.id,
+        kind="evidence",
+        status="pending",
+        channel="jsapi",
+        beans=0,
+        amount_fen=49900,
+        items=[],
+        price_snapshot={"fail_fee_fen": 20000},
+        paid_at=now,
+        created_at=now,
+        updated_at=now,
+    )
+    source = V3Order(
+        order_no="NSalready01",
+        user_id=user.id,
+        kind="source",
+        status="accepted",
+        channel="jsapi",
+        beans=0,
+        amount_fen=19900,
+        items=[],
+        price_snapshot={"rule": "single"},
+        paid_at=now,
+        accepted_at=now,
+        created_at=now,
+        updated_at=now,
+    )
+    env.session.add(evidence)
+    env.session.add(source)
+    env.session.commit()
+    gateway.fail_refund = WeChatUpstreamError(400, "INVALID_REQUEST", "订单已全额退款")
+
+    evidence_res = env.client.post(
+        "/api/v1/admin/v3/orders/NEalready01/not-retrieved",
+        json={"confirm": True},
+        headers=env.support,
+    )
+    assert evidence_res.status_code == 409, evidence_res.text
+    assert evidence_res.json()["message"] == "该订单已在微信商户平台全额退款，请勿重复操作"
+    source_res = env.client.post(
+        "/api/v1/admin/v3/orders/NSalready01/source-refund",
+        json={"confirm": True, "reason": "商户平台退过了"},
+        headers=env.support,
+    )
+    assert source_res.status_code == 409, source_res.text
+    assert source_res.json()["message"] == evidence_res.json()["message"]
+    env.session.expire_all()
+    kept_evidence = env.session.get(V3Order, "NEalready01")
+    kept_source = env.session.get(V3Order, "NSalready01")
+    assert kept_evidence.status == "pending" and kept_evidence.refund_no is None
+    assert kept_evidence.refund_reason is None and kept_evidence.refunded_at is None
+    assert "refund_fen" not in (kept_evidence.price_snapshot or {})
+    assert kept_source.status == "accepted" and kept_source.refund_no is None
+    assert kept_source.refund_reason is None
+    logs = env.client.get("/api/v1/admin/v3/audit-logs?group=orders&limit=20", headers=env.admin)
+    texts = [item["summary"] for item in logs.json()["items"]]
+    assert "退款被拒：微信已全额退款：订单 NEalready01" in texts
+    assert "退款被拒：微信已全额退款：订单 NSalready01" in texts
 
 
 def test_delivered_source_refunds_in_full_and_keeps_the_files(env, gateway, pay_keys):  # noqa: F811

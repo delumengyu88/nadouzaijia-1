@@ -21,11 +21,11 @@ const KNOWN = {
 export function explain(status, data) {
   const raw = (data && (data.message || data.detail)) || '';
   if (typeof raw === 'string' && KNOWN[raw]) return KNOWN[raw];
+  if (typeof raw === 'string' && /[\u4e00-\u9fa5]/.test(raw)) return raw;
   if (status === 401) return '账号或密码不正确，或登录已过期';
   if (status === 403) return '当前账号没有权限做这项操作';
   if (status === 404) return '没有找到对应记录';
   if (status === 423) return '尝试次数过多，请 30 分钟后再试或联系管理员';
-  if (typeof raw === 'string' && /[\u4e00-\u9fa5]/.test(raw)) return raw;
   if (status >= 500) return '服务器暂时出错，请稍后再试';
   return '操作没有完成，请检查填写内容';
 }

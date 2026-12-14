@@ -6,6 +6,7 @@ pricing/data config, the rights list and bean balances. Every write goes to audi
 
 import csv
 import io
+import logging
 from urllib.parse import quote, unquote
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -67,6 +68,8 @@ from nadou.v3.policy import ConfigError, ConfigStore
 from nadou.v3.storage import storage
 from nadou.v3.support import MAX_QR, qr_key, sniff_image
 from nadou.v3.uid import format_uid, parse_uid
+
+logger = logging.getLogger("nadou.v3.admin")
 
 PREFIX = "/api/v1/admin/v3"
 KIND_TEXT = {
@@ -293,6 +296,30 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
 
     def audit(session, account, request) -> AuditWriter:
         return AuditWriter(session, clock(), account, ClientAddress.of(request))
+
+    def finish_refund(session, account, request, order_no, work):
+        """Commit a refund, or keep the order unchanged when WeChat already refunded it."""
+        try:
+            result = work()
+        except V3Error as exc:
+            if exc.code != "already_refunded_wechat":
+                raise
+            session.rollback()
+            logger.warning(
+                "refund rejected, wechat already fully refunded order=%s",
+                order_no,
+            )
+            audit(session, account, request).write(
+                "v3_order",
+                order_no,
+                "refund_rejected_wechat",
+                None,
+                {"note": "退款被拒：微信已全额退款"},
+            )
+            session.commit()
+            raise
+        session.commit()
+        return result
 
     def order_or_404(session, order_no) -> V3Order:
         order = session.scalar(
@@ -1136,23 +1163,27 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         else:
             reason = "平台已下架、无法完成录屏公证"
             action = "not_retrieved"
-        result = transition(
+        return finish_refund(
             session,
             account,
             request,
             order_no,
-            action,
-            lambda order, now: start_refund(
+            lambda: transition(
                 session,
-                order,
-                reason,
-                now,
-                full=payload.full,
-                actor=account.username,
+                account,
+                request,
+                order_no,
+                action,
+                lambda order, now: start_refund(
+                    session,
+                    order,
+                    reason,
+                    now,
+                    full=payload.full,
+                    actor=account.username,
+                ),
             ),
         )
-        session.commit()
-        return result
 
     @app.post(f"{PREFIX}/orders/{{order_no}}/source-refund")
     def source_refund(
@@ -1174,16 +1205,22 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         reason = payload.reason.strip()
         if len(reason) < 2:
             raise V3Error(422, "reason_required", "请填写退款原因（至少 2 个字）")
-        result = transition(
+        return finish_refund(
             session,
             account,
             request,
             order_no,
-            "source_refund",
-            lambda row, now: start_source_refund(session, row, reason, now, actor=account.username),
+            lambda: transition(
+                session,
+                account,
+                request,
+                order_no,
+                "source_refund",
+                lambda row, now: start_source_refund(
+                    session, row, reason, now, actor=account.username
+                ),
+            ),
         )
-        session.commit()
-        return result
 
     @app.post(f"{PREFIX}/orders/{{order_no}}/refund-sync")
     def refund_sync(
