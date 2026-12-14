@@ -81,13 +81,19 @@ Page({
       headWait = true
       headline = '待支付'
     }
-    if ((order.kind === 'source' || order.kind === 'evidence') && s === 'unpaid') {
+    if ((order.kind === 'source' || order.kind === 'evidence') && (s === 'unpaid' || s === 'closed')) {
       title = order.kind === 'evidence' ? '取证详情' : '来源详情'
       kindLabel = order.kind === 'evidence' ? (order.tier_title || '委托取证') : '获取来源'
-      if (payHint && payHint.payable === false && payHint.message) note = payHint.message
-      else note = '还未支付。点下方继续支付完成付款。'
-      infos.push({ k: '应付', v: paid })
-      showContinue = !!(payHint && payHint.payable)
+      if (s === 'closed') {
+        headline = '已关闭'
+        note = '这笔订单已关闭，请重新下单'
+        infos.push({ k: '金额', v: paid })
+      } else {
+        if (payHint && payHint.payable === false && payHint.message) note = payHint.message
+        else note = '还未支付。点下方继续支付完成付款。'
+        infos.push({ k: '应付', v: paid })
+        showContinue = !!(payHint && payHint.payable)
+      }
     } else if (order.kind === 'evidence') {
       title = '取证详情'
       kindLabel = order.tier_title || '委托取证'
@@ -238,6 +244,7 @@ Page({
       ui.loading(false)
       self.setData({ paying: false })
       ui.fail(error)
+      if (error && (error.code === 'already_paid' || error.code === 'order_expired')) self.load()
     })
   },
   service: function () {

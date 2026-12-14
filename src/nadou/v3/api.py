@@ -33,6 +33,7 @@ from nadou.v3.ingest import data_updated_to
 from nadou.v3.models import Listing, ProgramUnlock, V3Order
 from nadou.v3.orders import (
     Orders,
+    expire_stale_unpaid,
     fulfil,
     handle_jsapi_notify,
     handle_refund_notify,
@@ -1178,7 +1179,9 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         """订单记录（3.9 合成一页）：all | unlock | source | evidence | member | gem。
-        recharge = member + gem（旧客户端）。待支付要列出来；已关闭的单不列。"""
+        recharge = member + gem（旧客户端）。待支付要列出来；已关闭的单不列。
+        超过微信支付默认时限的待支付单在这里关掉，列表里不再出现。"""
+        expire_stale_unpaid(session, user.id, clock())
         q = select(V3Order).where(V3Order.user_id == user.id)
         if kind == "member":
             q = q.where(V3Order.kind == "recharge", V3Order.package_id == "member")
@@ -1200,6 +1203,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
+        expire_stale_unpaid(session, user.id, clock())
         orders = Orders(session, user, clock())
         order = orders.own(order_no)
         pdf = None

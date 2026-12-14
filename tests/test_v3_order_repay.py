@@ -5,6 +5,7 @@ from datetime import timedelta
 from sqlalchemy import func, select
 
 from nadou.auth import UserSessions
+from nadou.models import AuditLog
 from nadou.payments.gateway import WeChatUpstreamError
 from nadou.v3.models import Listing, V3Order
 from nadou.v3.policy import ConfigStore
@@ -140,24 +141,17 @@ def test_order_list_shows_unpaid_and_hides_closed(env):  # noqa: F811
     env.clock.advance(timedelta(days=7))
     headers = _login(env, user)
     late = env.client.get("/api/v3/orders/NS-UNPAID", headers=headers).json()
-    assert late["status"] == "unpaid"
-    assert late["continue_pay"] == {
-        "payable": False,
-        "reason": "expired",
-        "message": EXPIRED,
-    }
+    assert late["status"] == "closed"
+    assert "continue_pay" not in late
+    assert late["status_text"] == "已关闭"
     repaid = _repay(env, headers, "NS-UNPAID")
-    assert repaid.status_code == 200, repaid.text
-    assert repaid.json()["payable"] is False
-    assert repaid.json()["reason"] == "expired"
-    assert "重新下单" in repaid.json()["message"]
-    again = env.client.get("/api/v3/orders/NS-UNPAID", headers=headers).json()
-    assert again["status"] == "unpaid"
+    assert repaid.status_code == 409
     still = {
         item["order_no"]
         for item in env.client.get("/api/v3/orders", headers=headers).json()["items"]
     }
-    assert "NS-UNPAID" in still and "NS-CLOSED" not in still
+    assert "NS-UNPAID" not in still and "NS-CLOSED" not in still
+    assert "NE-UNPAID" not in still and "NM-UNPAID" not in still and "NG-UNPAID" not in still
 
 
 def test_source_repay_reuses_then_reissues_same_order(env, gateway, pay_keys):  # noqa: F811
@@ -189,10 +183,6 @@ def test_source_repay_reuses_then_reissues_same_order(env, gateway, pay_keys):  
         "/api/v3/source/quote", json={"listing_ids": [listing_id]}, headers=headers
     ).json()
     assert quote["items"][0]["already_purchased"] is False and quote["total"] == amount
-    other = _source(env, headers, listing_id, "req-repay-src-b")
-    other_no = other["order"]["order_no"]
-    assert other_no != no
-    assert _count(env, "source") == 2
 
     env.clock.advance(timedelta(hours=2))
     gateway.prepay_id = "wx_prepay_again"
@@ -218,7 +208,7 @@ def test_source_repay_reuses_then_reissues_same_order(env, gateway, pay_keys):  
     assert priced.status_code == 200, priced.text
     assert gateway.prepay_calls[-1]["amount_fen"] == amount
     assert len(gateway.prepay_calls) == calls + 1
-    assert _count(env, "source") == 2
+    assert _count(env, "source") == 1
 
     txn = transaction(no, amount={"total": amount, "payer_total": amount, "currency": "CNY"})
     assert _notify(env, pay_keys, txn).status_code == 204
@@ -229,18 +219,23 @@ def test_source_repay_reuses_then_reissues_same_order(env, gateway, pay_keys):  
     listing = env.client.get(f"/api/v3/listings/{listing_id}", headers=headers).json()
     assert listing["source_order"]["order_no"] == no
 
-    blocked = _repay(env, headers, other_no)
+    blocked = env.client.post(
+        "/api/v3/source/orders",
+        json={
+            "listing_ids": [listing_id],
+            "request_id": "req-repay-src-b",
+            "contact_phone": PHONE,
+        },
+        headers=headers,
+    )
     assert blocked.status_code == 409
-    assert blocked.json()["code"] == "order_superseded"
-    assert "已支付" in blocked.json()["message"]
-    assert "来源" in blocked.json()["message"]
-    left = env.client.get(f"/api/v3/orders/{other_no}", headers=headers).json()
-    assert left["status"] == "unpaid"
+    assert blocked.json()["code"] == "already_paid"
+    assert blocked.json()["message"] == "该线索已付款"
     done = _repay(env, headers, no)
     assert done.status_code == 409 and done.json()["code"] == "bad_status"
     stranger, stranger_headers = env.user("openid-other")
     del stranger
-    assert _repay(env, stranger_headers, other_no).status_code == 404
+    assert _repay(env, stranger_headers, no).status_code == 404
 
 
 def test_evidence_repay_rejects_a_superseded_order(env, gateway, pay_keys):  # noqa: F811
@@ -258,16 +253,15 @@ def test_evidence_repay_rejects_a_superseded_order(env, gateway, pay_keys):  # n
     newer = _evidence(env, headers, first_id, "req-ev-new")
     new_no = newer["order"]["order_no"]
     amount = newer["order"]["amount_fen"]
+    assert left_no in gateway.closed
+    assert env.client.get(f"/api/v3/orders/{left_no}", headers=headers).json()["status"] == "closed"
     txn = transaction(new_no, amount={"total": amount, "payer_total": amount, "currency": "CNY"})
     assert _notify(env, pay_keys, txn).status_code == 204
     paid = env.client.get(f"/api/v3/orders/{new_no}", headers=headers).json()
     assert paid["status"] == "pending"
 
     blocked = _repay(env, headers, left_no)
-    assert blocked.status_code == 409
-    assert blocked.json()["code"] == "order_superseded"
-    assert "取证" in blocked.json()["message"]
-    assert env.client.get(f"/api/v3/orders/{left_no}", headers=headers).json()["status"] == "unpaid"
+    assert blocked.status_code == 409 and blocked.json()["code"] == "bad_status"
     duplicate = env.client.post(
         "/api/v3/evidence/orders",
         json={
@@ -279,19 +273,22 @@ def test_evidence_repay_rejects_a_superseded_order(env, gateway, pay_keys):  # n
         headers=headers,
     )
     assert duplicate.status_code == 409
-    assert duplicate.json()["code"] == "duplicate_open_order"
+    assert duplicate.json() == {"code": "already_paid", "message": "该线索已付款"}
 
     row = env.session.get(V3Order, new_no)
     row.status = "done"
     env.session.commit()
-    env.clock.advance(timedelta(seconds=1))
-    fresh = _evidence(env, headers, first_id, "req-ev-after-done")
-    fresh_no = fresh["order"]["order_no"]
-    kept = _repay(env, headers, fresh_no)
-    assert kept.status_code == 200, kept.text
-    assert kept.json()["payable"] is True and kept.json()["reused"] is True
-    still = _repay(env, headers, left_no)
-    assert still.status_code == 409 and still.json()["code"] == "order_superseded"
+    fresh = env.client.post(
+        "/api/v3/evidence/orders",
+        json={
+            "listing_id": first_id,
+            "client_os": "android",
+            "request_id": "req-ev-after-done",
+            "contact_phone": PHONE,
+        },
+        headers=headers,
+    )
+    assert fresh.status_code == 409 and fresh.json()["message"] == "该线索已付款"
 
     elsewhere = _evidence(env, headers, second_id, "req-ev-other-listing")
     other = _repay(env, headers, elsewhere["order"]["order_no"])
@@ -312,11 +309,11 @@ def test_repay_treats_wechat_close_as_reorder_and_fulfils_success(env, gateway, 
     gateway.fail = True
     gateway.fail_exc = WeChatUpstreamError(400, "ORDERCLOSED", "订单已关闭")
     rejected = _repay(env, headers, rejected_no)
-    assert rejected.status_code == 200, rejected.text
-    assert rejected.json()["reason"] == "expired"
+    assert rejected.status_code == 409, rejected.text
+    assert rejected.json()["code"] == "order_expired"
     assert "重新下单" in rejected.json()["message"]
     still_open = env.client.get(f"/api/v3/orders/{rejected_no}", headers=headers).json()
-    assert still_open["status"] == "unpaid"
+    assert still_open["status"] == "closed"
     gateway.fail = False
 
     closed = _evidence(env, headers, listing_id, "req-ev-closed")
@@ -325,12 +322,12 @@ def test_repay_treats_wechat_close_as_reorder_and_fulfils_success(env, gateway, 
     gateway.query_result = {"trade_state": "CLOSED"}
     calls = len(gateway.prepay_calls)
     early = _repay(env, headers, closed_no)
-    assert early.status_code == 200, early.text
-    assert early.json()["payable"] is False and early.json()["reason"] == "expired"
+    assert early.status_code == 409, early.text
+    assert early.json()["code"] == "order_expired"
     assert len(gateway.prepay_calls) == calls
     closed_detail = env.client.get(f"/api/v3/orders/{closed_no}", headers=headers).json()
-    assert closed_detail["status"] == "unpaid"
-    assert closed_detail["continue_pay"]["reason"] == "expired"
+    assert closed_detail["status"] == "closed"
+    assert "continue_pay" not in closed_detail
 
     paying_order = _evidence(env, headers, other_id, "req-ev-paying")
     paying_no = paying_order["order"]["order_no"]
@@ -360,9 +357,94 @@ def test_repay_treats_wechat_close_as_reorder_and_fulfils_success(env, gateway, 
     old_no = old["order"]["order_no"]
     env.clock.advance(timedelta(days=7))
     headers = _login(env, user)
-    queried = list(gateway.queries)
+    gateway.query_result = {"trade_state": "NOTPAY"}
     week = _repay(env, headers, old_no)
-    assert week.status_code == 200, week.text
-    assert week.json()["payable"] is False and week.json()["reason"] == "expired"
-    assert gateway.queries == queried
-    assert env.client.get(f"/api/v3/orders/{old_no}", headers=headers).json()["status"] == "unpaid"
+    assert week.status_code == 409, week.text
+    assert week.json()["code"] == "order_expired"
+    assert "重新下单" in week.json()["message"]
+    assert old_no in gateway.closed
+    hidden = env.client.get(f"/api/v3/orders/{old_no}", headers=headers).json()
+    assert hidden["status"] == "closed"
+    listed = env.client.get("/api/v3/orders", headers=headers).json()["items"]
+    assert old_no not in {item["order_no"] for item in listed}
+
+
+def test_new_order_closes_old_unpaid_even_if_wechat_close_fails(env, gateway, pay_keys):  # noqa: F811
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    listing_id = _ids(env, headers, user, "狂飙", "req-close-fail-unlock")[0]
+    first = _source(env, headers, listing_id, "req-close-fail-a")
+    first_no = first["order"]["order_no"]
+    gateway.query_result = {"trade_state": "NOTPAY"}
+    gateway.fail_close = True
+    second = _source(env, headers, listing_id, "req-close-fail-b")
+    second_no = second["order"]["order_no"]
+    assert first_no in gateway.closed
+    assert gateway.refunds == []
+    first_body = env.client.get(f"/api/v3/orders/{first_no}", headers=headers).json()
+    second_body = env.client.get(f"/api/v3/orders/{second_no}", headers=headers).json()
+    assert first_body["status"] == "closed"
+    assert second_body["status"] == "unpaid"
+    unpaid = [
+        item["order_no"]
+        for item in env.client.get("/api/v3/orders?kind=source", headers=headers).json()["items"]
+        if item["status"] == "unpaid"
+    ]
+    assert unpaid == [second_no]
+
+
+def test_callback_flags_duplicate_payment_without_refund(env, gateway, pay_keys, caplog):  # noqa: F811
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user()
+    listing_id = _ids(env, headers, user, "狂飙", "req-dup-unlock")[0]
+    created = _evidence(env, headers, listing_id, "req-dup-paid")
+    paid_no = created["order"]["order_no"]
+    amount = created["order"]["amount_fen"]
+    now = env.clock.now
+    dup_no = "NE-DUP-UNPAID"
+    env.session.add(
+        V3Order(
+            order_no=dup_no,
+            user_id=user.id,
+            kind="evidence",
+            status="unpaid",
+            channel="jsapi",
+            listing_id=listing_id,
+            amount_fen=amount,
+            items=[{"listing_id": listing_id, "program_name": "狂飙"}],
+            created_at=now,
+            updated_at=now,
+            request_id="req-dup-row",
+            prepay_id="wx_prepay_test",
+        )
+    )
+    env.session.commit()
+    paid_txn = transaction(
+        paid_no, amount={"total": amount, "payer_total": amount, "currency": "CNY"}
+    )
+    assert _notify(env, pay_keys, paid_txn).status_code == 204
+    dup_txn = transaction(
+        dup_no,
+        transaction_id="tx-dup-manual",
+        amount={"total": amount, "payer_total": amount, "currency": "CNY"},
+    )
+    with caplog.at_level("WARNING"):
+        assert _notify(env, pay_keys, dup_txn).status_code == 204
+    assert "需人工退款" in caplog.text
+    assert gateway.refunds == []
+    saved = env.client.get(f"/api/v3/orders/{dup_no}", headers=headers).json()
+    kept = env.client.get(f"/api/v3/orders/{paid_no}", headers=headers).json()
+    assert saved["status"] == "closed"
+    assert kept["status"] == "pending"
+    env.session.expire_all()
+    flags = env.session.scalars(
+        select(AuditLog).where(AuditLog.action == "duplicate_paid", AuditLog.object_id == dup_no)
+    ).all()
+    assert len(flags) == 1
+    assert flags[0].after_json["needs_manual_refund"] is True
+    assert _notify(env, pay_keys, dup_txn).status_code == 204
+    env.session.expire_all()
+    again = env.session.scalars(
+        select(AuditLog).where(AuditLog.action == "duplicate_paid", AuditLog.object_id == dup_no)
+    ).all()
+    assert len(again) == 1

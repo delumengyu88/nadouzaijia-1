@@ -157,6 +157,7 @@ def open_anomalies(session: Session) -> list[dict]:
             r.action
             not in (
                 "paid_after_close",
+                "duplicate_paid",
                 "merchant_refund_clawback",
                 "merchant_refund_frozen",
                 "merchant_refund_source",
