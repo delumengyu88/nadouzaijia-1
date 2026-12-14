@@ -31,6 +31,18 @@ _H24 = {"id": "h24", "title": "24 小时内交付", "hours": 24, "amount_fen": 1
 _H12 = {"id": "h12", "title": "12 小时内交付", "hours": 12, "amount_fen": 199900}
 
 
+def test_alembic_has_one_head_on_top_of_gift_shares():
+    from alembic.script import ScriptDirectory
+
+    root = Path(__file__).resolve().parents[1]
+    config = Config(str(root / "alembic.ini"))
+    config.set_main_option("script_location", str(root / "alembic"))
+    script = ScriptDirectory.from_config(config)
+    assert script.get_heads() == ["20261214_0048"]
+    assert script.get_revision("20261214_0048").down_revision == "20261213_0047"
+    assert script.get_revision("20261213_0047").down_revision == "20261213_0046"
+
+
 def test_sellable_tiers_are_week_and_48_hours():
     tiers = {row["id"]: row for row in PRICING_DEFAULTS["evidence_tiers"]}
     assert set(tiers) == {"w1", "h48"}
@@ -107,7 +119,7 @@ def test_old_24h_order_keeps_24h_and_new_rush_order_uses_48h(env, gateway, pay_k
     assert quote_evidence_diff(env.session, week, now) == 0
 
 
-def test_migration_0047_rewrites_sale_tiers_and_leaves_orders_alone(tmp_path, monkeypatch):
+def test_migration_0048_rewrites_sale_tiers_and_leaves_orders_alone(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parents[1]
     url = f"sqlite:///{tmp_path / 'm47.db'}"
     engine = create_engine(url)
@@ -162,8 +174,8 @@ def test_migration_0047_rewrites_sale_tiers_and_leaves_orders_alone(tmp_path, mo
     get_settings.cache_clear()
     config = Config(str(root / "alembic.ini"))
     config.set_main_option("script_location", str(root / "alembic"))
-    command.stamp(config, "20261213_0046")
-    command.upgrade(config, "20261214_0047")
+    command.stamp(config, "20261213_0047")
+    command.upgrade(config, "20261214_0048")
 
     check = create_engine(url)
     with sessionmaker(bind=check)() as seen:
@@ -189,7 +201,7 @@ def test_migration_0047_rewrites_sale_tiers_and_leaves_orders_alone(tmp_path, mo
         assert previous.body == old_body and previous.is_active is False
     check.dispose()
 
-    command.downgrade(config, "20261213_0046")
+    command.downgrade(config, "20261213_0047")
     check = create_engine(url)
     with sessionmaker(bind=check)() as seen:
         pricing = seen.get(ConfigEntry, "pricing").value

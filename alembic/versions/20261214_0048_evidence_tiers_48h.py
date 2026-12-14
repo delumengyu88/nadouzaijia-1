@@ -1,7 +1,8 @@
 """取证在售档改为两档：一周 ¥499、48 小时 ¥999。
 
-价格存在 v3_config（key = pricing）的 evidence_tiers，不在代码里写死。
-本迁移只改这份在售配置，以及仍写着旧四档价目的《灵石与会员说明》。
+接在等额多人红包 ``20261213_0047`` 之后。价格存在 v3_config（key = pricing）的
+evidence_tiers，不在代码里写死。本迁移只改这份在售配置，以及仍写着旧四档价目的
+《灵石与会员说明》。
 
 不改 v3_orders。已付款的 24 小时 / 12 小时订单继续用 price_snapshot.tier.hours。
 不新增环境变量。
@@ -13,8 +14,8 @@ from datetime import UTC, datetime
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "20261214_0047"
-down_revision: str | None = "20261213_0046"
+revision: str = "20261214_0048"
+down_revision: str | None = "20261213_0047"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
