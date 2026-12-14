@@ -236,6 +236,7 @@ def describe(row: AuditLog, names: dict | None = None) -> str:
             ),
             "recharge_refund": f"退充值灵石 {after.get('beans', 0)} 灵石，退款 {money}：{no}",
             "member_refund": f"退会员 {money}：{no}",
+            "refund_rejected_wechat": f"退款被拒：微信已全额退款：{no}",
             "refund_sync": f"查询退款结果：{no}",
             "note": f"修改内部备注：{no}",
             "reveal_contact": f"查看完整手机号：{no}",

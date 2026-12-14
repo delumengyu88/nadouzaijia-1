@@ -138,16 +138,47 @@ _REFUND_CODE_ZH = {
 }
 
 
+# 申请退款接口：INVALID_REQUEST 的 message 为「订单已全额退款」。
+# 商户文档错误表里的 268892177 也是这一条。NOT_ENOUGH 仍是余额不足，不能单靠它判断。
+_ALREADY_REFUNDED_CODES = frozenset({"268892177"})
+ALREADY_REFUNDED_MESSAGE = "该订单已在微信商户平台全额退款，请勿重复操作"
+
+
+def _safe_wechat_text(text: str | None) -> str | None:
+    """微信自己的中文说明可以给客服看。网址和过长内容不原样露出。"""
+    cleaned = (text or "").strip()
+    if not cleaned or len(cleaned) > 80:
+        return None
+    lowered = cleaned.lower()
+    if "http://" in lowered or "https://" in lowered:
+        return None
+    if not any("\u4e00" <= ch <= "\u9fff" for ch in cleaned):
+        return None
+    return cleaned
+
+
+def wechat_already_fully_refunded(exc: WeChatUpstreamError) -> bool:
+    code = (exc.code or "").strip()
+    if code in _ALREADY_REFUNDED_CODES:
+        return True
+    message = exc.message or ""
+    if "订单已全额退款" in message:
+        return True
+    return "already refunded" in message.lower()
+
+
 def _refund_failure_text(exc: WeChatUpstreamError) -> str:
     code = (exc.code or "").strip()
+    detail = _safe_wechat_text(exc.message)
     known = _REFUND_CODE_ZH.get(code)
+    if known and detail and detail not in known:
+        return f"{known}：{detail}（{code}）" if code else f"{known}：{detail}"
     if known:
-        return f"{known}（{code}）"
-    detail = (exc.message or "").strip()
-    if code and detail:
-        return f"微信退款失败：{detail}（{code}）"
+        return f"{known}（{code}）" if code else known
+    if detail and code:
+        return f"{detail}（{code}）"
     if detail:
-        return f"微信退款失败：{detail}"
+        return detail
     if code:
         return f"微信退款失败（{code}）"
     return "微信支付退款失败"
@@ -161,6 +192,18 @@ def upstream(exc: WeChatUpstreamError, what: str) -> V3Error:
         exc.code,
         exc.message,
     )
+    if what == "退款" and wechat_already_fully_refunded(exc):
+        logger.warning(
+            "wechat refund rejected because the order is already fully refunded code=%s",
+            (exc.code or "").strip() or "-",
+        )
+        return V3Error(
+            409,
+            "already_refunded_wechat",
+            ALREADY_REFUNDED_MESSAGE,
+            wechat_code=exc.code,
+            wechat_message=exc.message,
+        )
     message = _refund_failure_text(exc) if what == "退款" else f"微信支付{what}失败"
     return V3Error(
         502,
