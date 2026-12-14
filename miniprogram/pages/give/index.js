@@ -17,6 +17,8 @@ Page({
     recharge: 0,
     frozen: false,
     amount: '',
+    shares: 1,
+    total: 0,
     amountErr: '',
     busy: false,
     made: null
@@ -33,13 +35,34 @@ Page({
       self.setData({ balance: recharge, recharge: recharge, frozen: !!me.frozen })
     }, function () {})
   },
+  sync: function (patch) {
+    var amount = patch.amount !== undefined ? patch.amount : this.data.amount
+    var shares = patch.shares !== undefined ? patch.shares : this.data.shares
+    var n = Number(amount) || 0
+    var s = Number(shares) || 1
+    patch.total = n * s
+    this.setData(patch)
+  },
   onAmount: function (e) {
-    this.setData({ amount: String(e.detail.value || '').replace(/\D/g, ''), amountErr: '' })
+    this.sync({ amount: String(e.detail.value || '').replace(/\D/g, ''), amountErr: '' })
   },
   step: function (e) {
     var dir = Number(e.currentTarget.dataset.dir) || 0
     var n = Math.max(1, (Number(this.data.amount) || 0) + dir)
-    this.setData({ amount: String(n), amountErr: '' })
+    this.sync({ amount: String(n), amountErr: '' })
+  },
+  onShares: function (e) {
+    var n = parseInt(String(e.detail.value || '').replace(/\D/g, ''), 10)
+    if (!n || n < 1) n = 1
+    if (n > 50) n = 50
+    this.sync({ shares: n, amountErr: '' })
+  },
+  shareStep: function (e) {
+    var dir = Number(e.currentTarget.dataset.dir) || 0
+    var n = (Number(this.data.shares) || 1) + dir
+    if (n < 1) n = 1
+    if (n > 50) n = 50
+    this.sync({ shares: n, amountErr: '' })
   },
   service: function () { wx.navigateTo({ url: '/pages/service/index' }) },
   make: function () {
@@ -50,18 +73,27 @@ Page({
       return
     }
     var n = Number(self.data.amount)
+    var shares = Number(self.data.shares) || 1
+    if (shares < 1 || shares > 50) {
+      self.setData({ amountErr: '红包份数需在 1 到 50 之间' })
+      return
+    }
     if (!n || n < 1) {
       self.setData({ amountErr: '请选择要送的灵石数量' })
       return
     }
-    if (n > self.data.balance) {
-      self.setData({ amountErr: '余额不够，当前 ' + self.data.balance + ' 灵石' })
+    var total = n * shares
+    if (total > self.data.balance) {
+      self.setData({ amountErr: '余额不够，共需 ' + total + ' 灵石，当前 ' + self.data.balance })
       return
     }
     self.setData({ busy: true })
+    var content = shares > 1
+      ? ('生成 ' + shares + ' 份、每份 ' + n + ' 灵石的红包（共 ' + total + ' 灵石）。转发到微信后先领先得，每人限领 1 份，你自己不能领。24 小时没领完，剩余自动退回。')
+      : ('生成 ' + n + ' 灵石的红包，转发到微信后先领先得，你自己不能领。24 小时没人领会自动退回。')
     wx.showModal({
       title: '确认生成红包',
-      content: '生成 ' + n + ' 灵石的红包，转发到微信后先领先得，你自己不能领。24 小时没人领会自动退回。',
+      content: content,
       confirmText: '确认',
       success: function (res) {
         if (!res.confirm || self.data.made) {
@@ -69,13 +101,13 @@ Page({
           return
         }
         if (!self.giftRequest) self.giftRequest = api.requestId()
-        api.sendGift(n, self.giftRequest).then(function (body) {
+        api.sendGift(n, self.giftRequest, shares).then(function (body) {
           var gift = body.gift || {}
           gift.expiresText = stamp(gift.expires_at)
           self.gift = gift
           self.coverPath = ''
           self.setData({ busy: false, made: gift, balance: body.balance || 0 })
-          cover.draw(gift.beans).then(function (path) { self.coverPath = path })
+          cover.draw(gift.per_share_beans || gift.beans).then(function (path) { self.coverPath = path })
         }, function (error) {
           self.setData({ busy: false })
           ui.fail(error)
@@ -90,8 +122,9 @@ Page({
   onShareAppMessage: function () {
     var gift = this.gift
     if (!gift) return { title: '飞刀帮', path: '/pages/home/index' }
+    var each = gift.per_share_beans || gift.beans
     var share = {
-      title: (this.myName || gift.from_name || '朋友') + '送你 ' + gift.beans + ' 灵石',
+      title: (this.myName || gift.from_name || '朋友') + '送你 ' + each + ' 灵石',
       path: gift.path || ('/pages/claim/index?id=' + gift.id)
     }
     if (this.coverPath) share.imageUrl = this.coverPath

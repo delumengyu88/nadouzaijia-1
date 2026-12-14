@@ -1,4 +1,10 @@
-"""List and (optionally) auto-refund evidence orders still undelivered after the deadline."""
+"""List and (optionally) auto-refund evidence orders still undelivered after the deadline.
+
+The clock here is ``evidence_refund_days`` (default 30 days), a full refund when nothing
+was delivered. It is not the rush-tier SLA. That SLA is the hours on the order snapshot
+(48 hours for a new rush order, 24 hours for an order placed on the retired tier) and is
+applied when the order is completed, in ``quote_evidence_diff``.
+"""
 
 from __future__ import annotations
 
@@ -83,7 +89,7 @@ def process(session: Session, now: datetime, *, apply: bool) -> dict:
                 if order.channel == "beans"
                 else "超过交付期限未取回，系统自动原路退款"
             )
-            start_refund(session, order, reason, now, full=True)
+            start_refund(session, order, reason, now, full=True, alert="timeout")
             actioned.append(order.order_no)
         session.flush()
     summary["applied"] = len(actioned)

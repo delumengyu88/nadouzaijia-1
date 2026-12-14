@@ -110,9 +110,13 @@ function matchText(match) {
 
 var BIG_CARRIERS = { '电信': 1, '联通': 1, '移动': 1 }
 
-function shelfShort(day) {
-  var matched = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day || ''))
-  return matched ? '上架 ' + matched[2] + '-' + matched[3] : ''
+function listedDay(value) {
+  var matched = /^(\d{4}-\d{2}-\d{2})/.exec(String(value || ''))
+  return matched ? matched[1] : ''
+}
+
+function listedLabel(day) {
+  return day ? '上架 ' + day : ''
 }
 
 function blockCount(label) {
@@ -198,6 +202,7 @@ function decorateListingRow(listing, program) {
     isApp: String(listing.platform_type || '').trim() === 'APP',
     first: listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : '',
     last: listing.last_seen_on ? String(listing.last_seen_on).slice(0, 10) : '',
+    listed: '',
     is_new: !!listing.is_new,
     selected: false,
     delisted: false,
@@ -222,7 +227,8 @@ function decorateListingRow(listing, program) {
     base.missingShot = true
     base.visible = shown
     base.first = listing.first_seen_on ? String(listing.first_seen_on).slice(0, 10) : ''
-    base.dateText = shelfShort(base.first)
+    base.listed = base.last || base.first
+    base.dateText = listedLabel(base.listed)
     return base
   }
   if (!unlocked) {
@@ -258,7 +264,8 @@ function decorateListingRow(listing, program) {
   base.image_url = clear
   base.shot = ''
   base.visible = name
-  base.dateText = shelfShort(base.first)
+  base.listed = base.last || base.first
+  base.dateText = listedLabel(base.listed)
   base.missingShot = !clear
   base.frame_pending = listing.frame_status === 'frame_pending' || !clear
   return base
@@ -590,6 +597,8 @@ module.exports = {
   statusTone: statusTone,
   kindText: kindText,
   ledgerSide: ledgerSide,
+  listedDay: listedDay,
+  listedLabel: listedLabel,
   matchText: matchText,
   shownCounts: shownCounts,
   countText: countText,

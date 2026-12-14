@@ -149,7 +149,7 @@ function mergeDays(prevDays, nextDays) {
 function rowView(row) {
   var unlocked = !!row.unlocked
   var isNew = !!row.is_new
-  var date = String(row.first_seen_on || row.last_seen_on || '').slice(0, 10)
+  var date = view.listedDay(row.last_seen_on || row.first_seen_on)
   var app = String(row.platform_type || '').trim() === 'APP'
   // 已解锁的新增行都标「新增」，不限 APP。IPTV、有线等付费平台补解锁后同样要能看见。
   // 截图地址跟普通行一样走 listingShotUrl：已解锁用清晰图，未解锁只用模糊图，清晰原图不会进未付费行。

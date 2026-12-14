@@ -44,7 +44,7 @@
           <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
           <view class="hf-g">
             <text class="plat-name">{{row.platform}}</text>
-            <text class="hf-foot" wx:if="{{row.date}}">上架日期 {{row.date}}</text>
+            <text class="hf-foot" wx:if="{{row.date}}">上架 {{row.date}}</text>
             <view class="hf-row hf-gap2 hf-mt2">
               <xl-tag wx:if="{{row.state === 'new'}}" size="sm" tone="new" label="新增" />
               <text class="hf-foot">{{item.program_name}}</text>

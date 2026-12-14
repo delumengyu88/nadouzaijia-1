@@ -200,7 +200,7 @@
         </div>
         <h3>365 天清理、停用与永久目录</h3>
         <p>老批次把截图放在 <span class="mono">OCR图片/</span>。该前缀曾经有 365 天生命周期：到期对象被删掉，库里的键还在，三级读取都变成 404。运维现状是这条清理已经停用，仓库代码里也不再按天数删除业务截图。</p>
-        <p>迁移方案：还能读到的对象改存到不设 365 天删除的永久逻辑目录（现行帧前缀），把 <span class="mono">source_frame_key</span> 改到新键；旧键只留到迁移完成。首帧批量搬家仍在路线图里，还没有做成定时任务。</p>
+        <p>迁移方案：还能读到的对象改存到不设 365 天删除的永久逻辑目录（现行帧前缀），把 <span class="mono">source_frame_key</span> 改到新键；旧键只留到迁移完成。改键命令在手册第 8.4 节，人工执行，还没有做成定时任务。</p>
         <p><b>已知不可恢复的 2 个老任务：</b>它们的截图只存在于 <span class="mono">OCR图片/</span>，并且在清理停用之前已经被删掉。目标桶、本地目录、只读源桶都补不回来。在架行可以保留，截图保持缺失。不要为这两条反复跑拷贝，也不要改生产表碰运气。任务编号属于生产明细，本页和仓库文档都不记录。</p>
       </section>
 
@@ -239,6 +239,15 @@
           </table>
         </div>
         <p>片单识别服务：<b>{{ d.recognize?.service_configured ? '已接入' : '未接入' }}</b>。任务 {{ num(d.recognize?.jobs_total) }} 个，已确认 {{ num(d.recognize?.jobs_confirmed) }} 个，升级人工 {{ num(d.recognize?.jobs_escalated) }} 个。源文件保留 30 天，识别结果保留 90 天，由识别清理任务执行。</p>
+        <h3>订单钉钉通知</h3>
+        <p>后台不在页面里弹下单提醒。订单变动写入发件箱，由每分钟的发送任务推到另一个钉钉群，和失败告警不是同一个机器人。开关是 <span class="mono">NADOU_BIZ_NOTIFY_ENABLED</span>，默认关。开关关闭或未配置时，发件箱行标成跳过，打开开关后不补发。</p>
+        <ul class="formula">
+          <li><b>逐条</b>：委托取证付款、获取来源付款、支付异常、退款、后台调灵石、取证超时退款。同一笔退款的发起和到账合成一条。</li>
+          <li><b>合并</b>：灵石充值和会员购买在 5 分钟内超过 3 条时合成一条。群消息每分钟最多 15 条，多出来的再合成一条。</li>
+          <li><b>每天 09:00</b>：昨日红包发出、领取、退回的笔数和灵石，解锁次数，充值与取证金额，以及 3 天内到期的取证。红包数字直接查库。</li>
+          <li><b>不推</b>：未付款、员工接单和备注本身、邀请奖励。昵称打码。不出现完整手机号、openid、unionid、IP 或密钥。</li>
+          <li><b>待办</b>：只给委托取证、获取来源和支付异常建钉钉待办，执行人写在 <span class="mono">NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS</span>，多人同时指派。企业内部应用要开通待办的写权限和读权限。AppKey、AppSecret 或执行人为空时只跳过待办，群消息照常。接单、完成、未取回、退款，以及支付异常被处理后，待办标为完成。待办失败不影响接单。取证的档位和截止时间读订单快照：在售是一周和 48 小时，旧单按自己的小时数，不写死 24 小时。每日汇总的「3 天内到期」是未交付退款期限临近，不是交付时效。</li>
+        </ul>
       </section>
 
       <section id="files" class="card">
@@ -297,7 +306,7 @@
         <h3>演进路线</h3>
         <ol class="formula">
           <li>自动复核定时化：仍保留每日限额，上线前用 --dry-run 和 --limit 演练。现在必须人工触发。</li>
-          <li>首帧迁入永久逻辑目录：只搬还能读到的对象，改键，不碰已经 404 的 2 个老任务。</li>
+          <li>首帧迁入永久逻辑目录：用手册第 8.4 节人工改键，确认一批后再考虑定时。不碰已经 404 的 2 个老任务。</li>
           <li>全量对照表瘦身：在架表继续一行节目×平台；历史帧留在导出侧，不把每一帧都写进在架表。</li>
         </ol>
         <h3>修订日志（新的在前）</h3>
@@ -305,6 +314,8 @@
           <table class="sheet">
             <thead><tr><th>日期</th><th>变更</th></tr></thead>
             <tbody>
+              <tr><td>2026-12-14</td><td>增加改写老帧路径和按日志回滚。只改 source_frame_key，不改复核状态。</td></tr>
+              <tr><td>2026-12-14</td><td>订单钉钉分级通知和待办。群机器人与失败告警分开。待办只覆盖委托取证、获取来源和支付异常。</td></tr>
               <tr><td>2026-12-13</td><td>数据说明页改为本手册。概览接口增加复核条数、缺截图、白名单、OCR 缓存和运行摘要。摘要不含密钥。</td></tr>
               <tr><td>2026-12-12</td><td>复核状态机、四条规则、Qwen 判定、同图同名缓存和短名白名单落地。导入改为每 2000 行提交一块。读图固定为目标桶、本地目录、只读源桶。</td></tr>
               <tr><td>2026-11-29</td><td>矩阵按五列口径入库。任务列表提供文件名日期和完成时间游标。</td></tr>
@@ -416,6 +427,8 @@ const jobs = [
   { name: '识别清理', when: '每天 03:40', what: '片单源文件超过 30 天、结果超过 90 天则清理。命令带 --apply。', on: '应启用', where: 'ops/v3/recognize-cleanup.timer' },
   { name: 'w3 导入', when: '每天 04:30（东京 05:30）', what: '增量入库，默认不拷截图。分块提交。', on: '应启用', where: 'ops/v3/w3-import.timer' },
   { name: '取证超时', when: '每天 03:17', what: '列出超期取证单。只有自动退款开关打开时 --apply 才会退款。', on: '默认不启用', where: 'ops/v3/evidence-timeout.timer' },
+  { name: '订单通知发送', when: '每分钟', what: '发送发件箱里的订单群消息和待办。钉钉失败只重试这一行。', on: '应启用', where: 'ops/v3/biz-notify-drain.timer' },
+  { name: '订单每日汇总', when: '每天 09:00', what: '昨日红包、解锁、充值和取证，以及 3 天内到期的取证。', on: '应启用', where: 'ops/v3/biz-notify-daily.timer' },
   { name: 'W2 拉取', when: '每小时第 23 分，最多随机推迟 1 分钟', what: '兼容链：把索引导出拉到中转。不替代 v3 导入。', on: '兼容保留', where: 'ops/w2-sync-puller/sync-puller.timer' },
   { name: 'W2 导入', when: '每小时第 43 分，最多随机推迟 1 分钟', what: '兼容链：旧索引导入。在架主链路是每天 04:30 的 v3 导入。', on: '兼容保留', where: 'ops/w2-sync-puller/w2-import.timer' },
   { name: '查询保留', when: '独立进程，默认每 24 小时只读统计', what: '统计到期的用户查询。真正删除要备份后再显式加 --apply。', on: '默认不启用', where: 'docker-compose 的 query-retention 档' },
@@ -435,7 +448,8 @@ const files = [
   { path: 'admin-web/src/views/Info.vue', role: '本手册页面。' },
   { path: 'admin-web/src/views/Data.vue', role: '入库批次，展开行展示待复核条数。' },
   { path: 'admin-web/src/views/Listings.vue', role: '在架查询、下架、恢复上架、撤销误判。' },
-  { path: 'ops/v3/', role: '红包、备份、识别清理、w3 导入、取证超时的定时单元。' },
+  { path: 'src/nadou/v3/biz_notify.py', role: '订单钉钉通知、待办和每日汇总。' },
+  { path: 'ops/v3/', role: '红包、备份、识别清理、w3 导入、取证超时、订单通知的定时单元。' },
   { path: 'ops/w2-sync-puller/', role: 'W2 兼容拉取与导入。' },
   { path: 'docs/v3-数据运维手册.md', role: '命令、演练和排障清单。' },
   { path: 'docs/v3-auto-verify.md', role: '自动复核的设计说明。' },
@@ -472,6 +486,14 @@ const envs = [
   { name: 'NADOU_RECOGNIZE_HMAC_SECRET', def: '空', use: '识别服务签名。页面只显示已接入 / 未接入。' },
   { name: 'NADOU_DINGTALK_WEBHOOK_URL', def: '空', use: '失败告警。禁止把地址写进仓库、页面或日志。' },
   { name: 'NADOU_DINGTALK_WEBHOOK_SECRET', def: '空', use: '告警签名。' },
+  { name: 'NADOU_BIZ_NOTIFY_ENABLED', def: '关', use: '订单群通知总开关。默认关闭。' },
+  { name: 'NADOU_BIZ_DINGTALK_WEBHOOK_URL', def: '空', use: '订单群机器人。不要复用失败告警。地址只留在环境里。' },
+  { name: 'NADOU_BIZ_DINGTALK_WEBHOOK_SECRET', def: '空', use: '订单群机器人签名。' },
+  { name: 'NADOU_DINGTALK_APP_KEY', def: '空', use: '待办用的企业内部应用 Key。空则只跳过待办。' },
+  { name: 'NADOU_DINGTALK_APP_SECRET', def: '空', use: '待办用的企业内部应用 Secret。只留在环境里。' },
+  { name: 'NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS', def: '空', use: '待办执行人 unionId，逗号分隔。多人同时指派。不要写进页面。' },
+  { name: 'NADOU_DINGTALK_TODO_CREATOR_UNIONID', def: '空', use: '待办创建人。必填，且不能是执行人。钉钉不提醒创建人。空则跳过待办。' },
+  { name: 'NADOU_ADMIN_BASE_URL', def: '空', use: '后台站点来源，不写路径、不写真实域名。待办详情打开订单列表。空则仍创建、不带链接。' },
   { name: 'DATABASE_URL', def: '不抄写', use: '数据库连接串。只存在于环境，恢复演练用单独的新库变量。' },
 ];
 const commands = `# 手动增量同步（默认不拷截图）。--full 会把本批快照里没有的记录标为下架，不删除。
@@ -482,6 +504,11 @@ python -m nadou v3-w3-import --full
 # 补空截图：只填 source_frame_key，不覆盖已有、不拷贝文件。先 dry-run。
 python -m nadou v3-fill-empty-frames --dry-run
 python -m nadou v3-fill-empty-frames --source DIR --batch-size 5000
+
+# 改写老帧路径：只改 source_frame_key。先备份，再 dry-run，正式跑留下日志。目标不存在的行不动。
+python -m nadou v3-w3-import --rewrite-frame-paths --dry-run
+python -m nadou v3-w3-import --rewrite-frame-paths --limit 1000 --log rewrite-stage.jsonl
+python -m nadou v3-w3-import --rollback-frame-paths --log rewrite-stage.jsonl
 
 # 存量扫描：只把 ok 标成 pending。范围 kangxi / single-char / all。先 dry-run。
 python -m nadou v3-scan-suspect --dry-run --scope all
@@ -495,11 +522,17 @@ python -m nadou v3-auto-verify --program 示例短名 --dry-run
 # 其余只读先行，--apply 才落库。
 python -m nadou v3-recognize-cleanup
 python -m nadou v3-evidence-timeout
-python -m nadou query-retention`;
+python -m nadou query-retention
+
+# 订单钉钉通知。在部署目录执行，和定时任务同一条容器命令。
+# drain 每分钟跑，daily 每天 09:00（北京时间）写昨日汇总再发送。
+docker compose -p nadou -f compose.prod.yml --env-file .env.prod run --rm --no-deps -T --entrypoint python api -m nadou v3-biz-notify drain
+docker compose -p nadou -f compose.prod.yml --env-file .env.prod run --rm --no-deps -T --entrypoint python api -m nadou v3-biz-notify daily`;
 const bans = [
   { ban: '连接或改写视频消消乐库', why: '检测方的库不是飞刀帮的库。只读导出文件，任何写入都会破坏对方数据。' },
   { ban: '直接删除生产在架表或整表清空', why: '订单、解锁和复核结论都挂在这些行上，导出文件补不回业务状态。' },
   { ban: '不备份就跑迁移或 --full', why: '全量重扫会把快照中已消失的记录标为下架。没有经过校验的备份就不能回退。' },
+  { ban: '不备份、不 dry-run 就改写帧路径', why: '只改 source_frame_key，但打错库或没有 JSON 行日志就难以回滚。先备份，再 dry-run。' },
   { ban: '把密钥、桶名、连接串、告警地址写进页面、仓库或日志', why: '凭据一旦进了前端包或 git，就视为泄露。这里只允许变量名和已配置 / 未配置。' },
   { ban: '跳过 --dry-run 直接扫描、补路径或自动复核', why: '会把正常短名藏起来，或产生模型费用。dry-run 不代表已经落库。' },
   { ban: '为已经 404 的老截图反复拷贝或手改生产键', why: '已知 2 个老任务的对象已经不在三级存储里，重复任务只会制造失败。' },
@@ -507,7 +540,7 @@ const bans = [
 ];
 const troubles = [
   { sym: '数据未更新', look: '数据入库最近一批是不是失败；工作台的最近入库时间。', next: '看失败原因是缺文件、校验未过还是任务未完成。失败批不推进游标，修源之后重跑 v3-w3-import，不要先上 --full。' },
-  { sym: '截图 404', look: '键是否仍以 OCR图片/ 开头；三级读取是否都没有对象。', next: '新键走永久目录。已经删掉的 2 个老任务标成缺失即可，停止重试。帧 URL 打不开是预期，系统本来就不用它。' },
+  { sym: '截图 404', look: '键是否仍以 OCR图片/ 开头；三级读取是否都没有对象。', next: '对象已在永久目录时，按手册第 8.4 节先备份再改键。已经删掉的 2 个老任务标成缺失即可，停止重试。帧 URL 打不开是预期，系统本来就不用它。' },
   { sym: '搜不到某节目', look: '在架查询按节目名搜，看状态是待复核、已下架、延迟公开还是待分类。', next: '待复核走撤销误判或等模型。已下架走恢复上架。维权延迟要等 publish_at。待分类要在数据入库里归类。片名先试试去掉空格和季数。' },
   { sym: '导入中断', look: '批次状态是否停在进行中或失败；排除原因里的待复核条数。', next: '分块已经提交的部分可以重跑，upsert 不会双份。不要在中断期间删表。整批成功后游标才前进。' },
   { sym: '自动复核没动静', look: '监控区 Key 是否已配置，今日已用是否顶到限额。', next: '没有定时器。先 --dry-run --limit，再小批量正式跑。未配置密钥会直接退出。' },

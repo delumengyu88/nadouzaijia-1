@@ -8,12 +8,14 @@ import time
 from io import BytesIO
 
 import httpx
+import pytest
 from openpyxl import load_workbook
 from PIL import Image
 
 from nadou.config import get_settings
 from nadou.cos_frames import (
     CosFrameSource,
+    CosListError,
     CosObjectClient,
     CosResponse,
     DiskFrameCache,
@@ -410,3 +412,128 @@ def test_report_prefetch_stops_at_its_budget_and_finishes_in_the_cache(tmp_path)
     cos.delay = 0
     assert len(frames.prefetch([Rec(i) for i in range(4)])) == 4
     assert sum(1 for key in cos.gets if key.endswith(".jpg")) == 4
+
+
+def _list_xml(keys: list[str], *, truncated: bool, next_marker: str = "") -> bytes:
+    from urllib.parse import quote
+
+    def enc(value: str) -> str:
+        return quote(value, safe="-_.~")
+
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        "<ListBucketResult>",
+        "<EncodingType>url</EncodingType>",
+        f"<IsTruncated>{'true' if truncated else 'false'}</IsTruncated>",
+    ]
+    if next_marker:
+        parts.append(f"<NextMarker>{enc(next_marker)}</NextMarker>")
+    for key in keys:
+        parts.append(f"<Contents><Key>{enc(key)}</Key></Contents>")
+    parts.append("</ListBucketResult>")
+    return "".join(parts).encode()
+
+
+def _signed(query: str, param_list: str) -> str:
+    key_time = "1700000000;1700000600"
+    sign_key = hmac.new(b"secret", key_time.encode(), hashlib.sha1).hexdigest()
+    http_string = f"get\n/\n{query}\nhost=bkt-123.cos.ap-x.myqcloud.com\n"
+    digest = hashlib.sha1(http_string.encode()).hexdigest()
+    to_sign = f"sha1\n{key_time}\n{digest}\n"
+    signature = hmac.new(sign_key.encode(), to_sign.encode(), hashlib.sha1).hexdigest()
+    return (
+        f"q-sign-algorithm=sha1&q-ak=AKIDtest&q-sign-time={key_time}&q-key-time={key_time}"
+        f"&q-header-list=host&q-url-param-list={param_list}&q-signature={signature}"
+    )
+
+
+def test_list_keys_pages_once_per_page_and_signs_the_query():
+    prefix = "w2-index-export/frames/"
+    first = prefix + "task-a/a.jpg"
+    second = prefix + "task-a/b.jpg"
+    third = prefix + "task-b/测.jpg"
+    seen: list[str] = []
+
+    def handler(request: httpx.Request):
+        seen.append(request.headers["authorization"])
+        if "marker" not in request.url.params:
+            assert request.url.params["prefix"] == prefix
+            assert request.url.params["max-keys"] == "2"
+            body = _list_xml([first, second], truncated=True, next_marker=second)
+            return httpx.Response(200, content=body)
+        assert request.url.params["marker"] == second
+        return httpx.Response(200, content=_list_xml([third], truncated=False))
+
+    client = CosObjectClient(
+        "AKIDtest",
+        "secret",
+        "bkt-123",
+        "ap-x",
+        transport=httpx.MockTransport(handler),
+        now=lambda: 1_700_000_060,
+    )
+    try:
+        keys = list(client.list_keys(prefix, page_size=2))
+    finally:
+        client.close()
+    assert keys == [first, second, third]
+    assert len(seen) == 2
+    assert seen[0] == _signed(
+        "encoding-type=url&max-keys=2&prefix=w2-index-export%2Fframes%2F",
+        "encoding-type;max-keys;prefix",
+    )
+    assert seen[1] == _signed(
+        "encoding-type=url&marker=w2-index-export%2Fframes%2Ftask-a%2Fb.jpg"
+        "&max-keys=2&prefix=w2-index-export%2Fframes%2F",
+        "encoding-type;marker;max-keys;prefix",
+    )
+
+
+def test_list_keys_hides_error_bodies_and_retries_server_errors():
+    calls = {"n": 0}
+    secret_body = b"bucket-name-do-not-leak"
+
+    def handler(request: httpx.Request):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx.Response(503, content=secret_body)
+        return httpx.Response(
+            200,
+            content=_list_xml(["w2-index-export/frames/task-a/a.jpg"], truncated=False),
+        )
+
+    client = CosObjectClient(
+        "AKIDtest",
+        "secret",
+        "bkt-123",
+        "ap-x",
+        transport=httpx.MockTransport(handler),
+        now=lambda: 1_700_000_060,
+    )
+    try:
+        assert list(client.list_keys("w2-index-export/frames/", page_size=1)) == [
+            "w2-index-export/frames/task-a/a.jpg"
+        ]
+    finally:
+        client.close()
+    assert calls["n"] == 2
+
+    def denied(_request: httpx.Request):
+        return httpx.Response(403, content=secret_body)
+
+    blocked = CosObjectClient(
+        "AKIDtest",
+        "secret",
+        "bkt-123",
+        "ap-x",
+        transport=httpx.MockTransport(denied),
+        now=lambda: 1_700_000_060,
+    )
+    try:
+        with pytest.raises(CosListError) as raised:
+            list(blocked.list_keys("w2-index-export/frames/"))
+    finally:
+        blocked.close()
+    assert "403" in str(raised.value)
+    assert b"do-not-leak" not in str(raised.value).encode()
+    assert "do-not-leak" not in str(raised.value)
