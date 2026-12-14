@@ -1241,16 +1241,16 @@ function checkSearchesStability() {
     searchesBody = { items: [searchRow('a', 0, 0, '甲')] }
     page.setFilter({ currentTarget: { dataset: { filter: 'all' } } })
     page.loadAll = loadAll
-    assert(page.data.filter === 'unlocked', 'filter chip stays until the next list arrives')
+    assert(page.data.filter === 'all', 'filter chip changes as soon as the user taps')
     assert(page.data.loaded === true, 'switching filters must not set loaded false')
-    assert(page.data.groups === held && held.length === 1, 'old 已解锁 list stays on screen')
+    assert(page.data.groups === held && held.length === 1, 'old 已解锁 data is not wiped')
     assert(wx.getStorageSync('nadou.searchesFilterPref') === 'all', 'manual filter is saved immediately')
     var resolve = releaseSearches
     releaseSearches = null
     resolve(searchesBody)
     return job
   }).then(function () {
-    assert(page.data.filter === 'all', 'filter changes together with the new list')
+    assert(page.data.filter === 'all', 'a finished 全部 request must not put the filter back')
     assert(page.data.loaded === true && page.data.days.length === 1, 'new 全部 list is shown')
     assert(page.data.groups.length === 1, 'previous list data is not cleared')
     rebuilt = boot()
@@ -1365,6 +1365,80 @@ function checkSearchesStability() {
         assert(seen.remote === '/api/v3/listings/seen/image?variant=blur' && seen.remote.indexOf('variant=shot') === -1, 'a seen locked non-APP row keeps the blur thumb')
         assert(row('app3').state === 'default', 'a seen locked APP row keeps the existing APP layout')
         assert(downloads === beforeShots + 3, 'fillThumbs downloads the clear and blur shots only, got ' + (downloads - beforeShots))
+      })
+    }).then(function () {
+      var waitAll = []
+      var waitUnlocked = []
+      api.searches = function (limit) {
+        if (limit === 1) return Promise.resolve({ total: 2, items: [] })
+        return new Promise(function (resolve) { waitAll.push(resolve) })
+      }
+      api.unlockedPrograms = function (limit, offset, withListings) {
+        if (withListings) return new Promise(function (resolve) { waitUnlocked.push(resolve) })
+        return Promise.resolve({ total: 20, items: [] })
+      }
+      var fromUnlocked = boot()
+      fromUnlocked._filterChosen = true
+      fromUnlocked.setData({
+        filter: 'unlocked',
+        loaded: true,
+        groups: [{ key: 'old|旧节目', program_name: '《旧节目》', rows: [], shown: [], open: false }]
+      })
+      var slowUnlocked = fromUnlocked.load()
+      assert(waitUnlocked.length === 1, 'staying on 已解锁 starts an unlocked list request')
+      var allJob
+      var loadAll = fromUnlocked.loadAll
+      fromUnlocked.loadAll = function () {
+        allJob = loadAll.apply(fromUnlocked, arguments)
+        return allJob
+      }
+      fromUnlocked.setFilter({ currentTarget: { dataset: { filter: 'all' } } })
+      fromUnlocked.loadAll = loadAll
+      assert(fromUnlocked.data.filter === 'all', 'tap 全部 applies immediately')
+      assert(wx.getStorageSync('nadou.searchesFilterPref') === 'all', 'tap 全部 is saved')
+      assert(waitAll.length === 1, 'switching to 全部 starts an all-list request')
+      waitAll[0]({ total: 2, items: [searchRow('fatal', 3, 0, '致命筹码')] })
+      return allJob.then(function () {
+        assert(fromUnlocked.data.filter === 'all', '全部 response keeps 全部 selected')
+        assert(dayKeys(fromUnlocked) === 'fatal', '全部 response writes the 全部 list, got ' + dayKeys(fromUnlocked))
+        waitUnlocked[0]({
+          total: 20,
+          items: [prog('earth', '流浪地球', 0, 1)]
+        })
+        return slowUnlocked.then(function () {
+          assert(fromUnlocked.data.filter === 'all', 'a late 已解锁 response must not restore the filter')
+          assert(dayKeys(fromUnlocked) === 'fatal', 'a late 已解锁 response must not replace the 全部 list, got ' + dayKeys(fromUnlocked))
+          assert(orderOf(fromUnlocked).indexOf('流浪地球') === -1, 'a late 已解锁 response must not write the unlocked list')
+          var fromAll = boot()
+          fromAll._filterChosen = true
+          fromAll.setData({
+            filter: 'all',
+            loaded: true,
+            days: [{ day: '今天', key: 'today', rows: [{ key: 'old', label: '旧检索' }] }]
+          })
+          waitAll = []
+          waitUnlocked = []
+          var slowAll = fromAll.load()
+          var unlockedJob
+          var loadUnlocked = fromAll.loadUnlocked
+          fromAll.loadUnlocked = function () {
+            unlockedJob = loadUnlocked.apply(fromAll, arguments)
+            return unlockedJob
+          }
+          fromAll.setFilter({ currentTarget: { dataset: { filter: 'unlocked' } } })
+          fromAll.loadUnlocked = loadUnlocked
+          assert(fromAll.data.filter === 'unlocked', 'tap 已解锁 applies immediately')
+          waitUnlocked[0]({ total: 1, items: [prog('earth', '流浪地球', 0, 1)] })
+          return unlockedJob.then(function () {
+            assert(orderOf(fromAll) === 'earth|流浪地球', '已解锁 response writes the unlocked list, got ' + orderOf(fromAll))
+            waitAll[0]({ total: 1, items: [searchRow('fatal', 3, 0, '致命筹码')] })
+            return slowAll.then(function () {
+              assert(fromAll.data.filter === 'unlocked', 'a late 全部 response must not restore the filter')
+              assert(orderOf(fromAll) === 'earth|流浪地球', 'a late 全部 response must not replace the unlocked list')
+              assert(dayKeys(fromAll) === 'old', 'a late 全部 response must not write the 全部 list, got ' + dayKeys(fromAll))
+            })
+          })
+        })
       })
     })
   }).then(function () {

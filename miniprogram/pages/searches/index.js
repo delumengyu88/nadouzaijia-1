@@ -233,7 +233,20 @@ Page({
   beginLoad: function (filter) {
     var seq = (this._loadSeq || 0) + 1
     this._loadSeq = seq
-    return { seq: seq, filter: filter || '', reorder: !!this._reorder }
+    var chosen = filter || this.data.filter || 'all'
+    if (chosen !== 'unlocked' && chosen !== 'all') chosen = 'all'
+    return { seq: seq, filter: chosen, reorder: !!this._reorder }
+  },
+  // 只有这次点击/刷新仍然是当前筛选时，才允许写列表。计数请求不走这里。
+  acceptList: function (ticket) {
+    return !!(ticket && ticket.seq === this._loadSeq && ticket.filter === this.data.filter)
+  },
+  applyCount: function (ticket, key, total, fallback) {
+    if (!ticket || ticket.seq !== this._loadSeq) return
+    if (key !== 'allCount' && key !== 'unlockedCount') return
+    var patch = {}
+    patch[key] = countText(total, fallback)
+    this.setData(patch)
   },
   load: function () {
     var self = this
@@ -256,6 +269,7 @@ Page({
       if (!self._filterChosen && body && body.has_new) filter = 'unlocked'
       self._filterChosen = true
       if (filter !== self.data.filter) self.setData({ filter: filter })
+      ticket.filter = filter
       return filter === 'unlocked' ? self.loadUnlocked(ticket) : self.loadAll(ticket)
     }, function () {
       if (ticket.seq !== self._loadSeq) return
@@ -266,15 +280,16 @@ Page({
   loadAll: function (ticket) {
     var self = this
     if (!ticket) ticket = self.beginLoad()
+    api.unlockedPrograms(1, 0, 0).then(function (body) {
+      self.applyCount(ticket, 'unlockedCount', body && body.total, body && (body.items || []).length)
+    }, function () {})
     return Promise.all([
       api.searches(50, 0, 0),
-      api.listSearchJobs(0, 20).catch(function () { return { items: [] } }),
-      api.unlockedPrograms(1, 0, 0).catch(function () { return null })
+      api.listSearchJobs(0, 20).catch(function () { return { items: [] } })
     ]).then(function (pair) {
-      if (ticket.seq !== self._loadSeq) return
+      if (!self.acceptList(ticket)) return
       var body = pair[0] || {}
       var jobs = (pair[1] && pair[1].items) || []
-      var unlocked = pair[2]
       var days = []
       function bucketFor(label) {
         var bucket = days[days.length - 1]
@@ -353,16 +368,13 @@ Page({
       var hasRows = prevDays.some(function (bucket) { return bucket && bucket.rows && bucket.rows.length })
       // 返回刷新时新增标记已清，按新状态重排会让刚看过的行跳走。下拉刷新仍按新状态排。
       if (hasRows && !ticket.reorder) days = mergeDays(prevDays, days)
-      var patch = {
+      self.setData({
         loaded: true,
         days: days,
         allCount: countText(body.total, (body.items || []).length)
-      }
-      if (unlocked) patch.unlockedCount = countText(unlocked.total, (unlocked.items || []).length)
-      if (ticket.filter) patch.filter = ticket.filter
-      self.setData(patch)
+      })
     }, function (error) {
-      if (ticket.seq !== self._loadSeq) return
+      if (!self.acceptList(ticket)) return
       self.setData({ loaded: true })
       ui.fail(error)
     })
@@ -370,13 +382,12 @@ Page({
   loadUnlocked: function (ticket) {
     var self = this
     if (!ticket) ticket = self.beginLoad()
-    return Promise.all([
-      api.unlockedPrograms(20, 0, 1),
-      api.searches(1, 0, 0).catch(function () { return null })
-    ]).then(function (pair) {
-      if (ticket.seq !== self._loadSeq) return
-      var body = pair[0] || {}
-      var history = pair[1]
+    api.searches(1, 0, 0).then(function (body) {
+      self.applyCount(ticket, 'allCount', body && body.total, body && (body.items || []).length)
+    }, function () {})
+    return api.unlockedPrograms(20, 0, 1).then(function (body) {
+      if (!self.acceptList(ticket)) return
+      body = body || {}
       var groups = (body.items || []).map(function (item, index) {
         var rows = (item.listings || []).map(rowView).filter(function (row) { return row.listing_id })
         var unseen = Number(item.new_unseen) || 0
@@ -405,17 +416,14 @@ Page({
       var prev = self.data.groups || []
       if (prev.length && ticket.reorder) groups = keepOpens(groups, prev)
       else if (prev.length) groups = mergeGroups(prev, groups)
-      var patch = {
+      self.setData({
         loaded: true,
         groups: groups,
         unlockedCount: countText(body && body.total, groups.length)
-      }
-      if (history) patch.allCount = countText(history.total, (history.items || []).length)
-      if (ticket.filter) patch.filter = ticket.filter
-      self.setData(patch)
+      })
       self.fillThumbs(groups)
     }, function (error) {
-      if (ticket.seq !== self._loadSeq) return
+      if (!self.acceptList(ticket)) return
       self.setData({ loaded: true })
       ui.fail(error)
     })
@@ -436,7 +444,7 @@ Page({
       if (timer) return
       timer = setTimeout(function () {
         timer = null
-        if (gen !== self._thumbGen) return
+        if (gen !== self._thumbGen || self.data.filter !== 'unlocked') return
         self.setData({ groups: groups })
       }, 120)
     }
@@ -460,7 +468,9 @@ Page({
     if (!filter || filter === this.data.filter) return
     this._filterChosen = true
     writeFilterPref(filter)
-    // 筛选和列表一起换。先不清 loaded，旧列表留着，避免切过去的空档整页空白。
+    // 筛选马上生效并记住。列表等本次请求回来再换，旧数据先留着，避免空白。
+    // 之后的响应不许再改 filter。
+    this.setData({ filter: filter })
     var ticket = this.beginLoad(filter)
     if (filter === 'unlocked') this.loadUnlocked(ticket)
     else this.loadAll(ticket)
