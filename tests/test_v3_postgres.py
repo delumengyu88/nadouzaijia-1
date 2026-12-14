@@ -170,6 +170,72 @@ def test_recognize_job_confirms_into_search(factory):
         set_recognize_storage(None)
 
 
+def test_rewrite_frame_paths_updates_only_the_key_on_postgres(factory, tmp_path):
+    from nadou.v3.rewrite_frame_paths import (
+        NEW_PREFIX,
+        OLD_PREFIX,
+        load_suffix_index,
+        rewrite_frame_paths,
+        rollback_frame_paths,
+    )
+
+    now = datetime(2026, 12, 14, 9, tzinfo=RecordAge.TZ)
+    old = OLD_PREFIX + "task-pg/frame.jpg"
+    new = NEW_PREFIX + "task-pg/frame.jpg"
+    missing = OLD_PREFIX + "task-pg/missing.jpg"
+
+    def add(session, row_id, key, state):
+        session.add(
+            Listing(
+                id=row_id,
+                program_name=row_id,
+                program_title=row_id,
+                platform_raw="示例平台",
+                platform_name="示例平台",
+                platform_type="IPTV",
+                status="published",
+                ingested_at=now,
+                publish_at=now,
+                batch_id="pg-rewrite",
+                updated_at=now,
+                source_frame_key=key,
+                review_state=state,
+                review_reason="保留",
+                reviewed_by="human",
+            )
+        )
+
+    with factory() as session, session.begin():
+        add(session, "pg-hit", old, "auto_approved")
+        add(session, "pg-miss", missing, "pending")
+    log = tmp_path / "pg.jsonl"
+    result = rewrite_frame_paths(
+        factory,
+        load_suffix_index([new]),
+        now,
+        dry_run=False,
+        batch_size=10,
+        log_path=log,
+    )
+    assert result["written"] == 1
+    assert result["missing_target"] == 1
+    with factory() as session:
+        hit = session.get(Listing, "pg-hit")
+        miss = session.get(Listing, "pg-miss")
+        assert hit.source_frame_key == new
+        assert hit.review_state == "auto_approved"
+        assert hit.review_reason == "保留"
+        assert hit.status == "published"
+        assert hit.updated_at.astimezone(RecordAge.TZ) == now.astimezone(RecordAge.TZ)
+        assert miss.source_frame_key == missing
+        assert miss.review_state == "pending"
+    rolled = rollback_frame_paths(factory, log, now, dry_run=False, batch_size=10)
+    assert rolled["restored"] == 1
+    with factory() as session:
+        assert session.get(Listing, "pg-hit").source_frame_key == old
+        assert session.get(Listing, "pg-hit").review_state == "auto_approved"
+
+
 def test_open_gift_two_simultaneous_claims_only_one_wins(factory):
     """4.0.8 先领先得：两个人同时点，数据库只让一个人领到，余额只加一次。"""
     from nadou.v3.gifts import Gifts
