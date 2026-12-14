@@ -1,5 +1,6 @@
 """Unpaid orders stay in 订单记录, and source/evidence can continue pay on the same order."""
 
+import logging
 from datetime import timedelta
 
 from sqlalchemy import func, select
@@ -393,7 +394,7 @@ def test_new_order_closes_old_unpaid_even_if_wechat_close_fails(env, gateway, pa
     assert unpaid == [second_no]
 
 
-def test_callback_flags_duplicate_payment_without_refund(env, gateway, pay_keys, caplog):  # noqa: F811
+def test_callback_flags_duplicate_payment_without_refund(env, gateway, pay_keys):  # noqa: F811
     _ingest(env.session, env.clock.now, env.store)
     user, headers = env.user()
     listing_id = _ids(env, headers, user, "狂飙", "req-dup-unlock")[0]
@@ -428,14 +429,28 @@ def test_callback_flags_duplicate_payment_without_refund(env, gateway, pay_keys,
         transaction_id="tx-dup-manual",
         amount={"total": amount, "payer_total": amount, "currency": "CNY"},
     )
-    with caplog.at_level("WARNING", logger="nadou.v3.orders"):
+    messages: list[str] = []
+    pay_log = logging.getLogger("nadou.v3.orders")
+
+    class _Grab(logging.Handler):
+        def emit(self, record):
+            messages.append(record.getMessage())
+
+    grab = _Grab()
+    pay_log.addHandler(grab)
+    previous = pay_log.level
+    pay_log.setLevel(logging.WARNING)
+    try:
         assert _notify(env, pay_keys, dup_txn).status_code == 204
+    finally:
+        pay_log.removeHandler(grab)
+        pay_log.setLevel(previous)
     assert gateway.refunds == []
     saved = env.client.get(f"/api/v3/orders/{dup_no}", headers=headers).json()
     kept = env.client.get(f"/api/v3/orders/{paid_no}", headers=headers).json()
     assert saved["status"] == "closed"
     assert kept["status"] == "pending"
-    assert "需人工退款" in caplog.text
+    assert any("需人工退款" in message for message in messages)
     env.session.expire_all()
     flags = env.session.scalars(
         select(AuditLog).where(AuditLog.action == "duplicate_paid", AuditLog.object_id == dup_no)
