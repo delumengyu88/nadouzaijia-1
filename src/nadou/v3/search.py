@@ -1102,20 +1102,36 @@ class Unlocker:
         return self._result(order, replay=False, skipped=done, missing=missing)
 
     def _platform_names(self, name: str) -> list[str]:
-        """Names saved on the search snapshot. Missing names stay empty.
+        """Platform names for one program on this search.
 
-        Do not look up Listing by program name: that table is large.
+        New snapshots store ``platforms``. Older snapshots only have ``listing_ids``;
+        those are looked up by primary key. Never scan Listing by program name.
         """
         found: list[str] = []
-        if self.record is None:
+        ids: list[str] = []
+        if self.record is not None:
+            for block in self.record.snapshot or []:
+                for program in block.get("programs") or []:
+                    if program.get("program_name") != name:
+                        continue
+                    named = [str(p) for p in (program.get("platforms") or []) if p]
+                    if named:
+                        for plat in named:
+                            if plat not in found:
+                                found.append(plat)
+                        continue
+                    for raw_id in program.get("listing_ids") or []:
+                        if raw_id and str(raw_id) not in ids:
+                            ids.append(str(raw_id))
+        if found or not ids:
             return found
-        for block in self.record.snapshot or []:
-            for program in block.get("programs") or []:
-                if program.get("program_name") != name:
-                    continue
-                for plat in program.get("platforms") or []:
-                    if plat and str(plat) not in found:
-                        found.append(str(plat))
+        rows = self.session.execute(
+            select(Listing.platform_name, Listing.platform_raw).where(Listing.id.in_(ids))
+        )
+        for plat, raw in rows:
+            label = plat or raw
+            if label and str(label) not in found:
+                found.append(str(label))
         return found
 
     def _unlock_items(self, todo: list[str]) -> list[dict]:

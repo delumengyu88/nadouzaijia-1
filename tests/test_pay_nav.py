@@ -1,16 +1,21 @@
 # ruff: noqa: F811
 """付费与导航改版：单价、套餐、支付并解锁、会员停售、跑腿单状态、关单、用户列表。"""
 
+from copy import deepcopy
 from datetime import timedelta
 from uuid import uuid4
 
+from sqlalchemy import select
+from sqlalchemy.orm.attributes import flag_modified
+
 from nadou.auth import UserSessions
 from nadou.v3.fmt import iso
-from nadou.v3.models import V3Order
+from nadou.v3.models import Listing, SearchRecord, V3Order
 from nadou.v3.orders import close_expired_unpaid, errand_summary
 from nadou.v3.policy import ConfigStore
 from nadou.v3.uid import ensure_uid, format_uid
 from tests.test_v3 import (  # noqa: F401
+    _beans,
     _force_jsapi,
     _ingest,
     _notify,
@@ -130,6 +135,45 @@ def test_pay_then_unlock_is_idempotent(env, gateway, pay_keys):
     assert "《狂飙》" in unlocks[0]["title"]
     fresh = _search(env, headers, ["狂飙"])
     assert fresh["results"][0]["programs"][0]["unlocked"] is True
+
+
+def test_old_snapshot_without_platforms_uses_listing_ids(env):
+    """部署前的检索快照只有 listing_ids。按主键取平台名，不按节目名扫表。"""
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user("openid-old-snap")
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    record = env.session.get(SearchRecord, sid)
+    snap = deepcopy(record.snapshot)
+    ids: list[str] = []
+    for block in snap:
+        for program in block.get("programs") or []:
+            assert program.get("platforms")
+            program.pop("platforms")
+            ids.extend(str(i) for i in program.get("listing_ids") or [])
+    assert ids and "platforms" not in str(snap)
+    record.snapshot = snap
+    flag_modified(record, "snapshot")
+    env.session.commit()
+    names = [
+        row[0]
+        for row in env.session.execute(
+            select(Listing.platform_name).where(Listing.id.in_(ids))
+        ).all()
+        if row[0]
+    ]
+    assert names
+    _beans(env, user, 5)
+    unlocked = env.client.post(
+        "/api/v3/unlock",
+        json={"programs": ["狂飙"], "search_id": sid, "request_id": "req-old-snap"},
+        headers=headers,
+    )
+    assert unlocked.status_code == 200, unlocked.text
+    ledger = env.client.get("/api/v3/beans", headers=headers).json()["ledger"]
+    row = next(item for item in ledger if item["kind"] == "unlock")
+    assert row["program_name"] == "狂飙"
+    assert set(row["platforms"]) == set(names)
+    assert all(name in row["title"] for name in names)
 
 
 def test_short_pay_unlock_is_skipped_not_retried(env, gateway, pay_keys):

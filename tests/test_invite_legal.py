@@ -814,7 +814,7 @@ def test_public_agreements_api_serves_latest_active_version(env):  # noqa: F811
 
 def test_upload_preview_publish_history_and_rollback(env):  # noqa: F811
     _seed_agreements(env)
-    upload = _docx(["灵石与会员说明", "新前言。", "第一条　灵石", "（一）新的第一款。"])
+    upload = _docx(["灵石说明", "新前言。", "第一条　灵石", "（一）新的第一款。"])
     # 预览：只解析，不落库；客服不能用
     denied = env.client.post(
         f"{ADMIN}/agreements/parse?filename=x.docx", headers=env.support, content=upload
@@ -827,7 +827,7 @@ def test_upload_preview_publish_history_and_rollback(env):  # noqa: F811
     )
     assert preview.status_code == 200, preview.text
     pv = preview.json()
-    assert pv["title"] == "灵石与会员说明" and pv["sections"][1]["ps"] == ["（一）新的第一款。"]
+    assert pv["title"] == "灵石说明" and pv["sections"][1]["ps"] == ["（一）新的第一款。"]
     assert env.client.get("/api/v3/agreements/gems_membership").json()["version"] == 1
     bad = env.client.post(
         f"{ADMIN}/agreements/parse?filename=x.docx", headers=env.admin, content=b"junk"

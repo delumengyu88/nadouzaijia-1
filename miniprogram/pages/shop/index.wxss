@@ -36,7 +36,8 @@
 .svc-top { display: flex; align-items: flex-start; gap: var(--space-3); }
 .svc-ico { width: 72rpx; height: 72rpx; flex: none; }
 .svc-name { flex: 1; min-width: 0; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
-.svc-prices { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: var(--font-size-body); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: var(--font-line-height-tight); }
+.svc-prices { flex: none; max-width: 62%; display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: var(--font-line-height-tight); }
+.svc-prices text { white-space: normal; }
 .pack-title { display: block; text-align: center; font-size: var(--font-size-body); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
 .pack-beans { display: block; margin-top: var(--space-1); text-align: center; font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
 .pack-price { display: block; margin-top: var(--space-2); text-align: center; font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-brand-primary); line-height: var(--font-line-height-tight); }

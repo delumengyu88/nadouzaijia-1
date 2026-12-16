@@ -38,9 +38,9 @@ function create(tab) {
       hint: '',
       packages: [],
       progress: '',
-      sourceFirst: '首次 ¥199',
-      sourceNext: '之后 ¥99.5',
-      evidenceLines: ['一周内 ¥499', '48 小时 ¥999']
+      sourceFirst: '每个节目 × 平台首次 ¥199',
+      sourceNext: '之后每次 ¥99.5',
+      evidenceLines: ['一周内交付 ¥499', '48 小时内交付 ¥999']
     },
     onLoad: function () {
       this.gemFen = 2900
@@ -89,8 +89,8 @@ function create(tab) {
         if (!p) return
         if (p.source_unit_fen) {
           self.setData({
-            sourceFirst: '首次 ' + yuan(p.source_unit_fen),
-            sourceNext: '之后 ' + yuan(p.source_bulk_fen)
+            sourceFirst: '每个节目 × 平台首次 ' + yuan(p.source_unit_fen),
+            sourceNext: '之后每次 ' + yuan(p.source_bulk_fen)
           })
         }
         var tiers = p.evidence_tiers || []

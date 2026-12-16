@@ -212,8 +212,9 @@
   <view class="pack-row">
     <view class="offer card {{item.disabled ? 'dis' : ''}} {{offerId === item.id ? 'on' : ''}}" wx:for="{{offers}}" wx:key="id" data-id="{{item.id}}" data-off="{{item.disabled}}" bindtap="pickOffer">
       <text class="pack-title">{{item.title}}</text>
+      <text class="pack-beans">{{item.beans}} 颗</text>
       <text class="pack-price">{{item.price}}</text>
-      <text class="hf-foot">{{item.beans}} 颗</text>
+      <text class="pack-unit">{{item.unit}}</text>
     </view>
   </view>
   <view class="agree" bindtap="toggleAgree">
