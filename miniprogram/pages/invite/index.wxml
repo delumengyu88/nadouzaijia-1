@@ -6,7 +6,7 @@
       <vip-card plain compact="{{true}}">
         <view class="hero-in">
           <text class="hero-t">{{enabled ? rewardText : '邀请活动暂未开启'}}</text>
-          <text class="hero-s">{{enabled ? '好友首次购买灵石或会员后，灵石自动到账' : '开启后会在这里通知你，先看看规则吧'}}</text>
+          <text class="hero-s">{{enabled ? '好友首次购买灵石或灵石套餐后，灵石自动到账' : '开启后会在这里通知你，先看看规则吧'}}</text>
         </view>
       </vip-card>
     </view>

@@ -80,7 +80,7 @@ function quad(rel) {
   })
 }
 app.pages.forEach(quad)
-if ((app.tabBar.list || []).map(function (item) { return item.text }).join('/') !== '线索/订单/检索/灵石/我的') {
+if ((app.tabBar.list || []).map(function (item) { return item.text }).join('/') !== '检索/线索/跑腿/我的') {
   fail('tab bar texts changed')
 }
 app.tabBar.list.forEach(function (item) {
@@ -155,7 +155,9 @@ var iconAt = tabWxml.indexOf('xl-icon')
 var textAt = tabWxml.indexOf('<text')
 if (iconAt < 0 || textAt < 0 || iconAt > textAt) fail('tab icon must be above the label in wxml')
 var tabJs = fs.readFileSync(path.join(root, 'custom-tab-bar/index.js'), 'utf8')
-if (tabJs.indexOf('灵石铺') === -1 || tabJs.indexOf('豆铺') !== -1) fail('custom tab bar must say 灵石铺')
+if (tabJs.indexOf('跑腿') === -1 || tabJs.indexOf('fab: true') !== -1 || tabJs.indexOf('豆铺') !== -1) {
+  fail('custom tab bar must be 检索/线索/跑腿/我的 without the raised search button')
+}
 var iconSpecs = []
 var iconSpecRe = /icon(?:On)?:\s*'([^']+)'/g
 var iconSpec
@@ -592,15 +594,15 @@ var joined = app.pages.join('\n')
 if (joined.indexOf('pages/member/index') === -1) fail('membership page must be registered')
 if (/pages\/invite\/(?!index(?!\w))/.test(joined) || /pages\/invite-/.test(joined)) fail('only pages/invite/index (4.0.10 邀请好友得灵石) may be registered')
 var memberPage = fs.readFileSync(path.join(root, 'pages/member/index.wxml'), 'utf8')
-if (memberPage.indexOf('不自动续费') === -1 || memberPage.indexOf('到期日往后延 30 天') === -1) {
-  fail('member page must sell a paid 30-day tier without auto-renew')
+if (memberPage.indexOf('会员已停售') === -1) fail('member page must say membership is off sale')
+if (memberPage.indexOf('pay-sheet') !== -1 || memberPage.indexOf('开通') !== -1) {
+  fail('member page must not sell a tier')
 }
-if (memberPage.indexOf('paybar') !== -1 || memberPage.indexOf('mark="radio"') !== -1) {
-  fail('member page must not keep the floating pay bar or tier radios')
-}
-if (memberPage.indexOf('已下架档位到期后不可续费') === -1) fail('member page must show delisted tiers cannot be renewed')
 var resultPage = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
-if (resultPage.indexOf('开通会员') === -1) fail('result page must offer 开通会员')
+if (resultPage.indexOf('开通会员') !== -1) fail('result page must not offer 开通会员')
+if (resultPage.indexOf('灵石不足') === -1 || resultPage.indexOf('支付并解锁') === -1) {
+  fail('result page must offer pay-and-unlock when beans are short')
+}
 var singleStart = resultPage.indexOf('<!-- result-single-start -->')
 var singleEnd = resultPage.indexOf('<!-- result-single-end -->')
 if (singleStart < 0 || singleEnd < singleStart) fail('result single block markers missing')
@@ -675,11 +677,12 @@ if (keyboardSheet.lift(336) < 336 + keyboardSheet.THRESHOLD_PX) {
 var login = fs.readFileSync(path.join(root, 'pages/login/index.wxml'), 'utf8')
 if (login.indexOf('微信一键登录') === -1 || login.indexOf('用户服务协议') === -1) fail('login copy')
 var shop = fs.readFileSync(path.join(root, 'pages/shop/body.wxml'), 'utf8')
-if (shop.indexOf('立即支付') === -1 || shop.indexOf('1 灵石') === -1 || shop.indexOf('解锁 1 个节目') === -1) fail('shop copy')
-if (shop.indexOf('paybar') !== -1 || shop.indexOf('class="tier"') !== -1) fail('shop must not keep the floating pay bar or the old tier class')
+if (shop.indexOf('跑腿服务') === -1 || shop.indexOf('去选线索') === -1 || shop.indexOf('购买') === -1) fail('shop copy')
+if (shop.indexOf('paybar') !== -1 || shop.indexOf('class="tier"') !== -1 || shop.indexOf('开通会员') !== -1) {
+  fail('shop must not keep the floating pay bar, old tiers, or membership')
+}
 ;['pages/shop/body.wxml', 'pages/member/index.wxml', 'pages/recharge/index.wxml'].forEach(function (rel) {
   var body = fs.readFileSync(path.join(root, rel), 'utf8')
-  if (body.indexOf('pay-sheet') === -1) fail(rel + ' must confirm payment in pay-sheet')
   if (body.indexOf('我已阅读并同意') !== -1) fail(rel + ' must not keep the agree checkbox')
 })
 var paySheet = fs.readFileSync(path.join(root, 'components/pay-sheet/index.wxml'), 'utf8')
@@ -898,7 +901,7 @@ var listingJs = fs.readFileSync(path.join(root, 'pages/listing/index.js'), 'utf8
 if (listingWxml.indexOf('我已阅读并同意') !== -1 || listingJs.indexOf('请先阅读并同意协议') !== -1 || /\bagreed\b/.test(listingJs)) {
   fail('listing page must not keep the agree checkbox or the agreed gate')
 }
-if (listingWxml.indexOf('支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石与会员说明》</text>') === -1) {
+if (listingWxml.indexOf('支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石说明》</text>') === -1) {
   fail('listing page must show the pay-means-agree line under the 委托 button')
 }
 // 线索详情：价格本身是付款按钮。获取来源在委托取证上面。日期只留「上架」。
@@ -972,11 +975,11 @@ var invitePage410 = ['index.wxml', 'index.js', 'index.wxss', 'index.json'].map(f
 if (/拉人赚钱|返现|分销|提成|佣金/.test(invitePage410)) fail('invite page must not use 拉人赚钱 / 返现 / 分销 wording')
 if (invitePage410.indexOf('onShareAppMessage') === -1 || invitePage410.indexOf('openType') === -1) fail('invite page needs a share button')
 if (!fs.existsSync(path.join(root, 'assets/invite-card.jpg'))) fail('invite page needs the built-in assets/invite-card.jpg fallback')
-if (fs.readFileSync(path.join(root, 'pages/me/index.js'), 'utf8').indexOf('邀请好友得灵石') === -1) fail('me page needs the 邀请好友得灵石 row')
+if (fs.readFileSync(path.join(root, 'pages/me/index.js'), 'utf8').indexOf("name: '邀请好友'") === -1) fail('me page needs the 邀请好友 row')
 if (fs.readFileSync(path.join(root, 'app.js'), 'utf8').indexOf('invite.capture') === -1) fail('app.js must capture the inviter query')
 if (fs.readFileSync(path.join(root, 'api/session.js'), 'utf8').indexOf('inviter_uid') === -1) fail('login must send inviter_uid')
 var docs410 = require(path.join(root, 'utils/docs-data.js'))
-var titles410 = ['飞刀帮用户服务协议', '隐私处理规则', '灵石与会员说明']
+var titles410 = ['飞刀帮用户服务协议', '隐私处理规则', '灵石说明']
 Object.keys(docs410.docs).forEach(function (slug, i) {
   if (docs410.docs[slug].title !== titles410[i]) fail('built-in agreement title mismatch: ' + slug)
 })

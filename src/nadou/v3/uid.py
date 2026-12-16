@@ -17,6 +17,11 @@ WIDTH = 5
 _PATTERN = re.compile(r"^\s*(?:SENH)?\s*0*(\d{1,9})\s*$", re.IGNORECASE)
 
 
+def public_display_name(user: User) -> str:
+    """小程序和管理后台展示名：用户 + SENH 编号。没有编号时用用户 ID。不使用微信昵称。"""
+    return f"用户 {format_uid(user.public_no) or user.id}"
+
+
 def format_uid(public_no: int | None) -> str | None:
     if public_no is None:
         return None

@@ -243,10 +243,10 @@
         <p>后台不在页面里弹下单提醒。订单变动写入发件箱，由每分钟的发送任务推到另一个钉钉群，和失败告警不是同一个机器人。开关是 <span class="mono">NADOU_BIZ_NOTIFY_ENABLED</span>，默认关。开关关闭或未配置时，发件箱行标成跳过，打开开关后不补发。</p>
         <ul class="formula">
           <li><b>逐条</b>：委托取证付款、获取来源付款、支付异常、退款、后台调灵石、取证超时退款。同一笔退款的发起和到账合成一条。</li>
-          <li><b>合并</b>：灵石充值和会员购买在 5 分钟内超过 3 条时合成一条。群消息每分钟最多 15 条，多出来的再合成一条。</li>
+          <li><b>合并</b>：灵石购买在 5 分钟内超过 3 条时合成一条。群消息每分钟最多 15 条，多出来的再合成一条。</li>
           <li><b>每天 09:00</b>：昨日红包发出、领取、退回的笔数和灵石，解锁次数，充值与取证金额，以及 3 天内到期的取证。红包数字直接查库。</li>
           <li><b>不推</b>：未付款、员工接单和备注本身、邀请奖励。昵称打码。不出现完整手机号、openid、unionid、IP 或密钥。</li>
-          <li><b>待办</b>：只给委托取证、获取来源和支付异常建钉钉待办，执行人写在 <span class="mono">NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS</span>，多人同时指派。企业内部应用要开通待办的写权限和读权限。AppKey、AppSecret 或执行人为空时只跳过待办，群消息照常。接单、完成、未取回、退款，以及支付异常被处理后，待办标为完成。待办失败不影响接单。取证的档位和截止时间读订单快照：在售是一周和 48 小时，旧单按自己的小时数，不写死 24 小时。每日汇总的「3 天内到期」是未交付退款期限临近，不是交付时效。</li>
+          <li><b>工作通知</b>：委托取证、获取来源和支付异常发钉钉工作通知，不再默认建钉钉待办。执行人写在 <span class="mono">NADOU_DINGTALK_TODO_EXECUTOR_UNIONIDS</span>。AppKey、AppSecret 或执行人为空时只跳过这条通知，群消息照常。接单、完成、未取回、退款，以及支付异常被处理后，对应通知标为完成。通知失败不影响接单。取证的档位和截止时间读订单快照：在售是一周和 48 小时，旧单按自己的小时数。每日汇总的「3 天内到期」是未交付退款期限临近，不是交付时效。</li>
         </ul>
       </section>
 
@@ -382,10 +382,10 @@ const priceRows = computed(() => {
   const p = d.value.pricing || {};
   return [
     { a: '搜索', b: '免费', c: '按片单或节目名匹配。' },
-    { a: '解锁', b: `每个节目 1 次会员查看或 ${p.unlock_beans} 灵石`, c: `APP 平台免费看；先扣会员次数，没有再扣灵石。${optionLabel(UNLOCK_SCOPE, p.unlock_scope)}` },
-    { a: '查看来源', b: `每条 ${yuanFen(p.source_unit_fen || 0)}，同平台 ${p.source_bulk_min || 2} 条起每条 ${yuanFen(p.source_bulk_fen || 0)}`, c: '只走微信支付，灵石和会员次数不能抵。交付前和已交付都可以全额退；已交付的退款不收回已获取的内容。' },
+    { a: '解锁', b: `每个节目 ${p.unlock_beans} 灵石`, c: `APP 平台免费看，其他平台扣灵石。${optionLabel(UNLOCK_SCOPE, p.unlock_scope)}` },
+    { a: '查看来源', b: `每条 ${yuanFen(p.source_unit_fen || 0)}，同平台 ${p.source_bulk_min || 2} 条起每条 ${yuanFen(p.source_bulk_fen || 0)}`, c: '只走微信支付，灵石不能抵。交付前和已交付都可以全额退；已交付的退款不收回已获取的内容。' },
     { a: '委托取证', b: (p.evidence_tiers || []).map((t) => `${t.title} ${yuanFen(t.amount_fen)}`).join('；'), c: `只走微信支付；取证失败扣 ${yuanFen(p.evidence_fail_fee_fen || 0)}，其余原路退回。` },
-    { a: '灵石 / 会员', b: `1 灵石 = ${yuanFen(p.gem_fen || 0)}；会员 ${(p.member_tiers || []).map((t) => yuanFen(t.amount_fen)).join(' / ')}`, c: `苹果 ${CHANNEL[p.recharge_channel_ios] || '—'}，安卓 ${CHANNEL[p.recharge_channel_android] || '—'}。` },
+    { a: '灵石', b: `1 灵石 = ${yuanFen(p.gem_fen || 0)}${(p.gem_packages || []).filter((t) => t.on_sale !== false).map((t) => `；${t.title} ${t.beans} 颗 ${yuanFen(t.amount_fen)}`).join('')}`, c: `长期有效。苹果 ${CHANNEL[p.recharge_channel_ios] || '—'}，安卓 ${CHANNEL[p.recharge_channel_android] || '—'}。` },
   ];
 });
 const flow = [
@@ -427,7 +427,8 @@ const jobs = [
   { name: '识别清理', when: '每天 03:40', what: '片单源文件超过 30 天、结果超过 90 天则清理。命令带 --apply。', on: '应启用', where: 'ops/v3/recognize-cleanup.timer' },
   { name: 'w3 导入', when: '每天 04:30（东京 05:30）', what: '增量入库，默认不拷截图。分块提交。', on: '应启用', where: 'ops/v3/w3-import.timer' },
   { name: '取证超时', when: '每天 03:17', what: '列出超期取证单。只有自动退款开关打开时 --apply 才会退款。', on: '默认不启用', where: 'ops/v3/evidence-timeout.timer' },
-  { name: '订单通知发送', when: '每分钟', what: '发送发件箱里的订单群消息和待办。钉钉失败只重试这一行。', on: '应启用', where: 'ops/v3/biz-notify-drain.timer' },
+  { name: '订单通知发送', when: '每分钟', what: '发送发件箱里的订单群消息和钉钉工作通知。钉钉失败只重试这一行。', on: '应启用', where: 'ops/v3/biz-notify-drain.timer' },
+  { name: '关闭未支付订单', when: '每天 03:40', what: '超过 7 天未支付的订单自动关闭。单元文件在仓库，生产未安装。', on: '部署时再启用', where: 'ops/v3/close-unpaid.timer' },
   { name: '订单每日汇总', when: '每天 09:00', what: '昨日红包、解锁、充值和取证，以及 3 天内到期的取证。', on: '应启用', where: 'ops/v3/biz-notify-daily.timer' },
   { name: 'W2 拉取', when: '每小时第 23 分，最多随机推迟 1 分钟', what: '兼容链：把索引导出拉到中转。不替代 v3 导入。', on: '兼容保留', where: 'ops/w2-sync-puller/sync-puller.timer' },
   { name: 'W2 导入', when: '每小时第 43 分，最多随机推迟 1 分钟', what: '兼容链：旧索引导入。在架主链路是每天 04:30 的 v3 导入。', on: '兼容保留', where: 'ops/w2-sync-puller/w2-import.timer' },

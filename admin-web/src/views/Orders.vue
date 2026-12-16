@@ -126,8 +126,8 @@ const NOTE = {
   all: '四类订单合在一起，按下单时间从新到旧排列。默认不含未付款、已关闭的获取来源和委托取证单，打开「含未付款」可一起看。',
   evidence: '接单后上传网盘链接和 PDF 才能完成；取证失败时点「取证失败并退款」，默认扣该订单记下的失败扣款，其余原路退回，也可以改成全额退款。',
   source: '接单后上传网盘链接和 PDF 才能完成。交付前和已交付都可以全额退实付；已交付的退款不收回客户已经拿到的内容。',
-  unlock: '用户解锁节目的记录（先扣会员查看次数，没有次数再扣灵石），即时生效，无需处理。',
-  recharge: '购买灵石和会员的记录，支付成功即到账。',
+  unlock: '用户解锁节目的记录，每个节目扣灵石，即时生效，无需处理。',
+  recharge: '购买灵石和灵石套餐的记录，支付成功即到账。',
 };
 const admin = computed(() => isAdmin());
 const route = useRoute();
@@ -193,7 +193,7 @@ onMounted(() => {
 onBeforeUnmount(() => { if (ro) ro.disconnect(); });
 
 function contentText(o) {
-  if (o.kind === 'recharge') return packageTitle(o.package_id || (o.items && o.items[0] && o.items[0].package_id), o);
+  if (o.kind === 'recharge') return o.offer_text || packageTitle(o.package_id || (o.items && o.items[0] && o.items[0].package_id), o);
   if (o.kind === 'evidence' && o.tier_title) return (o.items || []).map((i) => `《${i.program_name}》 · ${i.platform_name || ''}`).join('；') + ` · ${o.tier_title}`;
   return (o.items || [])
     .map((i) => (i.program_name ? `《${i.program_name}》${i.platform_name ? ' · ' + i.platform_name : ''}${i.discounted ? '（折扣）' : ''}` : ''))

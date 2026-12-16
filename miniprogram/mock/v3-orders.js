@@ -16,7 +16,7 @@ var supports = {
     wechat_kf: kf(true, 'contact', '', ''),
     work_hours: '工作日 9:30–18:30',
     reply_note: '非工作时间留言，次个工作日内回复',
-    faq: [{ q: '搜索收费吗？', a: '搜索免费。APP 平台的结果直接看，其他平台用 1 次会员查看或 1 灵石解锁。' }],
+    faq: [{ q: '搜索收费吗？', a: '搜索免费。APP 平台的结果直接看，其他平台用 1 灵石解锁。' }],
     url_ttl: null
   },
   wecom: {

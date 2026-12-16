@@ -55,6 +55,26 @@ STATUS_TEXT = {
     "refunded": "已退款",
     "closed": "已关闭",
 }
+# 跑腿单页签。待支付→待付款，待处理→待接单，已完成→已成交。
+# 已作废覆盖已关闭、已退款、退款中。来源/取证没有单独的 failed 状态。
+ERRAND_TAB = {
+    "unpaid": "unpaid",
+    "pending": "pending",
+    "accepted": "accepted",
+    "done": "done",
+    "closed": "void",
+    "refunded": "void",
+    "refunding": "void",
+}
+ERRAND_TAB_TEXT = {
+    "unpaid": "待付款",
+    "pending": "待接单",
+    "accepted": "已接单",
+    "done": "已成交",
+    "void": "已作废",
+}
+ERRAND_KINDS = ("source", "evidence")
+MEMBER_OFF_SALE = "会员已停售"
 # JSAPI 下单不传 time_expire。prepay_id 约 2 小时；商户订单默认 7 天后失效。
 PREPAY_TTL = timedelta(hours=2)
 JSAPI_ORDER_TTL = timedelta(days=7)
@@ -194,6 +214,88 @@ def retire_unpaid(session: Session, order: V3Order, now: datetime) -> str:
     return "closed"
 
 
+OFFER_TEXT = {
+    "gem": "灵石按量",
+    "member": "会员",
+    "legacy": "旧套餐",
+}
+
+
+def offer_label(order: V3Order) -> str:
+    offer = recharge_offer(order)
+    if offer in OFFER_TEXT:
+        return OFFER_TEXT[offer]
+    title = (order.price_snapshot or {}).get("title")
+    if isinstance(title, str) and title.strip():
+        return title.strip()
+    return offer
+
+
+def recharge_offer(order: V3Order) -> str:
+    """灵石按量 / 套餐 id / 会员 / 旧套餐。套餐 id 由调用方再换成名称。"""
+    if order.package_id == "member" or ((order.items or [{}])[0] or {}).get("kind") == "pass":
+        return "member"
+    if order.package_id in (None, "", "gem"):
+        return "gem"
+    snap = order.price_snapshot or {}
+    if snap.get("offer") and snap.get("offer") != "gem":
+        return str(snap["offer"])
+    if order.package_id in {"p10", "p50", "p100"}:
+        return "legacy"
+    return str(order.package_id)
+
+
+def errand_statuses(tab: str | None) -> tuple[str, ...] | None:
+    """页签 → 订单状态。all / 空 不过滤。未知页签由接口拒绝。"""
+    if tab in (None, "", "all"):
+        return None
+    if tab == "void":
+        return ("closed", "refunded", "refunding")
+    if tab in {"unpaid", "pending", "accepted", "done"}:
+        return (tab,)
+    raise V3Error(422, "bad_status", "状态只能是 全部 / 待付款 / 待接单 / 已接单 / 已成交 / 已作废")
+
+
+def errand_summary(session: Session, user_id: str) -> dict:
+    """跑腿单各页签数量，以及待付款笔数和金额。"""
+    counts = {key: 0 for key in ("unpaid", "pending", "accepted", "done", "void")}
+    unpaid_fen = 0
+    rows = session.scalars(
+        select(V3Order).where(V3Order.user_id == user_id, V3Order.kind.in_(ERRAND_KINDS))
+    )
+    for order in rows:
+        tab = ERRAND_TAB.get(order.status, "void")
+        counts[tab] = counts.get(tab, 0) + 1
+        if order.status == "unpaid":
+            unpaid_fen += int(order.amount_fen or 0)
+    open_n = counts["pending"] + counts["accepted"]
+    return {
+        **counts,
+        "open": open_n,
+        "unpaid_count": counts["unpaid"],
+        "unpaid_amount_fen": unpaid_fen,
+    }
+
+
+def close_expired_unpaid(session: Session, now: datetime, limit: int = 500) -> int:
+    """Close every unpaid order older than 7 days. Idempotent. Returns how many closed."""
+    cutoff = now - JSAPI_ORDER_TTL
+    rows = list(
+        session.scalars(
+            select(V3Order)
+            .where(V3Order.status == "unpaid", V3Order.created_at <= cutoff)
+            .order_by(V3Order.created_at)
+            .limit(limit)
+        )
+    )
+    closed = 0
+    for order in rows:
+        if order.status == "unpaid" and jsapi_order_expired(order, now):
+            if retire_unpaid(session, order, now) == "closed":
+                closed += 1
+    return closed
+
+
 def expire_stale_unpaid(session: Session, user_id: str, now: datetime) -> None:
     """Close this user's unpaid orders once they are past the WeChat order lifetime."""
     cutoff = now - JSAPI_ORDER_TTL
@@ -264,8 +366,15 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
         "completed_at": iso(order.completed_at),
         "refunded_at": iso(order.refunded_at),
     }
+    if order.kind in ERRAND_KINDS:
+        tab = ERRAND_TAB.get(order.status, "void")
+        body["tab"] = tab
+        body["tab_text"] = ERRAND_TAB_TEXT[tab]
+        body["payable_label"] = "应付" if order.status == "unpaid" else "实付"
     if order.kind == "recharge":
         body["package_id"] = order.package_id
+        body["offer"] = recharge_offer(order)
+        body["offer_text"] = offer_label(order)
     if order.kind == "recharge":
         item = (order.items or [{}])[0]
         body["item_kind"] = item.get("kind")
@@ -536,40 +645,80 @@ class Orders:
         code: str | None,
         client_os: str | None = None,
         qty: int = 1,
+        unlock: dict | None = None,
     ) -> dict:
-        """Buy 灵石 by quantity (package ``gem``). The old 10/50/100 packages are off sale."""
+        """Buy 灵石 by quantity (``gem``) or a configured package. Price is server-side."""
         prior = self._prior(request_id, "recharge")
         if prior is not None:
             return {"order": order_view(prior), "replayed": True}
-        if package_id != "gem":
-            if self.policy.package(package_id) is None:
-                raise V3Error(422, "bad_package", "套餐不存在")
-            raise V3Error(409, "package_off_sale", "该套餐已下架，请按个购买灵石或开通会员")
-        max_qty = int(self.policy.c["gem_max_qty"])
-        if not isinstance(qty, int) or isinstance(qty, bool) or not 1 <= qty <= max_qty:
-            raise V3Error(422, "bad_qty", f"一次可买 1–{max_qty} 个灵石")
-        unit = int(self.policy.c["gem_fen"])
+        offer = self._recharge_offer(package_id, qty)
         channel = self.policy.channel_for("recharge", client_os)
+        snapshot = dict(offer["snapshot"])
+        if unlock:
+            snapshot["unlock"] = {
+                "search_id": unlock["search_id"],
+                "programs": list(unlock["programs"]),
+            }
         order = self._new(
             "recharge",
             channel,
             "NR",
             status="unpaid",
             request_id=request_id,
-            beans=qty,
-            amount_fen=unit * qty,
-            package_id="gem",
+            beans=offer["beans"],
+            amount_fen=offer["amount_fen"],
+            package_id=offer["package_id"],
             return_to=(return_to or "")[:300] or None,
-            items=[{"package_id": "gem", "kind": "beans", "beans": qty, "qty": qty}],
-            price_snapshot={"gem_fen": unit, "qty": qty},
+            items=[offer["item"]],
+            price_snapshot=snapshot,
         )
-        payload = self._start_payment(
-            order,
-            f"飞刀帮-灵石 ×{qty}",
-            code,
-            self.policy.c.get("gem_xpay_product_id") or None,
-        )
+        payload = self._start_payment(order, offer["description"], code, offer["product_id"])
         return {"order": order_view(order), **payload}
+
+    def _recharge_offer(self, package_id: str, qty: int) -> dict:
+        if package_id == "gem":
+            max_qty = int(self.policy.c["gem_max_qty"])
+            if not isinstance(qty, int) or isinstance(qty, bool) or not 1 <= qty <= max_qty:
+                raise V3Error(422, "bad_qty", f"一次可买 1–{max_qty} 个灵石")
+            unit = int(self.policy.c["gem_fen"])
+            return {
+                "package_id": "gem",
+                "beans": qty,
+                "amount_fen": unit * qty,
+                "product_id": self.policy.c.get("gem_xpay_product_id") or None,
+                "description": f"飞刀帮-灵石 ×{qty}",
+                "item": {"package_id": "gem", "kind": "beans", "beans": qty, "qty": qty},
+                "snapshot": {"offer": "gem", "gem_fen": unit, "qty": qty, "title": "灵石"},
+            }
+        pack = self.policy.gem_package(package_id)
+        if pack is None or pack.get("on_sale", True) is False:
+            if pack is None and self.policy.package(package_id) is None and package_id != "member":
+                raise V3Error(422, "bad_package", "套餐不存在")
+            raise V3Error(409, "package_off_sale", "该套餐已下架，请按个购买灵石或选择在售套餐")
+        beans = int(pack["beans"])
+        amount = int(pack["amount_fen"])
+        title = str(pack.get("title") or package_id)
+        return {
+            "package_id": package_id,
+            "beans": beans,
+            "amount_fen": amount,
+            "product_id": pack.get("xpay_product_id") or None,
+            "description": f"飞刀帮-{title}",
+            "item": {
+                "package_id": package_id,
+                "kind": "beans",
+                "beans": beans,
+                "qty": 1,
+                "title": title,
+            },
+            "snapshot": {
+                "offer": package_id,
+                "title": title,
+                "beans": beans,
+                "amount_fen": amount,
+                "gem_fen": int(self.policy.c["gem_fen"]),
+            },
+        }
 
     # ------------------------------------------------------------ member
 
@@ -580,51 +729,9 @@ class Orders:
         code: str | None = None,
         client_os: str | None = None,
     ) -> dict:
-        """购买一档会员（手动续费）。不能降档；升档/续费规则见 members.grant。"""
-        prior = self._prior(request_id, "recharge")
-        if prior is not None:
-            return {"order": order_view(prior), "replayed": True}
-        tier = members.tier_of(self.policy.c, tier_id)
-        members.check_purchase(self.session, self.user.id, self.policy.c, tier, self.now)
-        current = members.active_pass(self.session, self.user.id, self.now)
-        prior = None
-        if current is not None:
-            views_left, downloads_left = members.left(self.session, current)
-            prior = {
-                "tier_id": current.tier_id,
-                "tier_title": current.tier_title,
-                "expires_at": current.expires_at.isoformat(),
-                "views_left": views_left,
-                "downloads_left": downloads_left,
-                "upgrade": current.tier_id != tier["id"],
-            }
-        item = {
-            "package_id": "member",
-            "kind": "pass",
-            "beans": None,
-            "tier_id": tier["id"],
-            "title": tier["title"],
-            "days": int(tier["days"]),
-            "view_quota": int(tier["view_quota"]),
-            "download_quota": int(tier["download_quota"]),
-        }
-        channel = self.policy.channel_for("recharge", client_os)
-        order = self._new(
-            "recharge",
-            channel,
-            "NM",
-            status="unpaid",
-            request_id=request_id,
-            beans=0,
-            amount_fen=int(tier["amount_fen"]),
-            package_id="member",
-            items=[item],
-            price_snapshot={"tier": dict(tier), "prior_member": prior},
-        )
-        payload = self._start_payment(
-            order, f"飞刀帮-{tier['title']}", code, tier.get("xpay_product_id") or None
-        )
-        return {"order": order_view(order), **payload}
+        """会员已停售。历史订单留在库里，这里不再开新单。"""
+        del tier_id, request_id, code, client_os
+        raise V3Error(409, "membership_off_sale", MEMBER_OFF_SALE)
 
     # ------------------------------------------------------------ source
 
@@ -1018,53 +1125,98 @@ def xpay_attach(order: V3Order) -> str:
 
 
 def fulfil(session: Session, order: V3Order, now: datetime, transaction_id: str) -> None:
-    """Payment confirmed once. Idempotent: a second call changes nothing."""
-    if order.status != "unpaid":
-        return
-    order.wx_transaction_id = transaction_id
-    order.paid_at = order.paid_at or now
-    order.updated_at = now
-    if order.kind == "recharge":
-        item = (order.items or [{}])[0]
-        if item.get("kind", "beans") == "pass" and item.get("tier_id"):
-            members.grant(session, order.user_id, item, order.order_no, now)
-        elif item.get("kind", "beans") == "pass":
-            current = session.scalar(
-                select(AccessPass.expires_at)
-                .where(AccessPass.user_id == order.user_id, AccessPass.expires_at > now)
-                .order_by(AccessPass.expires_at.desc())
-                .limit(1)
-            )
-            start = current or now
-            session.add(
-                AccessPass(
-                    user_id=order.user_id,
-                    starts_at=start,
-                    expires_at=start + timedelta(days=int(item["days"])),
-                    order_no=order.order_no,
-                    source="recharge",
-                    created_at=now,
-                )
-            )
-        else:
-            BeanBook(session, now).apply(
-                order.user_id,
-                order.beans,
-                "recharge",
-                f"order:{order.order_no}",
-                order_no=order.order_no,
-                note=f"购买 {order.beans} 灵石",
-            )
-        order.status = "paid"
-        order.completed_at = now
-        session.flush()
-        invite.on_paid(session, order, now)
-    else:
-        order.status = "pending"
-    session.flush()
-    from nadou.v3.biz_notify import notify_paid
+    """Payment confirmed once. A repeat callback does not credit beans again.
 
-    notify_paid(session, order, now)
+    Recharge orders that asked to unlock after payment still finish that unlock
+    on a later callback. The debit uses a fixed request id, so it cannot run twice.
+    """
+    fresh = order.status == "unpaid"
+    if not fresh and not (order.status == "paid" and order.kind == "recharge"):
+        return
+    if fresh:
+        order.wx_transaction_id = transaction_id
+        order.paid_at = order.paid_at or now
+        order.updated_at = now
+        if order.kind == "recharge":
+            item = (order.items or [{}])[0]
+            if item.get("kind", "beans") == "pass" and item.get("tier_id"):
+                members.grant(session, order.user_id, item, order.order_no, now)
+            elif item.get("kind", "beans") == "pass":
+                current = session.scalar(
+                    select(AccessPass.expires_at)
+                    .where(AccessPass.user_id == order.user_id, AccessPass.expires_at > now)
+                    .order_by(AccessPass.expires_at.desc())
+                    .limit(1)
+                )
+                start = current or now
+                session.add(
+                    AccessPass(
+                        user_id=order.user_id,
+                        starts_at=start,
+                        expires_at=start + timedelta(days=int(item["days"])),
+                        order_no=order.order_no,
+                        source="recharge",
+                        created_at=now,
+                    )
+                )
+            else:
+                BeanBook(session, now).apply(
+                    order.user_id,
+                    order.beans,
+                    "recharge",
+                    f"order:{order.order_no}",
+                    order_no=order.order_no,
+                    note=f"充值 {order.beans} 灵石",
+                )
+            order.status = "paid"
+            order.completed_at = now
+            session.flush()
+            invite.on_paid(session, order, now)
+        else:
+            order.status = "pending"
+        session.flush()
+        from nadou.v3.biz_notify import notify_paid
+
+        notify_paid(session, order, now)
+    if order.kind == "recharge" and order.status == "paid":
+        complete_pay_unlock(session, order, now)
+
+
+def complete_pay_unlock(session: Session, order: V3Order, now: datetime) -> None:
+    """After beans land, spend 1 per program named on the order. Safe to repeat."""
+    snap = dict(order.price_snapshot or {})
+    intent = snap.get("unlock")
+    if not isinstance(intent, dict) or intent.get("done"):
+        return
+    programs = [
+        p.strip() for p in (intent.get("programs") or []) if isinstance(p, str) and p.strip()
+    ]
+    search_id = intent.get("search_id")
+    nxt = dict(intent)
+    if not programs or not isinstance(search_id, str) or not search_id:
+        nxt["done"] = True
+        nxt["skipped"] = "incomplete"
+        snap["unlock"] = nxt
+        order.price_snapshot = snap
+        session.flush()
+        return
+    from nadou.v3.search import Unlocker
+
+    try:
+        Unlocker(session, order.user_id, now, search_id).unlock(
+            programs, f"payunlock:{order.order_no}", pay_with="beans"
+        )
+    except V3Error as exc:
+        if exc.code == "insufficient_beans":
+            logger.warning("pay-unlock waiting on beans order=%s", order.order_no)
+            return
+        if exc.code not in {"nothing_to_unlock", "request_reused"}:
+            logger.warning("pay-unlock skipped order=%s code=%s", order.order_no, exc.code)
+            nxt["skipped"] = exc.code
+    nxt["done"] = True
+    snap["unlock"] = nxt
+    order.price_snapshot = snap
+    session.flush()
 
 
 def member_state(session: Session, user_id: str, now: datetime, pricing: dict) -> dict:
@@ -1733,3 +1885,42 @@ def handle_xpay_event(session: Session, event: dict, now: datetime) -> bool:
         return True
     clawback_external_refund(session, order, refund_id, fen, now)
     return True
+
+
+def run_close_unpaid(argv: list[str] | None = None) -> int:
+    """Close unpaid orders older than 7 days. Installed later as a systemd timer."""
+    import argparse
+    import json
+
+    from nadou.config import get_settings
+    from nadou.db import Database
+    from nadou.text import RecordAge
+
+    parser = argparse.ArgumentParser(
+        prog="v3-close-unpaid",
+        description="关闭超过 7 天仍未支付的订单",
+    )
+    parser.add_argument("--limit", type=int, default=500)
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    if not 1 <= args.limit <= 5000:
+        print("limit 需要在 1 到 5000 之间")
+        return 2
+    settings = get_settings()
+    database = Database(settings.database_url)
+    now = datetime.now(RecordAge.TZ)
+    session = database.session()
+    try:
+        closed = close_expired_unpaid(session, now, args.limit)
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+        database.engine.dispose()
+    if args.json:
+        print(json.dumps({"closed": closed}, ensure_ascii=False))
+    else:
+        print(f"已关闭 {closed} 笔超过 7 天未支付的订单。")
+    return 0

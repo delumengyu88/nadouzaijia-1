@@ -248,20 +248,50 @@ def test_rights_delay_default_is_30_days():
 
 
 def _buy_member(env, pay_keys, headers, tier_id, rid, tx, amount):  # noqa: F811
-    r = env.client.post(
-        "/api/v3/member/orders", json={"tier_id": tier_id, "request_id": rid}, headers=headers
+    """历史会员单：接口已停售，测试直接放入一笔未支付单再走支付回调。"""
+    from nadou.auth import UserSessions
+    from nadou.v3.orders import order_view
+
+    user = UserSessions.resolve(env.session, headers["Authorization"], env.clock.now)
+    tier = next(
+        t for t in ConfigStore.get(env.session, "pricing")["member_tiers"] if t["id"] == tier_id
     )
-    assert r.status_code == 200, r.text
-    order = r.json()["order"]
-    assert order["kind"] == "recharge" and order["package_id"] == "member"
-    assert order["amount_fen"] == amount and order["channel"] == "jsapi"
+    order = V3Order(
+        order_no="NM" + uuid4().hex[:16],
+        user_id=user.id,
+        kind="recharge",
+        status="unpaid",
+        channel="jsapi",
+        request_id=rid,
+        beans=0,
+        amount_fen=amount,
+        package_id="member",
+        items=[
+            {
+                "package_id": "member",
+                "kind": "pass",
+                "tier_id": tier["id"],
+                "title": tier["title"],
+                "days": int(tier["days"]),
+                "view_quota": int(tier["view_quota"]),
+                "download_quota": int(tier["download_quota"]),
+            }
+        ],
+        price_snapshot={"tier": dict(tier)},
+        created_at=env.clock.now,
+        updated_at=env.clock.now,
+    )
+    env.session.add(order)
+    env.session.commit()
     txn = transaction(
-        order["order_no"],
+        order.order_no,
         transaction_id=tx,
         amount={"total": amount, "payer_total": amount, "currency": "CNY"},
+        payer={"openid": user.wechat_openid},
     )
     assert _notify(env, pay_keys, txn).status_code == 204
-    return order
+    env.session.refresh(order)
+    return order_view(order)
 
 
 def _unlock(env, headers, names, sid, rid, **extra):  # noqa: F811
@@ -278,12 +308,14 @@ def _member(env, headers):  # noqa: F811
 
 def test_member_tiers_defaults_are_three_placeholders(env):  # noqa: F811
     packs = env.client.get("/api/v3/recharge/packages").json()
-    tiers = {t["id"]: t for t in packs["member_tiers"]}
+    assert packs["member_tiers"] == []
+    stored = env.client.get("/api/v1/admin/v3/config/pricing", headers=env.admin).json()["value"]
+    tiers = {t["id"]: t for t in stored["member_tiers"]}
     assert tiers["basic"]["amount_fen"] == 29900 and tiers["basic"]["view_quota"] == 10
     assert tiers["standard"]["amount_fen"] == 59900 and tiers["standard"]["download_quota"] == 30
     assert tiers["pro"]["amount_fen"] == 99900 and tiers["pro"]["view_quota"] == 100
-    assert all(t["days"] == 30 for t in tiers.values())
-    assert env.client.get("/api/v3/pricing").json()["member_tiers"] == packs["member_tiers"]
+    assert all(t["days"] == 30 and t["on_sale"] is False for t in tiers.values())
+    assert env.client.get("/api/v3/pricing").json()["member_tiers"] == []
     # admin edits tiers (add / change / remove) with validation
     bad = env.client.put(
         "/api/v1/admin/v3/config/pricing",
@@ -318,7 +350,7 @@ def test_member_tiers_defaults_are_three_placeholders(env):  # noqa: F811
     )
     assert ok.status_code == 200, ok.text
     shown = env.client.get("/api/v3/recharge/packages").json()["member_tiers"]
-    assert [t["id"] for t in shown] == ["solo"]
+    assert shown == []
     denied = env.client.put(
         "/api/v1/admin/v3/config/pricing",
         headers=env.support,
@@ -342,66 +374,45 @@ def test_unlock_spends_member_views_first_then_beans(env, gateway, pay_keys):  #
     ).json()
     assert q["pay_with"] == "beans" and q["member_views_left"] == 0 and q["total"] == 1
     member_only = _unlock(env, headers, ["狂飙"], sid, "req-u-m0", pay_with="member")
-    assert member_only.status_code == 409 and member_only.json()["code"] == "member_required"
-    _buy_member(env, pay_keys, headers, "basic", "req-mem-1", "tx-mem-1", 29900)
-    # member with 1 view: one program uses the view, balance untouched
-    q = env.client.post(
-        "/api/v3/unlock/quote", json={"programs": ["狂飙"], "search_id": sid}, headers=headers
-    ).json()
-    assert q["pay_with"] == "member" and q["member_views_left"] == 1
+    assert member_only.status_code == 409 and member_only.json()["code"] == "membership_off_sale"
     r = _unlock(env, headers, ["狂飙"], sid, "req-unlock-1")
     assert r.status_code == 200, r.text
-    assert r.json()["paid_with"] == "member" and r.json()["balance"] == 5
+    assert r.json()["paid_with"] == "beans" and r.json()["balance"] == 4
     order = env.session.get(V3Order, r.json()["order_no"])
-    assert order.channel == "member" and order.beans == 0 and order.amount_fen == 0
-    st = _member(env, headers)
-    assert st["views_left"] == 0 and st["downloads_left"] == 1
-    # the same program in the same search again: nothing to pay
+    assert order.channel == "beans" and order.beans == 1
     again = _unlock(env, headers, ["狂飙"], sid, "req-unlock-2")
     assert again.status_code == 409 and again.json()["code"] == "nothing_to_unlock"
-    # views used up: auto falls back to 1 灵石
     sid2 = _search(env, headers, ["三体"])["search_id"]
-    out = _unlock(env, headers, ["三体"], sid2, "req-unlock-3", pay_with="member")
-    assert out.status_code == 409 and out.json()["code"] == "member_views_used_up"
     auto = _unlock(env, headers, ["三体"], sid2, "req-unlock-4")
     assert auto.status_code == 200 and auto.json()["paid_with"] == "beans"
-    assert auto.json()["balance"] == 4
-    # the user may also pick 灵石 while views are left
-    env.session.rollback()
-    # download: first one in a member-opened search costs 1, repeat is free
+    assert auto.json()["balance"] == 3
     assert env.client.get(f"/api/v3/searches/{sid}/export", headers=headers).status_code == 200
-    assert env.client.get(f"/api/v3/searches/{sid}/export", headers=headers).status_code == 200
-    assert _member(env, headers)["downloads_left"] == 0
-    # a beans-only search never spends downloads
-    assert env.client.get(f"/api/v3/searches/{sid2}/export", headers=headers).status_code == 200
-    # unlock list shows the payment kind
     mine = env.client.get("/api/v3/orders?kind=unlock", headers=headers).json()["items"]
-    assert {o["paid_with"] for o in mine} == {"member", "beans"}
+    assert {o["paid_with"] for o in mine} == {"beans"}
 
 
 def test_history_search_can_be_unlocked_with_member_or_beans(env, gateway, pay_keys):  # noqa: F811
     _ingest(env.session, env.clock.now, env.store)
     user, headers = env.user()
-    _beans(env, user, 1)
+    _beans(env, user, 2)
     sid = _search(env, headers, ["狂飙", "三体"])["search_id"]
     env.clock.now = env.clock.now + timedelta(days=3)
     headers = _relogin(env, user)
-    _buy_member(env, pay_keys, headers, "basic", "req-hist-1", "tx-h-1", 29900)
     r = _unlock(env, headers, ["狂飙"], sid, "req-h-u1")
-    assert r.status_code == 200 and r.json()["paid_with"] == "member"
+    assert r.status_code == 200 and r.json()["paid_with"] == "beans" and r.json()["balance"] == 1
     r = _unlock(env, headers, ["三体"], sid, "req-h-u2", pay_with="beans")
     assert r.status_code == 200 and r.json()["paid_with"] == "beans" and r.json()["balance"] == 0
     detail = env.client.get(f"/api/v3/searches/{sid}", headers=headers).json()
     assert _program(detail)["unlocked"] and _program(detail, "三体")["unlocked"]
-    assert _member(env, headers)["views_left"] == 9
 
 
 def test_upgrade_restarts_30_days_and_voids_leftover_counts(env, gateway, pay_keys):  # noqa: F811
     _ingest(env.session, env.clock.now, env.store)
     user, headers = env.user()
+    _beans(env, user, 1)
     _buy_member(env, pay_keys, headers, "basic", "req-up-1", "tx-up-1", 29900)
     sid = _search(env, headers, ["狂飙"])["search_id"]
-    assert _unlock(env, headers, ["狂飙"], sid, "req-up-u").json()["paid_with"] == "member"
+    assert _unlock(env, headers, ["狂飙"], sid, "req-up-u").json()["paid_with"] == "beans"
     env.clock.now = env.clock.now + timedelta(days=10)
     headers = _relogin(env, user)
     _buy_member(env, pay_keys, headers, "standard", "req-up-2", "tx-up-2", 59900)
@@ -415,7 +426,7 @@ def test_upgrade_restarts_30_days_and_voids_leftover_counts(env, gateway, pay_ke
         json={"tier_id": "basic", "request_id": "req-up-3"},
         headers=headers,
     )
-    assert down.status_code == 409 and down.json()["code"] == "no_downgrade"
+    assert down.status_code == 409 and down.json()["code"] == "membership_off_sale"
 
 
 def test_same_tier_renewal_adds_counts_and_extends_expiry(env, gateway, pay_keys):  # noqa: F811
@@ -441,7 +452,7 @@ def test_same_tier_renewal_adds_counts_and_extends_expiry(env, gateway, pay_keys
         json={"tier_id": "basic", "request_id": "req-rn-3"},
         headers=headers,
     )
-    assert r.status_code == 200
+    assert r.status_code == 409 and r.json()["code"] == "membership_off_sale"
 
 
 def test_old_untiered_pass_is_void(env):  # noqa: F811
@@ -470,7 +481,7 @@ def test_gems_are_bought_by_quantity_and_old_packages_are_off_sale(env, gateway,
 
     user, headers = env.user()
     packs = env.client.get("/api/v3/recharge/packages").json()
-    assert packs["gem_fen"] == 9900 and packs["packages"][0]["id"] == "gem"
+    assert packs["gem_fen"] == 2900 and packs["packages"][0]["id"] == "gem"
     assert "report_fen" not in packs
     r = env.client.post(
         "/api/v3/recharge/orders",
@@ -486,9 +497,9 @@ def test_gems_are_bought_by_quantity_and_old_packages_are_off_sale(env, gateway,
     )
     assert r.status_code == 200, r.text
     order = r.json()["order"]
-    assert order["amount_fen"] == 29700 and order["beans"] == 3 and order["qty"] == 3
+    assert order["amount_fen"] == 8700 and order["beans"] == 3 and order["qty"] == 3
     txn = transaction(
-        order["order_no"], amount={"total": 29700, "payer_total": 29700, "currency": "CNY"}
+        order["order_no"], amount={"total": 8700, "payer_total": 8700, "currency": "CNY"}
     )
     assert _notify(env, pay_keys, txn).status_code == 204
     beans = env.client.get("/api/v3/beans", headers=headers).json()
@@ -888,8 +899,20 @@ def test_used_member_is_not_refundable(env, gateway, pay_keys):  # noqa: F811
     _ingest(env.session, env.clock.now, env.store)
     user, headers = env.user()
     order = _buy_member(env, pay_keys, headers, "basic", "req-mref-2", "tx-mref-2", 29900)
-    sid = _search(env, headers, ["狂飙"])["search_id"]
-    assert _unlock(env, headers, ["狂飙"], sid, "req-mref-u").json()["paid_with"] == "member"
+    from nadou.v3.models import AccessPass, MemberUse
+
+    pass_row = env.session.scalar(select(AccessPass).where(AccessPass.user_id == user.id))
+    env.session.add(
+        MemberUse(
+            user_id=user.id,
+            pass_id=pass_row.id,
+            kind="view",
+            search_id="search-used",
+            programs=["狂飙"],
+            created_at=env.clock.now,
+        )
+    )
+    env.session.commit()
     preview = env.client.get(
         f"/api/v1/admin/v3/orders/{order['order_no']}/member-refund", headers=env.admin
     ).json()

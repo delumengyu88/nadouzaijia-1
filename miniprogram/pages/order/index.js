@@ -75,75 +75,39 @@ Page({
     var headWait = false
     if (books) infos.push({ k: '节目', v: books })
     if (n.platforms.length) infos.push({ k: '平台', v: n.platforms.join('、') })
-    if (s === 'unpaid') {
+    var payLabel = '去支付'
+    var refundRule = ''
+    var showMark = true
+    if (order.kind === 'source' || order.kind === 'evidence') {
+      title = '订单详情'
+      kindLabel = order.kind === 'evidence' ? (order.tier_title || '委托取证') : '获取来源'
+      var words = { unpaid: '待付款', pending: '待接单', accepted: '已接单', done: '已成交' }
+      headline = words[s] || '已作废'
+      var cur = { pending: 0, accepted: 1, done: 2 }[s]
+      steps = ['已付款', '已接单', '已成交'].map(function (label, i) {
+        return { label: label, done: cur !== undefined && i <= cur, current: i === cur }
+      })
+      note = {
+        unpaid: '完成支付后，等待客服接单。',
+        pending: '等待客服接单。',
+        accepted: '客服已接单，正在处理中。',
+        done: '订单已成交。'
+      }[s] || '这笔订单已作废。'
+      if (payHint && payHint.payable === false && payHint.message && s === 'unpaid') note = payHint.message
+      showMark = false
+      infos.push({ k: s === 'unpaid' ? '应付' : '实付', v: paid })
+      if (order.tier_title) infos.push({ k: '时效', v: String(order.tier_title).replace(/交付$/, '') })
+      showContinue = s === 'unpaid' && !!(payHint && payHint.payable)
+      payLabel = '去支付 ' + paid
+      refundRule = '以协议为准'
+    } else if (s === 'unpaid') {
       headIcon = 'clock'
       headTone = 'warning'
       headWait = true
       headline = '待支付'
     }
-    if ((order.kind === 'source' || order.kind === 'evidence') && (s === 'unpaid' || s === 'closed')) {
-      title = order.kind === 'evidence' ? '取证详情' : '来源详情'
-      kindLabel = order.kind === 'evidence' ? (order.tier_title || '委托取证') : '获取来源'
-      if (s === 'closed') {
-        headline = '已关闭'
-        note = '这笔订单已关闭，请重新下单'
-        infos.push({ k: '金额', v: paid })
-      } else {
-        if (payHint && payHint.payable === false && payHint.message) note = payHint.message
-        else note = '还未支付。点下方继续支付完成付款。'
-        infos.push({ k: '应付', v: paid })
-        showContinue = !!(payHint && payHint.payable)
-      }
-    } else if (order.kind === 'evidence') {
-      title = '取证详情'
-      kindLabel = order.tier_title || '委托取证'
-      if (s === 'refunding' || s === 'refunded') {
-        var r = text.refundParts(order)
-        stepTone = 'refund'
-        headline = s === 'refunded' ? '取证失败 · 已退款' : '取证失败 · 退款中'
-        steps = stepList(['已付款', '未取回', s === 'refunded' ? '已退款' : '退款中'], 2)
-        note = r.fee
-          ? '平台已下架，无法完成录屏公证。扣 ' + view.yuanLabel(r.fee) + '，其余 ' + view.yuanLabel(r.back) + (s === 'refunded' ? ' 已原路退回微信。' : ' 正在原路退回微信。')
-          : '平台已下架，无法完成录屏公证。' + view.yuanLabel(r.back) + (s === 'refunded' ? ' 已全额原路退回微信。' : ' 正在全额原路退回微信。')
-        infos.push({ k: '实付', v: paid })
-        if (r.fee) infos.push({ k: '扣除', v: view.yuanLabel(r.fee) })
-        infos.push({ k: '退回', v: view.yuanLabel(r.back) })
-        if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
-      } else {
-        var diff = Number(order.refund_fen) || 0
-        headline = s === 'done' ? (diff ? '已交付 · 超时退差价' : '已交付') : s === 'accepted' ? '取证中' : '待接单'
-        steps = stepList(['已付款', '取证中', '已交付'], s === 'done' ? 2 : s === 'accepted' ? 1 : 0)
-        if (s === 'done' && diff) note = '超时退回 ' + view.yuanLabel(diff) + '。一周档超时不退；本单按实际交付时效退差价。'
-        else if (s !== 'done') note = '客服会通过企业微信联系你，交付物会放在这里'
-        if (order.tier_title) infos.push({ k: '时效', v: String(order.tier_title).replace('交付', '') })
-        infos.push({ k: '实付', v: paid })
-        if (diff) {
-          infos.push({ k: '退回', v: view.yuanLabel(diff) })
-          if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
-        }
-      }
-    } else if (order.kind === 'source') {
-      title = '来源详情'
-      kindLabel = '获取来源'
-      if (s === 'refunding' || s === 'refunded') {
-        var refunded = s === 'refunded'
-        var delivered = !!order.completed_at
-        stepTone = 'refund'
-        headline = refunded ? '已退款' : '退款中'
-        steps = delivered
-          ? stepList(['已付款', '已完成', refunded ? '已退款' : '退款中'], 2)
-          : stepList(['已付款', refunded ? '已退款' : '退款中'], 1)
-        note = delivered
-          ? (refunded ? '来源已交付，款项已原路退回。交付物仍可查看。' : '来源已交付，款项正在原路退回。交付物仍可查看。')
-          : (refunded ? '款项已原路退回。' : '款项正在原路退回。')
-        infos.push({ k: '实付', v: paid })
-        if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
-      } else {
-        headline = s === 'done' ? '已完成' : s === 'accepted' ? '处理中' : '待接单'
-        steps = stepList(['已付款', '处理中', '已完成'], s === 'done' ? 2 : s === 'accepted' ? 1 : 0)
-        if (s !== 'done') note = '查到后会通知你，交付物会放在这里'
-        infos.push({ k: '实付', v: paid })
-      }
+    if (order.kind === 'source' || order.kind === 'evidence') {
+      // 跑腿单已在上面画完。
     } else if (order.kind === 'unlock') {
       title = '解锁详情'
       kindLabel = '解锁'
@@ -210,6 +174,9 @@ Page({
       disclaimer: order.kind === 'source' && (s === 'done' || !!order.completed_at),
       showService: order.kind === 'source' || order.kind === 'evidence',
       showContinue: showContinue,
+      payLabel: payLabel,
+      refundRule: refundRule,
+      showMark: showMark,
       paying: false,
       headIcon: headIcon,
       headTone: headTone,

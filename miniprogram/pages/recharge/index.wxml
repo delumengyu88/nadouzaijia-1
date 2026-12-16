@@ -1,27 +1,6 @@
 <view class="hf-page">
-  <view class="hf-wash vip"></view>
-  <nav-bar type="secondary" title="购买灵石" bind:back="back" bind:home="home" />
+  <nav-bar type="secondary" title="充值" />
   <view class="hf-stack">
-    <view class="glass">
-      <image class="gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" />
-      <view class="hf-col hf-center">
-        <text class="hf-foot">1 灵石 = {{gemPrice}} · 解锁 1 个节目</text>
-        <view class="stepper">
-          <text class="s {{qty <= 1 ? 'dis' : ''}}" bindtap="minus">−</text>
-          <text class="num">{{qty}}</text>
-          <text class="s" bindtap="plus">+</text>
-        </view>
-        <text class="hf-copy">灵石</text>
-      </view>
-      <view class="hf-row hf-sp hf-mt5">
-        <text class="hf-copy">小计</text>
-        <text class="hf-price">{{qtyPrice}}</text>
-      </view>
-      <view class="hf-mt4">
-        <xl-button fill="{{true}}" label="{{qtyPrice}} 立即支付" state="{{paying ? 'disabled' : 'default'}}" bind:tap="openGem" />
-      </view>
-    </view>
-    <view class="hf-foot">当前余额 {{balanceText}} 灵石</view>
+    <text class="hf-foot">正在打开跑腿页</text>
   </view>
-  <pay-sheet show="{{paySheet.show}}" title="{{paySheet.title}}" icon="{{paySheet.icon}}" name="{{paySheet.name}}" sub="{{paySheet.sub}}" rows="{{paySheet.rows}}" note="{{paySheet.note}}" total="{{paySheet.total}}" paying="{{paying}}" bind:close="closeSheet" bind:confirm="confirmSheet" bind:doc="openDoc" />
 </view>

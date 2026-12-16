@@ -1,16 +1,17 @@
 <view class="tab-page hf-page me-page">
   <nav-bar type="tab" title="" />
   <view class="hf-stack">
+    <view class="due" wx:if="{{dueText}}" bindtap="orders" data-status="unpaid">
+      <text>{{dueText}}</text>
+      <text class="go">去支付</text>
+    </view>
     <view class="who">
-      <view class="avatar">{{initial || '微'}}</view>
+      <view class="avatar" style="background: {{guest ? '' : color}};">{{guest ? '' : '用'}}</view>
       <view class="hf-g" wx:if="{{!guest}}">
         <text class="hf-lg">{{name}}</text>
         <view class="hf-row hf-gap2 hf-mt2" bindtap="copyId">
           <text class="uid" user-select="{{true}}">ID {{uid}}</text>
-          <view class="copy">
-            <xl-icon name="copy" size="sm" tone="tertiary" />
-            <text>复制</text>
-          </view>
+          <view class="copy"><text>复制</text></view>
         </view>
       </view>
       <view class="hf-g" wx:else>
@@ -18,42 +19,34 @@
         <view class="hf-mt3"><xl-button size="small" label="微信登录" bind:tap="login" /></view>
       </view>
     </view>
-    <view class="member" wx:if="{{!guest}}" bindtap="openMember">
-      <image class="gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
-      <view class="vip">
-        <view class="head">
-          <view class="name">
-            <xl-icon name="gem" size="sm" tone="vip" />
-            <text>{{member.title}}</text>
-          </view>
-          <view class="pill">{{member.action}}</view>
+    <view class="hf-card bal" wx:if="{{!guest}}">
+      <view>
+        <text class="hf-foot">灵石余额</text>
+        <view class="hf-row hf-gap2">
+          <text class="hf-num">{{balance}}</text>
+          <text class="hf-foot">灵石</text>
         </view>
-        <view class="gstrip" wx:if="{{member.active}}">
-          <view class="cell">
-            <view class="fig"><text class="count">{{member.views}}</text><text class="unit">次</text></view>
-            <text class="lab">剩余查看</text>
-          </view>
-          <view class="cell">
-            <view class="fig"><text class="count">{{member.downs}}</text><text class="unit">次</text></view>
-            <text class="lab">剩余下载</text>
-          </view>
-          <view class="cell date">
-            <text class="when">{{member.expire}}</text>
-            <text class="lab">到期</text>
-          </view>
+      </view>
+      <view class="hf-row hf-gap3">
+        <text class="hf-link" bindtap="ledger">明细 ›</text>
+        <xl-button size="small" label="充值" bind:tap="recharge" />
+      </view>
+    </view>
+    <view class="hf-card stats" wx:if="{{!guest}}">
+      <view class="stat-top">
+        <text class="hf-link" bindtap="orders" data-status="all">全部订单 ›</text>
+      </view>
+      <view class="stat-row">
+        <view class="stat" wx:for="{{stats}}" wx:key="id" data-status="{{item.id}}" bindtap="orders">
+          <text class="num {{item.count ? 'hot' : ''}}">{{item.count}}</text>
+          <text class="lab">{{item.name}}</text>
         </view>
-        <text class="sub" wx:else>{{member.sub}}</text>
       </view>
     </view>
     <view class="hf-card menu">
       <view class="li" wx:for="{{rows}}" wx:key="url" data-url="{{item.url}}" bindtap="open">
-        <view class="ico"><xl-icon name="{{item.icon}}" size="sm" tone="brand" /></view>
         <text class="li-name">{{item.name}}</text>
-        <view class="n" wx:if="{{item.value !== ''}}">
-          <text class="num">{{item.value}}</text>
-          <text class="hf-foot">{{item.unit}}</text>
-        </view>
-        <xl-icon name="right" size="sm" tone="placeholder" />
+        <text class="chev">›</text>
       </view>
     </view>
     <view class="logout shot-logout" wx:if="{{develop && !guest}}" bindtap="logout">退出测试身份</view>
@@ -62,7 +55,7 @@
       <text class="dot"> · </text>
       <text class="hf-link" bindtap="doc" data-id="privacy">隐私处理规则</text>
       <text class="dot"> · </text>
-      <text class="hf-link" bindtap="doc" data-id="member">灵石与会员说明</text>
+      <text class="hf-link" bindtap="doc" data-id="member">灵石说明</text>
     </view>
   </view>
   <privacy-popup />

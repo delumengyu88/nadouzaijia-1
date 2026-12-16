@@ -40,7 +40,7 @@ function hasTopup(program) {
 
 function topupCopy(program) {
   var n = newLockedCount(program) || 1
-  return view.book(program.program_title || program.program_name) + '新增 ' + n + ' 个平台，再解锁需 1 次会员查看 或 1 灵石'
+  return view.book(program.program_title || program.program_name) + '新增 ' + n + ' 个平台，再解锁需 1 灵石'
 }
 
 function statusLabel(status) {
@@ -194,7 +194,7 @@ Page({
     this.jobId = query.job || ''
     this.historical = query.history === '1'
     this.focusProgram = query.program ? decodeURIComponent(query.program) : ''
-    this.gemFen = 9900
+    this.gemFen = 2900
     this.guestMode = query.guest === '1'
     this._pollGen = 0
     this._settled = false
@@ -555,16 +555,16 @@ Page({
     if (single && first && !(this.guestMode || this.data.guest)) {
       if (first.topup || ((first.paid || first.unlocked) && newLockedCount(first))) {
         patch.headMode = 'topup'
-        patch.priceLine = '1 次会员查看 或 1 灵石'
+        patch.priceLine = '1 灵石'
       } else if (!first.unlocked && !first.paid) {
         patch.headMode = 'unlock'
-        patch.priceLine = '1 次会员查看 或 1 灵石'
+        patch.priceLine = '1 灵石'
       } else if (first.unlocked || first.paid) {
         patch.headMode = 'download'
       }
     }
     if (!single && unsettled.length) {
-      patch.priceLine = unsettled.length + ' 次会员查看 或 ' + unsettled.length + ' 灵石'
+      patch.priceLine = unsettled.length + ' 灵石'
     }
     if (this.guestMode || this.data.guest) {
       return patch
@@ -572,7 +572,7 @@ Page({
     if (!single && picked.length) {
       patch.bar = 'unlock'
       patch.barSub = '已选 ' + picked.length + ' 个节目'
-      patch.barMain = picked.length + ' 次会员查看 或 ' + picked.length + ' 灵石'
+      patch.barMain = picked.length + ' 灵石'
     } else if (!single && unlockedCount && !unsettled.length) {
       patch.bar = 'download'
     }
@@ -817,12 +817,12 @@ Page({
     var sheetTopup = tops.length > 0 && tops.length === names.length
     var hint = names.length === 1
       ? '解锁后看全部 ' + ((counts[names[0]] || {}).platform_count || '') + ' 个平台的截图、链接、上架时间和报告下载'
-      : '解锁 ' + names.length + ' 个节目，每个节目 1 次查看或 1 灵石'
+      : '解锁 ' + names.length + ' 个节目，每个 1 灵石'
     if (sheetTopup && names.length === 1) hint = topupCopy(counts[names[0]])
-    else if (sheetTopup) hint = '新增平台再解锁需 ' + names.length + ' 次会员查看 或 ' + names.length + ' 灵石'
+    else if (sheetTopup) hint = '新增平台再解锁需 ' + names.length + ' 灵石'
+    var startQty = Math.max(1, shortfall || 1)
     var patch = {
       sheet: 'unlock',
-      sheetTitle: '确认解锁',
       sheetHint: hint,
       sheetTopup: sheetTopup,
       quoteItems: items,
@@ -832,34 +832,67 @@ Page({
       balance: quote.balance || 0,
       after: quote.after || 0,
       shortfall: shortfall,
-      shortPrice: view.yuanLabel(shortfall * this.gemFen),
-      need: need,
-      memberOk: memberOk,
-      memberActive: active,
-      memberLeft: left,
-      memberAfter: left - need
-    }
-    if (active && !memberOk) {
-      patch.sheet = 'quota'
-      patch.quota = {
-        member: this.memberLine || '本期会员',
-        what: names.length === 1 ? view.showTitle(first.program_title || names[0]) : names.length + ' 个节目'
-      }
-      this.loadMemberLine()
+      offerId: 'gem',
+      sheetQty: startQty,
+      gemPrice: view.yuanLabel(this.gemFen),
+      sheetTotal: view.yuanLabel(startQty * this.gemFen),
+      payTotal: view.yuanLabel(startQty * this.gemFen),
+      need: need
     }
     this.setData(patch)
+    this.loadOffers()
     api.me().then(function (me) {
       self.setData({ frozen: !!(me && me.frozen) })
     }, function () {})
   },
-  loadMemberLine: function () {
+  loadOffers: function () {
     var self = this
-    api.member().then(function (state) {
-      if (!state || !state.active) return
-      var line = view.tierName(state.tier_title) + '会员 · ' + view.dateTime(state.expires_at).slice(0, 10) + ' 到期'
-      self.memberLine = line
-      self.setData({ 'quota.member': line })
+    api.packages().then(function (body) {
+      if (body && body.gem_fen) self.gemFen = body.gem_fen
+      var rows = (body.packages || []).filter(function (row) { return row.id && row.id !== 'gem' }).map(function (row) {
+        var beans = Number(row.beans) || 0
+        var amount = Number(row.amount_fen) || 0
+        return {
+          id: row.id,
+          title: row.title || row.id,
+          beans: beans,
+          amount: amount,
+          price: view.yuanLabel(amount),
+          unit: beans ? ('合 ' + view.yuanLabel(Math.round(amount / beans)) + '/颗') : ''
+        }
+      })
+      self.offers = rows
+      self.setData({ offers: rows, gemPrice: view.yuanLabel(self.gemFen) })
+      self.syncPayTotal()
     }, function () {})
+  },
+  syncPayTotal: function () {
+    var offerId = this.data.offerId
+    var amount = this.data.sheetQty * this.gemFen
+    var rows = this.offers || this.data.offers || []
+    var i
+    if (offerId && offerId !== 'gem') {
+      for (i = 0; i < rows.length; i++) {
+        if (rows[i].id === offerId) { amount = rows[i].amount; break }
+      }
+    }
+    this.setData({
+      sheetTotal: view.yuanLabel(this.data.sheetQty * this.gemFen),
+      payTotal: view.yuanLabel(amount)
+    })
+  },
+  pickOffer: function (e) {
+    var id = e.currentTarget.dataset.id || 'gem'
+    this.setData({ offerId: id })
+    this.syncPayTotal()
+  },
+  stepQty: function (e) {
+    var dir = Number(e.currentTarget.dataset.dir) || 0
+    var next = this.data.sheetQty + dir
+    if (next < 1) return
+    if (next > 99) return
+    this.setData({ sheetQty: next, offerId: 'gem' })
+    this.syncPayTotal()
   },
   closeSheet: function () {
     this.setData({ sheet: '' })
@@ -869,11 +902,7 @@ Page({
   service: function () {
     wx.navigateTo({ url: '/pages/service/index' })
   },
-  openMember: function () {
-    this.setData({ sheet: '' })
-    wx.navigateTo({ url: '/pages/member/index' })
-  },
-  buyGem: function () {
+  payUnlock: function () {
     var self = this
     if (self.data.busy) return
     if (self.data.frozen) {
@@ -884,15 +913,20 @@ Page({
       ui.tell('请先阅读并同意协议')
       return
     }
-    var qty = self.data.shortfall || 1
+    var packageId = self.data.offerId && self.data.offerId !== 'gem' ? self.data.offerId : 'gem'
+    var qty = packageId === 'gem' ? self.data.sheetQty : 1
     self.setData({ busy: true })
-    buy.gems(qty).then(function (done) {
-      self.setData({ busy: false })
+    buy.rechargeOffer(packageId, qty, {
+      search_id: self.searchId,
+      programs: self.pendingNames || []
+    }).then(function (done) {
+      self.setData({ busy: false, sheet: '' })
       if (!done.arrived) {
         ui.tell('支付结果确认中，请稍后再试')
         return
       }
-      self.confirmWith('beans')
+      ui.tell('已支付并解锁')
+      self.reload()
     }, function (error) {
       self.setData({ busy: false })
       ui.fail(error)

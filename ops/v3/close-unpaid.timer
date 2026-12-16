@@ -1,0 +1,9 @@
+[Unit]
+Description=nadou v3 close unpaid orders daily at 03:40 Asia/Shanghai
+
+[Timer]
+OnCalendar=*-*-* 03:40:00 Asia/Shanghai
+Persistent=true
+
+[Install]
+WantedBy=timers.target

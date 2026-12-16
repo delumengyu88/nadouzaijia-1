@@ -85,22 +85,52 @@ def _buy_gems(env, pay_keys, headers, qty, rid, tx):  # noqa: F811
 
 
 def _buy_member(env, pay_keys, headers, tier_id, rid, tx):  # noqa: F811
-    r = env.client.post(
-        "/api/v3/member/orders",
-        json={"tier_id": tier_id, "request_id": "rq-" + rid},
-        headers=headers,
+    """会员下单接口已拒绝新单。这里放入一笔历史未支付会员单，再走支付回调。"""
+    from nadou.auth import UserSessions
+    from nadou.v3.orders import order_view
+    from nadou.v3.policy import ConfigStore
+
+    user = UserSessions.resolve(env.session, headers["Authorization"], env.clock.now)
+    tier = next(
+        t for t in ConfigStore.get(env.session, "pricing")["member_tiers"] if t["id"] == tier_id
     )
-    assert r.status_code == 200, r.text
-    order = r.json()["order"]
-    fen = order["amount_fen"]
+    fen = int(tier["amount_fen"])
+    row = V3Order(
+        order_no="NM" + uuid4().hex[:16],
+        user_id=user.id,
+        kind="recharge",
+        status="unpaid",
+        channel="jsapi",
+        request_id="rq-" + rid,
+        beans=0,
+        amount_fen=fen,
+        package_id="member",
+        items=[
+            {
+                "package_id": "member",
+                "kind": "pass",
+                "tier_id": tier["id"],
+                "title": tier["title"],
+                "days": int(tier["days"]),
+                "view_quota": int(tier["view_quota"]),
+                "download_quota": int(tier["download_quota"]),
+            }
+        ],
+        price_snapshot={"tier": dict(tier)},
+        created_at=env.clock.now,
+        updated_at=env.clock.now,
+    )
+    env.session.add(row)
+    env.session.commit()
     txn = transaction(
-        order["order_no"],
+        row.order_no,
         transaction_id=tx,
         amount={"total": fen, "payer_total": fen, "currency": "CNY"},
-        payer={"openid": _openid_of(env, order["order_no"])},
+        payer={"openid": user.wechat_openid},
     )
     assert _notify(env, pay_keys, txn).status_code == 204
-    return order
+    env.session.refresh(row)
+    return order_view(row)
 
 
 def _balance(env, user):  # noqa: F811
@@ -345,7 +375,7 @@ def test_min_paid_threshold_blocks_and_consumes_first_payment(env, gateway, pay_
     inviter2, _ = env.user("openid-inviter2")
     invitee2, headers2 = env.user("openid-invitee2")
     _bind(env, invitee2, inviter2)
-    _invite_cfg(env, min_paid_fen=19800)
+    _invite_cfg(env, min_paid_fen=5800)
     _buy_gems(env, pay_keys, headers2, 2, "req-min-3", "tx-min-3")
     assert _reward(env, invitee2).status == "granted"
 
@@ -603,7 +633,7 @@ def test_admin_invite_records_paging_filters_and_search(env, gateway, pay_keys):
     assert body["total"] == 2 and body["summary"] == {"relations": 2, "rewarded": 1, "gems": 1}
     rows = {r["invitee_id"]: r for r in body["items"]}
     assert rows[one.id]["status"] == "granted" and rows[one.id]["reward_gems"] == 1
-    assert rows[one.id]["order_no"] and rows[one.id]["paid_fen"] == 9900
+    assert rows[one.id]["order_no"] and rows[one.id]["paid_fen"] == 2900
     assert rows[one.id]["order_kind_text"] == "灵石" and rows[one.id]["rule"]["mode"] == "fixed"
     assert rows[two.id]["status"] == "pending" and rows[two.id]["status_text"] == "待首充"
     only = env.client.get(f"{ADMIN}/invite/records?status=granted", headers=env.admin).json()
@@ -711,9 +741,10 @@ def test_seed_bodies_follow_the_five_review_points():
         "7 天内" in SEED["gems_membership"]["body"] and "未使用" in SEED["gems_membership"]["body"]
     )
     assert "原付款订单" in SEED["service"]["body"] and "赠送灵石不退" in SEED["service"]["body"]
-    # 3 升级会员剩余天数和次数：作废（与 members.grant、会员页、FAQ 的实际逻辑一致）
-    assert "原会员剩余的天数和次数作废" in SEED["gems_membership"]["body"]
-    assert "原会员剩余的天数和次数作废" in SEED["service"]["body"]
+    # 3 会员已停售，兜底正文不再写升级作废
+    assert "会员已停售" in SEED["service"]["body"]
+    assert "灵石套餐" in SEED["gems_membership"]["body"]
+    assert "原会员剩余的天数和次数作废" not in all_text
     assert "合并保留" not in all_text
     # 4 没有草稿备注；不存在的功能改联系客服
     assert "业务初稿" not in all_text and "法务/律师审核" not in all_text
@@ -730,7 +761,7 @@ def test_seed_bodies_follow_the_five_review_points():
     assert [SEED[s]["title"] for s in SLUGS] == [
         "飞刀帮用户服务协议",
         "隐私处理规则",
-        "灵石与会员说明",
+        "灵石说明",
     ]
     for slug in SLUGS:
         secs = parse.sections(SEED[slug]["body"])
@@ -944,7 +975,7 @@ def test_migration_0046_seeds_agreements_and_round_trips(tmp_path, monkeypatch):
             ).all()
             bodies = dict(conn.exec_driver_sql("SELECT slug, body FROM v3_agreements").all())
         assert [tuple(r) for r in rows] == [
-            ("gems_membership", 1, "灵石与会员说明", 1, "seed"),
+            ("gems_membership", 1, "灵石说明", 1, "seed"),
             ("privacy", 1, "隐私处理规则", 1, "seed"),
             ("service", 1, "飞刀帮用户服务协议", 1, "seed"),
         ]

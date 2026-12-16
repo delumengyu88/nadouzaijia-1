@@ -1,8 +1,19 @@
 @import "../../styles/hifi-page.wxss";
 
-.me-page { background: linear-gradient(180deg, var(--color-vip-subtle) 0, var(--color-bg-page) 760rpx); }
+.me-page { background: var(--color-bg-page); }
+.due { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-warning-subtle); color: var(--color-text-primary); font-size: var(--font-size-footnote); }
+.due .go { flex: none; color: var(--color-brand-primary); font-weight: var(--font-weight-bold); }
+.bal { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-4); padding: var(--space-4) var(--space-5); }
+.stats { margin-top: var(--space-4); padding: var(--space-3) var(--space-2) var(--space-4); }
+.stat-top { display: flex; justify-content: flex-end; padding: 0 var(--space-3); }
+.stat-row { display: flex; }
+.stat { flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding-top: var(--space-2); }
+.stat .num { font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-placeholder); }
+.stat .num.hot { color: var(--color-danger-default); }
+.stat .lab { font-size: var(--font-size-caption); color: var(--color-text-secondary); }
+.chev { color: var(--color-text-placeholder); font-size: var(--font-size-title); }
 .who { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--space-4); margin-top: var(--space-3); }
-.avatar { width: calc(var(--size-button-height) + var(--space-4)); height: calc(var(--size-button-height) + var(--space-4)); border-radius: var(--radius-full); background: var(--gradient-button); color: var(--color-text-on-dark); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); display: flex; align-items: center; justify-content: center; flex: none; border: calc(var(--size-border) + var(--size-border)) solid var(--color-bg-surface); box-shadow: var(--shadow-2); box-sizing: border-box; }
+.avatar { width: calc(var(--size-button-height) + var(--space-4)); height: calc(var(--size-button-height) + var(--space-4)); border-radius: var(--radius-full); background: var(--color-brand-primary); color: var(--color-text-on-dark); font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); display: flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; }
 .uid { user-select: text; }
 .copy { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--size-tag); padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--color-bg-fill); color: var(--color-text-tertiary); font-size: var(--font-size-caption); }
 .member { position: relative; z-index: 2; margin-top: calc(var(--space-7) + var(--space-2) + var(--space-1)); overflow: visible; }

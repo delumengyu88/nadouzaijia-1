@@ -15,12 +15,11 @@ export const FIELDS = {
   recharge_channel: { label: '购买方式（未识别系统时）', text: (v) => optionLabel(RECHARGE_CHANNELS, v) },
   recharge_channel_ios: { label: '购买方式 · 苹果手机', text: (v) => optionLabel(RECHARGE_CHANNELS, v) },
   recharge_channel_android: { label: '购买方式 · 安卓手机', text: (v) => optionLabel(RECHARGE_CHANNELS, v) },
-  member_remind_days: { label: '会员到期提醒', text: (v) => '到期前 ' + v + ' 天' },
 };
 
-const tierText = (t) =>
+const packText = (t) =>
   t
-    ? `${t.title}：${money(t.amount_fen)}，${t.days} 天，查看 ${t.view_quota} / 下载 ${t.download_quota}，${t.on_sale === false ? '下架' : '在售'}${t.xpay_product_id ? '' : '，未填道具编号'}`
+    ? `${t.title}：${t.beans} 颗，${money(t.amount_fen)}，${t.on_sale === false ? '下架' : '在售'}${t.xpay_product_id ? '' : '，未填道具编号'}`
     : '无';
 const evText = (t) => (t ? `${t.title}：${money(t.amount_fen)}，${t.hours} 小时` : '无');
 
@@ -39,7 +38,7 @@ export function diff(before, after) {
   Object.entries(FIELDS).forEach(([k, f]) => {
     if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) out.push({ label: f.label, before: f.text(before[k]), after: f.text(after[k]) });
   });
-  listDiff(out, '会员档位', before.member_tiers, after.member_tiers, tierText);
+  listDiff(out, '灵石套餐', before.gem_packages, after.gem_packages, packText);
   listDiff(out, '取证档位', before.evidence_tiers, after.evidence_tiers, evText);
   return out;
 }

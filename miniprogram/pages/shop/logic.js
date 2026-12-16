@@ -4,49 +4,63 @@ var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var buy = require('../../utils/buy')
-var memberPay = require('../../utils/member-pay')
 
-// 灵石铺：灵石按个买。会员档在本页直接付款，规则与会员页同一套。
+function yuan(fen) {
+  return view.yuanLabel(fen)
+}
+
+function packView(row, gemFen) {
+  var beans = Number(row.beans) || 0
+  var amount = Number(row.amount_fen) || 0
+  var unit = beans ? Math.round(amount / beans) : gemFen
+  return {
+    id: row.id,
+    title: row.title || row.id,
+    beans: beans,
+    price: yuan(amount),
+    unit: '合 ' + yuan(unit) + '/颗'
+  }
+}
+
 function create(tab) {
   return {
     data: {
       statusBarHeight: 20,
       navHeight: 64,
-      tab: tab,
+      tab: !!tab,
       guest: false,
-      balanceText: '--',
-      gemPrice: '¥99',
+      frozen: false,
+      paying: false,
       qty: 1,
       maxQty: 99,
-      qtyPrice: '¥99',
-      selectedTitle: '1 灵石 · ¥99',
-      tiers: [],
-      paying: false,
-      frozen: false,
-      splitText: '',
-      current: null,
-      picked: '',
-      payPage: tab ? 'shop' : 'recharge',
-      paySheet: memberPay.closedSheet(),
-      daysLeft: 0
+      gemPrice: '¥29',
+      totalText: '¥29',
+      hint: '',
+      packages: [],
+      progress: '',
+      sourcePrice: '每个节目 × 平台首次 ¥199，之后每次 ¥99.5',
+      evidencePrice: '一周内 ¥499、48 小时内 ¥999'
     },
-    onLoad: function (query) {
-      var box = nav.layout()
-      box.tab = tab
-      if (query && Number(query.qty) > 0) box.qty = Number(query.qty)
-      this.gemFen = 9900
-      this.setData(box)
+    onLoad: function () {
+      this.gemFen = 2900
+      this.setData(nav.layout())
     },
     onShow: function () {
-      var self = this
       if (tab) {
-        nav.syncTab(this, 3)
+        nav.syncTab(this, 2)
         this.paintDot()
       }
-      this.load().then(function () { memberPay.resume(self) }, function () {})
+      this.load()
     },
     onPullDownRefresh: function () {
       this.load().then(function () { wx.stopPullDownRefresh() }, function () { wx.stopPullDownRefresh() })
+    },
+    paintDot: function () {
+      var self = this
+      if (!guard.loggedIn()) { nav.setDot(self, false); return }
+      api.unlockedBadge().then(function (body) {
+        nav.setDot(self, body && body.has_new)
+      }, function () {})
     },
     load: function () {
       var self = this
@@ -54,35 +68,48 @@ function create(tab) {
       this.setData({ guest: guest })
       var packs = api.packages().then(function (body) {
         if (body.gem_fen) self.gemFen = body.gem_fen
-        self.packTiers = body.member_tiers || []
+        var rows = (body.packages || []).filter(function (row) { return row.id && row.id !== 'gem' })
         self.setData({
-          gemPrice: view.yuanLabel(self.gemFen),
-          maxQty: body.gem_max_qty || 99
+          gemPrice: yuan(self.gemFen),
+          maxQty: body.gem_max_qty || 99,
+          packages: rows.map(function (row) { return packView(row, self.gemFen) })
         })
         self.price()
-        return body
       }, ui.fail)
-      var member = guest ? Promise.resolve(null) : api.member().then(null, function () { return null })
-      var ready = Promise.all([packs, member]).then(function (got) {
-        memberPay.mount(self, got[1], (got[0] && got[0].member_tiers) || self.packTiers || [])
-        memberPay.render(self, self.data.picked)
-      })
-      if (guest) return ready
-      var balance = api.beans(1).then(function (body) {
-        var recharge = Number(body.recharge_balance)
-        var gift = Number(body.gift_balance)
+      var summary = guest ? Promise.resolve() : api.orderSummary().then(function (sum) {
+        var pending = Number(sum && sum.pending) || 0
+        var accepted = Number(sum && sum.accepted) || 0
+        var open = pending + accepted
         self.setData({
-          balanceText: String(body.balance),
-          frozen: !!body.frozen,
-          splitText: isFinite(recharge) && isFinite(gift) ? ('充值 ' + recharge + ' · 赠送 ' + gift) : ''
+          progress: open ? ('进行中 ' + open + ' 单：待接单 ' + pending + ' · 已接单 ' + accepted) : ''
         })
       }, function () {})
-      return Promise.all([ready, balance])
+      var pricing = api.pricing().then(function (p) {
+        if (!p) return
+        if (p.source_unit_fen) {
+          self.setData({
+            sourcePrice: '每个节目 × 平台首次 ' + yuan(p.source_unit_fen) + '，之后每次 ' + yuan(p.source_bulk_fen)
+          })
+        }
+        var tiers = p.evidence_tiers || []
+        if (tiers.length) {
+          self.setData({
+            evidencePrice: tiers.map(function (t) { return (t.title || '') + ' ' + yuan(t.amount_fen) }).join('、')
+          })
+        }
+      }, function () {})
+      if (guest) return Promise.all([packs, pricing])
+      var balance = api.me().then(function (me) {
+        self.setData({ frozen: !!(me && me.frozen) })
+      }, function () {})
+      return Promise.all([packs, summary, pricing, balance])
     },
     price: function () {
       var qty = this.data.qty
-      var amount = view.yuanLabel(qty * this.gemFen)
-      this.setData({ qtyPrice: amount, selectedTitle: qty + ' 灵石 · ' + amount })
+      this.setData({
+        totalText: yuan(qty * this.gemFen),
+        hint: qty >= 7 ? '买 10 颗选基础套餐更划算' : ''
+      })
     },
     minus: function () {
       if (this.data.qty <= 1) return
@@ -97,115 +124,48 @@ function create(tab) {
       this.setData({ qty: this.data.qty + 1 })
       this.price()
     },
-    login: function () {
+    needLogin: function () {
+      if (guard.loggedIn()) return false
       wx.navigateTo({ url: '/pages/login/index' })
+      return true
     },
-    openLedger: function () {
-      wx.navigateTo({ url: '/pages/beans/index' })
+    orders: function () {
+      if (this.needLogin()) return
+      wx.navigateTo({ url: '/pages/orders/index' })
     },
-    openGive: function () {
-      if (!guard.ensure()) return
-      wx.navigateTo({ url: '/pages/give/index' })
+    clues: function () {
+      wx.switchTab({ url: '/pages/searches/index' })
     },
-    openMember: function (e) {
-      var id = e && e.currentTarget && e.currentTarget.dataset.id
-      memberPay.openMember(this, id)
+    buyGem: function () {
+      this.pay('gem', this.data.qty)
     },
-    openGem: function () {
-      if (this.data.paying) return
-      if (this.data.frozen) {
+    buyPack: function (e) {
+      var id = e.currentTarget.dataset.id
+      if (!id) return
+      this.pay(id, 1)
+    },
+    pay: function (packageId, qty) {
+      var self = this
+      if (self.data.paying) return
+      if (self.needLogin()) return
+      if (self.data.frozen) {
         ui.tell('账户因退款冻结，请联系客服')
         return
       }
-      if (!guard.loggedIn()) {
-        try {
-          wx.setStorageSync('nadou.pendingPay', { page: this.data.payPage, kind: 'gem', qty: this.data.qty })
-        } catch (err) {}
-        guard.ensure()
-        return
-      }
-      this.openGemSheet()
-    },
-    openGemSheet: function () {
-      var qty = this.data.qty
-      this.setData({
-        paySheet: {
-          show: true,
-          kind: 'gem',
-          title: '购买灵石',
-          icon: 'gem',
-          name: '灵石 × ' + qty,
-          sub: '1 灵石 = ' + this.data.gemPrice + ' · 可解锁 ' + qty + ' 个节目',
-          rows: [
-            { k: '到账', v: qty + ' 灵石' },
-            { k: '支付方式', v: '微信支付' }
-          ],
-          note: '',
-          total: this.data.qtyPrice
-        }
-      })
-    },
-    closeSheet: function () { this.setData({ paySheet: memberPay.closedSheet() }) },
-    confirmSheet: function () {
-      if (this.data.paySheet && this.data.paySheet.kind === 'gem') this.confirmGem()
-      else memberPay.settle(this)
-    },
-    doPay: function () { memberPay.settle(this) },
-    noop: function () {},
-    paintDot: function () {
-      var self = this
-      if (!guard.loggedIn()) { nav.setDot(self, false); return }
-      api.unlockedBadge().then(function (body) {
-        nav.setDot(self, body && body.has_new)
-      }, function () {})
-    },
-    back: function () { nav.back('/pages/shop/index') },
-    home: function () { nav.home() },
-    openDoc: function (e) {
-      var id = (e.detail && e.detail.id) || (e.currentTarget && e.currentTarget.dataset && e.currentTarget.dataset.id)
-      if (!id) return
-      wx.navigateTo({ url: '/pages/legal-doc/index?id=' + id })
-    },
-    service: function () {
-      wx.navigateTo({ url: '/pages/service/index' })
-    },
-    confirmGem: function () {
-      var self = this
-      if (self.data.paying) return
-      var qty = self.data.qty
-      self.setData({ paying: true, paySheet: memberPay.closedSheet() })
-      buy.gems(qty).then(function (done) {
+      self.setData({ paying: true })
+      buy.rechargeOffer(packageId, qty).then(function (done) {
         self.setData({ paying: false })
-        ui.tell(done.arrived ? '已到账 ' + qty + ' 灵石' : '支付结果确认中，请稍后查看')
+        if (!done.arrived) {
+          ui.tell('支付结果确认中，请到灵石明细查看')
+          return
+        }
+        ui.tell('支付成功')
         self.load()
       }, function (error) {
         self.setData({ paying: false })
         ui.fail(error)
-        self.load()
       })
-    },
-    prepareShot: function (which) {
-      if (which === 'gem') {
-        this.openGemSheet()
-        return '1'
-      }
-      var tiers = this.data.tiers || []
-      var current = this.data.current
-      var id = ''
-      if (which === 'renew' && current) id = current.id
-      if (which === 'upgrade') {
-        tiers.forEach(function (row) {
-          if (!id && current && row.id !== current.id && row.state !== 'dis') id = row.id
-        })
-      }
-      if (which === 'std' || !id) {
-        tiers.forEach(function (row) { if (row.name === '标准') id = row.id })
-        if (!id && tiers[1]) id = tiers[1].id
-      }
-      if (id) memberPay.openMember(this, id)
-      return id ? '1' : ''
-    },
-    pay: function () { this.openGem() }
+    }
   }
 }
 

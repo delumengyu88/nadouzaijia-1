@@ -37,12 +37,16 @@ function finish(created) {
   })
 }
 
-function gems(qty) {
+function rechargeOffer(packageId, qty, unlock) {
   return loadChannels().then(function (map) {
     return pay.codeFor(pay.channelFor(map, 'recharge'))
   }).then(function (code) {
-    return api.recharge('gem', api.requestId(), code, pay.clientOs(), qty)
+    return api.recharge(packageId || 'gem', api.requestId(), code, pay.clientOs(), qty || 1, unlock || null)
   }).then(finish)
+}
+
+function gems(qty, unlock) {
+  return rechargeOffer('gem', qty, unlock)
 }
 
 function member(tierId) {
@@ -53,4 +57,4 @@ function member(tierId) {
   }).then(finish)
 }
 
-module.exports = { gems: gems, member: member, arrived: arrived }
+module.exports = { gems: gems, rechargeOffer: rechargeOffer, member: member, arrived: arrived }

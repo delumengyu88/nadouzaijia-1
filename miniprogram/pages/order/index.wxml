@@ -5,7 +5,7 @@
     <view class="hf-lcard">
       <view class="hf-row hf-sp">
         <view class="hf-row hf-gap2">
-          <view class="ok {{headWait ? 'wait' : ''}}"><xl-icon name="{{headIcon}}" size="sm" tone="{{headTone}}" /></view>
+          <view wx:if="{{showMark}}" class="ok {{headWait ? 'wait' : ''}}"><xl-icon name="{{headIcon}}" size="sm" tone="{{headTone}}" /></view>
           <text class="hf-lg">{{headline}}</text>
         </view>
         <xl-tag wx:if="{{kindLabel}}" size="sm" label="{{kindLabel}}" />
@@ -16,7 +16,11 @@
           <text>{{item.label}}</text>
         </view>
       </view>
-      <text class="hf-foot" wx:if="{{note}}">{{note}}</text>
+      <text class="hf-foot" wx:if="{{note}}">下一步　{{note}}</text>
+    </view>
+    <view class="hf-lcard" wx:if="{{refundRule}}">
+      <text class="hf-sm">退款规则</text>
+      <text class="hf-foot hf-mt2">{{refundRule}}</text>
     </view>
     <view class="hf-lcard" wx:if="{{deliverable}}">
       <view class="file" wx:if="{{deliverable.link}}">
@@ -49,7 +53,7 @@
     <view wx:else class="hf-safe"></view>
   </view>
   <view class="paybar" wx:if="{{showContinue}}">
-    <xl-button fill="{{true}}" label="继续支付" loading-label="支付中" state="{{paying ? 'loading' : 'default'}}" bind:tap="continuePay" />
+    <xl-button fill="{{true}}" label="{{payLabel}}" loading-label="支付中" state="{{paying ? 'loading' : 'default'}}" bind:tap="continuePay" />
   </view>
   <privacy-popup />
 </view>

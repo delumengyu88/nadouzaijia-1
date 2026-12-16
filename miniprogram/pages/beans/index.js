@@ -18,19 +18,15 @@ function iconOf(kind) {
 }
 
 function ledgerTitle(row) {
+  if (row.title) return row.title
   var note = String(row.note || '')
   var kind = row.kind_text || view.kindText(row.kind)
   var m
-  if (row.kind === 'unlock' && (m = /^解锁\s*(.+)$/.exec(note))) {
-    var more = /\s*等(\d+)部$/.exec(m[1])
-    var names = m[1].replace(/\s*等\d+部$/, '').split('、').map(view.book).join('')
-    return '解锁' + names + (more ? ' 等 ' + more[1] + ' 个节目' : '')
-  }
   if (row.kind === 'gift_send' && (m = /(SENH\d+)/.exec(note))) return '送出红包 · ' + m[1]
   if (row.kind === 'gift_send') return '送出红包'
-  if (row.kind === 'gift' && (m = /^收到\s*(.+?)\s*的红包$/.exec(note))) return '收到红包 · 来自 ' + m[1]
-  if (row.kind === 'gift_back') return '红包退回（24 小时没人领）'
-  if (row.kind === 'recharge') return '购买'
+  if (row.kind === 'gift' && (m = /^收到\s*(.+?)\s*的红包$/.exec(note))) return '收到红包'
+  if (row.kind === 'gift_back') return '红包退回'
+  if (row.kind === 'recharge') return '充值'
   return kind
 }
 
@@ -74,6 +70,8 @@ Page({
           side: view.ledgerSide(row.kind),
           icon: iconOf(row.kind),
           title: ledgerTitle(row),
+          searchId: (row.clue && row.clue.search_id) || row.search_id || '',
+          program: (row.clue && row.clue.program_name) || row.program_name || '',
           when: stamp(row.created_at) || view.dateTime(row.created_at),
           plus: row.delta > 0,
           delta: (row.delta > 0 ? '+' : '−') + Math.abs(row.delta)
@@ -114,7 +112,13 @@ Page({
     this.setData({ filter: e.currentTarget.dataset.filter })
     this.apply()
   },
-  recharge: function () { wx.navigateTo({ url: '/pages/recharge/index' }) },
+  recharge: function () { wx.switchTab({ url: '/pages/shop/index' }) },
+  openClue: function (e) {
+    var id = e.currentTarget.dataset.id
+    var name = e.currentTarget.dataset.name || ''
+    if (!id) return
+    wx.navigateTo({ url: '/pages/result/index?id=' + id + '&history=1&program=' + encodeURIComponent(name) })
+  },
   give: function () { wx.navigateTo({ url: '/pages/give/index' }) },
   home: function () { nav.home() },
   back: function () { nav.back('/pages/me/index') },

@@ -64,9 +64,8 @@ const pages = [
   { value: '/pages/home/index', label: '检索' },
   { value: '/pages/searches/index', label: '线索' },
   { value: '/pages/orders/index', label: '订单' },
-  { value: '/pages/shop/index', label: '灵石' },
+  { value: '/pages/shop/index', label: '跑腿' },
   { value: '/pages/me/index', label: '我的' },
-  { value: '/pages/member/index', label: '会员' },
   { value: '/pages/service/index', label: '客服' },
   { value: '/pages/legal/index', label: '协议列表' },
 ];

@@ -1,6 +1,6 @@
 <template>
   <div class="page">
-    <div class="page-head"><h1>邀请奖励</h1><span class="sub">好友通过分享卡片首次登录后绑定邀请人；好友第一次购买灵石或会员时，邀请人得灵石（赠送，不可退）。获取来源、委托取证不触发。{{ admin ? '' : '客服账号只能查看。' }}</span></div>
+    <div class="page-head"><h1>邀请奖励</h1><span class="sub">好友通过分享卡片首次登录后绑定邀请人；好友第一次购买灵石或灵石套餐时，邀请人得灵石（赠送，不可退）。获取来源、委托取证不触发。{{ admin ? '' : '客服账号只能查看。' }}</span></div>
     <t-tabs v-model="tab" class="tabs">
       <t-tab-panel value="settings" label="奖励设置" />
       <t-tab-panel value="records" label="邀请记录" />

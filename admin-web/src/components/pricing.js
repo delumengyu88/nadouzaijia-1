@@ -13,8 +13,9 @@ export async function loadPricing(force) {
 export function packageTitle(id, order) {
   const item = (order && order.items && order.items[0]) || {};
   if (id === 'member') return (item.title || '会员') + (item.days ? ` · ${item.days} 天` : '');
-  if (id === 'gem') return `灵石 × ${item.qty || (order && order.beans) || 1}`;
-  const p = ((pricing.value && pricing.value.packages) || []).find((x) => x.id === id);
-  if (!p) return '充值套餐';
-  return (p.beans ? p.beans + ' 灵石' : p.title || '') + '套餐';
+  if (id === 'gem' || !id) return '灵石按量';
+  const packs = (pricing.value && pricing.value.gem_packages) || [];
+  const p = packs.find((x) => x.id === id);
+  if (p) return p.title || (p.beans + ' 灵石');
+  return id === 'basic' ? '基础套餐' : id === 'luxury' ? '豪华套餐' : '灵石套餐';
 }
