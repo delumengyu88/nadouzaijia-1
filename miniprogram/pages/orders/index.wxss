@@ -1,5 +1,7 @@
 @import "../../styles/hifi-page.wxss";
 
-.filters { position: relative; z-index: 1; white-space: nowrap; }
+.tabs { position: relative; z-index: 1; display: flex; align-items: center; margin: var(--space-3) var(--space-2) 0; }
+.tab { flex: 1; min-width: 0; text-align: center; font-size: var(--font-size-caption); line-height: var(--size-tag); color: var(--color-text-secondary); white-space: nowrap; }
+.tab.on { color: var(--color-brand-primary); font-weight: var(--font-weight-bold); }
 .hf-lcard { position: relative; z-index: 1; }
 .title { display: block; margin-top: var(--space-3); }

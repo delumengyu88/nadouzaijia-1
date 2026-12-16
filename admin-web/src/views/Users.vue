@@ -18,6 +18,8 @@
         </template>
         <template #phone="{ row }">{{ row.phone ? maskPhone(row.phone) : '—' }}</template>
         <template #created_at="{ row }">{{ time(row.created_at) }}</template>
+        <template #orders_count="{ row }">{{ row.orders_count || 0 }}</template>
+        <template #recharge_fen="{ row }">{{ row.recharge_fen ? yuan(row.recharge_fen) : '—' }}</template>
         <template #first_order_at="{ row }">{{ time(row.first_order_at) }}</template>
         <template #paid_fen="{ row }">{{ yuan(row.paid_fen || 0) }}</template>
         <template #latest="{ row }">
@@ -52,7 +54,10 @@ const open = ref(false);
 const current = ref('');
 const columns = [
   C.text('user', '用户', 200),
+  C.fixed('phone', '手机', 124),
   C.time('created_at', '注册时间'),
+  C.num('orders_count', '订单数'),
+  C.money('recharge_fen', '累计充值'),
   C.time('first_order_at', '首次下单'),
   C.money('paid_fen', '累计实付'),
   C.text('latest', '最近一笔', 180),

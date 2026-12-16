@@ -2090,6 +2090,8 @@ def test_admin_bean_refund_uses_paid_price_and_requires_confirm(env, gateway, pa
 
 def test_pay_channel_follows_client_os_defaults(env, gateway):
     _beans_on_sale(env)
+    ConfigStore.put(env.session, "pricing", {"gem_xpay_product_id": ""}, env.clock.now, "t")
+    env.session.commit()
     user, headers = env.user()
     missing = env.client.post(
         "/api/v3/recharge/orders",
@@ -2102,7 +2104,7 @@ def test_pay_channel_follows_client_os_defaults(env, gateway):
         json={"package_id": "gem", "request_id": "req-ch-ios", "client_os": "ios"},
         headers=headers,
     )
-    # Default iOS channel is xpay; test packages have no product id, so start fails after selection.
+    # Default iOS channel is xpay. This test clears the product id, so start fails after selection.
     assert ios.status_code == 503, ios.text
     assert ios.json()["code"] == "xpay_item_missing"
     android = env.client.post(

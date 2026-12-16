@@ -2,11 +2,9 @@
   <view class="hf-wash"></view>
   <nav-bar type="secondary" title="订单" bind:back="back" bind:home="home" />
   <view class="hf-stack">
-    <scroll-view class="filters" scroll-x enhanced show-scrollbar="{{false}}">
-      <view class="hf-chips nowrap">
-        <xl-chip wx:for="{{tabs}}" wx:key="id" label="{{item.name}}" state="{{status === item.id ? 'selected' : 'default'}}" data-status="{{item.id}}" bind:tap="setStatus" />
-      </view>
-    </scroll-view>
+    <view class="tabs">
+      <view class="tab {{status === item.id ? 'on' : ''}}" wx:for="{{tabs}}" wx:key="id" data-status="{{item.id}}" bindtap="setStatus">{{item.name}}</view>
+    </view>
     <empty-state wx:if="{{loaded && !items.length}}" type="no-result" title="还没有跑腿单" action="去跑腿" bind:action="goShop" />
     <view class="hf-lcard" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
       <view class="hf-row hf-sp">

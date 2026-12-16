@@ -286,10 +286,14 @@ def _user_order_stats(session: Session, user_ids: list[str]) -> dict:
     """首次下单、累计实付、最近一笔非会员订单、有没有未完成跑腿单。"""
     if not user_ids:
         return {}
+
+    def visible():
+        return or_(V3Order.package_id.is_(None), V3Order.package_id != "member")
+
     first = dict(
         session.execute(
             select(V3Order.user_id, func.min(V3Order.created_at))
-            .where(V3Order.user_id.in_(user_ids))
+            .where(V3Order.user_id.in_(user_ids), visible())
             .group_by(V3Order.user_id)
         ).all()
     )
@@ -298,6 +302,7 @@ def _user_order_stats(session: Session, user_ids: list[str]) -> dict:
             select(V3Order.user_id, func.coalesce(func.sum(V3Order.amount_fen), 0))
             .where(
                 V3Order.user_id.in_(user_ids),
+                visible(),
                 V3Order.paid_at.is_not(None),
                 V3Order.status.not_in(("unpaid", "closed", "refunded")),
             )

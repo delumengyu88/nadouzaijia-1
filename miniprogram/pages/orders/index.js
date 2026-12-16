@@ -15,6 +15,8 @@ var TABS = [
 ]
 
 function toneOf(order) {
+  var s = order.status
+  if (s === 'refunded' || s === 'refunding' || s === 'closed') return 'danger'
   var tone = text.tone(order)
   if (tone === 'ok' || tone === 'done' || tone === 'green') return 'success'
   if (tone === 'warn' || tone === 'pink') return 'warning'

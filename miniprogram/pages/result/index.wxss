@@ -67,6 +67,11 @@
 .tick.on { background: var(--color-brand-primary); border-color: var(--color-brand-primary); }
 .offer { margin-top: var(--space-3); padding: var(--space-4); border-radius: var(--radius-md); border: var(--size-border) solid var(--color-border-default); background: var(--color-bg-surface); }
 .offer.on { border-color: var(--color-brand-primary); background: var(--color-brand-subtle); }
+.offer.dis { opacity: 0.4; }
+.pack-row { display: flex; gap: var(--space-3); }
+.pack-row .offer { flex: 1; min-width: 0; text-align: center; }
+.pack-title { display: block; text-align: center; font-size: var(--font-size-body); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
+.pack-price { display: block; margin-top: var(--space-2); text-align: center; font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-brand-primary); }
 .stepper { display: flex; align-items: center; gap: var(--space-3); }
 .stepper .s { width: var(--size-button-height-sm); height: var(--size-button-height-sm); border-radius: var(--radius-full); background: var(--color-brand-subtle); color: var(--color-brand-primary); display: flex; align-items: center; justify-content: center; }
 .stepper .s.dis { color: var(--color-text-placeholder); background: var(--color-bg-fill); }

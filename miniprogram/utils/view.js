@@ -5,8 +5,8 @@ function yuan(fen) {
   var whole = Math.floor(n / 100)
   var cent = n % 100
   if (!cent) return sign + String(whole)
-  if (cent < 10) return sign + whole + '.0' + cent
-  return sign + whole + '.' + cent
+  var text = cent < 10 ? whole + '.0' + cent : whole + '.' + cent
+  return sign + text.replace(/0$/, '')
 }
 
 function yuanLabel(fen) {
@@ -499,7 +499,7 @@ function messageOf(error) {
   if (code === 'already_paid') return '该线索已付款'
   if (code === 'order_expired') return error.message || '这笔订单已超过支付时限，请重新下单'
   if (code === 'nothing_to_unlock') return '本次结果都已可查看，无需购买'
-  if (code === 'member_views_used_up') return '本期会员查看次数已用完，可以用灵石解锁或升级会员'
+  if (code === 'member_views_used_up') return '本期会员查看次数已用完，可以用灵石解锁'
   if (code === 'member_required') return '请使用灵石解锁'
   if (code === 'no_downgrade') return '会员不支持降档，可以续费当前档位或升级'
   if (code === 'package_off_sale') return '这个商品已下架'

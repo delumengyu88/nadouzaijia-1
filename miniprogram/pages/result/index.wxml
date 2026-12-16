@@ -201,7 +201,7 @@
     </view>
     <view class="hf-row hf-sp hf-mt3">
       <view class="stepper">
-        <text class="s {{sheetQty <= 1 ? 'dis' : ''}}" data-dir="-1" catchtap="stepQty">−</text>
+        <text class="s {{sheetQty <= minQty ? 'dis' : ''}}" data-dir="-1" catchtap="stepQty">−</text>
         <text class="n">{{sheetQty}}</text>
         <text class="s" data-dir="1" catchtap="stepQty">+</text>
       </view>
@@ -209,12 +209,12 @@
     </view>
     <text class="hint" wx:if="{{sheetQty >= 7}}">买 10 颗选基础套餐更划算</text>
   </view>
-  <view class="offer {{offerId === item.id ? 'on' : ''}}" wx:for="{{offers}}" wx:key="id" data-id="{{item.id}}" bindtap="pickOffer">
-    <view class="hf-row hf-sp">
-      <text class="hf-sm">{{item.title}} {{item.price}} · {{item.beans}} 颗</text>
-      <view class="radio {{offerId === item.id ? 'on' : ''}}"></view>
+  <view class="pack-row">
+    <view class="offer card {{item.disabled ? 'dis' : ''}} {{offerId === item.id ? 'on' : ''}}" wx:for="{{offers}}" wx:key="id" data-id="{{item.id}}" data-off="{{item.disabled}}" bindtap="pickOffer">
+      <text class="pack-title">{{item.title}}</text>
+      <text class="pack-price">{{item.price}}</text>
+      <text class="hf-foot">{{item.beans}} 颗</text>
     </view>
-    <text class="hf-foot">{{item.unit}}</text>
   </view>
   <view class="agree" bindtap="toggleAgree">
     <view class="tick {{agreed ? 'on' : ''}}"></view>

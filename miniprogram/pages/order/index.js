@@ -81,9 +81,12 @@ Page({
     if (order.kind === 'source' || order.kind === 'evidence') {
       title = '订单详情'
       kindLabel = order.kind === 'evidence' ? (order.tier_title || '委托取证') : '获取来源'
-      var words = { unpaid: '待付款', pending: '待接单', accepted: '已接单', done: '已成交' }
-      headline = words[s] || '已作废'
-      var cur = { pending: 0, accepted: 1, done: 2 }[s]
+      var words = {
+        unpaid: '待付款', pending: '待接单', accepted: '已接单', done: '已成交',
+        refunded: '已退款', refunding: '退款中', closed: '已关闭'
+      }
+      headline = words[s] || text.statusText(order)
+      var cur = { pending: 0, accepted: 1, done: 2, refunding: 0, refunded: 0 }[s]
       steps = ['已付款', '已接单', '已成交'].map(function (label, i) {
         return { label: label, done: cur !== undefined && i <= cur, current: i === cur }
       })
@@ -91,12 +94,42 @@ Page({
         unpaid: '完成支付后，等待客服接单。',
         pending: '等待客服接单。',
         accepted: '客服已接单，正在处理中。',
-        done: '订单已成交。'
-      }[s] || '这笔订单已作废。'
+        done: '订单已成交。',
+        closed: '这笔订单已关闭，请重新下单。'
+      }[s] || ''
       if (payHint && payHint.payable === false && payHint.message && s === 'unpaid') note = payHint.message
       showMark = false
-      infos.push({ k: s === 'unpaid' ? '应付' : '实付', v: paid })
-      if (order.tier_title) infos.push({ k: '时效', v: String(order.tier_title).replace(/交付$/, '') })
+      if (s === 'refunding' || s === 'refunded') {
+        var parts = text.refundParts(order)
+        var backText = view.yuanLabel(parts.back)
+        var feeText = parts.fee ? view.yuanLabel(parts.fee) : ''
+        if (order.kind === 'evidence') {
+          note = parts.fee
+            ? '平台已下架，无法完成录屏公证。扣 ' + feeText + '，其余 ' + backText + (s === 'refunded' ? ' 已原路退回。' : ' 正在原路退回。')
+            : '平台已下架，无法完成录屏公证。' + backText + (s === 'refunded' ? ' 已全额原路退回。' : ' 正在全额原路退回。')
+        } else {
+          note = order.completed_at
+            ? (s === 'refunded' ? '来源已交付，款项已原路退回。交付物仍可查看。' : '来源已交付，款项正在原路退回。交付物仍可查看。')
+            : (s === 'refunded' ? '款项已原路退回。' : '款项正在原路退回。')
+        }
+        infos.push({ k: '实付', v: paid })
+        if (parts.fee) infos.push({ k: '扣除', v: feeText })
+        infos.push({ k: '退回', v: backText })
+        if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
+      } else if (s === 'closed') {
+        infos.push({ k: '金额', v: paid })
+      } else {
+        infos.push({ k: s === 'unpaid' ? '应付' : '实付', v: paid })
+        if (order.kind === 'evidence' && s === 'done') {
+          var diff = Number(order.refund_fen) || 0
+          if (diff) {
+            note = '超时退回 ' + view.yuanLabel(diff) + '。一周档超时不退；本单按实际交付时效退差价。'
+            infos.push({ k: '退回', v: view.yuanLabel(diff) })
+            if (order.refunded_at) infos.push({ k: '退款时间', v: view.dateTime(order.refunded_at) })
+          }
+        }
+      }
+      if (order.tier_title && s !== 'closed') infos.push({ k: '时效', v: String(order.tier_title).replace(/交付$/, '') })
       showContinue = s === 'unpaid' && !!(payHint && payHint.payable)
       payLabel = '去支付 ' + paid
       refundRule = '以协议为准'

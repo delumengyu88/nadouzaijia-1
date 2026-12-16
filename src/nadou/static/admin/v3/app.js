@@ -345,8 +345,8 @@ async function loadPrice() {
   if (!pricing.gem_packages) pricing.gem_packages = [];
   if (!pricing.gem_packages.length) {
     pricing.gem_packages = [
-      { id: 'basic', title: '基础套餐', beans: 10, amount_fen: 19900, on_sale: true, xpay_product_id: '' },
-      { id: 'luxury', title: '豪华套餐', beans: 100, amount_fen: 99900, on_sale: true, xpay_product_id: '' },
+      { id: 'basic', title: '基础套餐', beans: 10, amount_fen: 19900, on_sale: true, xpay_product_id: 'nadou_pack_10' },
+      { id: 'luxury', title: '豪华套餐', beans: 100, amount_fen: 99900, on_sale: true, xpay_product_id: 'nadou_pack_100' },
     ];
   }
   loadedPackages = JSON.stringify(pricing.gem_packages || []);

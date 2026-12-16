@@ -38,8 +38,9 @@ function create(tab) {
       hint: '',
       packages: [],
       progress: '',
-      sourcePrice: '每个节目 × 平台首次 ¥199，之后每次 ¥99.5',
-      evidencePrice: '一周内 ¥499、48 小时内 ¥999'
+      sourceFirst: '首次 ¥199',
+      sourceNext: '之后 ¥99.5',
+      evidenceLines: ['一周内 ¥499', '48 小时 ¥999']
     },
     onLoad: function () {
       this.gemFen = 2900
@@ -88,13 +89,14 @@ function create(tab) {
         if (!p) return
         if (p.source_unit_fen) {
           self.setData({
-            sourcePrice: '每个节目 × 平台首次 ' + yuan(p.source_unit_fen) + '，之后每次 ' + yuan(p.source_bulk_fen)
+            sourceFirst: '首次 ' + yuan(p.source_unit_fen),
+            sourceNext: '之后 ' + yuan(p.source_bulk_fen)
           })
         }
         var tiers = p.evidence_tiers || []
         if (tiers.length) {
           self.setData({
-            evidencePrice: tiers.map(function (t) { return (t.title || '') + ' ' + yuan(t.amount_fen) }).join('、')
+            evidenceLines: tiers.map(function (t) { return (t.title || '') + ' ' + yuan(t.amount_fen) })
           })
         }
       }, function () {})
@@ -118,7 +120,7 @@ function create(tab) {
     },
     plus: function () {
       if (this.data.qty >= this.data.maxQty) {
-        ui.tell('一次最多买 ' + this.data.maxQty + ' 个')
+        ui.tell('一次最多买 ' + this.data.maxQty + ' 颗')
         return
       }
       this.setData({ qty: this.data.qty + 1 })

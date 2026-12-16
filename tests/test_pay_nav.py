@@ -5,8 +5,10 @@ from datetime import timedelta
 from uuid import uuid4
 
 from nadou.auth import UserSessions
+from nadou.v3.fmt import iso
 from nadou.v3.models import V3Order
 from nadou.v3.orders import close_expired_unpaid, errand_summary
+from nadou.v3.policy import ConfigStore
 from nadou.v3.uid import ensure_uid, format_uid
 from tests.test_v3 import (  # noqa: F401
     _force_jsapi,
@@ -130,6 +132,46 @@ def test_pay_then_unlock_is_idempotent(env, gateway, pay_keys):
     assert fresh["results"][0]["programs"][0]["unlocked"] is True
 
 
+def test_short_pay_unlock_is_skipped_not_retried(env, gateway, pay_keys):
+    _force_jsapi(env, recharge=True)
+    ConfigStore.put(env.session, "pricing", {"unlock_beans": 2}, env.clock.now, "t")
+    env.session.commit()
+    _ingest(env.session, env.clock.now, env.store)
+    user, headers = env.user("openid-short")
+    sid = _search(env, headers, ["狂飙"])["search_id"]
+    created = env.client.post(
+        "/api/v3/recharge/orders",
+        json={
+            "package_id": "gem",
+            "qty": 1,
+            "request_id": "rq-short-unlock",
+            "client_os": "android",
+            "unlock": {"search_id": sid, "programs": ["狂飙"]},
+        },
+        headers=headers,
+    )
+    assert created.status_code == 200, created.text
+    number = created.json()["order"]["order_no"]
+    txn = transaction(
+        number,
+        transaction_id="tx-short-unlock",
+        amount={"total": 2900, "payer_total": 2900, "currency": "CNY"},
+        payer={"openid": user.wechat_openid},
+    )
+    assert _notify(env, pay_keys, txn).status_code == 204
+    assert _notify(env, pay_keys, txn).status_code == 204
+    detail = env.client.get(f"/api/v3/orders/{number}", headers=headers).json()
+    assert detail["pay_unlock"]["done"] is True
+    assert detail["pay_unlock"]["skipped"] == "insufficient_beans"
+    assert detail["pay_unlock"]["credited"] == 1
+    assert detail["pay_unlock"]["shortfall"] == 1
+    body = env.client.get("/api/v3/beans", headers=headers).json()
+    assert body["balance"] == 1
+    assert [row for row in body["ledger"] if row["kind"] == "unlock"] == []
+    fresh = _search(env, headers, ["狂飙"])
+    assert fresh["results"][0]["programs"][0]["unlocked"] is False
+
+
 def test_member_orders_are_refused_and_hidden(env, gateway, pay_keys):
     _force_jsapi(env, recharge=True)
     user, headers = env.user()
@@ -241,6 +283,23 @@ def test_user_list_uses_senh_name_and_order_columns(env):
     env.session.commit()
     now = env.clock.now
     first = now - timedelta(days=3)
+    earlier = first - timedelta(days=2)
+    env.session.add(
+        V3Order(
+            order_no="NM" + uuid4().hex[:16],
+            user_id=user.id,
+            kind="recharge",
+            status="paid",
+            channel="jsapi",
+            package_id="member",
+            amount_fen=50000,
+            beans=0,
+            items=[{"kind": "pass", "title": "历史会员"}],
+            created_at=earlier,
+            updated_at=earlier,
+            paid_at=earlier,
+        )
+    )
     env.session.add(
         V3Order(
             order_no="NA" + uuid4().hex[:16],
@@ -290,4 +349,4 @@ def test_user_list_uses_senh_name_and_order_columns(env):
     assert row["paid_fen"] == 39800
     assert row["open_errand"] is True
     assert row["latest_order"]["label"] == "基础套餐"
-    assert row["first_order_at"]
+    assert row["first_order_at"] == iso(first)

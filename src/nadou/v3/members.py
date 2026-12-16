@@ -370,7 +370,7 @@ def use_views(
         raise V3Error(
             409,
             "member_views_used_up",
-            "本期查看次数不够，可用灵石解锁或升级会员",
+            "本期查看次数不够，可用灵石解锁",
             views_left=views,
             need=len(programs),
         )
@@ -419,7 +419,7 @@ def use_download(session: Session, user_id: str, record: SearchRecord, now: date
     session.execute(select(AccessPass.id).where(AccessPass.id == p.id).with_for_update())
     _, downloads = left(session, p)
     if downloads <= 0:
-        raise V3Error(409, "member_downloads_used_up", "本期下载次数已用完，请续费或升级会员档位")
+        raise V3Error(409, "member_downloads_used_up", "本期下载次数已用完")
     session.add(
         MemberUse(
             user_id=user_id,

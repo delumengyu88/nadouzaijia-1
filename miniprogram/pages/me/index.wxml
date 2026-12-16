@@ -6,7 +6,7 @@
       <text class="go">去支付</text>
     </view>
     <view class="who">
-      <view class="avatar" style="background: {{guest ? '' : color}};">{{guest ? '' : '用'}}</view>
+      <view class="avatar" style="background: {{guest ? '' : color}};"></view>
       <view class="hf-g" wx:if="{{!guest}}">
         <text class="hf-lg">{{name}}</text>
         <view class="hf-row hf-gap2 hf-mt2" bindtap="copyId">
@@ -27,9 +27,9 @@
           <text class="hf-foot">灵石</text>
         </view>
       </view>
-      <view class="hf-row hf-gap3">
+      <view class="bal-acts">
         <text class="hf-link" bindtap="ledger">明细 ›</text>
-        <xl-button size="small" label="充值" bind:tap="recharge" />
+        <xl-button size="small" fit="{{true}}" label="充值" bind:tap="recharge" />
       </view>
     </view>
     <view class="hf-card stats" wx:if="{{!guest}}">
@@ -50,13 +50,6 @@
       </view>
     </view>
     <view class="logout shot-logout" wx:if="{{develop && !guest}}" bindtap="logout">退出测试身份</view>
-    <view class="docs">
-      <text class="hf-link" bindtap="doc" data-id="user">飞刀帮用户服务协议</text>
-      <text class="dot"> · </text>
-      <text class="hf-link" bindtap="doc" data-id="privacy">隐私处理规则</text>
-      <text class="dot"> · </text>
-      <text class="hf-link" bindtap="doc" data-id="member">灵石说明</text>
-    </view>
   </view>
   <privacy-popup />
 </view>

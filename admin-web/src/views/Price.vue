@@ -9,15 +9,15 @@
     <template v-if="d">
       <div class="stack">
         <div class="card">
-          <h2>灵石 <span class="muted small">1 灵石解锁 1 个节目的检索结果；用户按个买，可加减数量</span></h2>
+          <h2>灵石 <span class="muted small">1 灵石解锁 1 个节目的检索结果；用户按颗买，可加减数量</span></h2>
           <div class="kv-grid">
             <div class="field">
               <div class="label">灵石单价<span class="hint">用户实付 = 单价 × 数量</span></div>
-              <div class="ctl"><yuan-input v-model="d.gem_fen" :ro="!admin" /><span class="unit">元 / 个</span></div>
+              <div class="ctl"><yuan-input v-model="d.gem_fen" :ro="!admin" /><span class="unit">元 / 颗</span></div>
             </div>
             <div class="field">
               <div class="label">单次最多买</div>
-              <div class="ctl"><num v-model="d.gem_max_qty" :ro="!admin" :min="1" :width="100" /><span class="unit">个</span></div>
+              <div class="ctl"><num v-model="d.gem_max_qty" :ro="!admin" :min="1" :width="100" /><span class="unit">颗</span></div>
             </div>
             <div class="field">
               <div class="label">解锁<span class="hint">每个节目扣的灵石数</span></div>
@@ -39,7 +39,7 @@
             <template #amount="{ row }"><yuan-input v-model="row.amount_fen" :ro="!admin" :width="120" /></template>
             <template #sale="{ row }"><t-switch v-if="admin" v-model="row.on_sale" /><span v-else>{{ row.on_sale === false ? '下架' : '在售' }}</span></template>
             <template #xpay="{ row }"><text-input v-model="row.xpay_product_id" :ro="!admin" :width="140" /></template>
-            <template #op="{ rowIndex }"><t-button size="small" variant="text" theme="danger" @click="d.gem_packages.splice(rowIndex, 1)">删除</t-button></template>
+            <template #op="{ rowIndex }"><t-button v-if="admin" size="small" variant="text" theme="danger" @click="d.gem_packages.splice(rowIndex, 1)">删除</t-button></template>
           </t-table>
           <t-button v-if="admin" class="mt" variant="dashed" :disabled="d.gem_packages.length >= 8" @click="addPack">+ 新增套餐</t-button>
         </div>
@@ -69,7 +69,7 @@
             <template #hours="{ row }"><num v-model="row.hours" :ro="!admin" :min="1" :width="90" /></template>
             <template #amount="{ row }"><yuan-input v-model="row.amount_fen" :ro="!admin" :width="120" /></template>
             <template #def="{ row }"><t-radio v-if="admin" :checked="d.evidence_default_tier === row.id" @change="d.evidence_default_tier = row.id">默认</t-radio><t-tag v-else-if="d.evidence_default_tier === row.id" size="small" theme="primary" variant="light">默认</t-tag></template>
-            <template #op="{ row, rowIndex }"><t-button size="small" variant="text" theme="danger" :disabled="d.evidence_tiers.length <= 1 || d.evidence_default_tier === row.id" @click="d.evidence_tiers.splice(rowIndex, 1)">删除</t-button></template>
+            <template #op="{ row, rowIndex }"><t-button v-if="admin" size="small" variant="text" theme="danger" :disabled="d.evidence_tiers.length <= 1 || d.evidence_default_tier === row.id" @click="d.evidence_tiers.splice(rowIndex, 1)">删除</t-button></template>
           </t-table>
           <t-button v-if="admin" class="mt" variant="dashed" :disabled="d.evidence_tiers.length >= 6" @click="addEvidence">+ 新增档位</t-button>
           <div class="kv-grid mt">
@@ -192,8 +192,8 @@ const diffCols = [C.wrap('label', '项目', 180), C.wrap('before', '原值', 220
 function init(v) {
   const copy = JSON.parse(JSON.stringify(v));
   const fallback = [
-    { id: 'basic', title: '基础套餐', beans: 10, amount_fen: 19900, on_sale: true, xpay_product_id: '' },
-    { id: 'luxury', title: '豪华套餐', beans: 100, amount_fen: 99900, on_sale: true, xpay_product_id: '' },
+    { id: 'basic', title: '基础套餐', beans: 10, amount_fen: 19900, on_sale: true, xpay_product_id: 'nadou_pack_10' },
+    { id: 'luxury', title: '豪华套餐', beans: 100, amount_fen: 99900, on_sale: true, xpay_product_id: 'nadou_pack_100' },
   ];
   const rows = copy.gem_packages == null ? fallback : copy.gem_packages;
   copy.gem_packages = rows.map((t) => ({ on_sale: true, xpay_product_id: '', ...t }));

@@ -170,6 +170,7 @@ Page({
     balance: 0,
     after: 0,
     shortfall: 0,
+    minQty: 1,
     shortPrice: '¥99',
     need: 1,
     memberOk: false,
@@ -832,6 +833,7 @@ Page({
       balance: quote.balance || 0,
       after: quote.after || 0,
       shortfall: shortfall,
+      minQty: startQty,
       offerId: 'gem',
       sheetQty: startQty,
       gemPrice: view.yuanLabel(this.gemFen),
@@ -849,6 +851,7 @@ Page({
     var self = this
     api.packages().then(function (body) {
       if (body && body.gem_fen) self.gemFen = body.gem_fen
+      var need = Number(self.data.shortfall) || 1
       var rows = (body.packages || []).filter(function (row) { return row.id && row.id !== 'gem' }).map(function (row) {
         var beans = Number(row.beans) || 0
         var amount = Number(row.amount_fen) || 0
@@ -858,7 +861,8 @@ Page({
           beans: beans,
           amount: amount,
           price: view.yuanLabel(amount),
-          unit: beans ? ('合 ' + view.yuanLabel(Math.round(amount / beans)) + '/颗') : ''
+          unit: beans ? ('合 ' + view.yuanLabel(Math.round(amount / beans)) + '/颗') : '',
+          disabled: beans < need
         }
       })
       self.offers = rows
@@ -883,13 +887,20 @@ Page({
   },
   pickOffer: function (e) {
     var id = e.currentTarget.dataset.id || 'gem'
+    if (e.currentTarget.dataset.off === true || e.currentTarget.dataset.off === 'true') return
+    var rows = this.data.offers || []
+    var i
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i].id === id && rows[i].disabled) return
+    }
     this.setData({ offerId: id })
     this.syncPayTotal()
   },
   stepQty: function (e) {
     var dir = Number(e.currentTarget.dataset.dir) || 0
     var next = this.data.sheetQty + dir
-    if (next < 1) return
+    var min = Number(this.data.minQty) || 1
+    if (next < min) return
     if (next > 99) return
     this.setData({ sheetQty: next, offerId: 'gem' })
     this.syncPayTotal()
@@ -923,6 +934,13 @@ Page({
       self.setData({ busy: false, sheet: '' })
       if (!done.arrived) {
         ui.tell('支付结果确认中，请稍后再试')
+        return
+      }
+      var paid = (done.result && done.result.order) || {}
+      var unlock = paid.pay_unlock || {}
+      if (unlock.skipped) {
+        ui.tell('已到账 ' + (unlock.credited || qty) + ' 颗，还差 ' + (unlock.shortfall || 0) + ' 颗')
+        self.reload()
         return
       }
       ui.tell('已支付并解锁')

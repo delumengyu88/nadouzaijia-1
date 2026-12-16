@@ -1,6 +1,9 @@
-"""灵石改为 ¥29，并写入基础 / 豪华套餐。
+"""灵石改为 ¥29，并写入基础 / 豪华套餐和已发布的虚拟支付道具。
 
-只改 v3_config 里已经保存的 pricing（和与旧默认完全一致的客服 FAQ）。
+会改已经保存的价格配置和与旧默认完全一致的客服问答。
+生产上跑过这条迁移后，灵石单价、套餐和客服问答都会换成新文案。
+道具编号写成已在微信发布的：单颗 nadou_gem_29（¥29，替换 nadou_gem_99）、
+基础套餐 nadou_pack_10（¥199）、豪华套餐 nadou_pack_100（¥999）。
 没有保存过价格的库继续用代码里的默认值。不改订单，不改协议正文。
 会员档位标成停售，行还在，方便对历史订单。
 """
@@ -34,6 +37,9 @@ _HISTORY = sa.table(
     sa.column("created_by", sa.String),
 )
 
+_GEM_PRODUCT = "nadou_gem_29"
+_OLD_GEM_PRODUCT = "nadou_gem_99"
+_PACK_PRODUCTS = {"basic": "nadou_pack_10", "luxury": "nadou_pack_100"}
 _GEM_PACKAGES = [
     {
         "id": "basic",
@@ -41,7 +47,7 @@ _GEM_PACKAGES = [
         "beans": 10,
         "amount_fen": 19900,
         "on_sale": True,
-        "xpay_product_id": "",
+        "xpay_product_id": _PACK_PRODUCTS["basic"],
     },
     {
         "id": "luxury",
@@ -49,7 +55,7 @@ _GEM_PACKAGES = [
         "beans": 100,
         "amount_fen": 99900,
         "on_sale": True,
-        "xpay_product_id": "",
+        "xpay_product_id": _PACK_PRODUCTS["luxury"],
     },
 ]
 
@@ -103,12 +109,18 @@ def _save(conn, key: str, value: dict, now: datetime) -> None:
 def _pricing(value: dict) -> dict:
     nxt = dict(value)
     nxt["gem_fen"] = 2900
+    current = str(nxt.get("gem_xpay_product_id") or "").strip()
+    if current in ("", _OLD_GEM_PRODUCT):
+        nxt["gem_xpay_product_id"] = _GEM_PRODUCT
     packs = []
     for raw in nxt.get("gem_packages") or []:
         if not isinstance(raw, dict):
             continue
         row = dict(raw)
         row.setdefault("on_sale", True)
+        product = _PACK_PRODUCTS.get(str(row.get("id") or ""))
+        if product and str(row.get("xpay_product_id") or "").strip() in ("", _OLD_GEM_PRODUCT):
+            row["xpay_product_id"] = product
         packs.append(row)
     nxt["gem_packages"] = packs or [dict(row) for row in _GEM_PACKAGES]
     tiers = []

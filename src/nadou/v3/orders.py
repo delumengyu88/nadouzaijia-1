@@ -34,7 +34,7 @@ from nadou.v3.beans import BeanBook
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
 from nadou.v3.models import AccessPass, Listing, V3Order
-from nadou.v3.policy import Policy, evidence_refund_ladder, evidence_tier
+from nadou.v3.policy import ConfigStore, Policy, evidence_refund_ladder, evidence_tier
 from nadou.v3.search import (
     Access,
     listing_for_user,
@@ -386,6 +386,14 @@ def order_view(order: V3Order, *, staff: bool = False, pdf_url: str | None = Non
             body["tier_title"] = tier_title
         elif order.package_id == "gem":
             body["qty"] = item.get("qty") or order.beans
+        intent = (order.price_snapshot or {}).get("unlock")
+        if isinstance(intent, dict):
+            body["pay_unlock"] = {
+                "done": bool(intent.get("done")),
+                "skipped": intent.get("skipped") or None,
+                "credited": int(intent.get("credited") or order.beans or 0),
+                "shortfall": int(intent.get("shortfall") or 0),
+            }
         snap = order.price_snapshot or {}
         if snap.get("refunded_beans"):
             body["refunded_beans"] = int(snap["refunded_beans"])
@@ -1183,7 +1191,10 @@ def fulfil(session: Session, order: V3Order, now: datetime, transaction_id: str)
 
 
 def complete_pay_unlock(session: Session, order: V3Order, now: datetime) -> None:
-    """After beans land, spend 1 per program named on the order. Safe to repeat."""
+    """After beans land, spend 1 per program named on the order. Safe to repeat.
+
+    Not enough beans marks this unlock skipped. A later callback does not try again.
+    """
     snap = dict(order.price_snapshot or {})
     intent = snap.get("unlock")
     if not isinstance(intent, dict) or intent.get("done"):
@@ -1193,12 +1204,21 @@ def complete_pay_unlock(session: Session, order: V3Order, now: datetime) -> None
     ]
     search_id = intent.get("search_id")
     nxt = dict(intent)
-    if not programs or not isinstance(search_id, str) or not search_id:
+    nxt["credited"] = int(order.beans or 0)
+
+    def finish(skipped: str | None = None, shortfall: int = 0) -> None:
         nxt["done"] = True
-        nxt["skipped"] = "incomplete"
+        nxt["shortfall"] = shortfall
+        if skipped:
+            nxt["skipped"] = skipped
+        else:
+            nxt.pop("skipped", None)
         snap["unlock"] = nxt
         order.price_snapshot = snap
         session.flush()
+
+    if not programs or not isinstance(search_id, str) or not search_id:
+        finish("incomplete")
         return
     from nadou.v3.search import Unlocker
 
@@ -1208,15 +1228,17 @@ def complete_pay_unlock(session: Session, order: V3Order, now: datetime) -> None
         )
     except V3Error as exc:
         if exc.code == "insufficient_beans":
-            logger.warning("pay-unlock waiting on beans order=%s", order.order_no)
+            unit = int(Policy(ConfigStore.get(session, "pricing")).c.get("unlock_beans") or 1)
+            have = BeanBook(session, now).balance(order.user_id)
+            shortfall = max(0, unit * len(programs) - have)
+            logger.info("pay-unlock skipped order=%s shortfall=%s", order.order_no, shortfall)
+            finish("insufficient_beans", shortfall)
             return
         if exc.code not in {"nothing_to_unlock", "request_reused"}:
             logger.warning("pay-unlock skipped order=%s code=%s", order.order_no, exc.code)
-            nxt["skipped"] = exc.code
-    nxt["done"] = True
-    snap["unlock"] = nxt
-    order.price_snapshot = snap
-    session.flush()
+            finish(exc.code)
+            return
+    finish()
 
 
 def member_state(session: Session, user_id: str, now: datetime, pricing: dict) -> dict:

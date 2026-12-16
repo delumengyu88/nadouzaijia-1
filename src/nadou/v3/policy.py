@@ -62,8 +62,9 @@ PRICING_DEFAULTS: dict = {
     # 虚拟支付：单颗道具按数量买，道具编号 gem_xpay_product_id，后台可配。
     "gem_fen": 2900,
     "gem_max_qty": 99,
-    "gem_xpay_product_id": "",
+    # 已在微信发布：单颗 nadou_gem_29，基础 nadou_pack_10，豪华 nadou_pack_100。
     # 基础 / 豪华套餐。颗数、价格、道具编号在后台改。旧 10/50/100 留在 packages，只给旧订单对账。
+    "gem_xpay_product_id": "nadou_gem_29",
     "gem_packages": [
         {
             "id": "basic",
@@ -71,7 +72,7 @@ PRICING_DEFAULTS: dict = {
             "beans": 10,
             "amount_fen": 19900,
             "on_sale": True,
-            "xpay_product_id": "",
+            "xpay_product_id": "nadou_pack_10",
         },
         {
             "id": "luxury",
@@ -79,7 +80,7 @@ PRICING_DEFAULTS: dict = {
             "beans": 100,
             "amount_fen": 99900,
             "on_sale": True,
-            "xpay_product_id": "",
+            "xpay_product_id": "nadou_pack_100",
         },
     ],
     # 查看来源：现金、只走微信支付。同一平台第 1 条 ¥199，第 2 条起每条 ¥99.5。

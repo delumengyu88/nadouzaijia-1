@@ -1,20 +1,34 @@
 <view class="hf-page shop">
   <view class="hf-row hf-sp head-link">
-    <text class="hf-foot">跑腿服务</text>
+    <text class="sec-title">跑腿服务</text>
     <text class="hf-link" bindtap="orders">我的跑腿单 ›</text>
   </view>
-  <view class="banner progress" wx:if="{{progress}}" bindtap="orders">{{progress}} 查看 ›</view>
+  <view class="banner progress" wx:if="{{progress}}" bindtap="orders">
+    <text class="prog-txt">{{progress}}</text>
+    <text class="prog-go">查看 ›</text>
+  </view>
   <view class="banner" wx:if="{{frozen}}">账户因退款冻结，请联系客服</view>
   <view class="hf-card pad svc">
-    <text class="hf-sm">获取来源</text>
-    <text class="sub">{{sourcePrice}}</text>
+    <view class="svc-top">
+      <image class="svc-ico" src="/assets/design/icon3d-source.png" mode="aspectFit" />
+      <text class="svc-name">获取来源</text>
+      <view class="svc-prices">
+        <text>{{sourceFirst}}</text>
+        <text>{{sourceNext}}</text>
+      </view>
+    </view>
     <text class="sub">时效：以协议为准</text>
     <text class="sub">退款规则：以协议为准</text>
     <view class="hf-mt4"><xl-button fill="{{true}}" label="去选线索" bind:tap="clues" /></view>
   </view>
   <view class="hf-card pad svc">
-    <text class="hf-sm">委托取证</text>
-    <text class="sub">{{evidencePrice}}</text>
+    <view class="svc-top">
+      <image class="svc-ico" src="/assets/design/icon3d-evidence.png" mode="aspectFit" />
+      <text class="svc-name">委托取证</text>
+      <view class="svc-prices">
+        <text wx:for="{{evidenceLines}}" wx:key="*this">{{item}}</text>
+      </view>
+    </view>
     <text class="sub">时效：以协议为准</text>
     <text class="sub">退款规则：以协议为准（失败扣 ¥200）</text>
     <view class="hf-mt4"><xl-button fill="{{true}}" label="去选线索" bind:tap="clues" /></view>
@@ -32,19 +46,17 @@
         <text class="s" bindtap="plus">+</text>
       </view>
     </view>
+    <text class="hint" wx:if="{{hint}}">{{hint}}</text>
     <view class="gem-buy">
       <text class="line">合计 {{totalText}}</text>
-      <view class="buy-go">
-        <xl-button size="small" fill="{{true}}" label="购买" state="{{paying ? 'disabled' : 'default'}}" bind:tap="buyGem" />
-      </view>
+      <xl-button size="small" fit="{{true}}" label="购买" state="{{paying ? 'disabled' : 'default'}}" bind:tap="buyGem" />
     </view>
-    <text class="hint" wx:if="{{hint}}">{{hint}}</text>
   </view>
   <view class="packs" wx:if="{{packages.length}}">
     <view class="hf-card pad pack" wx:for="{{packages}}" wx:key="id" data-id="{{item.id}}" bindtap="buyPack">
-      <text class="hf-sm">{{item.title}}</text>
-      <text class="line">{{item.beans}} 颗</text>
-      <text class="sub">{{item.price}}</text>
+      <text class="pack-title">{{item.title}}</text>
+      <text class="pack-beans">{{item.beans}} 颗</text>
+      <text class="pack-price">{{item.price}}</text>
       <text class="sub">{{item.unit}}</text>
     </view>
   </view>

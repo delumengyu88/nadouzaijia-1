@@ -622,8 +622,18 @@ class Searcher:
                 rows = grouped.get(name, [])
                 if not rows:
                     continue
+                platforms: list[str] = []
+                for row in rows:
+                    label = row.platform_name or row.platform_raw
+                    if label and label not in platforms:
+                        platforms.append(str(label))
                 snap.append(
-                    {"program_name": name, "match": kind, "listing_ids": [r.id for r in rows]}
+                    {
+                        "program_name": name,
+                        "match": kind,
+                        "listing_ids": [r.id for r in rows],
+                        "platforms": platforms,
+                    }
                 )
                 if kind != "exact":
                     continue
@@ -1092,22 +1102,20 @@ class Unlocker:
         return self._result(order, replay=False, skipped=done, missing=missing)
 
     def _platform_names(self, name: str) -> list[str]:
-        ids: list[str] = []
-        if self.record is not None:
-            for block in self.record.snapshot or []:
-                for program in block.get("programs") or []:
-                    if program.get("program_name") == name:
-                        ids.extend(str(i) for i in (program.get("listing_ids") or []) if i)
-        query = select(Listing.platform_name, Listing.platform_raw).where(
-            Listing.program_name == name
-        )
-        if ids:
-            query = query.where(Listing.id.in_(list(dict.fromkeys(ids))))
+        """Names saved on the search snapshot. Missing names stay empty.
+
+        Do not look up Listing by program name: that table is large.
+        """
         found: list[str] = []
-        for plat, raw in self.session.execute(query):
-            label = plat or raw
-            if label and label not in found:
-                found.append(str(label))
+        if self.record is None:
+            return found
+        for block in self.record.snapshot or []:
+            for program in block.get("programs") or []:
+                if program.get("program_name") != name:
+                    continue
+                for plat in program.get("platforms") or []:
+                    if plat and str(plat) not in found:
+                        found.append(str(plat))
         return found
 
     def _unlock_items(self, todo: list[str]) -> list[dict]:
