@@ -622,8 +622,18 @@ class Searcher:
                 rows = grouped.get(name, [])
                 if not rows:
                     continue
+                platforms: list[str] = []
+                for row in rows:
+                    label = row.platform_name or row.platform_raw
+                    if label and label not in platforms:
+                        platforms.append(str(label))
                 snap.append(
-                    {"program_name": name, "match": kind, "listing_ids": [r.id for r in rows]}
+                    {
+                        "program_name": name,
+                        "match": kind,
+                        "listing_ids": [r.id for r in rows],
+                        "platforms": platforms,
+                    }
                 )
                 if kind != "exact":
                     continue
@@ -977,17 +987,13 @@ class Unlocker:
         todo, done, missing = self._targets(programs)
         unit = self.policy.c["unlock_beans"]
         total = self.policy.unlock_price(len(todo))
-        from nadou.v3 import members
-
-        views = members.views_left(self.session, self.user_id, self.now)
-        member_ok = bool(todo) and views >= len(todo)
         return {
             "scope": scope,
-            # 会员次数优先：够用时默认用会员次数（pay_with=member），不够再扣灵石。
-            "member_active": members.active_pass(self.session, self.user_id, self.now) is not None,
-            "member_views_left": views,
+            # 会员已停售。解锁只扣灵石，历史会员次数不再用于新的解锁。
+            "member_active": False,
+            "member_views_left": 0,
             "member_views_need": len(todo),
-            "pay_with": "member" if member_ok else "beans",
+            "pay_with": "beans",
             "items": [{"program_name": n, "beans": unit} for n in todo],
             "already_unlocked": done,
             "no_hits": missing,
@@ -1007,11 +1013,11 @@ class Unlocker:
         expected_total: int | None = None,
         pay_with: str = "auto",
     ) -> dict:
-        """pay_with: auto (会员次数够就用会员，否则扣灵石) | member | beans."""
-        from nadou.v3 import members
-
+        """pay_with: auto / beans 都扣灵石。member 已停售。"""
         if pay_with not in ("auto", "member", "beans"):
             raise V3Error(422, "bad_pay_with", "pay_with 只能是 auto / member / beans")
+        if pay_with == "member":
+            raise V3Error(409, "membership_off_sale", "会员已停售，请使用灵石解锁")
         prior = self.session.scalar(
             select(V3Order).where(V3Order.user_id == self.user_id, V3Order.request_id == request_id)
         )
@@ -1034,12 +1040,6 @@ class Unlocker:
                 already_unlocked=done,
                 no_hits=missing,
             )
-        use_member = pay_with == "member" or (
-            pay_with == "auto"
-            and members.views_left(self.session, self.user_id, self.now) >= len(todo)
-        )
-        if use_member:
-            return self._unlock_with_member(todo, done, missing, request_id)
         balance = self.book.balance(self.user_id)
         if balance < total:
             raise Insufficient(total, balance)
@@ -1052,7 +1052,7 @@ class Unlocker:
             request_id=request_id,
             beans=total,
             amount_fen=0,
-            items=[{"program_name": n, "beans": self.policy.c["unlock_beans"]} for n in todo],
+            items=self._unlock_items(todo),
             price_snapshot={"unlock_beans": self.policy.c["unlock_beans"]},
             created_at=self.now,
             paid_at=self.now,
@@ -1067,7 +1067,7 @@ class Unlocker:
             "unlock",
             f"unlock:{request_id}",
             order_no=order.order_no,
-            note="解锁 " + "、".join(todo[:3]) + (f" 等{len(todo)}部" if len(todo) > 3 else ""),
+            note=self._unlock_note(todo),
         )
         self._grant(todo, order.order_no)
         return self._result(order, replay=False, skipped=done, missing=missing)
@@ -1100,6 +1100,61 @@ class Unlocker:
         self.session.flush()
         self._grant(todo, order.order_no)
         return self._result(order, replay=False, skipped=done, missing=missing)
+
+    def _platform_names(self, name: str) -> list[str]:
+        """Platform names for one program on this search.
+
+        New snapshots store ``platforms``. Older snapshots only have ``listing_ids``;
+        those are looked up by primary key. Never scan Listing by program name.
+        """
+        found: list[str] = []
+        ids: list[str] = []
+        if self.record is not None:
+            for block in self.record.snapshot or []:
+                for program in block.get("programs") or []:
+                    if program.get("program_name") != name:
+                        continue
+                    named = [str(p) for p in (program.get("platforms") or []) if p]
+                    if named:
+                        for plat in named:
+                            if plat not in found:
+                                found.append(plat)
+                        continue
+                    for raw_id in program.get("listing_ids") or []:
+                        if raw_id and str(raw_id) not in ids:
+                            ids.append(str(raw_id))
+        if found or not ids:
+            return found
+        rows = self.session.execute(
+            select(Listing.platform_name, Listing.platform_raw).where(Listing.id.in_(ids))
+        )
+        for plat, raw in rows:
+            label = plat or raw
+            if label and str(label) not in found:
+                found.append(str(label))
+        return found
+
+    def _unlock_items(self, todo: list[str]) -> list[dict]:
+        unit = self.policy.c["unlock_beans"]
+        return [
+            {
+                "program_name": name,
+                "beans": unit,
+                "platforms": self._platform_names(name),
+                "search_id": self.search_id or None,
+            }
+            for name in todo
+        ]
+
+    def _unlock_note(self, todo: list[str]) -> str:
+        labels = []
+        for name in todo[:3]:
+            plats = self._platform_names(name)
+            labels.append(f"《{name}》-{'、'.join(plats)}" if plats else f"《{name}》")
+        note = "解锁" + "、".join(labels)
+        if len(todo) > 3:
+            note += f" 等{len(todo)}部"
+        return note[:200]
 
     def _grant(self, todo: list[str], order_no: str) -> None:
         days = self.policy.c.get("unlock_days")

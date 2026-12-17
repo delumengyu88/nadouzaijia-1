@@ -206,7 +206,7 @@ Page({
     }
   },
   onShow: function () {
-    nav.syncTab(this, 0)
+    nav.syncTab(this, 1)
     // nadou.searchesFilter 是别的页跳过来时的一次性指令，用完即删，不覆盖手动记住的筛选。
     var flag = ''
     try { flag = wx.getStorageSync('nadou.searchesFilter') || '' } catch (err) { flag = '' }

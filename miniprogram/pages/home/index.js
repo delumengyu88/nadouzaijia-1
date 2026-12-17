@@ -78,7 +78,7 @@ Page({
   onShow: function () {
     var box = nav.layout()
     this.setData({ safeTop: box.safeTop })
-    nav.syncTab(this, 2)
+    nav.syncTab(this, 0)
     nav.setTab(this, overlayOf(this.data))
     var draft = ''
     try { draft = wx.getStorageSync('nadou.homeDraft') || '' } catch (err) { draft = '' }
@@ -94,7 +94,6 @@ Page({
     this.watchJobs()
     this.loadNotice()
     this.paintDot()
-    if (guard.loggedIn()) this.remindMember()
   },
   dismissOverlay: function () {
     this._dropKeyboard()
@@ -124,23 +123,6 @@ Page({
     var next = Object.assign({}, this.data, patch || {})
     if (patch) this.setData(patch)
     nav.setTab(this, overlayOf(next))
-  },
-  remindMember: function () {
-    var today = new Date().toISOString().slice(0, 10)
-    var seen = ''
-    try { seen = wx.getStorageSync('nadou.memberRemind') || '' } catch (err) { seen = '' }
-    if (seen === today) return
-    api.member().then(function (state) {
-      if (!state || !state.remind) return
-      try { wx.setStorageSync('nadou.memberRemind', today) } catch (err) {}
-      wx.showModal({
-        title: '会员即将到期',
-        content: state.remind_reason === 'quota' ? '你的会员查看次数快用完了，可以升级档位，剩余次数会合并。' : '你的会员还剩 ' + state.days_left + ' 天到期。会员不会自动续费，同档续费到期日往后延 30 天。',
-        confirmText: '去续费',
-        cancelText: '稍后',
-        success: function (res) { if (res.confirm) wx.navigateTo({ url: '/pages/member/index' }) }
-      })
-    }, function () {})
   },
   onPullDownRefresh: function () {
     this.load().then(function () { wx.stopPullDownRefresh() }, function () { wx.stopPullDownRefresh() })
@@ -357,7 +339,7 @@ Page({
       try { wx.setStorageSync('nadou.ordersKind', kind) } catch (err) {}
     }
     this.dismissOverlay()
-    wx.switchTab({ url: '/pages/orders/index' })
+    wx.switchTab({ url: '/pages/shop/index' })
   },
   openUnlocked: function () {
     try { wx.setStorageSync('nadou.searchesFilter', 'unlocked') } catch (err) {}

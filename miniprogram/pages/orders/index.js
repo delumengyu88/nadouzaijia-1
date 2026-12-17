@@ -5,16 +5,18 @@ var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var text = require('../../utils/order-text')
 
-var KINDS = [
+var TABS = [
   { id: 'all', name: '全部' },
-  { id: 'evidence', name: '取证' },
-  { id: 'source', name: '获取来源' },
-  { id: 'member', name: '会员' },
-  { id: 'gem', name: '灵石' },
-  { id: 'unlock', name: '解锁' }
+  { id: 'unpaid', name: '待付款' },
+  { id: 'pending', name: '待接单' },
+  { id: 'accepted', name: '已接单' },
+  { id: 'done', name: '已成交' },
+  { id: 'void', name: '已作废' }
 ]
 
 function toneOf(order) {
+  var s = order.status
+  if (s === 'refunded' || s === 'refunding' || s === 'closed') return 'danger'
   var tone = text.tone(order)
   if (tone === 'ok' || tone === 'done' || tone === 'green') return 'success'
   if (tone === 'warn' || tone === 'pink') return 'warning'
@@ -23,29 +25,18 @@ function toneOf(order) {
 }
 
 Page({
-  data: { kind: 'all', kinds: KINDS, items: [], loaded: false },
+  data: { status: 'all', tabs: TABS, items: [], loaded: false },
+  onLoad: function (query) {
+    this.setData(nav.layout())
+    var status = (query && query.status) || 'all'
+    if (TABS.some(function (item) { return item.id === status })) this.setData({ status: status })
+  },
   onShow: function () {
-    nav.syncTab(this, 1)
-    var flag = ''
-    try { flag = wx.getStorageSync('nadou.ordersKind') || '' } catch (err) { flag = '' }
-    if (flag) {
-      try { wx.removeStorageSync('nadou.ordersKind') } catch (err) {}
-      if (flag === 'recharge') flag = 'gem'
-      if (KINDS.some(function (item) { return item.id === flag })) this.setData({ kind: flag })
-    }
-    this.paintDot()
     if (!guard.loggedIn()) {
       this.setData({ loaded: true, items: [] })
       return
     }
     this.load()
-  },
-  paintDot: function () {
-    var self = this
-    if (!guard.loggedIn()) { nav.setDot(self, false); return }
-    api.unlockedBadge().then(function (body) {
-      nav.setDot(self, body && body.has_new)
-    }, function () {})
   },
   onPullDownRefresh: function () {
     var job = guard.loggedIn() ? this.load() : Promise.resolve()
@@ -53,9 +44,9 @@ Page({
   },
   load: function () {
     var self = this
-    var kind = this.data.kind
-    return api.orders(kind, 50, 0).then(function (body) {
-      if (self.data.kind !== kind) return
+    var status = this.data.status
+    return api.orders('errand', 50, 0, status).then(function (body) {
+      if (self.data.status !== status) return
       self.setData({
         loaded: true,
         items: (body.items || []).map(function (order) {
@@ -75,14 +66,16 @@ Page({
       ui.fail(error)
     })
   },
-  setKind: function (e) {
-    var kind = e.currentTarget.dataset.kind
-    if (!kind || kind === this.data.kind) return
-    this.setData({ kind: kind, items: [], loaded: false })
+  setStatus: function (e) {
+    var status = e.currentTarget.dataset.status
+    if (!status || status === this.data.status) return
+    this.setData({ status: status, items: [], loaded: false })
     this.load()
   },
   open: function (e) {
     wx.navigateTo({ url: '/pages/order/index?no=' + e.currentTarget.dataset.no })
   },
-  goSearch: function () { wx.switchTab({ url: '/pages/home/index' }) }
+  goShop: function () { wx.switchTab({ url: '/pages/shop/index' }) },
+  back: function () { nav.back('/pages/me/index') },
+  home: function () { nav.home() }
 })

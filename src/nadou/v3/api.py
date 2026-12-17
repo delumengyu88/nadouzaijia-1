@@ -24,7 +24,7 @@ from nadou.v3 import (
     unlocked,
 )
 from nadou.v3 import listing_review as review
-from nadou.v3.beans import BeanBook, ledger_view
+from nadou.v3.beans import BeanBook, present_ledger
 from nadou.v3.errors import V3Error, not_found
 from nadou.v3.fmt import iso
 from nadou.v3.frames_copy import blurred
@@ -32,7 +32,10 @@ from nadou.v3.frames_source import fetch_source_frame
 from nadou.v3.ingest import data_updated_to
 from nadou.v3.models import Listing, ProgramUnlock, V3Order
 from nadou.v3.orders import (
+    ERRAND_KINDS,
     Orders,
+    errand_statuses,
+    errand_summary,
     expire_stale_unpaid,
     fulfil,
     handle_jsapi_notify,
@@ -43,7 +46,7 @@ from nadou.v3.orders import (
     source_delivery_kept,
 )
 from nadou.v3.placeholder import placeholder_blur_jpeg
-from nadou.v3.policy import ConfigStore, Policy, public_evidence_tiers, public_tiers
+from nadou.v3.policy import ConfigStore, Policy, public_evidence_tiers
 from nadou.v3.recognize import RecognizeService, job_view
 from nadou.v3.search import (
     Access,
@@ -59,7 +62,7 @@ from nadou.v3.search import (
 )
 from nadou.v3.storage import storage
 from nadou.v3.support import public_view as support_view
-from nadou.v3.uid import ensure_uid
+from nadou.v3.uid import ensure_uid, public_display_name
 
 NO_STORE = {"Cache-Control": "private, no-store"}
 RequestId = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
@@ -106,14 +109,22 @@ class UnlockIn(ProgramsIn):
     pay_with: Literal["auto", "member", "beans"] = "auto"
 
 
+class UnlockAfterIn(BaseModel):
+    """支付成功后要自动完成的这次解锁。只扣灵石，幂等。"""
+
+    search_id: str = Field(min_length=8, max_length=36)
+    programs: list[str] = Field(min_length=1, max_length=20)
+
+
 class RechargeIn(BaseModel):
     package_id: str = Field(min_length=1, max_length=32)
     request_id: str | None = OptionalRequestId
     return_to: str | None = Field(default=None, max_length=300)
     code: str | None = Field(default=None, max_length=256, repr=False)
     client_os: Literal["ios", "android"]
-    # 灵石按个买（package_id=gem）。
+    # 灵石按个买（package_id=gem），或基础/豪华套餐。
     qty: int = Field(default=1, ge=1, le=999)
+    unlock: UnlockAfterIn | None = None
 
 
 class MemberIn(BaseModel):
@@ -228,8 +239,9 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             "evidence_tiers": public_evidence_tiers(p),
             "evidence_default_tier": p["evidence_default_tier"],
             "evidence_fail_fee_fen": p["evidence_fail_fee_fen"],
-            "member_tiers": public_tiers(p),
-            "member_remind_days": p["member_remind_days"],
+            "member_tiers": [],
+            "member_remind_days": 0,
+            "gem_packages": Policy(p).public_gem_packages()[1:],
             "app_free": data["app_free"],
             "non_app_mode": data["non_app_mode"],
             **Policy(p).channels_public(),
@@ -977,30 +989,22 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         return JSONResponse(
             {
                 **book.split(user.id),
-                "ledger": [ledger_view(r) for r in book.ledger(user.id, limit, before_id)],
+                "ledger": present_ledger(session, book.ledger(user.id, limit, before_id)),
             },
             headers=NO_STORE,
         )
 
     @app.get("/api/v3/recharge/packages")
     def packages(session: Session = Depends(get_session, scope="function")):
-        """灵石铺：1 灵石按个买 + 会员档位。游客可看价格，付款时才登录。"""
+        """跑腿页和灵石不足弹窗用的在售价格。游客可看，付款时才登录。会员已停售。"""
         policy = Policy.load(session)
         return {
             "channel": policy.c["recharge_channel"],
             "channels": policy.channels_public(),
             "gem_fen": policy.c["gem_fen"],
             "gem_max_qty": policy.c["gem_max_qty"],
-            "packages": [
-                {
-                    "id": "gem",
-                    "kind": "beans",
-                    "title": "灵石",
-                    "beans": 1,
-                    "amount_fen": policy.c["gem_fen"],
-                }
-            ],
-            "member_tiers": public_tiers(policy.c),
+            "packages": policy.public_gem_packages(),
+            "member_tiers": [],
         }
 
     # ------------------------------------------------------------ 会员
@@ -1037,7 +1041,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         return JSONResponse(
             {
                 "uid": uid,
-                "display_name": user.display_name,
+                "display_name": public_display_name(user),
                 "contact_phone_masked": masked_contact_phone(session, user.id),
                 **BeanBook(session, clock()).split(user.id),
             },
@@ -1107,6 +1111,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
+        unlock = payload.unlock.model_dump() if payload.unlock is not None else None
         result = Orders(session, user, clock()).create_recharge(
             payload.package_id,
             payload.request_id,
@@ -1114,6 +1119,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
             payload.code,
             payload.client_os,
             payload.qty,
+            unlock,
         )
         return JSONResponse(result, headers=NO_STORE)
 
@@ -1171,17 +1177,32 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
 
     # ------------------------------------------------------------ orders
 
+    @app.get("/api/v3/orders/summary")
+    def order_summary(
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """跑腿单各状态数量。我的页和跑腿页用这一份，不另算。"""
+        expire_stale_unpaid(session, user.id, clock())
+        session.commit()
+        return JSONResponse(errand_summary(session, user.id), headers=NO_STORE)
+
     @app.get("/api/v3/orders")
     def orders(
-        kind: str = Query("all", pattern="^(all|recharge|gem|member|unlock|source|evidence)$"),
+        kind: str = Query(
+            "all", pattern="^(all|recharge|gem|member|unlock|source|evidence|errand)$"
+        ),
+        status: str | None = Query(default=None, max_length=16),
         limit: int = Query(20, ge=1, le=100),
         offset: int = Query(0, ge=0),
         user: User = Depends(user_dep),
         session: Session = Depends(get_session, scope="function"),
     ):
-        """订单记录（3.9 合成一页）：all | unlock | source | evidence | member | gem。
-        recharge = member + gem（旧客户端）。待支付要列出来；已关闭的单不列。
-        超过微信支付默认时限的待支付单在这里关掉，列表里不再出现。"""
+        """订单记录。errand 只看获取来源和委托取证，可按页签筛选。
+
+        会员订单默认不返回。kind=member 仍可读历史单。已关闭的非跑腿单不列。
+        超过 7 天未支付的单在这里关掉。
+        """
         expire_stale_unpaid(session, user.id, clock())
         q = select(V3Order).where(V3Order.user_id == user.id)
         if kind == "member":
@@ -1191,9 +1212,18 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                 V3Order.kind == "recharge",
                 or_(V3Order.package_id.is_(None), V3Order.package_id != "member"),
             )
+        elif kind == "errand":
+            q = q.where(V3Order.kind.in_(ERRAND_KINDS))
+            wanted = errand_statuses(status)
+            if wanted is not None:
+                q = q.where(V3Order.status.in_(wanted))
+        elif kind == "recharge":
+            q = q.where(V3Order.kind == "recharge", V3Order.package_id != "member")
         elif kind != "all":
             q = q.where(V3Order.kind == kind)
-        if kind in ("all", "source", "evidence", "member", "gem"):
+        else:
+            q = q.where(or_(V3Order.package_id.is_(None), V3Order.package_id != "member"))
+        if kind in ("all", "source", "evidence", "gem", "recharge"):
             q = q.where(V3Order.status != "closed")
         rows = session.scalars(q.order_by(V3Order.created_at.desc()).limit(limit).offset(offset))
         return JSONResponse({"items": [order_view(o) for o in rows]}, headers=NO_STORE)

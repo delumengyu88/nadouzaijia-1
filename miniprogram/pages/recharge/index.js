@@ -1,2 +1,5 @@
-var nav = require('../../utils/nav')
-Page(require('../shop/logic').create(false))
+Page({
+  onLoad: function () {
+    wx.switchTab({ url: '/pages/shop/index' })
+  }
+})

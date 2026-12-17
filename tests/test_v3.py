@@ -781,12 +781,12 @@ def test_recharge_credits_beans_once(env, gateway, pay_keys):  # noqa: F811
     assert r.status_code == 200, r.text
     order = r.json()["order"]
     assert (
-        order["amount_fen"] == 49500
+        order["amount_fen"] == 14500
         and r.json()["wechat_pay"]["package"] == "prepay_id=wx_prepay_test"
     )
     assert gateway.prepay_calls[0]["notify_url"].endswith("/api/v3/pay/wechat/notify")
     txn = transaction(
-        order["order_no"], amount={"total": 49500, "payer_total": 49500, "currency": "CNY"}
+        order["order_no"], amount={"total": 14500, "payer_total": 14500, "currency": "CNY"}
     )
     assert _notify(env, pay_keys, txn).status_code == 204
     assert _notify(env, pay_keys, txn).status_code == 204
@@ -1601,16 +1601,17 @@ def test_order_list_prefers_nickname_and_falls_back_to_id(env, gateway, pay_keys
     assert _notify(env, pay_keys, txn).status_code == 204
     listed = env.client.get("/api/v1/admin/v3/orders?kind=evidence", headers=env.support).json()
     row = next(x for x in listed["items"] if x["order_no"] == no)
-    assert row["display_name"] == "示例用户甲"
+    assert row["display_name"] == f"用户 {named.id}"
+    assert "示例用户甲" not in (row["display_name"] or "")
     by_name = env.client.get(
-        "/api/v1/admin/v3/orders?kind=evidence&q=示例用户甲", headers=env.support
+        f"/api/v1/admin/v3/orders?kind=evidence&q={named.id}", headers=env.support
     ).json()
     assert any(x["order_no"] == no for x in by_name["items"])
     named.display_name = None
     env.session.commit()
     again = env.client.get("/api/v1/admin/v3/orders?kind=evidence", headers=env.support).json()
     row = next(x for x in again["items"] if x["order_no"] == no)
-    assert row["display_name"] is None
+    assert row["display_name"] == f"用户 {named.id}"
     assert row["user_id"] == named.id
 
 
@@ -2089,6 +2090,8 @@ def test_admin_bean_refund_uses_paid_price_and_requires_confirm(env, gateway, pa
 
 def test_pay_channel_follows_client_os_defaults(env, gateway):
     _beans_on_sale(env)
+    ConfigStore.put(env.session, "pricing", {"gem_xpay_product_id": ""}, env.clock.now, "t")
+    env.session.commit()
     user, headers = env.user()
     missing = env.client.post(
         "/api/v3/recharge/orders",
@@ -2101,7 +2104,7 @@ def test_pay_channel_follows_client_os_defaults(env, gateway):
         json={"package_id": "gem", "request_id": "req-ch-ios", "client_os": "ios"},
         headers=headers,
     )
-    # Default iOS channel is xpay; test packages have no product id, so start fails after selection.
+    # Default iOS channel is xpay. This test clears the product id, so start fails after selection.
     assert ios.status_code == 503, ios.text
     assert ios.json()["code"] == "xpay_item_missing"
     android = env.client.post(

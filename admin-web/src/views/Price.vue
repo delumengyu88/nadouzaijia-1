@@ -9,52 +9,43 @@
     <template v-if="d">
       <div class="stack">
         <div class="card">
-          <h2>灵石 <span class="muted small">1 灵石解锁 1 个节目的检索结果；用户按个买，可加减数量</span></h2>
+          <h2>灵石 <span class="muted small">1 灵石解锁 1 个节目的检索结果；用户按颗买，可加减数量</span></h2>
           <div class="kv-grid">
             <div class="field">
               <div class="label">灵石单价<span class="hint">用户实付 = 单价 × 数量</span></div>
-              <div class="ctl"><yuan-input v-model="d.gem_fen" :ro="!admin" /><span class="unit">元 / 个</span></div>
+              <div class="ctl"><yuan-input v-model="d.gem_fen" :ro="!admin" /><span class="unit">元 / 颗</span></div>
             </div>
             <div class="field">
               <div class="label">单次最多买</div>
-              <div class="ctl"><num v-model="d.gem_max_qty" :ro="!admin" :min="1" :width="100" /><span class="unit">个</span></div>
+              <div class="ctl"><num v-model="d.gem_max_qty" :ro="!admin" :min="1" :width="100" /><span class="unit">颗</span></div>
             </div>
             <div class="field">
-              <div class="label">解锁<span class="hint">按节目计，会员有查看次数时先扣次数</span></div>
+              <div class="label">解锁<span class="hint">每个节目扣的灵石数</span></div>
               <div class="ctl"><num v-model="d.unlock_beans" :ro="!admin" :min="1" :width="100" /><span class="unit">灵石 / 节目</span></div>
             </div>
             <div class="field">
-              <div class="label">虚拟支付道具编号<span class="hint">灵石和会员：苹果、安卓都走虚拟支付。同一个编号两端通用</span></div>
+              <div class="label">单颗道具编号<span class="hint">虚拟支付按单价 × 数量。同一个编号苹果、安卓通用</span></div>
               <div class="ctl"><text-input v-model="d.gem_xpay_product_id" :ro="!admin" /></div>
             </div>
           </div>
         </div>
 
         <div class="card">
-          <h2>会员档位 <span class="muted small">30 天按次计。升级按新档全价，原剩余天数和次数作废，从当天起算 30 天。同档续费次数叠加、到期日往后延。已下架档位不可续费。不自动续费</span></h2>
-          <t-table row-key="id" :data="d.member_tiers" :columns="tierCols" size="medium" table-layout="fixed">
-            <template #id="{ row }"><b>{{ row.id }}</b></template>
+          <h2>灵石套餐 <span class="muted small">一次买固定颗数，长期有效。没有天数、查看次数、下载次数</span></h2>
+          <t-table row-key="id" :data="d.gem_packages" :columns="packCols" size="medium" table-layout="fixed">
+            <template #id="{ row }"><text-input v-model="row.id" :ro="!admin" :width="90" /></template>
             <template #title="{ row }"><text-input v-model="row.title" :ro="!admin" :width="110" /></template>
+            <template #beans="{ row }"><num v-model="row.beans" :ro="!admin" :min="1" :width="80" /></template>
             <template #amount="{ row }"><yuan-input v-model="row.amount_fen" :ro="!admin" :width="120" /></template>
-            <template #days="{ row }"><num v-model="row.days" :ro="!admin" :min="1" :width="80" /></template>
-            <template #views="{ row }"><num v-model="row.view_quota" :ro="!admin" :min="0" :width="90" /></template>
-            <template #downloads="{ row }"><num v-model="row.download_quota" :ro="!admin" :min="0" :width="90" /></template>
             <template #sale="{ row }"><t-switch v-if="admin" v-model="row.on_sale" /><span v-else>{{ row.on_sale === false ? '下架' : '在售' }}</span></template>
             <template #xpay="{ row }"><text-input v-model="row.xpay_product_id" :ro="!admin" :width="140" /></template>
-            <template #op="{ rowIndex }"><t-button size="small" variant="text" theme="danger" :disabled="d.member_tiers.length <= 1" @click="d.member_tiers.splice(rowIndex, 1)">删除</t-button></template>
+            <template #op="{ rowIndex }"><t-button v-if="admin" size="small" variant="text" theme="danger" @click="d.gem_packages.splice(rowIndex, 1)">删除</t-button></template>
           </t-table>
-          <t-button v-if="admin" class="mt" variant="dashed" :disabled="d.member_tiers.length >= 6" @click="addTier">+ 新增档位</t-button>
-          <div class="kv-grid mt">
-            <div class="field">
-              <div class="label">到期提醒<span class="hint">小程序内提示续费</span></div>
-              <div class="ctl"><span class="unit">到期前</span><num v-model="d.member_remind_days" :ro="!admin" :min="0" :width="80" /><span class="unit">天</span></div>
-            </div>
-          </div>
-          <p class="muted small">档位高低按价格排：用户生效中只能买同价或更贵的档。苹果手机走虚拟支付时每档都要填道具编号。</p>
+          <t-button v-if="admin" class="mt" variant="dashed" :disabled="d.gem_packages.length >= 8" @click="addPack">+ 新增套餐</t-button>
         </div>
 
         <div class="card">
-          <h2>查看来源 <span class="muted small">只走微信支付，灵石和会员次数都不能抵；查不到来源不退</span></h2>
+          <h2>查看来源 <span class="muted small">只走微信支付，灵石不能抵；查不到来源不退</span></h2>
           <div class="kv-grid">
             <div class="field">
               <div class="label">单条<span class="hint">同一平台一条记录</span></div>
@@ -78,7 +69,7 @@
             <template #hours="{ row }"><num v-model="row.hours" :ro="!admin" :min="1" :width="90" /></template>
             <template #amount="{ row }"><yuan-input v-model="row.amount_fen" :ro="!admin" :width="120" /></template>
             <template #def="{ row }"><t-radio v-if="admin" :checked="d.evidence_default_tier === row.id" @change="d.evidence_default_tier = row.id">默认</t-radio><t-tag v-else-if="d.evidence_default_tier === row.id" size="small" theme="primary" variant="light">默认</t-tag></template>
-            <template #op="{ row, rowIndex }"><t-button size="small" variant="text" theme="danger" :disabled="d.evidence_tiers.length <= 1 || d.evidence_default_tier === row.id" @click="d.evidence_tiers.splice(rowIndex, 1)">删除</t-button></template>
+            <template #op="{ row, rowIndex }"><t-button v-if="admin" size="small" variant="text" theme="danger" :disabled="d.evidence_tiers.length <= 1 || d.evidence_default_tier === row.id" @click="d.evidence_tiers.splice(rowIndex, 1)">删除</t-button></template>
           </t-table>
           <t-button v-if="admin" class="mt" variant="dashed" :disabled="d.evidence_tiers.length >= 6" @click="addEvidence">+ 新增档位</t-button>
           <div class="kv-grid mt">
@@ -92,14 +83,14 @@
 
       <div class="card">
         <t-collapse :default-value="[]" borderless>
-          <t-collapse-panel value="ch" header="购买灵石和会员的支付方式（技术设置，一般不用改）">
+          <t-collapse-panel value="ch" header="购买灵石的支付方式（技术设置，一般不用改）">
             <div class="kv-grid">
               <div v-for="k in RECHARGE_KEYS" :key="k" class="field">
                 <div class="label">{{ FIELDS[k].label }}</div>
                 <div class="ctl"><pick v-model="d[k]" :options="RECHARGE_CHANNELS" :ro="!admin" /></div>
               </div>
             </div>
-            <p class="muted small">灵石和会员：苹果、安卓都走虚拟支付，同一个道具编号两端通用。查看来源、委托取证暂时维持微信支付。</p>
+            <p class="muted small">购买灵石：苹果、安卓都走虚拟支付，同一个道具编号两端通用。查看来源、委托取证暂时维持微信支付。</p>
           </t-collapse-panel>
         </t-collapse>
       </div>
@@ -179,13 +170,11 @@ const d = ref(null);
 const confirmOpen = ref(false);
 const saving = ref(false);
 
-const tierCols = computed(() => [
-  C.fixed('id', '编号', 90),
+const packCols = computed(() => [
+  C.fixed('id', '编号', 110),
   C.fixed('title', '名称', 134),
+  C.fixed('beans', '颗数', 100),
   C.fixed('amount', '价格（元）', 144),
-  C.fixed('days', '天数', 104),
-  C.fixed('views', '查看次数', 114),
-  C.fixed('downloads', '下载次数', 114),
   C.fixed('sale', '在售', 72),
   C.fixed('xpay', '虚拟支付道具编号', 164),
   ...(admin.value ? [C.ops('操作', [['删除']])] : []),
@@ -202,7 +191,12 @@ const diffCols = [C.wrap('label', '项目', 180), C.wrap('before', '原值', 220
 
 function init(v) {
   const copy = JSON.parse(JSON.stringify(v));
-  copy.member_tiers = (copy.member_tiers || []).map((t) => ({ on_sale: true, xpay_product_id: '', ...t }));
+  const fallback = [
+    { id: 'basic', title: '基础套餐', beans: 10, amount_fen: 19900, on_sale: true, xpay_product_id: 'nadou_pack_10' },
+    { id: 'luxury', title: '豪华套餐', beans: 100, amount_fen: 99900, on_sale: true, xpay_product_id: 'nadou_pack_100' },
+  ];
+  const rows = copy.gem_packages == null ? fallback : copy.gem_packages;
+  copy.gem_packages = rows.map((t) => ({ on_sale: true, xpay_product_id: '', ...t }));
   d.value = copy;
 }
 const changes = computed(() => (d.value && pricing.value ? diff(pricing.value, d.value) : []));
@@ -215,8 +209,8 @@ const newId = (prefix, list) => {
   while (list.some((t) => t.id === prefix + i)) i += 1;
   return prefix + i;
 };
-function addTier() {
-  d.value.member_tiers.push({ id: newId('t', d.value.member_tiers), title: '新档位', amount_fen: 29900, days: 30, view_quota: 10, download_quota: 10, on_sale: false, xpay_product_id: '' });
+function addPack() {
+  d.value.gem_packages.push({ id: newId('p', d.value.gem_packages), title: '新套餐', beans: 10, amount_fen: 19900, on_sale: true, xpay_product_id: '' });
 }
 function addEvidence() {
   d.value.evidence_tiers.push({ id: newId('e', d.value.evidence_tiers), title: '新档位', hours: 72, amount_fen: 79900 });
@@ -224,7 +218,8 @@ function addEvidence() {
 const discard = () => init(pricing.value);
 
 function review() {
-  if (d.value.member_tiers.some((t) => !t.title || !t.amount_fen)) return MessagePlugin.warning('会员档位要有名称和价格');
+  if (d.value.gem_packages.some((t) => !t.id || !t.title || !t.beans || !t.amount_fen)) return MessagePlugin.warning('灵石套餐要有编号、名称、颗数和价格');
+  if (new Set(d.value.gem_packages.map((t) => t.id)).size !== d.value.gem_packages.length) return MessagePlugin.warning('灵石套餐编号不能重复');
   if (d.value.evidence_tiers.some((t) => !t.title || !t.amount_fen || !t.hours)) return MessagePlugin.warning('取证档位要有名称、时效和价格');
   if (d.value.source_bulk_fen > d.value.source_unit_fen) return MessagePlugin.warning('同平台多条的单价不能高于单条价');
   confirmOpen.value = true;

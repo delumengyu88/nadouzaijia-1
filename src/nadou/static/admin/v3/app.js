@@ -122,10 +122,11 @@ function contactCell(o) {
 const NOTES = {
   evidence: '客服依次点「接单 → 上传交付物 → 完成」。未取回时点「标记未取回」，二次确认后按通道退回：<b>灵石订单退灵石，微信订单原路退回</b>；退款只适用于委托取证，30 天内有效。自动退款开关默认关闭。',
   source: '来源订单：接单后上传<b>百度网盘链接 + 提取码，以及一份 PDF</b>，传完才能点完成。来源不退款。',
-  unlock: '解锁订单只有「已支付」，没有状态操作。', recharge: '充值订单：支付成功即到账。',
+  unlock: '解锁订单只有「已支付」，没有状态操作。', recharge: '充值订单按灵石按量、基础套餐、豪华套餐区分。支付成功即到账，长期有效。会员单不在这里显示。',
 };
 function content(o) {
-  return (o.items || []).map((i) => i.program_name ? `《${esc(i.program_name)}》${i.platform_name ? ' · ' + esc(i.platform_name) : ''}${i.discounted ? '（五折）' : ''}` : esc(i.package_id)).join('<br>');
+  if (o.kind === 'recharge') return esc(o.offer_text || o.package_id || '充值');
+  return (o.items || []).map((i) => i.program_name ? `《${esc(i.program_name)}》${i.platform_name ? ' · ' + esc(i.platform_name) : ''}${i.discounted ? '（优惠）' : ''}` : esc(i.package_id)).join('<br>');
 }
 async function loadOrders() {
   $('onote').innerHTML = NOTES[kind];
@@ -242,8 +243,10 @@ $('oe').onclick = () => { const q = new URLSearchParams({ kind }); if ($('os').v
 
 // ---------------------------------------------------------------- price & data config
 const PRICE_FIELDS = [
-  ['bean_price_fen', '灵石单价', '1 灵石 = 18 元，仅用于对账和充值定价，不在用户端展示', '元/灵石'],
-  ['unlock_beans', '解锁', '按节目计费；多个或全部解锁按节目数累加，无折扣', '灵石/节目'],
+  ['gem_fen', '灵石单价', '按颗购买，长期有效。用户实付 = 单价 × 数量', '元/颗'],
+  ['gem_max_qty', '单次最多买', '一次下单最多买的颗数', '颗'],
+  ['unlock_beans', '解锁', '每个节目扣的灵石数', '灵石/节目'],
+  ['gem_xpay_product_id', '单颗道具编号', '虚拟支付按单价 × 数量，苹果和安卓用同一个编号', ''],
   ['source_beans', '获取来源（原价）', '按「节目 × 平台」计费', '灵石/条'],
   ['source_discount_rate', '同平台多节目折扣', '一笔订单只含 1 个平台、2 个及以上节目时每条打折；含 2 个及以上平台时全部原价', '折'],
   ['evidence_price_beans', '委托取证（扣灵石）', '按「节目 × 平台」单条从灵石余额扣除，可改；默认 28 灵石', '灵石/条'],
@@ -284,7 +287,7 @@ function parseZhe(v) {
   return Number(s.replace(/折$/, ''));
 }
 function showPriceVal(k, v) {
-  if (k === 'bean_price_fen' || k === 'evidence_fen') return yuan(v);
+  if (k === 'bean_price_fen' || k === 'evidence_fen' || k === 'gem_fen') return yuan(v);
   if (k === 'source_discount_rate') return zheOfRate(v);
   return showVal(v);
 }
@@ -296,14 +299,14 @@ function priceForm(fields, cfg) {
 }
 function parsePriceField(k, raw, old) {
   const v = String(raw).trim();
-  if (k === 'bean_price_fen' || k === 'evidence_fen') return Math.round(Number(v) * 100);
+  if (k === 'bean_price_fen' || k === 'evidence_fen' || k === 'gem_fen') return Math.round(Number(v) * 100);
   if (k === 'source_discount_rate') return Number(v) / 10;
   if (typeof old === 'number') return Number(v);
   if (typeof old === 'boolean') return v === 'true';
   if (Array.isArray(old) || k === 'title_blacklist') return v.split(/[,，\n]+/).map((s) => s.trim()).filter(Boolean);
   return v;
 }
-let pricing = null, dataCfg = null;
+let pricing = null, dataCfg = null, loadedPackages = '[]';
 const showVal = (v) => Array.isArray(v) ? v.join('，') : v;
 const form = (fields, cfg) => fields.map(([k, t, s]) => `<div class="fr"><div>${t}<small>${s}</small></div><div class="in"><input data-k="${k}" value="${esc(showVal(cfg[k]))}" style="width:${Array.isArray(cfg[k]) || k === 'title_blacklist' ? 360 : 150}px"></div></div>`).join('');
 function readForm(box, cfg) {
@@ -317,11 +320,16 @@ function readForm(box, cfg) {
   return out;
 }
 function renderPackages() {
-  const fen = pricing.bean_price_fen;
-  $('ptb').innerHTML = (pricing.packages || []).map((p, i) => {
-    const z = packageZhe(p, fen);
-    return `<tr><td><b>${TIER[i] || esc(p.id)}</b></td><td><input class="fi2" style="width:80px" data-p="${i}" data-f="beans" value="${p.beans ?? ''}"></td><td><div class="in"><input class="fi2" style="width:64px" data-p="${i}" data-f="zhe" value="${zheInput(z)}"><span class="un">${z >= 10 ? '' : '折'}</span></div></td><td><span class="chip o">${p.xpay_product_id ? '已配置' : '待定'}</span></td></tr>`;
-  }).join('');
+  const rows = pricing.gem_packages || [];
+  $('ptb').innerHTML = rows.map((p, i) => `<tr>
+    <td><input class="fi2" style="width:88px" data-p="${i}" data-f="id" value="${esc(p.id || '')}"></td>
+    <td><input class="fi2" style="width:96px" data-p="${i}" data-f="title" value="${esc(p.title || '')}"></td>
+    <td><input class="fi2" style="width:64px" data-p="${i}" data-f="beans" value="${p.beans ?? ''}"></td>
+    <td><input class="fi2" style="width:72px" data-p="${i}" data-f="yuan" value="${yuan(p.amount_fen)}"></td>
+    <td><input type="checkbox" data-p="${i}" data-f="on_sale" ${p.on_sale === false ? '' : 'checked'}></td>
+    <td><input class="fi2" style="width:140px" data-p="${i}" data-f="xpay_product_id" value="${esc(p.xpay_product_id || '')}" placeholder="道具编号"></td>
+    <td><button class="b" type="button" data-del="${i}">删除</button></td>
+  </tr>`).join('') || '<tr><td colspan="7" class="mut">还没有套餐</td></tr>';
 }
 function readPriceBox(box, cfg) {
   const out = {};
@@ -334,36 +342,53 @@ function readPriceBox(box, cfg) {
 }
 async function loadPrice() {
   const r = await call('/config/pricing').catch(fail); if (!r) return; pricing = r.value;
+  if (!pricing.gem_packages) pricing.gem_packages = [];
+  if (!pricing.gem_packages.length) {
+    pricing.gem_packages = [
+      { id: 'basic', title: '基础套餐', beans: 10, amount_fen: 19900, on_sale: true, xpay_product_id: 'nadou_pack_10' },
+      { id: 'luxury', title: '豪华套餐', beans: 100, amount_fen: 99900, on_sale: true, xpay_product_id: 'nadou_pack_100' },
+    ];
+  }
+  loadedPackages = JSON.stringify(pricing.gem_packages || []);
   $('pform').innerHTML = priceForm(PRICE_FIELDS, pricing);
   $('pchan').innerHTML = priceForm(PRICE_CHAN, pricing);
   renderPackages();
   $('phist').innerHTML = r.history.slice(0, 5).map((h) => `${T(h.created_at)} · ${esc(h.created_by)}`).join('<br>') || '—';
 }
 $('padd').onclick = () => {
-  if (!pricing) return;
-  const n = (pricing.packages || []).length + 1;
-  const beans = 10;
-  pricing.packages = pricing.packages || [];
-  pricing.packages.push({ id: 'p' + n, beans, amount_fen: beans * (pricing.bean_price_fen || 0), title: beans + ' 灵石', xpay_product_id: '' });
+  if (!pricing || (pricing.gem_packages || []).length >= 8) return;
+  const n = (pricing.gem_packages || []).length + 1;
+  pricing.gem_packages = pricing.gem_packages || [];
+  pricing.gem_packages.push({ id: 'p' + n, title: '新套餐', beans: 10, amount_fen: 19900, on_sale: true, xpay_product_id: '' });
   renderPackages();
 };
+$('ptb').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-del]'); if (!b || !pricing) return;
+  pricing.gem_packages.splice(Number(b.dataset.del), 1);
+  renderPackages();
+});
 $('psave').onclick = async () => {
   const changes = { ...readPriceBox($('pform'), pricing), ...readPriceBox($('pchan'), pricing) };
-  const beanFen = changes.bean_price_fen ?? pricing.bean_price_fen;
-  const pk = JSON.parse(JSON.stringify(pricing.packages || [])); let pchg = pk.length !== (pricing.packages || []).length;
+  const pk = JSON.parse(JSON.stringify(pricing.gem_packages || []));
+  let pchg = false;
   document.querySelectorAll('#ptb input').forEach((i) => {
     const p = pk[i.dataset.p]; if (!p) return;
-    if (i.dataset.f === 'beans') {
+    if (i.dataset.f === 'id') {
+      const v = i.value.trim(); if (p.id !== v) { p.id = v; pchg = true; }
+    } else if (i.dataset.f === 'title') {
+      const v = i.value.trim(); if (p.title !== v) { p.title = v; pchg = true; }
+    } else if (i.dataset.f === 'beans') {
       const v = Number(i.value); if (p.beans !== v) { p.beans = v; pchg = true; }
+    } else if (i.dataset.f === 'yuan') {
+      const v = Math.round(Number(i.value) * 100); if (p.amount_fen !== v) { p.amount_fen = v; pchg = true; }
+    } else if (i.dataset.f === 'on_sale') {
+      const v = i.checked; if (p.on_sale !== v) { p.on_sale = v; pchg = true; }
+    } else if (i.dataset.f === 'xpay_product_id') {
+      const v = i.value.trim(); if ((p.xpay_product_id || '') !== v) { p.xpay_product_id = v; pchg = true; }
     }
   });
-  document.querySelectorAll('#ptb input[data-f="zhe"]').forEach((i) => {
-    const p = pk[i.dataset.p]; if (!p) return;
-    const z = parseZhe(i.value);
-    const amount = Math.round((p.beans || 0) * beanFen * (z / 10));
-    if (p.amount_fen !== amount) { p.amount_fen = amount; pchg = true; }
-  });
-  if (pchg) changes.packages = pk;
+  if (JSON.stringify(pk) !== loadedPackages) pchg = true;
+  if (pchg) changes.gem_packages = pk;
   if (!Object.keys(changes).length) return toast('没有修改');
   try { await call('/config/pricing', { method: 'PUT', json: { changes } }); toast('已保存'); loadPrice(); } catch (e) { fail(e); }
 };
@@ -400,7 +425,10 @@ $('dfile').onchange = async () => { const f = $('dfile').files[0]; if (!f) retur
 // ---------------------------------------------------------------- users & logs
 async function loadUsers() {
   const q = $('uq').value.trim(); const r = await call('/users?' + new URLSearchParams(q ? { q } : {})).catch(fail); if (!r) return;
-  $('utb').innerHTML = r.items.map((u) => `<tr><td>${esc(u.display_name || u.id.slice(0, 8))}${u.banned ? ' <span class="chip p">封禁</span>' : ''}<div class="mut" style="font-size:11px">${esc(u.id)}</div></td><td>${T(u.created_at)}</td><td><b>${u.balance}</b></td><td><button class="b" data-u="${u.id}">详情</button></td></tr>`).join('') || '<tr><td colspan="4" class="mut">没有用户</td></tr>';
+  $('utb').innerHTML = r.items.map((u) => {
+    const latest = u.latest_order ? `${esc(u.latest_order.label)} · ${esc(u.latest_order.status_text)}<div class="mut" style="font-size:11px">${T(u.latest_order.created_at)}</div>` : '—';
+    return `<tr><td>${esc(u.display_name || '')}${u.banned ? ' <span class="chip p">封禁</span>' : ''}<div class="mut" style="font-size:11px">${esc(u.uid || '')}</div></td><td>${T(u.created_at)}</td><td>${T(u.first_order_at)}</td><td>¥${((u.paid_fen || 0) / 100).toFixed(2)}</td><td>${latest}</td><td>${u.open_errand ? '<span class="chip o">有</span>' : '无'}</td><td><b>${u.balance}</b></td><td><button class="b" data-u="${u.id}">详情</button></td></tr>`;
+  }).join('') || '<tr><td colspan="8" class="mut">没有用户</td></tr>';
 }
 $('ub').onclick = loadUsers;
 $('utb').addEventListener('click', async (ev) => {
@@ -467,13 +495,13 @@ async function loadInfo(refresh) {
   <div class="ic"><h3>5 · 维权片单</h3>
    <p>维权片单共 <b>${N(d.rights_titles)}</b> 部。命中的记录照常入库，但${d.rights_action === 'exclude' ? '<b>不公开</b>' : `<b>延迟 ${d.delay_days} 天</b>后才公开`}；未到时间的不出现在搜索结果里，到期自动可见。当前等待公开 <b>${N(d.listings_delayed)}</b> 条。</p></div>
   <div class="ic"><h3>6 · 怎么用</h3>
-   <div class="flw"><span>提交片单或节目名</span><i>→</i><span>免费搜索</span><i>→</i><span>未解锁：XXXX + 平台类型 + 近 N 个月内 + 打码图</span><i>→</i><span>扣灵石解锁（仅当次搜索）</span><i>→</i><span>真实平台名和截图</span></div>
+   <div class="flw"><span>提交片单或节目名</span><i>→</i><span>免费搜索</span><i>→</i><span>未解锁：平台类型 + 近 N 个月内 + 打码图</span><i>→</i><span>扣 1 灵石解锁</span><i>→</i><span>真实平台名和截图</span></div>
    <table><thead><tr><th>动作</th><th>计费</th><th>说明</th></tr></thead><tbody>
     <tr><td>搜索</td><td>免费</td><td>按片单或节目名匹配。</td></tr>
-    <tr><td>解锁</td><td>每个节目 ${p.unlock_beans} 灵石</td><td>${p.unlock_scope === 'search' ? '只对当次搜索有效；历史结果只能回看已解锁的内容，想看别的要重新搜索。' : '口径：' + esc(p.unlock_scope)}</td></tr>
-    <tr><td>获取来源</td><td>${p.source_mode === 'beans' ? `每条 ${p.source_beans} 灵石` : '按条付费'}</td><td>按「节目 × 平台」计。同一平台 ${p.source_discount_min_programs} 个及以上节目打 ${Math.round(p.source_discount_rate * 10)} 折。</td></tr>
-    <tr><td>委托取证</td><td>每条 ${evPay}</td><td>交付百度网盘链接、提取码和 PDF。取不回的全额退款（微信支付原路退回）。</td></tr>
-    <tr><td>充值</td><td>1 灵石 = ${yuanFen(p.bean_price_fen)}</td><td>iOS ${CH[p.recharge_channel_ios] || p.recharge_channel_ios}，安卓 ${CH[p.recharge_channel_android] || p.recharge_channel_android}。档位在「价格配置」。</td></tr>
+    <tr><td>解锁</td><td>每个节目 ${p.unlock_beans} 灵石</td><td>只扣灵石。会员已停售，不再用次数。</td></tr>
+    <tr><td>获取来源</td><td>首次 ${yuanFen(p.source_unit_fen)}，之后 ${yuanFen(p.source_bulk_fen)}</td><td>每个节目 × 平台。同一平台首次一条价，之后每条另一个价。只能微信支付。</td></tr>
+    <tr><td>委托取证</td><td>${(p.evidence_tiers || []).map((t) => esc(t.title) + ' ' + yuanFen(t.amount_fen)).join('、') || evPay}</td><td>失败扣 ${yuanFen(p.evidence_fail_fee_fen)}，其余原路退回。</td></tr>
+    <tr><td>充值</td><td>${yuanFen(p.gem_fen)}/颗${(p.gem_packages || []).length ? '；' + (p.gem_packages || []).map((g) => esc(g.title) + ' ' + g.beans + ' 颗 ' + yuanFen(g.amount_fen)).join('、') : ''}</td><td>长期有效，不赠送。iOS ${CH[p.recharge_channel_ios] || p.recharge_channel_ios}，安卓 ${CH[p.recharge_channel_android] || p.recharge_channel_android}。</td></tr>
    </tbody></table></div>
   <div class="ic"><h3>7 · 片单识别</h3>
    <div class="flw"><span>上传片单</span><i>→</i><span>截图 / PDF：识别服务</span><span>Excel / 手输：本地解析</span><i>→</i><span>逐条比对片名库</span><i>→</i><span>用户确认</span><i>→</i><span>检索</span></div>

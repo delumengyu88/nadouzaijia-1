@@ -15,7 +15,7 @@ function isMember(order) {
 
 function kindText(order) {
   if (order.kind === 'evidence') return '委托取证' + (tierShort(order) ? ' · ' + tierShort(order) : '')
-  if (order.kind === 'source') return '来源'
+  if (order.kind === 'source') return '获取来源'
   if (order.kind === 'unlock') return '解锁'
   if (isMember(order)) return '会员'
   if (order.kind === 'recharge') return '灵石'
@@ -34,6 +34,13 @@ function refundParts(order) {
 
 function statusText(order) {
   var s = order.status
+  if (order.kind === 'source' || order.kind === 'evidence') {
+    if (s === 'unpaid') return '待付款'
+    if (s === 'pending') return '待接单'
+    if (s === 'accepted') return '已接单'
+    if (s === 'done') return '已成交'
+    if (s === 'closed' || s === 'refunded' || s === 'refunding') return '已作废'
+  }
   if (s === 'unpaid') return '待支付'
   if (order.kind === 'evidence') {
     if (s === 'refunding' || s === 'refunded') {

@@ -111,7 +111,9 @@ def test_order_list_shows_unpaid_and_hides_closed(env):  # noqa: F811
     listed = env.client.get("/api/v3/orders", headers=headers).json()["items"]
     by_no = {item["order_no"]: item for item in listed}
     assert "NS-CLOSED" not in by_no
-    assert set(by_no) >= {"NS-UNPAID", "NE-UNPAID", "NM-UNPAID", "NG-UNPAID"}
+    # 会员单留在库里，默认列表和跑腿列表都不展示；显式 kind=member 仍能查到历史单。
+    assert "NM-UNPAID" not in by_no
+    assert set(by_no) >= {"NS-UNPAID", "NE-UNPAID", "NG-UNPAID"}
     assert {item["status_text"] for item in by_no.values()} == {"待支付"}
 
     source = env.client.get("/api/v3/orders?kind=source", headers=headers).json()["items"]

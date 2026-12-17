@@ -1,6 +1,8 @@
 @import "../../styles/hifi-page.wxss";
 
 .hf-page { padding-bottom: env(safe-area-inset-bottom); }
+.stopped { display: block; white-space: normal; word-break: break-word; line-height: 1.6; color: var(--color-text-secondary); font-size: var(--font-size-footnote); }
+.stopped.title { margin-bottom: var(--space-2); color: var(--color-text-primary); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); }
 .now, .tiers, .rules, .banner { position: relative; z-index: 1; }
 .now { position: relative; margin-top: var(--space-8); overflow: visible; }
 .gem { position: absolute; right: var(--space-4); top: calc(var(--space-5) - var(--size-illust-md)); width: var(--size-illust-md); height: var(--size-illust-md); z-index: 3; pointer-events: none; }

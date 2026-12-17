@@ -57,14 +57,34 @@ PRICING_DEFAULTS: dict = {
     "source_channel": "jsapi",
     "evidence_auto_refund": False,
     "membership_enabled": False,
-    # ---- 小律飞刀 3.9 (2026-12-06 月月确认) ----
-    # 灵石：1 灵石 = ¥99，解锁 1 个节目的检索结果；按数量购买（1..gem_max_qty）。
-    # iOS 走虚拟支付时用 gem_xpay_product_id（单价 ¥99 的道具，按数量购买）。
-    "gem_fen": 9900,
+    # ---- 付费改版 (2026-12-16 月月确认) ----
+    # 灵石：1 灵石 = ¥29，解锁 1 个节目；按数量购买（1..gem_max_qty），长期有效。
+    # 虚拟支付：单颗道具按数量买，道具编号 gem_xpay_product_id，后台可配。
+    "gem_fen": 2900,
     "gem_max_qty": 99,
-    "gem_xpay_product_id": "",
+    # 已在微信发布：单颗 nadou_gem_29，基础 nadou_pack_10，豪华 nadou_pack_100。
+    # 基础 / 豪华套餐。颗数、价格、道具编号在后台改。旧 10/50/100 留在 packages，只给旧订单对账。
+    "gem_xpay_product_id": "nadou_gem_29",
+    "gem_packages": [
+        {
+            "id": "basic",
+            "title": "基础套餐",
+            "beans": 10,
+            "amount_fen": 19900,
+            "on_sale": True,
+            "xpay_product_id": "nadou_pack_10",
+        },
+        {
+            "id": "luxury",
+            "title": "豪华套餐",
+            "beans": 100,
+            "amount_fen": 99900,
+            "on_sale": True,
+            "xpay_product_id": "nadou_pack_100",
+        },
+    ],
     # 查看来源：现金、只走微信支付。同一平台第 1 条 ¥199，第 2 条起每条 ¥99.5。
-    # 灵石和会员次数都不能抵；查不到来源也不退（下单页不写退款提示）。
+    # 只能微信支付，灵石不能抵；查不到来源也不退（下单页不写退款提示）。
     "source_unit_fen": 19900,
     # 同一平台第 1 条 source_unit_fen，第 2 条起每条 source_bulk_fen（¥99.5，不抹零）。
     "source_bulk_fen": 9950,
@@ -78,9 +98,7 @@ PRICING_DEFAULTS: dict = {
     ],
     "evidence_default_tier": "h48",
     "evidence_fail_fee_fen": 20000,
-    # 会员档位：每档独立的价格、有效期、查看次数、下载次数。后台价格页可增删改。
-    # 不支持降档；升档立即生效、剩余次数合并、有效期从当天重算；同档续费次数叠加、到期日顺延。
-    # iOS 虚拟支付用每档的 xpay_product_id。
+    # 会员已停售。档位留着给历史订单和后台对账，on_sale 全是 false。新单在下单接口拒绝。
     "member_tiers": [
         {
             "id": "basic",
@@ -89,7 +107,7 @@ PRICING_DEFAULTS: dict = {
             "days": 30,
             "view_quota": 10,
             "download_quota": 10,
-            "on_sale": True,
+            "on_sale": False,
             "xpay_product_id": "",
         },
         {
@@ -99,7 +117,7 @@ PRICING_DEFAULTS: dict = {
             "days": 30,
             "view_quota": 30,
             "download_quota": 30,
-            "on_sale": True,
+            "on_sale": False,
             "xpay_product_id": "",
         },
         {
@@ -109,7 +127,7 @@ PRICING_DEFAULTS: dict = {
             "days": 30,
             "view_quota": 100,
             "download_quota": 100,
-            "on_sale": True,
+            "on_sale": False,
             "xpay_product_id": "",
         },
     ],
@@ -222,7 +240,7 @@ SUPPORT_DEFAULTS: dict = {
     "faq": [
         {
             "q": "搜索收费吗？",
-            "a": "搜索免费。APP 平台的结果直接看，其他平台用 1 次会员查看或 1 灵石解锁。",
+            "a": "搜索免费。APP 平台的结果直接看，其他平台用 1 灵石解锁。",
         },
         {
             "q": "获取来源多少钱？",
@@ -237,23 +255,11 @@ SUPPORT_DEFAULTS: dict = {
             ),
         },
         {
-            "q": "会员怎么算？",
-            "a": (
-                "30 天有效，按次查看和下载。升级按新档全价付款，"
-                "原剩余天数和次数作废，从当天起算 30 天。"
-                "续同一档次数叠加、到期日往后延 30 天。已下架档位到期后不可续费。不自动续费。"
-            ),
-        },
-        {
-            "q": "下载扣次数吗？",
-            "a": "用会员次数解锁的检索报告，第一次下载扣 1 次，再下载不扣。线索记录导出不扣次数。",
-        },
-        {
             "q": "灵石怎么退？",
             "a": (
-                "只有对应了原付款订单的充值灵石能退，每个 ¥99，"
-                "付款后 7 天内，不超过该订单购买数量。"
-                "赠送的、以及老豆和老会员换来的，不能退。"
+                "灵石长期有效。只有对应了原付款订单、还没使用的充值灵石能退，"
+                "付款后 7 天内，按购买时的单价原路退回，不超过该订单购买数量。"
+                "赠送的、套餐里已经用掉的，以及老豆和老会员换来的，不能退。"
             ),
         },
         {
@@ -361,6 +367,7 @@ class ConfigStore:
             positive_int("evidence_fail_fee_fen", allow_zero=True)
             if value["gem_max_qty"] > 999:
                 raise ConfigError("gem_max_qty 最多 999")
+            validate_gem_packages(value.get("gem_packages"))
             if value["source_bulk_fen"] > value["source_unit_fen"]:
                 raise ConfigError("同平台多条的单价不能高于单条价")
             for name in ("gem_xpay_product_id", "evidence_xpay_product_id"):
@@ -609,6 +616,43 @@ class Policy:
             return int(by_net[network_type])
         return int(self.c["evidence_fen"])
 
+    def gem_package(self, package_id: str) -> dict | None:
+        for row in self.c.get("gem_packages") or []:
+            if row.get("id") == package_id:
+                return dict(row)
+        return None
+
+    def public_gem_packages(self) -> list[dict]:
+        unit = int(self.c["gem_fen"])
+        out = []
+        for row in self.c.get("gem_packages") or []:
+            if row.get("on_sale", True) is False:
+                continue
+            beans = int(row["beans"])
+            amount = int(row["amount_fen"])
+            out.append(
+                {
+                    "id": row["id"],
+                    "kind": "beans",
+                    "title": row.get("title") or row["id"],
+                    "beans": beans,
+                    "amount_fen": amount,
+                    "unit_fen": amount // beans if beans else amount,
+                }
+            )
+        out.insert(
+            0,
+            {
+                "id": "gem",
+                "kind": "beans",
+                "title": "灵石",
+                "beans": 1,
+                "amount_fen": unit,
+                "unit_fen": unit,
+            },
+        )
+        return out
+
     def package(self, package_id: str) -> dict | None:
         for p in self.c["packages"]:
             if p["id"] == package_id:
@@ -640,8 +684,40 @@ class Policy:
 TIER_ID = re.compile(r"^[a-z0-9_-]{1,16}$")
 
 
+def validate_gem_packages(rows) -> None:
+    """灵石套餐：0–8 档。颗数、价格为正整数，可下架，道具编号可空。长期有效。"""
+    if not isinstance(rows, list) or len(rows) > 8:
+        raise ConfigError("gem_packages 最多 8 档")
+    ids = set()
+    for row in rows:
+        if not isinstance(row, dict) or not TIER_ID.match(str(row.get("id", ""))):
+            raise ConfigError("灵石套餐 id 只能是 1–16 位小写字母、数字、- 或 _")
+        if row["id"] in ids or row["id"] == "gem":
+            raise ConfigError("灵石套餐 id 重复或与按颗购买冲突")
+        ids.add(row["id"])
+        title = row.get("title")
+        if not isinstance(title, str) or not 1 <= len(title.strip()) <= 20:
+            raise ConfigError("灵石套餐名称 1–20 字")
+        for name in ("beans", "amount_fen"):
+            value = row.get(name)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+                raise ConfigError(f"灵石套餐 {name} 必须是正整数")
+        if row["beans"] > 100000 or row["amount_fen"] > 10_000_000:
+            raise ConfigError("灵石套餐颗数或价格过大")
+        if "on_sale" not in row:
+            row["on_sale"] = True
+        elif row["on_sale"] not in (True, False):
+            raise ConfigError("灵石套餐 on_sale 只能是 true / false")
+        xp = row.get("xpay_product_id", "")
+        if not isinstance(xp, str) or len(xp) > 128:
+            raise ConfigError("灵石套餐 xpay_product_id 必须是不超过 128 字的文本")
+
+
 def validate_tiers(tiers) -> None:
-    """会员档位：1–8 档；id 唯一；价格、天数为正整数，查看/下载次数为非负整数。"""
+    """会员档位：1–8 档；id 唯一；价格、天数为正整数，查看/下载次数为非负整数。
+
+    可以全部停售。停售后下单接口拒绝新单，历史订单仍按快照。
+    """
     if not isinstance(tiers, list) or not 1 <= len(tiers) <= 8:
         raise ConfigError("member_tiers 需要 1 到 8 档")
     ids = set()
@@ -669,8 +745,6 @@ def validate_tiers(tiers) -> None:
         xp = t.get("xpay_product_id", "")
         if not isinstance(xp, str) or len(xp) > 128:
             raise ConfigError("会员档位 xpay_product_id 必须是不超过 128 字的文本")
-    if not any(t.get("on_sale", True) for t in tiers):
-        raise ConfigError("至少要有一档会员在售")
 
 
 def public_tiers(pricing: dict) -> list[dict]:

@@ -72,11 +72,11 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);border-radius:12px;
 
  <div class="v" id="v-price"><h2>价格配置</h2>
   <div class="two"><div class="card" style="width:560px;padding:4px 20px;flex:none" id="pform"></div>
-  <div class="card" style="flex:1;padding:14px 18px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><div style="font-weight:800;font-size:15px">充值套餐</div><span class="chip o">档位待定</span></div>
-   <table><thead><tr><th>档位</th><th>灵石数</th><th>折扣</th><th>状态</th></tr></thead><tbody id="ptb"></tbody></table>
-   <div style="margin-top:10px"><button class="b i" type="button" id="padd">+ 新增档位</button></div>
-   <div class="mut" style="font-size:12px;margin-top:8px">用户端只显示灵石数和折扣，最低五折。金额按灵石单价和折扣换算后以分存储。</div></div></div>
-  <div class="note" style="margin-top:14px">改价只影响之后的新订单。除同平台多节目打折外，来源和取证不叠加优惠，不做打包价；送灵石、转赠本期不做。已下单的按下单时的价格快照结算。</div>
+  <div class="card" style="flex:1;padding:14px 18px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><div style="font-weight:800;font-size:15px">灵石套餐</div><span class="chip k">长期有效</span></div>
+   <table><thead><tr><th>编号</th><th>名称</th><th>颗数</th><th>价格（元）</th><th>在售</th><th>道具编号</th><th></th></tr></thead><tbody id="ptb"></tbody></table>
+   <div style="margin-top:10px"><button class="b i" type="button" id="padd">+ 新增套餐</button></div>
+   <div class="mut" style="font-size:12px;margin-top:8px">长期有效。没有天数、查看次数、下载次数。</div></div></div>
+  <div class="note" style="margin-top:14px">改价只影响之后的新订单，订单保存下单时的价格。灵石和套餐长期有效，不赠送。旧的 10 / 50 / 100 灵石套餐不再出售。来源仍是同平台首条与之后的单价，取证失败扣固定金额、其余原路退回。</div>
   <div style="text-align:right"><button class="b k" id="psave" style="height:40px;padding:0 30px">保存</button></div>
   <div class="card" style="margin-top:14px;padding:4px 20px"><div style="font-weight:800;font-size:13px;padding:12px 8px 0">通道与口径</div><div id="pchan"></div></div>
   <div class="card" style="margin-top:14px;padding:10px 16px"><b>最近修改</b><div id="phist" class="mut"></div></div>
@@ -98,8 +98,8 @@ pre{white-space:pre-wrap;font-size:12px;background:var(--bg);border-radius:12px;
  </div>
 
  <div class="v" id="v-users"><h2>用户</h2>
-  <div class="tb"><input id="uq" placeholder="用户 ID / 昵称 / 手机" style="width:280px"><button class="b k" id="ub">查询</button></div>
-  <div class="two"><div class="card" style="flex:1"><table><thead><tr><th>用户</th><th>注册</th><th>灵石余额</th><th></th></tr></thead><tbody id="utb"></tbody></table></div>
+  <div class="tb"><input id="uq" placeholder="用户 SENH 编号 / 用户 ID" style="width:280px"><button class="b k" id="ub">查询</button></div>
+  <div class="two"><div class="card" style="flex:1"><table><thead><tr><th>用户</th><th>注册</th><th>首次下单</th><th>累计实付</th><th>最近一笔</th><th>未完成跑腿</th><th>灵石</th><th></th></tr></thead><tbody id="utb"></tbody></table></div>
   <div class="card" style="width:460px;padding:14px 18px;flex:none" id="ud"><span class="mut">选择一个用户</span></div></div>
  </div>
 

@@ -59,6 +59,7 @@ from nadou.v3.orders import (
     PAY_ANOMALY,
     STATUS_TEXT,
     close_unpaid,
+    offer_label,
     order_view,
     source_refund_no,
     start_refund,
@@ -68,7 +69,7 @@ from nadou.v3.orders import (
 from nadou.v3.policy import ConfigError, ConfigStore
 from nadou.v3.storage import storage
 from nadou.v3.support import MAX_QR, qr_key, sniff_image
-from nadou.v3.uid import format_uid, parse_uid
+from nadou.v3.uid import format_uid, parse_uid, public_display_name
 
 logger = logging.getLogger("nadou.v3.admin")
 
@@ -279,6 +280,79 @@ def _batch_view(b: IngestBatch) -> dict:
         "finished_at": iso(b.finished_at),
         "error": b.error,
     }
+
+
+def _user_order_stats(session: Session, user_ids: list[str]) -> dict:
+    """首次下单、累计实付、最近一笔非会员订单、有没有未完成跑腿单。"""
+    if not user_ids:
+        return {}
+
+    def visible():
+        return or_(V3Order.package_id.is_(None), V3Order.package_id != "member")
+
+    first = dict(
+        session.execute(
+            select(V3Order.user_id, func.min(V3Order.created_at))
+            .where(V3Order.user_id.in_(user_ids), visible())
+            .group_by(V3Order.user_id)
+        ).all()
+    )
+    paid = dict(
+        session.execute(
+            select(V3Order.user_id, func.coalesce(func.sum(V3Order.amount_fen), 0))
+            .where(
+                V3Order.user_id.in_(user_ids),
+                visible(),
+                V3Order.paid_at.is_not(None),
+                V3Order.status.not_in(("unpaid", "closed", "refunded")),
+            )
+            .group_by(V3Order.user_id)
+        ).all()
+    )
+    latest: dict[str, V3Order] = {}
+    for order in session.scalars(
+        select(V3Order)
+        .where(
+            V3Order.user_id.in_(user_ids),
+            or_(V3Order.package_id.is_(None), V3Order.package_id != "member"),
+        )
+        .order_by(V3Order.created_at.desc())
+    ):
+        latest.setdefault(order.user_id, order)
+    open_ids = set(
+        session.scalars(
+            select(V3Order.user_id).where(
+                V3Order.user_id.in_(user_ids),
+                V3Order.kind.in_(("source", "evidence")),
+                V3Order.status.in_(("unpaid", "pending", "accepted")),
+            )
+        )
+    )
+    labels = {"source": "获取来源", "evidence": "委托取证", "unlock": "解锁"}
+    out = {}
+    for uid in user_ids:
+        order = latest.get(uid)
+        if order is None:
+            recent = None
+        else:
+            if order.kind == "recharge":
+                label = offer_label(order)
+            else:
+                label = labels.get(order.kind, order.kind)
+            recent = {
+                "order_no": order.order_no,
+                "label": label,
+                "status": order.status,
+                "status_text": STATUS_TEXT.get(order.status, order.status),
+                "created_at": iso(order.created_at),
+            }
+        out[uid] = {
+            "first_order_at": iso(first.get(uid)) if first.get(uid) else None,
+            "paid_fen": int(paid.get(uid) or 0),
+            "latest_order": recent,
+            "open_errand": uid in open_ids,
+        }
+    return out
 
 
 def register_v3_admin(app: FastAPI, get_session, clock) -> None:
@@ -771,6 +845,8 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             query = query.where(V3Order.created_at >= created_from)
         if created_to is not None:
             query = query.where(V3Order.created_at < created_to)
+        # 会员单留在库里，列表和导出默认不显示。
+        query = query.where(or_(V3Order.package_id.is_(None), V3Order.package_id != "member"))
         if q:
             like = f"%{q.strip()}%"
             query = query.outerjoin(User, User.id == V3Order.user_id).where(
@@ -793,12 +869,13 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
 
     def staff_order(order, user):
         body = masked_order(order_view(order, staff=True))
-        body["display_name"] = user.display_name if user and user.display_name else None
+        body["display_name"] = public_display_name(user) if user else None
+        if order.kind == "recharge":
+            body["offer_text"] = offer_label(order)
         return body
 
     def user_label(order, user):
-        name = user.display_name if user and user.display_name else None
-        return name or order.user_id
+        return public_display_name(user) if user else order.user_id
 
     @app.get(f"{PREFIX}/orders")
     def orders(
@@ -1281,32 +1358,38 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         ).outerjoin(BeanAccount, BeanAccount.user_id == User.id)
         if q:
             like = f"%{q.strip()}%"
-            conds = [User.id.like(like), User.display_name.like(like), User.phone.like(like)]
-            no = parse_uid(q) if q.strip().upper().startswith("SENH") else None
+            text = q.strip()
+            conds = [User.id.like(like), User.phone.like(like)]
+            no = parse_uid(text.removeprefix("用户").strip())
             if no is not None:
-                conds = [User.public_no == no]
+                conds.append(User.public_no == no)
             query = query.where(or_(*conds))
         total = session.scalar(select(func.count()).select_from(query.subquery()))
         rows = session.execute(
             query.order_by(User.created_at.desc()).limit(limit).offset(offset)
         ).all()
-        return {
-            "total": total,
-            "items": [
+        items = []
+        stats = _user_order_stats(session, [u.id for u, *_rest in rows])
+        for u, bal, orders, fen in rows:
+            extra = stats.get(u.id, {})
+            items.append(
                 {
                     "id": u.id,
                     "uid": format_uid(u.public_no),
-                    "display_name": u.display_name,
+                    "display_name": public_display_name(u),
                     "phone": mask_phone(u.phone),
                     "created_at": iso(u.created_at),
                     "banned": u.ban_type is not None,
                     "balance": bal or 0,
                     "orders_count": orders or 0,
                     "recharge_fen": int(fen or 0),
+                    "first_order_at": extra.get("first_order_at"),
+                    "paid_fen": extra.get("paid_fen", 0),
+                    "latest_order": extra.get("latest_order"),
+                    "open_errand": extra.get("open_errand", False),
                 }
-                for u, bal, orders, fen in rows
-            ],
-        }
+            )
+        return {"total": total, "items": items}
 
     @app.get(f"{PREFIX}/users/{{user_id}}")
     def user_detail(
@@ -1320,14 +1403,17 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         book = BeanBook(session, clock())
         orders = session.scalars(
             select(V3Order)
-            .where(V3Order.user_id == user_id)
+            .where(
+                V3Order.user_id == user_id,
+                or_(V3Order.package_id.is_(None), V3Order.package_id != "member"),
+            )
             .order_by(V3Order.created_at.desc())
             .limit(50)
         )
         return {
             "id": user.id,
             "uid": format_uid(user.public_no),
-            "display_name": user.display_name,
+            "display_name": public_display_name(user),
             "phone": mask_phone(user.phone),
             "created_at": iso(user.created_at),
             "banned": user.ban_type is not None,

@@ -1,9 +1,9 @@
 """邀请好友充值送灵石（4.0.10）。
 
 规则：
-* 只有一级：A 邀请 B，B 的首次充值（买灵石或买会员）奖励 A。获取来源、委托取证不触发。
+* 只有一级：A 邀请 B，B 的首次充值（按颗买灵石或买灵石套餐）奖励 A。获取来源、委托取证不触发。
 * 绑定：只在新用户第一次通过分享卡片登录时自动绑定，绑定后不可更改；老用户不补绑，不能邀请自己。
-* 首次：以被邀请人的第一笔「充值订单」（灵石 / 会员）为准。这笔低于门槛、或奖励开关关着，
+* 首次：以被邀请人的第一笔「充值订单」（按颗灵石或灵石套餐）为准。这笔低于门槛、或奖励开关关着，
   后面的订单也不再补发。
 * 幂等：v3_invite_rewards.invitee_id 唯一，灵石流水的 request_id 按被邀请人固定。
 * 奖励进邀请人的赠送账，流水备注「邀请好友首充奖励」，不能退、不能再送。
@@ -33,7 +33,7 @@ NOTE = INVITE_NOTE
 BIND_WINDOW = timedelta(minutes=30)
 STATUS_TEXT = {"granted": "已发放", "skipped": "未达门槛", "order_refunded": "订单已退款"}
 SKIP_TEXT = {"below_min": "首次实付低于门槛", "inviter_disabled": "邀请人账号不可用"}
-ORDER_KIND = {"gem": "灵石", "member": "会员"}
+ORDER_KIND = {"gem": "灵石", "package": "灵石套餐", "member": "会员"}
 
 
 def reward_gems(cfg: dict, paid_fen: int, gem_fen: int) -> int:
@@ -52,7 +52,7 @@ def rule_text(cfg: dict, gem_fen: int) -> list[str]:
         gift = f"你就能获得相当于对方首次实付 {cfg['reward_value']}% 的灵石（四舍五入，至少 1 个）"
     lines = [
         "把邀请卡片分享给好友，对方第一次登录并绑定后，成为你邀请的好友。",
-        f"好友首次购买灵石或会员，{gift}。",
+        f"好友首次购买灵石或灵石套餐，{gift}。",
         "只奖励好友的第一笔购买；获取来源、委托取证不算。",
     ]
     if cfg["min_paid_fen"] > 0:
@@ -168,7 +168,12 @@ def _grant(session: Session, order: V3Order, now: datetime) -> InviteReward | No
     if not cfg["enabled"] or paid_fen <= 0 or not _first_recharge(session, order):
         return None
     item = (order.items or [{}])[0]
-    kind = "member" if order.package_id == "member" or item.get("kind") == "pass" else "gem"
+    if order.package_id == "member" or item.get("kind") == "pass":
+        kind = "member"
+    elif order.package_id and order.package_id != "gem":
+        kind = "package"
+    else:
+        kind = "gem"
     inviter = session.get(User, relation.inviter_id)
     rule = {
         "mode": cfg["reward_mode"],

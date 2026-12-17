@@ -150,11 +150,11 @@ function packages() {
   return request('/api/v3/recharge/packages', null, { public: true })
 }
 
-function recharge(packageId, requestIdValue, code, clientOs, qty) {
-  // 3.9：只卖 1 灵石一份（package_id = gem），按数量买。
+function recharge(packageId, requestIdValue, code, clientOs, qty, unlock) {
   var body = { package_id: packageId || 'gem', client_os: clientOs || 'android', qty: qty || 1 }
   if (requestIdValue) body.request_id = requestIdValue
   if (code) body.code = code
+  if (unlock && unlock.search_id && unlock.programs && unlock.programs.length) body.unlock = unlock
   return request('/api/v3/recharge/orders', body, { method: 'POST' })
 }
 
@@ -219,8 +219,14 @@ function evidenceOrder(listingId, tierId, requestIdValue, code, clientOs, contac
   return request('/api/v3/evidence/orders', body, { method: 'POST' })
 }
 
-function orders(kind, limit, offset) {
-  return request('/api/v3/orders', { kind: kind || 'all', limit: limit || 20, offset: offset || 0 })
+function orders(kind, limit, offset, status) {
+  var query = { kind: kind || 'all', limit: limit || 20, offset: offset || 0 }
+  if (status && status !== 'all') query.status = status
+  return request('/api/v3/orders', query)
+}
+
+function orderSummary() {
+  return request('/api/v3/orders/summary')
 }
 
 function order(no) {
@@ -276,6 +282,7 @@ module.exports = {
   sourceOrder: sourceOrder,
   evidenceOrder: evidenceOrder,
   orders: orders,
+  orderSummary: orderSummary,
   order: order,
   sync: sync,
   repay: repay

@@ -42,15 +42,6 @@ function evidenceAnswer(pricing) {
   return text
 }
 
-function memberDays(pricing) {
-  var days = []
-  ;(pricing.member_tiers || []).forEach(function (t) {
-    var d = Number(t.days)
-    if (d > 0 && days.indexOf(d) < 0) days.push(d)
-  })
-  return days.length === 1 ? days[0] : 0
-}
-
 function render(faq, pricing) {
   var p = pricing || null
   return (faq || []).map(function (item) {
@@ -60,9 +51,6 @@ function render(faq, pricing) {
       a = sourceAnswer()
     } else if (p && q.indexOf('委托取证') >= 0) {
       a = evidenceAnswer(p) || a
-    } else if (p && q.indexOf('会员怎么算') >= 0) {
-      var days = memberDays(p)
-      if (days) a = a.replace(/\d+ 天/g, days + ' 天')
     } else if (p && q.indexOf('灵石怎么退') >= 0 && isNum(p.gem_fen)) {
       a = a.replace(/每个 ¥[\d.]+/g, '每个 ' + yuan(p.gem_fen))
     } else if (p && q.indexOf('搜索收费') >= 0 && isNum(p.unlock_beans)) {

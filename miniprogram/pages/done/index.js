@@ -46,7 +46,7 @@ Page({
   back: function () { nav.back() },
   records: function () {
     if (this.data.orderNo) wx.navigateTo({ url: '/pages/order/index?no=' + this.data.orderNo })
-    else wx.switchTab({ url: '/pages/orders/index' })
+    else wx.navigateTo({ url: '/pages/orders/index' })
   },
   openKf: function () {
     var chat = this.data.support.chat

@@ -12,7 +12,7 @@ from nadou.v3.models import BeanAccount, BeanLedger
 
 INVITE_NOTE = "邀请好友首充奖励"
 KIND_TEXT = {
-    "recharge": "购买",
+    "recharge": "充值",
     "unlock": "解锁",
     "source": "获取来源",
     "evidence": "委托取证",
@@ -183,14 +183,16 @@ class BeanBook:
 
 
 def ledger_view(row: BeanLedger) -> dict:
+    kind_text = (
+        INVITE_NOTE
+        if row.kind == "gift" and (row.note or "").startswith(INVITE_NOTE)
+        else KIND_TEXT.get(row.kind, row.kind)
+    )
     return {
         "id": row.id,
         "kind": row.kind,
-        "kind_text": (
-            INVITE_NOTE
-            if row.kind == "gift" and (row.note or "").startswith(INVITE_NOTE)
-            else KIND_TEXT.get(row.kind, row.kind)
-        ),
+        "kind_text": kind_text,
+        "title": kind_text,
         "delta": row.delta,
         "recharge_delta": row.recharge_delta,
         "gift_delta": row.gift_delta,
@@ -198,4 +200,62 @@ def ledger_view(row: BeanLedger) -> dict:
         "order_no": row.order_no,
         "note": row.note,
         "created_at": iso(row.created_at),
+    }
+
+
+def present_ledger(session: Session, rows: list[BeanLedger]) -> list[dict]:
+    """Ledger rows for the mini program. Unlock lines carry the clue they open."""
+    from nadou.v3.models import V3Order
+
+    numbers = [row.order_no for row in rows if row.kind == "unlock" and row.order_no]
+    orders: dict[str, V3Order] = {}
+    if numbers:
+        for order in session.scalars(select(V3Order).where(V3Order.order_no.in_(numbers))):
+            orders[order.order_no] = order
+    out = []
+    for row in rows:
+        body = ledger_view(row)
+        if row.kind == "unlock":
+            body.update(_unlock_extra(orders.get(row.order_no or ""), row))
+        elif row.kind == "recharge":
+            body["title"] = "充值"
+        out.append(body)
+    return out
+
+
+def _unlock_extra(order, row: BeanLedger) -> dict:
+    programs: list[str] = []
+    platforms: list[str] = []
+    search_id = None
+    for item in (order.items if order is not None else None) or []:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("program_name")
+        if isinstance(name, str) and name and name not in programs:
+            programs.append(name)
+        for plat in item.get("platforms") or []:
+            if plat and plat not in platforms:
+                platforms.append(str(plat))
+        one = item.get("platform_name")
+        if one and one not in platforms:
+            platforms.append(str(one))
+        if item.get("search_id"):
+            search_id = str(item["search_id"])
+    plat = "、".join(platforms)
+    if len(programs) == 1 and plat:
+        title = f"解锁《{programs[0]}》-{plat}"
+    elif programs:
+        title = "解锁" + "".join(f"《{name}》" for name in programs)
+    else:
+        title = row.note or "解锁"
+    clue = None
+    if search_id and programs:
+        clue = {"search_id": search_id, "program_name": programs[0]}
+    return {
+        "title": title,
+        "program_name": programs[0] if programs else None,
+        "platform_name": plat or None,
+        "platforms": platforms,
+        "search_id": search_id,
+        "clue": clue,
     }
