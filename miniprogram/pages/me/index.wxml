@@ -1,12 +1,17 @@
 <view class="tab-page hf-page me-page">
+  <view class="me-wash"></view>
   <nav-bar type="tab" title="" />
   <view class="hf-stack">
     <view class="due" wx:if="{{dueText}}" bindtap="orders" data-status="unpaid">
-      <text>{{dueText}}</text>
-      <text class="go">去支付</text>
+      <text class="due-txt">{{dueText}}</text>
+      <view class="go">去支付</view>
     </view>
     <view class="who">
-      <view class="avatar" style="background: {{guest ? '' : color}};"></view>
+      <view class="avatar-ring">
+        <view class="avatar">
+          <image class="avatar-img" src="/assets/design/mascot-run.png" mode="aspectFill" webp="{{true}}" />
+        </view>
+      </view>
       <view class="hf-g" wx:if="{{!guest}}">
         <text class="hf-lg">{{name}}</text>
         <view class="hf-row hf-gap2 hf-mt2" bindtap="copyId">
@@ -19,17 +24,18 @@
         <view class="hf-mt3"><xl-button size="small" label="微信登录" bind:tap="login" /></view>
       </view>
     </view>
-    <view class="hf-card bal" wx:if="{{!guest}}">
-      <view>
-        <text class="hf-foot">灵石余额</text>
-        <view class="hf-row hf-gap2">
-          <text class="hf-num">{{balance}}</text>
-          <text class="hf-foot">灵石</text>
+    <view class="bal" wx:if="{{!guest}}">
+      <image class="bal-gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
+      <view class="bal-main">
+        <text class="bal-k">灵石余额</text>
+        <view class="bal-num">
+          <text class="bal-n">{{balance}}</text>
+          <text class="bal-u">灵石</text>
         </view>
       </view>
       <view class="bal-acts">
-        <text class="hf-link" bindtap="ledger">明细 ›</text>
-        <xl-button size="small" fit="{{true}}" label="充值" bind:tap="recharge" />
+        <text class="bal-link" bindtap="ledger">明细 ›</text>
+        <view class="bal-btn" hover-class="bal-btn-on" bindtap="recharge">充值</view>
       </view>
     </view>
     <view class="hf-card stats" wx:if="{{!guest}}">
@@ -45,6 +51,7 @@
     </view>
     <view class="hf-card menu">
       <view class="li" wx:for="{{rows}}" wx:key="url" data-url="{{item.url}}" bindtap="open">
+        <view class="ico"><image class="ico-img" src="{{item.icon}}" mode="aspectFit" /></view>
         <text class="li-name">{{item.name}}</text>
         <text class="chev">›</text>
       </view>

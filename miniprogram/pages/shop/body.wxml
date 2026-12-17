@@ -13,12 +13,14 @@
       <image class="svc-ico" src="/assets/design/icon3d-source.png" mode="aspectFit" />
       <text class="svc-name">获取来源</text>
       <view class="svc-prices">
-        <text>{{sourceFirst}}</text>
-        <text>{{sourceNext}}</text>
+        <text class="svc-price">{{sourceFirst}}</text>
+        <text class="svc-subprice">{{sourceNext}}</text>
       </view>
     </view>
-    <text class="sub">时效：以协议为准</text>
-    <text class="sub">退款规则：以协议为准</text>
+    <view class="svc-notes">
+      <text class="svc-note">核查疑似侵权内容的传播来源与渠道</text>
+      <text class="svc-note">核查结果不保证必有来源，查无来源不退款</text>
+    </view>
     <view class="hf-mt4"><xl-button fill="{{true}}" label="去选线索" bind:tap="clues" /></view>
   </view>
   <view class="hf-card pad svc">
@@ -26,11 +28,14 @@
       <image class="svc-ico" src="/assets/design/icon3d-evidence.png" mode="aspectFit" />
       <text class="svc-name">委托取证</text>
       <view class="svc-prices">
-        <text wx:for="{{evidenceLines}}" wx:key="*this">{{item}}</text>
+        <text class="svc-price" wx:if="{{evidenceLines[0]}}">{{evidenceLines[0]}}</text>
+        <text class="svc-subprice" wx:if="{{evidenceLines[1]}}">{{evidenceLines[1]}}</text>
       </view>
     </view>
-    <text class="sub">时效：以协议为准</text>
-    <text class="sub">退款规则：以协议为准（失败扣 ¥200）</text>
+    <view class="svc-notes">
+      <text class="svc-note">调度专人完成录屏公证并交付取证材料</text>
+      <text class="svc-note">{{evidenceRefund}}</text>
+    </view>
     <view class="hf-mt4"><xl-button fill="{{true}}" label="去选线索" bind:tap="clues" /></view>
   </view>
   <view class="hf-sec"><text class="h">灵石</text></view>
@@ -57,8 +62,6 @@
       <text class="pack-title">{{item.title}}</text>
       <text class="pack-beans">{{item.beans}} 颗</text>
       <text class="pack-price">{{item.price}}</text>
-      <text class="sub">{{item.unit}}</text>
     </view>
   </view>
-  <text class="hf-foot lasting">全部长期有效</text>
 </view>

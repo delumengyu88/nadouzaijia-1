@@ -861,7 +861,6 @@ Page({
           beans: beans,
           amount: amount,
           price: view.yuanLabel(amount),
-          unit: beans ? ('合 ' + view.yuanLabel(Math.round(amount / beans)) + '/颗') : '',
           disabled: beans < need
         }
       })

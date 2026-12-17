@@ -9,16 +9,42 @@ function yuan(fen) {
   return view.yuanLabel(fen)
 }
 
-function packView(row, gemFen) {
-  var beans = Number(row.beans) || 0
-  var amount = Number(row.amount_fen) || 0
-  var unit = beans ? Math.round(amount / beans) : gemFen
+var SOURCE_NEXT = '同平台第 2 条起半价'
+
+function sourcePriceLine(fen) {
+  return '单条 ' + yuan(fen)
+}
+
+function evidencePriceLines(tiers) {
+  var week = null
+  var rush = null
+  var list = tiers || []
+  var i
+  for (i = 0; i < list.length; i++) {
+    var row = list[i] || {}
+    var id = row.id || ''
+    var title = row.title || ''
+    if (!week && (id === 'w1' || title.indexOf('一周') !== -1)) week = row
+    else if (!rush && (id === 'h48' || title.indexOf('48') !== -1)) rush = row
+  }
+  if (!week && list.length) week = list[0]
+  if (!rush && list.length > 1 && list[1] !== week) rush = list[1]
+  var lines = []
+  if (week && week.amount_fen !== undefined && week.amount_fen !== null) lines.push('一周内交付 ' + yuan(week.amount_fen))
+  if (rush && rush.amount_fen !== undefined && rush.amount_fen !== null) lines.push('48 小时加急 ' + yuan(rush.amount_fen))
+  return lines
+}
+
+function evidenceRefundLine(fen) {
+  return '因平台下架无法取证扣 ' + yuan(fen) + ' 退余款，超时按档退差价'
+}
+
+function packView(row) {
   return {
     id: row.id,
     title: row.title || row.id,
-    beans: beans,
-    price: yuan(amount),
-    unit: '合 ' + yuan(unit) + '/颗'
+    beans: Number(row.beans) || 0,
+    price: yuan(Number(row.amount_fen) || 0)
   }
 }
 
@@ -38,9 +64,13 @@ function create(tab) {
       hint: '',
       packages: [],
       progress: '',
-      sourceFirst: '每个节目 × 平台首次 ¥199',
-      sourceNext: '之后每次 ¥99.5',
-      evidenceLines: ['一周内交付 ¥499', '48 小时内交付 ¥999']
+      sourceFirst: sourcePriceLine(19900),
+      sourceNext: SOURCE_NEXT,
+      evidenceLines: evidencePriceLines([
+        { id: 'w1', amount_fen: 49900 },
+        { id: 'h48', amount_fen: 99900 }
+      ]),
+      evidenceRefund: evidenceRefundLine(20000)
     },
     onLoad: function () {
       this.gemFen = 2900
@@ -73,7 +103,7 @@ function create(tab) {
         self.setData({
           gemPrice: yuan(self.gemFen),
           maxQty: body.gem_max_qty || 99,
-          packages: rows.map(function (row) { return packView(row, self.gemFen) })
+          packages: rows.map(packView)
         })
         self.price()
       }, ui.fail)
@@ -87,18 +117,13 @@ function create(tab) {
       }, function () {})
       var pricing = api.pricing().then(function (p) {
         if (!p) return
-        if (p.source_unit_fen) {
-          self.setData({
-            sourceFirst: '每个节目 × 平台首次 ' + yuan(p.source_unit_fen),
-            sourceNext: '之后每次 ' + yuan(p.source_bulk_fen)
-          })
+        var patch = { sourceNext: SOURCE_NEXT }
+        if (p.source_unit_fen) patch.sourceFirst = sourcePriceLine(p.source_unit_fen)
+        if (p.evidence_tiers && p.evidence_tiers.length) patch.evidenceLines = evidencePriceLines(p.evidence_tiers)
+        if (p.evidence_fail_fee_fen !== undefined && p.evidence_fail_fee_fen !== null) {
+          patch.evidenceRefund = evidenceRefundLine(p.evidence_fail_fee_fen)
         }
-        var tiers = p.evidence_tiers || []
-        if (tiers.length) {
-          self.setData({
-            evidenceLines: tiers.map(function (t) { return (t.title || '') + ' ' + yuan(t.amount_fen) })
-          })
-        }
+        self.setData(patch)
       }, function () {})
       if (guest) return Promise.all([packs, pricing])
       var balance = api.me().then(function (me) {
@@ -171,4 +196,10 @@ function create(tab) {
   }
 }
 
-module.exports = { create: create }
+module.exports = {
+  create: create,
+  SOURCE_NEXT: SOURCE_NEXT,
+  sourcePriceLine: sourcePriceLine,
+  evidencePriceLines: evidencePriceLines,
+  evidenceRefundLine: evidenceRefundLine
+}
