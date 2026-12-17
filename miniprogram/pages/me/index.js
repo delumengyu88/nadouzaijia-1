@@ -9,6 +9,7 @@ var dev = require('../../utils/dev-only')
 var ROWS = [
   { name: '邀请好友', url: '/pages/invite/index', icon: '/assets/design/icon-line-invite.png' },
   { name: '灵石红包', url: '/pages/gifts/index', icon: '/assets/design/icon-line-gift.png' },
+  { name: '平台监测需求', url: '/pages/platform-request/index', iconName: 'radar' },
   { name: '联系客服', url: '/pages/service/index', icon: '/assets/design/icon-line-service.png' },
   { name: '协议与规则', url: '/pages/legal/index', icon: '/assets/design/icon-line-doc.png' }
 ]

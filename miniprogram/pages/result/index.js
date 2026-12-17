@@ -912,6 +912,14 @@ Page({
   service: function () {
     wx.navigateTo({ url: '/pages/service/index' })
   },
+  platformRequest: function () {
+    var url = '/pages/platform-request/index?openForm=1'
+    if (!guard.loggedIn()) {
+      wx.navigateTo({ url: '/pages/login/index?next=' + encodeURIComponent(url) })
+      return
+    }
+    wx.navigateTo({ url: url })
+  },
   payUnlock: function () {
     var self = this
     if (self.data.busy) return

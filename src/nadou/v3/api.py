@@ -46,6 +46,9 @@ from nadou.v3.orders import (
     source_delivery_kept,
 )
 from nadou.v3.placeholder import placeholder_blur_jpeg
+from nadou.v3.platform_requests import listing as platform_listing
+from nadou.v3.platform_requests import submit as submit_platform_request
+from nadou.v3.platform_requests import vote as vote_platform
 from nadou.v3.policy import ConfigStore, Policy, public_evidence_tiers
 from nadou.v3.recognize import RecognizeService, job_view
 from nadou.v3.search import (
@@ -183,6 +186,12 @@ class EvidenceIn(BaseModel):
 class InviteBindIn(BaseModel):
     inviter_uid: str | None = Field(default=None, max_length=32)
     invite_code: str | None = Field(default=None, max_length=32)
+
+
+class PlatformRequestIn(BaseModel):
+    platform_name: str | None = None
+    platform_type: str | None = None
+    note: str | None = None
 
 
 def register_v3(app: FastAPI, get_session, clock) -> None:
@@ -1313,6 +1322,42 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         if order.status == "unpaid":
             fulfil(session, order, clock(), ("ACC" + order.order_no)[:32])
         return JSONResponse({"order": order_view(order)}, headers=NO_STORE)
+
+    # ------------------------------------------------------------ platform requests
+
+    @app.get("/api/v3/platform-requests")
+    def platform_requests(
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        return JSONResponse(platform_listing(session, user), headers=NO_STORE)
+
+    @app.post("/api/v3/platform-requests")
+    def platform_request_create(
+        payload: PlatformRequestIn,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        result = submit_platform_request(
+            session,
+            user,
+            payload.platform_name,
+            payload.platform_type,
+            payload.note,
+            clock(),
+        )
+        session.commit()
+        return JSONResponse(result, headers=NO_STORE)
+
+    @app.post("/api/v3/platform-requests/{wishlist_id}/vote")
+    def platform_request_vote(
+        wishlist_id: int,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        result = vote_platform(session, user, wishlist_id, clock())
+        session.commit()
+        return JSONResponse(result, headers=NO_STORE)
 
     # ------------------------------------------------------------ WeChat Pay notifications
 

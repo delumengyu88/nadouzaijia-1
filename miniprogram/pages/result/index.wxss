@@ -78,3 +78,7 @@
 .stepper .s.dis { color: var(--color-text-placeholder); background: var(--color-bg-fill); }
 .stepper .n { min-width: var(--space-6); text-align: center; font-weight: var(--font-weight-bold); }
 .hint { display: block; margin-top: var(--space-2); font-size: var(--font-size-caption); color: var(--color-warning-default); }
+.miss-ask-wrap { display: flex; flex-direction: column; align-items: center; }
+.miss-ask { display: flex; align-items: center; gap: var(--space-2); margin-top: calc(var(--space-4) * -1); padding: var(--space-2) var(--space-4); border-radius: var(--radius-full); background: var(--color-brand-subtle); border: var(--size-border) solid var(--color-brand-border); }
+.miss-ask-k { font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
+.miss-ask-go { font-size: var(--font-size-footnote); font-weight: var(--font-weight-bold); color: var(--color-brand-primary); }

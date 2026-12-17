@@ -51,7 +51,10 @@
     </view>
     <view class="hf-card menu">
       <view class="li" wx:for="{{rows}}" wx:key="url" data-url="{{item.url}}" bindtap="open">
-        <view class="ico"><image class="ico-img" src="{{item.icon}}" mode="aspectFit" /></view>
+        <view class="ico">
+          <xl-icon wx:if="{{item.iconName}}" name="{{item.iconName}}" size="md" tone="brand" />
+          <image wx:else class="ico-img" src="{{item.icon}}" mode="aspectFit" />
+        </view>
         <text class="li-name">{{item.name}}</text>
         <text class="chev">›</text>
       </view>

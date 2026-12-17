@@ -1,0 +1,77 @@
+<view class="hf-page">
+  <view class="hf-wash"></view>
+  <nav-bar type="secondary" title="平台监测需求" bind:back="back" bind:home="home" />
+  <view class="hf-stack pr-scroll">
+    <view class="pr-banner">
+      <xl-icon name="horn" size="sm" tone="brand" />
+      <text>呼声越高的平台越优先接入监测</text>
+    </view>
+
+    <view class="hf-sec">
+      <text class="h">热门呼声榜</text>
+      <text class="a">按想测人数排序</text>
+    </view>
+    <view class="hf-card">
+      <view wx:if="{{loaded && !board.length}}" class="pr-empty">还没有公开的呼声</view>
+      <view class="pr-li" wx:for="{{board}}" wx:key="id">
+        <text class="pr-rank {{index < 3 ? 'top' : ''}}">{{index + 1}}</text>
+        <view class="hf-g">
+          <view class="hf-row hf-gap2">
+            <text class="hf-sm hf-ell">{{item.platform_name}}</text>
+            <xl-tag size="sm" label="{{item.platform_type}}" />
+          </view>
+          <text class="hf-foot hf-mt2">{{item.vote_count}}人想测</text>
+        </view>
+        <view class="pr-vote {{item.voted ? 'on' : ''}}" data-id="{{item.id}}" data-voted="{{item.voted ? 1 : 0}}" bindtap="vote">{{item.voted ? '已顶 ✓' : '+1 想测'}}</view>
+      </view>
+    </view>
+
+    <view class="hf-sec">
+      <text class="h">我的提交</text>
+      <text class="a">仅自己可见</text>
+    </view>
+    <view class="hf-card">
+      <view wx:if="{{loaded && !mine.length}}" class="pr-empty">还没有提交过平台需求</view>
+      <view class="pr-li" wx:for="{{mine}}" wx:key="id">
+        <view class="hf-g">
+          <view class="hf-row hf-gap2">
+            <text class="hf-sm hf-ell">{{item.platform_name}}</text>
+            <xl-tag size="sm" label="{{item.platform_type}}" />
+          </view>
+          <text class="hf-foot hf-mt2">{{item.when}}</text>
+        </view>
+        <xl-tag size="sm" tone="{{item.tone}}" label="{{item.statusText}}" />
+      </view>
+    </view>
+  </view>
+
+  <view class="dock">
+    <xl-button fill="{{true}}" showIcon="{{true}}" icon="plus" label="提交新平台需求" bind:tap="openForm" />
+  </view>
+
+  <bottom-sheet title="提交平台监测需求" show="{{sheet}}" bind:close="closeSheet">
+    <view class="pr-field">
+      <text class="pr-label">平台名称 <text class="pr-star">*</text></text>
+      <view class="pr-box">
+        <input class="pr-input" maxlength="60" placeholder="例如：某省有线、某视频 APP" placeholder-class="pr-ph" value="{{name}}" bindinput="onName" />
+      </view>
+    </view>
+    <view class="pr-field">
+      <text class="pr-label">平台类型 <text class="pr-star">*</text></text>
+      <view class="pr-types">
+        <view class="pr-type {{type === item ? 'on' : ''}}" wx:for="{{types}}" wx:key="*this" data-type="{{item}}" bindtap="pickType">{{item}}</view>
+      </view>
+    </view>
+    <view class="pr-field">
+      <text class="pr-label">补充说明（选填）</text>
+      <view class="pr-box">
+        <textarea class="pr-area" maxlength="200" placeholder="地区、入口或链接，方便我们更快核实" placeholder-class="pr-ph" value="{{note}}" bindinput="onNote" />
+        <text class="pr-count">{{noteCount}}/200</text>
+      </view>
+    </view>
+    <view class="pr-submit">
+      <xl-button fill="{{true}}" label="提交需求" state="{{sheetBusy ? 'loading' : 'default'}}" bind:tap="submit" />
+      <text class="pr-foot">审核归并后将进入热门呼声榜</text>
+    </view>
+  </bottom-sheet>
+</view>
