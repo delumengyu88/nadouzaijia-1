@@ -18,6 +18,7 @@
     "pages/give/index",
     "pages/claim/index",
     "pages/gifts/index",
+    "pages/platform-request/index",
     "pages/invite/index",
     "pages/service/index",
     "pages/legal/index",

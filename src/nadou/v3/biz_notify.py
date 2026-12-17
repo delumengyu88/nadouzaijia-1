@@ -94,11 +94,15 @@ TODO_LABELS = {
     "pay_anomaly": "支付异常",
 }
 WORK_KIND = {event: TODO_LABELS[kind] for kind, event in TODO_CREATE.items()}
+# 平台监测需求走工作通知，不进群机器人，也不被每分钟汇总吞掉正文。
+WORK_DIRECT = ("platform_request",)
 WORK_TITLE = {
     "todo_evidence_paid": "委托取证付款",
     "todo_source_paid": "获取来源付款",
     "todo_pay_anomaly": "支付异常",
+    "platform_request": "收到新的平台监测需求",
 }
+LABELS["platform_request"] = "平台监测需求"
 ANOMALY_TEXT = {
     "paid_after_close": "关单后收到付款，未入账，请人工退款",
     "duplicate_paid": "同一线索重复付款，未入账，请人工退款",
@@ -265,6 +269,45 @@ def enqueue(
     except Exception as exc:
         logger.warning("biz notify enqueue failed event=%s error=%s", event_type, _err(exc))
         return None
+
+
+def notify_platform_request(
+    session: Session,
+    *,
+    user: User,
+    platform_name: str,
+    platform_type: str,
+    now: datetime,
+    request_id: int,
+) -> BizNotify | None:
+    """Queue one work notification. The body is SENH ID, platform name and type only.
+
+    A send failure stays in the outbox. This function does not raise, so the
+    user's submission still commits.
+    """
+    ref = user_ref(user)
+    return enqueue(
+        session,
+        event_type="platform_request",
+        dedupe_key=f"platform-request:{request_id}",
+        title="收到新的平台监测需求",
+        body=_lines(
+            [
+                ("用户", ref),
+                ("平台名称", platform_name),
+                ("平台类型", platform_type),
+                ("时间", _work_time(now)),
+                ("说明", "可在管理后台「平台需求」查看详情与勾选公开上榜"),
+            ]
+        ),
+        now=now,
+        payload={
+            "user_ref": ref,
+            "user_id": str(user.id or ""),
+            "platform_name": platform_name,
+            "platform_type": platform_type,
+        },
+    )
 
 
 def _order_payload(order: V3Order, user: User | None, **extra: object) -> dict:
@@ -1074,13 +1117,17 @@ def todo_client(settings: Settings) -> TodoClient | None:
     return TodoClient(key, secret, executors, creator, admin_base=settings.admin_base_url)
 
 
-def _admin_orders_url(base: str) -> str | None:
-    """订单页没有按单号打开的参数，链接只到列表。"""
+def _admin_section_url(base: str, section: str) -> str | None:
     text = (base or "").strip().rstrip("/")
     if not text:
         logger.warning("NADOU_ADMIN_BASE_URL is unset; the detail link is omitted")
         return None
-    return f"{text}/admin/next/#/orders"
+    return f"{text}/admin/next/#/{section}"
+
+
+def _admin_orders_url(base: str) -> str | None:
+    """订单页没有按单号打开的参数，链接只到列表。"""
+    return _admin_section_url(base, "orders")
 
 
 _USERID_BY_UNIONID: dict[str, str] = {}
@@ -1151,11 +1198,28 @@ def _card_user(row: BizNotify, session: Session | None = None) -> str:
     return user_ref(_user_for_card(session, row))
 
 
+def _direct_work(row: BizNotify) -> bool:
+    return row.event_type.startswith("todo_") or row.event_type in WORK_DIRECT
+
+
 def work_markdown(row: BizNotify, session: Session | None = None) -> str:
     """类型、金额、订单号、可搜索的用户标识、北京时间，一项一行。
 
     钉钉 action_card 的 markdown 会把单个换行折成空格，所以行与行之间用空行分隔。
+    平台需求单独列出平台名和类型，不带昵称、手机号、openid 或补充说明。
     """
+    if row.event_type == "platform_request":
+        payload = row.payload or {}
+        text = _lines(
+            [
+                ("用户", _card_user(row, session)),
+                ("平台名称", str(payload.get("platform_name") or _labeled(row.body, "平台名称"))),
+                ("平台类型", str(payload.get("platform_type") or _labeled(row.body, "平台类型"))),
+                ("时间", _work_time(row.created_at)),
+                ("说明", "可在管理后台「平台需求」查看详情与勾选公开上榜"),
+            ]
+        )
+        return text.replace("\n", "\n\n")
     payload = row.payload or {}
     kind = WORK_KIND.get(row.event_type) or _labeled(row.body, "类型")
     amount = ""
@@ -1345,7 +1409,10 @@ class WorkNotifyClient:
             "title": work_title(row)[:64],
             "markdown": work_markdown(row, session),
         }
-        link = _admin_orders_url(self.admin_base)
+        if row.event_type == "platform_request":
+            link = _admin_section_url(self.admin_base, "platform-requests")
+        else:
+            link = _admin_orders_url(self.admin_base)
         if link:
             card["single_title"] = "去处理"
             card["single_url"] = link
@@ -1502,8 +1569,8 @@ def _plan(rows: list[BizNotify], budget: int) -> tuple[list[BizNotify], list[Biz
     if budget <= 0 or not rows:
         return [], []
     ordered = sorted(rows, key=_rank)
-    todos = [row for row in ordered if row.event_type.startswith("todo_")]
-    groups = [row for row in ordered if not row.event_type.startswith("todo_")]
+    todos = [row for row in ordered if _direct_work(row)]
+    groups = [row for row in ordered if not _direct_work(row)]
     if len(ordered) <= budget:
         return ordered, []
     todo_slots = min(len(todos), budget)
@@ -1735,9 +1802,11 @@ def drain(
     if robot is None:
         skipped += _skip_open(session, now, set(GROUP_EVENTS))
     if client is None and notifier is None:
-        skipped += _skip_open(session, now, {"todo_close", *TODO_CREATE.values()})
+        skipped += _skip_open(session, now, {"todo_close", *TODO_CREATE.values(), *WORK_DIRECT})
     elif notifier is not None:
         skipped += _skip_open(session, now, {"todo_close"})
+    else:
+        skipped += _skip_open(session, now, set(WORK_DIRECT))
     if robot is not None:
         _collapse_bursts(session, now)
         session.commit()
@@ -1749,6 +1818,7 @@ def drain(
         wanted.extend(("todo_close", *TODO_CREATE.values()))
     elif notifier is not None:
         wanted.extend(tuple(TODO_CREATE.values()))
+        wanted.extend(WORK_DIRECT)
     rows = _due(session, now, wanted) if wanted else []
     send, overflow = _plan(rows, budget)
     summary = _rate_summary(session, overflow, now) if overflow and robot is not None else None
@@ -1763,7 +1833,7 @@ def drain(
             continue
         if row.event_type == "todo_close":
             outcome = _send_close(session, row, client, now)
-        elif row.event_type.startswith("todo_") and notifier is not None:
+        elif notifier is not None and _direct_work(row) and row.event_type != "todo_close":
             outcome = _send_work(session, row, notifier, now)
         elif row.event_type.startswith("todo_"):
             outcome = _send_todo(session, row, client, now)

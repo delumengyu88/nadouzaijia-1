@@ -241,6 +241,18 @@ function repay(no) {
   return request('/api/v3/orders/' + no + '/repay', {}, { method: 'POST' })
 }
 
+function platformRequests() {
+  return request('/api/v3/platform-requests')
+}
+
+function submitPlatformRequest(body) {
+  return request('/api/v3/platform-requests', body, { method: 'POST' })
+}
+
+function votePlatformRequest(id) {
+  return request('/api/v3/platform-requests/' + id + '/vote', {}, { method: 'POST' })
+}
+
 module.exports = {
   requestId: requestId,
   home: home,
@@ -285,5 +297,8 @@ module.exports = {
   orderSummary: orderSummary,
   order: order,
   sync: sync,
-  repay: repay
+  repay: repay,
+  platformRequests: platformRequests,
+  submitPlatformRequest: submitPlatformRequest,
+  votePlatformRequest: votePlatformRequest
 }

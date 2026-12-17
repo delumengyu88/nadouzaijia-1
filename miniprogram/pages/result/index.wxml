@@ -77,7 +77,13 @@
 
   <empty-state wx:if="{{phase === 'error'}}" type="error" title="检索没有完成" caption="{{error}}" action="重试" bind:action="retry" />
 
-  <empty-state wx:if="{{phase === 'empty'}}" type="no-result" title="{{'没有找到' + emptyTitle}}" caption="去掉季数或副标题再试" action="换个名字再搜" link="找客服人工查" bind:action="again" bind:link="service" />
+  <view wx:if="{{phase === 'empty'}}" class="miss-ask-wrap">
+    <empty-state type="no-result" title="{{'没有找到' + emptyTitle}}" caption="去掉季数或副标题再试" action="换个名字再搜" link="找客服人工查" bind:action="again" bind:link="service" />
+    <view class="miss-ask" bindtap="platformRequest">
+      <text class="miss-ask-k">没覆盖该平台？</text>
+      <text class="miss-ask-go">提交平台监测需求 ›</text>
+    </view>
+  </view>
 
   <view class="hf-stack" wx:if="{{phase === 'ready'}}">
     <view class="sum" wx:if="{{mode === 'single'}}">

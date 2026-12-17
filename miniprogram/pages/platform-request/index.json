@@ -1,0 +1,11 @@
+{
+  "navigationBarTitleText": "平台监测需求",
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/index",
+    "xl-icon": "/components/icon/index",
+    "xl-button": "/components/button/index",
+    "xl-tag": "/components/tag/index",
+    "bottom-sheet": "/components/bottom-sheet/index"
+  },
+  "enablePullDownRefresh": true
+}

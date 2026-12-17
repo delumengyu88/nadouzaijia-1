@@ -66,6 +66,8 @@ from nadou.v3.orders import (
     start_source_refund,
     sync_refund,
 )
+from nadou.v3.platform_requests import admin_list as platform_admin_list
+from nadou.v3.platform_requests import merge_wishlist, update_wishlist
 from nadou.v3.policy import ConfigError, ConfigStore
 from nadou.v3.storage import storage
 from nadou.v3.support import MAX_QR, qr_key, sniff_image
@@ -1846,6 +1848,92 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         session: Session = Depends(get_session, scope="function"),
     ):
         result = gift_staff_page(session, clock(), limit, offset, status, q)
+        session.commit()
+        return result
+
+    # ------------------------------------------------------------ 平台监测需求
+
+    class WishlistPatch(BaseModel):
+        platform_name: str | None = None
+        platform_type: str | None = None
+        status: str | None = None
+        is_public: bool | None = None
+
+    class WishlistMerge(BaseModel):
+        source_id: int
+        target_id: int
+
+    def public_flag(value: str | None) -> bool | None:
+        if value is None or value == "":
+            return None
+        if value in ("1", "true", "True"):
+            return True
+        if value in ("0", "false", "False"):
+            return False
+        raise V3Error(422, "bad_public", "是否公开只能是 true 或 false")
+
+    @app.get("/api/v3/admin/platform-requests")
+    def platform_requests(
+        status: str | None = None,
+        is_public: str | None = None,
+        q: str | None = Query(None, max_length=60),
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        del account
+        return platform_admin_list(
+            session,
+            status=status or None,
+            is_public=public_flag(is_public),
+            q=q,
+        )
+
+    @app.patch("/api/v3/admin/platform-wishlist/{wishlist_id}")
+    def platform_wishlist_patch(
+        wishlist_id: int,
+        payload: WishlistPatch,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        data = payload.model_dump(exclude_unset=True)
+        before, after = update_wishlist(
+            session,
+            wishlist_id,
+            platform_name=data.get("platform_name"),
+            platform_type=data.get("platform_type"),
+            status=data.get("status"),
+            is_public=data.get("is_public"),
+            now=clock(),
+        )
+        audit(session, account, request).write(
+            "v3_platform_wishlist", str(wishlist_id), "update", before, after
+        )
+        session.commit()
+        return after
+
+    @app.post("/api/v3/admin/platform-wishlist/merge")
+    def platform_wishlist_merge(
+        payload: WishlistMerge,
+        request: Request,
+        account=Depends(staff),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        result = merge_wishlist(session, payload.source_id, payload.target_id, clock())
+        audit(session, account, request).write(
+            "v3_platform_wishlist",
+            str(payload.target_id),
+            "merge",
+            {"source_id": payload.source_id, "target_id": payload.target_id},
+            {
+                "platform_name": result["platform_name"],
+                "platform_type": result["platform_type"],
+                "status": result["status"],
+                "is_public": result["is_public"],
+                "vote_count": result["vote_count"],
+                "moved_requests": result["moved_requests"],
+            },
+        )
         session.commit()
         return result
 

@@ -23,6 +23,10 @@ Page({
       wx.redirectTo({ url: '/pages/result/index' })
       return
     }
+    if (this.next && this.next.indexOf('/pages/platform-request/index') === 0) {
+      wx.redirectTo({ url: this.next })
+      return
+    }
     if (getCurrentPages().length > 1) wx.navigateBack()
     else wx.switchTab({ url: '/pages/home/index' })
   },

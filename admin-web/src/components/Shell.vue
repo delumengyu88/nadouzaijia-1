@@ -33,6 +33,7 @@ import { MessagePlugin } from 'tdesign-vue-next';
 import {
   OrderIcon, MoneyIcon, UserIcon, UploadIcon, BookIcon, ServiceIcon, HistoryIcon,
   UserCircleIcon, ChevronDownIcon, HomeIcon, SearchIcon, UsergroupIcon, GiftIcon, NotificationIcon, ShareIcon, FileIcon,
+  ChartIcon,
 } from 'tdesign-icons-vue-next';
 import { call, session } from '../api.js';
 import { ROLE } from '../dict.js';
@@ -49,6 +50,7 @@ const ALL = [
   { path: '/users', label: '用户', icon: UserIcon },
   { path: '/listings', label: '在架查询', icon: SearchIcon },
   { path: '/data', label: '数据入库', icon: UploadIcon },
+  { path: '/platform-requests', label: '平台需求', icon: ChartIcon },
   { path: '/gifts', label: '红包管理', icon: GiftIcon },
   { path: '/invite', label: '邀请奖励', icon: ShareIcon },
   { path: '/price', label: '价格配置', icon: MoneyIcon },

@@ -530,7 +530,7 @@ class BizNotify(Base):
             "'evidence_paid', 'source_paid', 'pay_anomaly', 'recharge_paid', 'member_paid', "
             "'refund', 'bean_adjust', 'evidence_timeout', 'daily_summary', 'burst_summary', "
             "'rate_summary', 'todo_evidence_paid', 'todo_source_paid', 'todo_pay_anomaly', "
-            "'todo_close')",
+            "'todo_close', 'platform_request')",
             name="ck_v3_biz_notify_event",
         ),
         CheckConstraint(
@@ -559,6 +559,76 @@ class BizNotify(Base):
     created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
     sent_at: Mapped[datetime | None] = mapped_column(AwareDateTime)
+
+
+class PlatformWishlist(Base):
+    """Canonical platform-monitoring request. The public board only shows is_public rows."""
+
+    __tablename__ = "v3_platform_wishlist"
+    __table_args__ = (
+        CheckConstraint(
+            "platform_type IN ('有线', 'IPTV', 'OTT', 'APP', '小程序')",
+            name="ck_v3_platform_wishlist_type",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'planned', 'launched', 'rejected')",
+            name="ck_v3_platform_wishlist_status",
+        ),
+        CheckConstraint("vote_count >= 0", name="ck_v3_platform_wishlist_votes"),
+        Index("ix_v3_platform_wishlist_board", "is_public", "status", "vote_count"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    platform_name: Mapped[str] = mapped_column(String(60), nullable=False)
+    platform_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    vote_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class PlatformRequest(Base):
+    """One user's original submission. ``note`` stays off the public board."""
+
+    __tablename__ = "v3_platform_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "platform_type IN ('有线', 'IPTV', 'OTT', 'APP', '小程序')",
+            name="ck_v3_platform_request_type",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'planned', 'launched', 'rejected')",
+            name="ck_v3_platform_request_status",
+        ),
+        Index("ix_v3_platform_request_user", "user_id", "created_at"),
+        Index("ix_v3_platform_request_wishlist", "wishlist_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    wishlist_id: Mapped[int] = mapped_column(ForeignKey("v3_platform_wishlist.id"), nullable=False)
+    platform_name: Mapped[str] = mapped_column(String(60), nullable=False)
+    platform_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
+
+
+class PlatformWishlistVote(Base):
+    """One vote per user per canonical platform. Repeats do not add another vote."""
+
+    __tablename__ = "v3_platform_wishlist_votes"
+    __table_args__ = (
+        UniqueConstraint("wishlist_id", "user_id", name="uq_v3_platform_wishlist_vote"),
+        Index("ix_v3_platform_wishlist_vote_user", "user_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    wishlist_id: Mapped[int] = mapped_column(ForeignKey("v3_platform_wishlist.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(AwareDateTime, nullable=False)
 
 
 class RateHit(Base):
