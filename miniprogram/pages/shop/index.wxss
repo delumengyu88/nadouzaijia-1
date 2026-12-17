@@ -44,7 +44,9 @@
   border: var(--size-border-hairline) solid var(--prog-line);
 }
 .prog-txt { flex: 1; min-width: 0; }
-.prog-go { flex: none; color: var(--prog-go); font-weight: var(--font-weight-bold); }
+.prog-go { flex: none; font-weight: var(--font-weight-bold); }
+.banner.progress .prog-txt { color: var(--prog-ink); }
+.banner.progress .prog-go { color: var(--prog-go); }
 .svc-top { display: flex; align-items: flex-start; gap: var(--space-3); }
 .svc-ico { width: 72rpx; height: 72rpx; flex: none; }
 .svc-name { flex: 1; min-width: 0; font-size: var(--font-size-title-sm); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
