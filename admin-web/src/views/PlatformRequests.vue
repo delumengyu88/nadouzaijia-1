@@ -69,7 +69,7 @@ const STATUS = [
   { value: 'pending', label: '评估中' },
   { value: 'planned', label: '已排期' },
   { value: 'launched', label: '已上线' },
-  { value: 'rejected', label: '不采纳' },
+  { value: 'rejected', label: '未采纳' },
 ];
 const TYPES = ['有线', 'IPTV', 'OTT', 'APP', '小程序'].map((value) => ({ value, label: value }));
 const PUBLICS = [

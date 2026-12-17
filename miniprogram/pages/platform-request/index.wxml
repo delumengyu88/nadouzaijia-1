@@ -2,7 +2,10 @@
   <view class="hf-wash"></view>
   <nav-bar type="secondary" title="平台监测需求" bind:back="back" bind:home="home" />
   <view class="hf-stack pr-scroll">
-    <view class="pr-banner">呼声越高的平台越优先接入监测</view>
+    <view class="pr-banner">
+      <xl-icon name="horn" size="sm" tone="brand" />
+      <text>呼声越高的平台越优先接入监测</text>
+    </view>
 
     <view class="hf-sec">
       <text class="h">热门呼声榜</text>
@@ -43,7 +46,7 @@
   </view>
 
   <view class="dock">
-    <xl-button fill="{{true}}" label="提交新平台需求" bind:tap="openForm" />
+    <xl-button fill="{{true}}" showIcon="{{true}}" icon="plus" label="提交新平台需求" bind:tap="openForm" />
   </view>
 
   <bottom-sheet title="提交平台监测需求" show="{{sheet}}" bind:close="closeSheet">

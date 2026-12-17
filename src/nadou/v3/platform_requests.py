@@ -27,7 +27,7 @@ STATUS_TEXT = {
     "pending": "评估中",
     "planned": "已排期",
     "launched": "已上线",
-    "rejected": "不采纳",
+    "rejected": "未采纳",
 }
 DAILY_LIMIT = 5
 NAME_LIMIT = 60
@@ -62,7 +62,7 @@ def _note(value: str | None) -> str | None:
 
 def _status(value: str) -> str:
     if value not in STATUSES:
-        raise V3Error(422, "bad_status", "状态只能是评估中、已排期、已上线或不采纳")
+        raise V3Error(422, "bad_status", "状态只能是评估中、已排期、已上线或未采纳")
     return value
 
 
