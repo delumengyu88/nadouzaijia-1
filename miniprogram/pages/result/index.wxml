@@ -214,7 +214,6 @@
       <text class="pack-title">{{item.title}}</text>
       <text class="pack-beans">{{item.beans}} 颗</text>
       <text class="pack-price">{{item.price}}</text>
-      <text class="pack-unit">{{item.unit}}</text>
     </view>
   </view>
   <view class="agree" bindtap="toggleAgree">

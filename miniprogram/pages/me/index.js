@@ -6,13 +6,11 @@ var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var dev = require('../../utils/dev-only')
 
-var COLORS = ['#3B6CFF', '#7C5CFF', '#0E9F6E', '#E08A00', '#E25555', '#0E8FBF', '#8B5CF6', '#0F9B8E']
-
 var ROWS = [
-  { name: '邀请好友', url: '/pages/invite/index' },
-  { name: '红包', url: '/pages/gifts/index' },
-  { name: '联系客服', url: '/pages/service/index' },
-  { name: '协议与规则', url: '/pages/legal/index' }
+  { name: '邀请好友', url: '/pages/invite/index', icon: '/assets/design/icon-line-invite.png' },
+  { name: '灵石红包', url: '/pages/gifts/index', icon: '/assets/design/icon-line-gift.png' },
+  { name: '联系客服', url: '/pages/service/index', icon: '/assets/design/icon-line-service.png' },
+  { name: '协议与规则', url: '/pages/legal/index', icon: '/assets/design/icon-line-doc.png' }
 ]
 
 var STATS = [
@@ -23,14 +21,6 @@ var STATS = [
   { id: 'void', name: '已作废' }
 ]
 
-function avatarColor(id) {
-  var text = String(id || '0')
-  var n = 0
-  var i
-  for (i = 0; i < text.length; i++) n = (n * 33 + text.charCodeAt(i)) >>> 0
-  return COLORS[n % COLORS.length]
-}
-
 Page({
   data: {
     statusBarHeight: 20,
@@ -39,7 +29,6 @@ Page({
     develop: false,
     name: '',
     uid: '',
-    color: COLORS[0],
     balance: '0',
     rows: ROWS,
     stats: STATS.map(function (item) { return { id: item.id, name: item.name, count: 0 } }),
@@ -80,7 +69,6 @@ Page({
       self.setData({
         name: name,
         uid: uid,
-        color: avatarColor(uid || me.display_name || ''),
         balance: typeof me.balance === 'number' ? String(me.balance) : '0',
         stats: STATS.map(function (item) {
           return { id: item.id, name: item.name, count: Number(sum[item.id]) || 0 }

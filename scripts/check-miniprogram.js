@@ -692,11 +692,38 @@ if (paySheet.indexOf('立即支付') === -1 || paySheet.indexOf('支付即表示
 if (shop.indexOf('豆') !== -1 || shop.indexOf('申请退还') !== -1 || shop.indexOf('不过期') !== -1) {
   fail('shop must sell 灵石 and must not offer an unused-gem refund')
 }
+if (shop.indexOf('核查疑似侵权内容的传播来源与渠道') === -1) fail('shop source card missing the channel line')
+if (shop.indexOf('核查结果不保证必有来源，查无来源不退款') === -1) fail('shop source card missing the no-source line')
+if (shop.indexOf('调度专人完成录屏公证并交付取证材料') === -1) fail('shop evidence card missing the delivery line')
+if (shop.indexOf('sourceNext') === -1) fail('shop source card must show the half-price line')
+if (shop.indexOf('evidenceRefund') === -1) fail('shop evidence refund must come from pricing')
+if (shop.indexOf('全部长期有效') !== -1) fail('shop must not say 全部长期有效')
+if (shop.indexOf('以协议为准') !== -1) fail('shop service cards must not say 以协议为准')
+if (shop.indexOf('item.unit') !== -1 || shop.indexOf('合 ¥') !== -1) fail('shop packs must not show 合 ¥ per gem')
+var shopLogic = require(path.join(root, 'pages/shop/logic.js'))
+if (shopLogic.sourcePriceLine(19900) !== '单条 ¥199') fail('source price line: ' + shopLogic.sourcePriceLine(19900))
+if (shopLogic.SOURCE_NEXT !== '同平台第 2 条起半价') fail('source second line changed')
+var evidencePrices = shopLogic.evidencePriceLines([
+  { id: 'h48', title: '48 小时内交付', amount_fen: 99900 },
+  { id: 'w1', title: '一周内交付', amount_fen: 49900 }
+])
+if (evidencePrices.join('|') !== '一周内交付 ¥499|48 小时加急 ¥999') {
+  fail('evidence price lines: ' + evidencePrices.join('|'))
+}
+if (shopLogic.evidenceRefundLine(20000) !== '因平台下架无法取证扣 ¥200 退余款，超时按档退差价') {
+  fail('evidence refund line: ' + shopLogic.evidenceRefundLine(20000))
+}
+var shopLogicSrc = fs.readFileSync(path.join(root, 'pages/shop/logic.js'), 'utf8')
+if (shopLogicSrc.indexOf('合 ¥') !== -1 || shopLogicSrc.indexOf("合 ") !== -1) fail('shop logic must not build 合 ¥ per gem')
 if (shop.indexOf('position: fixed') !== -1 || shop.indexOf('position:fixed') !== -1) {
   fail('shop agree and freeze banner must stay in flow, above the pay bar')
 }
 var resultJs = fs.readFileSync(path.join(root, 'pages/result/index.js'), 'utf8')
 if (resultJs.indexOf('canUnlock') === -1) fail('top-up unlock must include an already-unlocked program')
+if (resultPage.indexOf('pack-unit') !== -1 || resultPage.indexOf('长期有效') !== -1 || resultPage.indexOf('合 ¥') !== -1) {
+  fail('shortfall sheet must not show 合 ¥ or 长期有效')
+}
+if (resultJs.indexOf('合 ¥') !== -1 || resultJs.indexOf("合 ") !== -1) fail('result offers must not build a per-gem unit price')
 var orderText = require(path.join(root, 'utils/order-text.js'))
 var kept = orderText.title({
   kind: 'recharge',
@@ -975,7 +1002,22 @@ var invitePage410 = ['index.wxml', 'index.js', 'index.wxss', 'index.json'].map(f
 if (/拉人赚钱|返现|分销|提成|佣金/.test(invitePage410)) fail('invite page must not use 拉人赚钱 / 返现 / 分销 wording')
 if (invitePage410.indexOf('onShareAppMessage') === -1 || invitePage410.indexOf('openType') === -1) fail('invite page needs a share button')
 if (!fs.existsSync(path.join(root, 'assets/invite-card.jpg'))) fail('invite page needs the built-in assets/invite-card.jpg fallback')
-if (fs.readFileSync(path.join(root, 'pages/me/index.js'), 'utf8').indexOf("name: '邀请好友'") === -1) fail('me page needs the 邀请好友 row')
+var meJs = fs.readFileSync(path.join(root, 'pages/me/index.js'), 'utf8')
+if (meJs.indexOf("name: '邀请好友'") === -1) fail('me page needs the 邀请好友 row')
+if (meJs.indexOf("name: '灵石红包'") === -1) fail('me menu must say 灵石红包')
+if (meJs.indexOf("name: '红包'") !== -1) fail('me menu must not keep the short 红包 label')
+;['icon-line-invite.png', 'icon-line-gift.png', 'icon-line-service.png', 'icon-line-doc.png'].forEach(function (file) {
+  if (!fs.existsSync(path.join(root, 'assets/design', file))) fail('me menu missing ' + file)
+})
+var meWxml = fs.readFileSync(path.join(root, 'pages/me/index.wxml'), 'utf8')
+if (meWxml.indexOf('/assets/design/mascot-run.png') === -1 || meWxml.indexOf('mode="aspectFill"') === -1) {
+  fail('me avatar must crop the mascot with aspectFill')
+}
+if (meWxml.indexOf('/assets/design/icon3d-gem.png') === -1) fail('balance card must show the gem')
+if (meWxml.indexOf('去支付') === -1 || meWxml.indexOf('明细 ›') === -1 || meWxml.indexOf('>充值<') === -1) {
+  fail('me due banner and balance actions')
+}
+if (meWxml.indexOf('我的订单') !== -1 || meWxml.indexOf('会员中心') !== -1) fail('me page must not restore old headings')
 if (fs.readFileSync(path.join(root, 'app.js'), 'utf8').indexOf('invite.capture') === -1) fail('app.js must capture the inviter query')
 if (fs.readFileSync(path.join(root, 'api/session.js'), 'utf8').indexOf('inviter_uid') === -1) fail('login must send inviter_uid')
 var docs410 = require(path.join(root, 'utils/docs-data.js'))
