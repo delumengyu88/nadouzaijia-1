@@ -1,37 +1,38 @@
-<view class="stage{{multi ? ' multi' : ''}}">
-  <view class="hero"></view>
-  <view class="fade"></view>
-  <nav-bar type="dark" title="" bind:back="back" bind:home="home" />
-  <image class="runner" src="/assets/design/mascot-run.png" mode="aspectFit" webp="{{true}}" />
-  <view wx:if="{{multi}}" class="multi-gap" style="height:{{multiGap}}px"></view>
-  <view class="multi-inset">
-  <view class="card" wx:if="{{ready}}">
-    <text class="from">{{from}}送你的灵石红包</text>
-    <view class="sum">
-      <text class="num">{{amount}}</text>
-      <text class="unit">灵石</text>
+<view class="v4-page">
+  <nav-bar type="secondary" title="灵石红包" bind:back="back" bind:home="home" />
+  <view class="v4-stack">
+    <view class="hero" wx:if="{{ready}}">
+      <view class="fromrow">
+        <text class="fav">{{fromInitial}}</text>
+        <text class="ftext">{{from}} 送你一份灵石红包</text>
+        <text class="ftag" wx:if="{{multi}}">多人等额</text>
+      </view>
+      <view class="amt">
+        <view class="v"><text class="n">{{amount}}</text><text class="u">灵石</text></view>
+        <text class="s" wx:if="{{multi}}">共 {{totalShares}} 份 · 剩余 {{remaining}} 份 · 先领先得</text>
+        <text class="s" wx:else>{{headline}}</text>
+      </view>
+      <xl-button wx:if="{{shareAgain}}" fill="{{true}}" openType="share" label="{{primary}}" />
+      <view wx:else class="cta" bindtap="primary">{{busy ? '领取中' : (primary || '立即领取')}}</view>
+      <text class="fine">{{note}}</text>
     </view>
-    <text class="meta" wx:if="{{multi}}">共 {{totalShares}} 份 · 剩余 {{remaining}} 份 · 每份 {{perShare}} 颗灵石</text>
-    <view class="until">
-      <xl-tag size="sm" tone="mute" label="{{note}}" />
+    <view class="hero" wx:elif="{{error}}">
+      <text class="ftext">{{error}}</text>
+      <view class="cta" bindtap="home">返回首页</view>
     </view>
-    <view class="claims" wx:if="{{claims.length}}">
-      <text class="claims-h">已领取</text>
-      <view class="claim" wx:for="{{claims}}" wx:key="key">
-        <text class="who">{{item.name}}</text>
-        <text class="when">{{item.when}}</text>
+    <view class="v4-card recs" wx:if="{{claims.length}}">
+      <view class="rh"><text class="h">领取记录</text><text class="c">已领 {{claims.length}}/{{totalShares}} 份</text></view>
+      <view class="bar"><view class="in" style="width:{{progress}};"></view></view>
+      <view class="li" wx:for="{{claims}}" wx:key="key">
+        <view class="av">{{item.initial}}</view>
+        <view class="mid"><text class="t">{{item.name}}</text><text class="w">{{item.when}}</text></view>
+        <text class="got">+{{perShare}} 灵石</text>
       </view>
     </view>
-  </view>
-  <view class="card" wx:elif="{{error}}">
-    <text class="from">{{error}}</text>
-  </view>
-  </view>
-  <view class="go" wx:if="{{ready}}">
-    <xl-button wx:if="{{shareAgain}}" fill="{{true}}" openType="share" label="{{primary}}" />
-    <xl-button wx:else fill="{{true}}" label="{{busy ? '领取中' : (primary || '领取')}}" state="{{busy ? 'loading' : 'default'}}" loadingLabel="领取中" bind:tap="primary" />
-  </view>
-  <view class="go" wx:elif="{{error}}">
-    <xl-button fill="{{true}}" label="返回首页" bind:tap="home" />
+    <view class="v4-card value">
+      <text>灵石可解锁版权在架片单与证据线索</text>
+      <text class="go" bindtap="home">去查片单 ›</text>
+    </view>
+    <text class="foot" wx:if="{{note}}">{{note}}</text>
   </view>
 </view>

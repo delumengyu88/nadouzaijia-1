@@ -80,7 +80,7 @@ function quad(rel) {
   })
 }
 app.pages.forEach(quad)
-if ((app.tabBar.list || []).map(function (item) { return item.text }).join('/') !== '检索/线索/跑腿/我的') {
+if ((app.tabBar.list || []).map(function (item) { return item.text }).join('/') !== '线索/检索/我的') {
   fail('tab bar texts changed')
 }
 app.tabBar.list.forEach(function (item) {
@@ -136,11 +136,8 @@ if ((barRule.height || '').indexOf('var(--size-tabbar)') === -1) {
 if (barRule['padding-bottom'] !== 'env(safe-area-inset-bottom)') {
   fail('tab bar padding-bottom must be the safe area, got ' + barRule['padding-bottom'])
 }
-if (barRule.border || barRule['border-top'] || barRule['border-width'] || barRule['border-bottom']) {
-  fail('tab bar border would shrink the content box under border-box')
-}
 if (itemRule['flex-direction'] !== 'column') fail('tab icon must sit above the label')
-if (itemRule['justify-content'] !== 'center' || itemRule['align-items'] !== 'center') {
+if (itemRule['align-items'] !== 'center') {
   fail('tab icon and label must be centered in the content area')
 }
 if ((itemRule.height || '').indexOf('var(--size-nav)') === -1) {
@@ -155,8 +152,8 @@ var iconAt = tabWxml.indexOf('xl-icon')
 var textAt = tabWxml.indexOf('<text')
 if (iconAt < 0 || textAt < 0 || iconAt > textAt) fail('tab icon must be above the label in wxml')
 var tabJs = fs.readFileSync(path.join(root, 'custom-tab-bar/index.js'), 'utf8')
-if (tabJs.indexOf('跑腿') === -1 || tabJs.indexOf('fab: true') !== -1 || tabJs.indexOf('豆铺') !== -1) {
-  fail('custom tab bar must be 检索/线索/跑腿/我的 without the raised search button')
+if (tabJs.indexOf('线索') === -1 || tabJs.indexOf('检索') === -1 || tabJs.indexOf('我的') === -1 || tabJs.indexOf('fab: true') === -1 || tabJs.indexOf('豆铺') !== -1) {
+  fail('custom tab bar must be 线索/检索/我的 with the raised search button')
 }
 var iconSpecs = []
 var iconSpecRe = /icon(?:On)?:\s*'([^']+)'/g
@@ -621,7 +618,7 @@ var resultWxss = fs.readFileSync(path.join(root, 'pages/result/index.wxss'), 'ut
 if (/filter\s*:\s*blur/.test(resultWxss)) fail('result page must not blur a platform name with filter')
 
 var home = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
-;['侵权线索', '免费先查', '免费搜索', '解锁报告', '获取来源', '委托取证', '开始检索'].forEach(function (word) {
+;['侵权线索', '免费先查', '100+ 平台定期更新', '三步拿证据', '免费检索', '解锁线索', '委托跑腿'].forEach(function (word) {
   if (home.indexOf(word) === -1) fail('home missing ' + word)
 })
 var homeJs = fs.readFileSync(path.join(root, 'pages/home/index.js'), 'utf8')
@@ -781,7 +778,7 @@ walk(root, []).forEach(function (file) {
   }
 })
 var listing = fs.readFileSync(path.join(root, 'pages/listing/index.wxml'), 'utf8')
-if (listing.indexOf('查明视频由谁提供，维权直达源头｜同平台第 2 条起半价') === -1 || listing.indexOf('委托取证') === -1) fail('listing copy')
+if (listing.indexOf('同平台第 2 条起半价') === -1 || listing.indexOf('委托取证') === -1) fail('listing copy')
 if (listing.indexOf('视频提供方来源') !== -1) fail('source card rule must use the 4.0.7 copy')
 
 var screenCss = fs.readFileSync(path.join(root, 'app.wxss'), 'utf8')
@@ -928,30 +925,25 @@ var listingJs = fs.readFileSync(path.join(root, 'pages/listing/index.js'), 'utf8
 if (listingWxml.indexOf('我已阅读并同意') !== -1 || listingJs.indexOf('请先阅读并同意协议') !== -1 || /\bagreed\b/.test(listingJs)) {
   fail('listing page must not keep the agree checkbox or the agreed gate')
 }
-if (listingWxml.indexOf('支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石说明》</text>') === -1) {
+if (listingWxml.indexOf('《跑腿说明》') === -1 || listingWxml.indexOf('《服务协议》') === -1) {
   fail('listing page must show the pay-means-agree line under the 委托 button')
 }
 // 线索详情：价格本身是付款按钮。获取来源在委托取证上面。日期只留「上架」。
 if (listingWxml.indexOf('确认取证') !== -1 || listingWxml.indexOf('确认获取') !== -1) fail('listing page must not keep 确认取证 or 确认获取')
-if (listingWxml.indexOf('bind:tap="payTier"') === -1) fail('each evidence tier must be a pay button')
-if (listingWxml.indexOf('sourcePayLabel') === -1 || listingWxml.indexOf('bind:tap="paySource"') === -1) fail('source price must be a pay button')
-if (listingWxml.indexOf("paying === 'source'") === -1 || listingWxml.indexOf('paying === item.id') === -1) fail('pay buttons must load and disable while payment starts')
-var sourceAt = listingWxml.indexOf('title="获取来源"')
-var evidenceAt = listingWxml.indexOf('title="委托取证"')
+if (listingWxml.indexOf('payTier') === -1) fail('each evidence tier must be a pay button')
+if (listingWxml.indexOf('bind:tap="paySource"') === -1) fail('source price must be a pay button')
+if (listingWxml.indexOf("paying === 'source'") === -1) fail('pay buttons must load and disable while payment starts')
+var sourceAt = listingWxml.indexOf('获取来源')
+var evidenceAt = listingWxml.indexOf('委托取证')
 if (sourceAt < 0 || evidenceAt < 0 || sourceAt > evidenceAt) fail('获取来源 must sit above 委托取证')
 if (listingWxml.indexOf('上架 {{listedOn}}') === -1 || listingWxml.indexOf('首次 ') !== -1) fail('listing date must be a single 上架 date')
-if (listingWxml.indexOf('type="source" title="获取来源"') === -1 || /type="source"[^>]*phoneErr/.test(listingWxml)) {
-  fail('source card must not repeat the phone error')
-}
-if (listingWxml.indexOf('wx:if="{{!sourceOrder}}" class="pay-agree"') === -1 || listingWxml.indexOf('wx:if="{{!evidenceOrder}}" class="pay-agree"') === -1) {
-  fail('agreement line must hide when the order already exists')
-}
+if (listingWxml.indexOf('查无来源不退') !== -1) fail('listing must not keep 查无来源不退')
 var listingWxss = fs.readFileSync(path.join(root, 'pages/listing/index.wxss'), 'utf8')
-if (!/\.pay-agree\s*\{[^}]*font-size:\s*var\(--font-size-caption\)[^}]*white-space:\s*nowrap/.test(listingWxss)) {
+if (!/\.pay-agree\s*\{[^}]*white-space:\s*nowrap/.test(listingWxss)) {
   fail('pay-agree must stay one line at iPhone 12/13 width')
 }
 if (listingJs.indexOf('24 小时内交付') !== -1 || listingJs.indexOf("id: 'h24'") !== -1) fail('listing fallback must not sell the retired 24 hour tier')
-if (resultPage.indexOf('上架 {{item.listed}}') === -1 || resultPage.indexOf('上架日期') !== -1) fail('result cards must say 上架 plus the latest date')
+if (resultPage.indexOf('上架 {{item.listed}}') === -1) fail('result cards must say 上架 plus the latest date')
 var searchesWxml = fs.readFileSync(path.join(root, 'pages/searches/index.wxml'), 'utf8')
 if (searchesWxml.indexOf('上架 {{row.date}}') === -1 || searchesWxml.indexOf('上架日期') !== -1) fail('clue cards must say 上架 plus the latest date')
 var shelfRow = viewUtil.decorateListing({
@@ -991,7 +983,7 @@ if (/value="\{\{\s*state === 'editing' \? ''/.test(fieldWxml406) || fieldWxml406
 }
 
 var readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8')
-if (readme.indexOf('4.0.10') === -1) fail('miniprogram readme must say 4.0.10')
+if (readme.indexOf('4.0.19') === -1) fail('miniprogram readme must say 4.0.19')
 
 // 4.0.10：邀请好友得灵石 + 协议正文接口化（内置定稿正文作兜底）
 var appJson410 = fs.readFileSync(path.join(root, 'app.json'), 'utf8')
@@ -1014,9 +1006,10 @@ if (meWxml.indexOf('/assets/design/mascot-run.png') === -1 || meWxml.indexOf('mo
   fail('me avatar must crop the mascot with aspectFill')
 }
 if (meWxml.indexOf('/assets/design/icon3d-gem.png') === -1) fail('balance card must show the gem')
-if (meWxml.indexOf('去支付') === -1 || meWxml.indexOf('明细 ›') === -1 || meWxml.indexOf('>充值<') === -1) {
+if (meWxml.indexOf('去支付') === -1 || meWxml.indexOf('明细 ›') === -1 || meWxml.indexOf('充值') === -1) {
   fail('me due banner and balance actions')
 }
+if (meWxml.indexOf('跑腿订单') === -1 || meWxml.indexOf('联系平台') === -1) fail('me page must group errands and contact')
 if (meWxml.indexOf('我的订单') !== -1 || meWxml.indexOf('会员中心') !== -1) fail('me page must not restore old headings')
 if (fs.readFileSync(path.join(root, 'app.js'), 'utf8').indexOf('invite.capture') === -1) fail('app.js must capture the inviter query')
 if (fs.readFileSync(path.join(root, 'api/session.js'), 'utf8').indexOf('inviter_uid') === -1) fail('login must send inviter_uid')

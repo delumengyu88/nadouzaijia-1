@@ -12,6 +12,27 @@ function needsAuth(url) {
   return url.indexOf('/api/') !== -1
 }
 
+function headerOf(res, name) {
+  var headers = (res && (res.header || res.headers)) || {}
+  var want = String(name || '').toLowerCase()
+  var key
+  for (key in headers) {
+    if (Object.prototype.hasOwnProperty.call(headers, key) && String(key).toLowerCase() === want) {
+      return headers[key]
+    }
+  }
+  return ''
+}
+
+function isImageType(value) {
+  var ct = String(value || '').split(';')[0].trim().toLowerCase()
+  return !ct || ct.indexOf('image/') === 0
+}
+
+function looksLikeImage(url) {
+  return /\/image(\?|$)/.test(url) || /variant=(shot|blur)/.test(url)
+}
+
 // 指定了文件名时，下载到 USER_DATA_PATH/文件名，这样打开和转发时显示统一的文件名。
 // 同名旧文件先删掉，避免 downloadFile 因文件已存在而失败。
 function namedPath(fileName) {
@@ -32,8 +53,15 @@ function download(url, fileName) {
       header: token ? { Authorization: 'Bearer ' + token } : {},
       success: function (res) {
         var path = res.filePath || res.tempFilePath
-        if (res.statusCode >= 200 && res.statusCode < 300 && path) resolve(path)
-        else resolve('')
+        if (!(res.statusCode >= 200 && res.statusCode < 300 && path)) {
+          resolve('')
+          return
+        }
+        if (looksLikeImage(target) && !isImageType(headerOf(res, 'content-type'))) {
+          resolve('')
+          return
+        }
+        resolve(path)
       },
       fail: function () { resolve('') }
     }

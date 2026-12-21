@@ -1,10 +1,22 @@
 @import "../../styles/hifi-page.wxss";
 
-.sum { position: relative; z-index: 1; margin-top: var(--space-3); }
-.gem { position: absolute; right: var(--space-4); top: calc(var(--space-6) * -1); width: var(--size-illust-md); height: var(--size-illust-md); z-index: 2; }
-.cats { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
-.cats text { padding: var(--space-1) var(--space-3); border-radius: var(--radius-full); background: var(--color-bg-glass); color: var(--color-text-on-dark); font-size: var(--font-size-footnote); }
-.price-line { display: block; margin-top: var(--space-3); text-align: center; white-space: nowrap; font-size: var(--font-size-footnote); color: var(--color-text-on-dark-secondary); }
+.sum { position: relative; z-index: 1; margin-top: var(--space-3); padding: 30rpx 32rpx 28rpx; }
+.sum-top { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+.sum-l { display: flex; align-items: center; gap: 16rpx; min-width: 0; }
+.sum-name { font-size: 36rpx; line-height: 48rpx; font-weight: 700; color: #0F1F47; }
+.badge-wait { height: 40rpx; padding: 0 14rpx; border-radius: 12rpx; background: #EEF4FF; color: #1D63FF; font-size: 22rpx; font-weight: 700; display: inline-flex; align-items: center; }
+.badge-ok { height: 40rpx; padding: 0 14rpx; border-radius: 12rpx; background: #E8F8F0; color: #128A4E; font-size: 22rpx; font-weight: 600; display: inline-flex; align-items: center; }
+.dl-link { height: 56rpx; padding: 0 20rpx; border-radius: 16rpx; background: #F4F7FC; border: 2rpx solid #E2EAF6; color: #52607D; font-size: 24rpx; font-weight: 600; display: inline-flex; align-items: center; }
+.gem-mini { height: 52rpx; padding: 0 18rpx; border-radius: 26rpx; background: #F4F8FF; border: 2rpx solid #DCE7FA; color: #2A3A63; font-size: 23rpx; font-weight: 600; display: inline-flex; align-items: center; }
+.sum-r2 { margin-top: 20rpx; display: flex; align-items: baseline; justify-content: space-between; }
+.cnt { font-size: 26rpx; color: #6B7591; }
+.cnt-n { font-size: 40rpx; color: #1D63FF; font-weight: 700; margin-right: 6rpx; }
+.cats { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.cats text { padding: var(--space-1) var(--space-3); border-radius: 12rpx; background: #F3F6FB; color: #556380; font-size: var(--font-size-footnote); }
+.price-line { display: block; margin-top: var(--space-3); text-align: center; white-space: nowrap; font-size: var(--font-size-footnote); color: #6B7591; }
+.perks { margin-top: 22rpx; padding-top: 20rpx; border-top: 2rpx solid #EFF3FA; display: flex; justify-content: space-between; font-size: 23rpx; color: #5E6B85; }
+.tip { display: block; margin-top: 12rpx; font-size: 23rpx; color: #8A95AD; }
+.go-link { display: block; margin-top: 12rpx; text-align: right; font-size: 24rpx; font-weight: 600; color: #1D63FF; }
 .list-card, .guest, .prog, .miss-card { position: relative; z-index: 1; }
 .list-card { margin-top: var(--space-3); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); padding: 0 var(--space-4); }
 .lrow { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; }

@@ -1120,7 +1120,14 @@ def test_ledger_matches_balance(env):
     total = env.session.scalar(
         select(func.sum(BeanLedger.delta)).where(BeanLedger.user_id == user.id)
     )
-    assert total == env.client.get("/api/v3/beans", headers=headers).json()["balance"] == 5
+    body = env.client.get("/api/v3/beans", headers=headers).json()
+    assert total == body["balance"] == 5
+    assert body["ledger"]
+    running = body["balance"]
+    for row in body["ledger"]:
+        assert "program_name" in row
+        assert row["balance_after"] == running
+        running -= row["delta"]
     over = env.client.post(
         f"/api/v1/admin/v3/users/{user.id}/adjust",
         headers=env.admin,
@@ -1566,9 +1573,9 @@ def test_unlocked_shot_without_frame_returns_frame_pending(env):
     assert body["image_url"] is None
     assert body["thumb_url"]
     shot = env.client.get(f"/api/v3/listings/{row.id}/image?variant=shot", headers=headers)
-    assert shot.status_code == 200, shot.text
-    assert shot.json()["status"] == "frame_pending"
+    assert shot.status_code == 404, shot.text
     assert shot.json()["code"] == "frame_pending"
+    assert "json" in (shot.headers.get("content-type") or "")
     blur = env.client.get(f"/api/v3/listings/{row.id}/image?variant=blur", headers=headers)
     assert blur.status_code == 200 and blur.content[:2] == b"\xff\xd8"
 

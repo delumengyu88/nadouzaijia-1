@@ -1,23 +1,22 @@
-@import "../../styles/hifi-page.wxss";
-
-.banner, .strip, .form, .go, .made { position: relative; z-index: 1; }
-.banner { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-warning-subtle); color: var(--color-warning-default); font-size: var(--font-size-footnote); }
-.strip { margin-top: var(--space-3); }
-.form { margin-top: var(--space-4); margin-bottom: calc(var(--size-button-height) + var(--space-8) + env(safe-area-inset-bottom)); }
-.lb { display: block; margin-top: var(--space-4); font-size: var(--font-size-body); color: var(--color-text-primary); font-weight: var(--font-weight-medium); }
-.lb:first-child { margin-top: 0; }
-.in { margin-top: var(--space-2); height: var(--size-button-height); border-radius: var(--radius-full); background: var(--color-bg-fill); display: flex; align-items: center; padding: 0 var(--space-5); gap: var(--space-3); box-sizing: border-box; }
-.in.ok { background: var(--color-bg-surface); border: var(--size-border) solid var(--color-brand-primary); }
-.mark { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); height: var(--size-tag); padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--color-success-subtle); color: var(--color-success-default); font-size: var(--font-size-caption); white-space: nowrap; }
-.strip-in { width: 100%; }
-.strip-num { font-size: var(--font-size-title-lg); font-weight: var(--font-weight-bold); color: var(--color-text-on-dark); line-height: var(--font-line-height-tight); }
-.qty { height: var(--size-button-height); margin-top: var(--space-2); }
-.stepper { display: flex; align-items: center; gap: var(--space-4); }
-.s { width: var(--size-button-height-sm); height: var(--size-button-height-sm); border-radius: var(--radius-full); background: var(--color-brand-subtle); color: var(--color-brand-primary); display: flex; align-items: center; justify-content: center; }
-.n { width: 150rpx; text-align: center; font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
-.notice { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-warning-subtle); color: var(--color-warning-default); font-size: var(--font-size-footnote); line-height: var(--font-line-height-body); display: flex; align-items: flex-start; gap: var(--space-2); }
-.total { margin-top: var(--space-3); }
-.err { display: block; margin-top: var(--space-2); color: var(--color-danger-default); font-size: var(--font-size-footnote); }
-.go { margin-top: var(--space-6); }
-.go.dock { position: fixed; left: var(--space-page-x); right: var(--space-page-x); bottom: calc(var(--space-7) + env(safe-area-inset-bottom)); z-index: 20; margin-top: 0; }
-.made { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-5); }
+.bal{height:84rpx;border-radius:24rpx;background:#EEF4FF;border:2rpx solid #DCE7FF;display:flex;align-items:center;justify-content:space-between;padding:0 28rpx;}
+.l{font-size:26rpx;color:#4A5A7A;}
+.n{font-size:36rpx;color:#1F6BFF;font-weight:700;}
+.r{font-size:26rpx;color:#1F6BFF;font-weight:600;}
+.form,.sum,.made{background:#fff;border-radius:32rpx;padding:32rpx;}
+.blk + .blk{margin-top:36rpx;padding-top:36rpx;border-top:2rpx solid #F0F4FA;}
+.bh{display:flex;justify-content:space-between;}
+.t{font-size:30rpx;font-weight:700;}
+.s{font-size:24rpx;color:#8591A8;}
+.stp{margin-top:24rpx;height:112rpx;border-radius:28rpx;background:#F5F8FD;border:2rpx solid #E1E9F6;display:flex;align-items:center;justify-content:space-between;padding:0 16rpx;}
+.btn{width:84rpx;height:84rpx;border-radius:22rpx;background:#fff;border:2rpx solid #D6E2F7;color:#1F6BFF;font-size:44rpx;display:flex;align-items:center;justify-content:center;}
+.val{display:flex;align-items:baseline;gap:8rpx;}
+.b{font-size:56rpx;font-weight:700;}
+.sum{display:flex;align-items:center;justify-content:space-between;}
+.k{display:block;font-size:26rpx;color:#6B7591;}
+.d{display:block;margin-top:8rpx;font-size:25rpx;color:#8591A8;}
+.sum .n{font-size:64rpx;color:#1F6BFF;}
+.flow,.rules{text-align:center;font-size:24rpx;color:#7A869E;white-space:pre-line;}
+.err{color:#D23F3F;font-size:24rpx;}
+.h{display:block;font-size:36rpx;font-weight:700;}
+.copy{display:block;margin-top:12rpx;color:#6B7591;}
+.banner{padding:20rpx;background:#FFF3E3;color:#C46A08;border-radius:16rpx;}

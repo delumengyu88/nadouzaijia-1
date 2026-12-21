@@ -190,7 +190,8 @@ Page({
     readyAll: false,
     readyUnlocked: false,
     allCount: '',
-    unlockedCount: ''
+    unlockedCount: '',
+    balance: '--'
   },
   onLoad: function (query) {
     // 带 unlocked=1 进来是这一次的指定。否则页面重建时用上次手动选的筛选，不用新增红点改选。
@@ -206,7 +207,7 @@ Page({
     }
   },
   onShow: function () {
-    nav.syncTab(this, 1)
+    nav.syncTab(this, 0)
     // nadou.searchesFilter 是别的页跳过来时的一次性指令，用完即删，不覆盖手动记住的筛选。
     var flag = ''
     try { flag = wx.getStorageSync('nadou.searchesFilter') || '' } catch (err) { flag = '' }
@@ -216,6 +217,12 @@ Page({
       this.setData({ filter: flag === 'unlocked' ? 'unlocked' : 'all' })
     }
     this.paintDot()
+    if (guard.loggedIn()) {
+      var selfBal = this
+      api.me().then(function (me) {
+        selfBal.setData({ balance: typeof me.balance === 'number' ? String(me.balance) : '0' })
+      }, function () {})
+    }
     if (!guard.loggedIn()) {
       var guest = { loaded: true, days: [], groups: [], listFilter: this.data.filter || 'all' }
       if (guest.listFilter === 'unlocked') guest.readyUnlocked = true
@@ -564,5 +571,26 @@ Page({
   },
   downloadAll: function () {
     this.download({ currentTarget: { dataset: {} } })
+  },
+  beans: function () {
+    if (!guard.loggedIn()) {
+      wx.navigateTo({ url: '/pages/login/index' })
+      return
+    }
+    wx.navigateTo({ url: '/pages/beans/index' })
+  },
+  onThumbError: function (e) {
+    var id = e.currentTarget.dataset.id
+    var groups = (this.data.groups || []).map(function (group) {
+      var rows = (group.rows || []).map(function (row) {
+        if (row.listing_id === id) return Object.assign({}, row, { shot: '' })
+        return row
+      })
+      return Object.assign({}, group, { rows: rows, shown: (group.shown || []).map(function (row) {
+        if (row.listing_id === id) return Object.assign({}, row, { shot: '' })
+        return row
+      }) })
+    })
+    this.setData({ groups: groups })
   }
 })

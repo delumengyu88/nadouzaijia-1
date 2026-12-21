@@ -1,6 +1,45 @@
-<view class="hf-page">
-  <nav-bar type="secondary" title="充值" />
-  <view class="hf-stack">
-    <text class="hf-foot">正在打开跑腿页</text>
+<view class="v4-page">
+  <nav-bar type="secondary" title="灵石充值" bind:back="back" bind:home="home" />
+  <view class="v4-stack">
+    <view class="banner v4-card">
+      <image class="gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
+      <text>1 颗灵石解锁 1 个节目全平台线索</text>
+    </view>
+    <view class="banner freeze" wx:if="{{frozen}}">账户因退款冻结，请联系客服</view>
+    <view class="pack v4-card {{picked === item.id ? 'on' : ''}}" wx:for="{{packages}}" wx:key="id" data-id="{{item.id}}" bindtap="pick">
+      <text class="hot" wx:if="{{item.id === 'luxury'}}">主推 · 3.4 折</text>
+      <view class="row">
+        <view class="left">
+          <image class="gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
+          <text class="beans">{{item.beans}} 颗灵石</text>
+        </view>
+        <text class="price">{{item.price}}</text>
+      </view>
+    </view>
+    <view class="pack v4-card {{picked === 'gem' ? 'on' : ''}}" data-id="gem" bindtap="pick">
+      <view class="row">
+        <view class="left">
+          <image class="gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
+          <view>
+            <text class="beans">单颗购买</text>
+            <text class="sub">{{gemPrice}}/颗 · 按需微调</text>
+          </view>
+        </view>
+        <view class="stepper">
+          <text class="s {{qty <= 1 ? 'dis' : ''}}" catchtap="minus">−</text>
+          <text class="n">{{qty}}</text>
+          <text class="s" catchtap="plus">+</text>
+        </view>
+      </view>
+    </view>
+    <view class="note">灵石长期有效 · 即时到账 · <text class="link" bindtap="explain">《灵石说明》</text></view>
+  </view>
+  <view class="dock-space"></view>
+  <view class="paybar">
+    <view>
+      <text class="pay-k">实付 </text><text class="pay-n">{{payText}}</text>
+      <text class="pay-sub">{{paySub}}</text>
+    </view>
+    <view class="v4-btn pay-go" bindtap="pay">立即支付</view>
   </view>
 </view>

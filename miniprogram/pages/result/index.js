@@ -225,6 +225,12 @@ Page({
       ui.tell(hint)
       if (this.searchId && this.model) this.reload()
     }
+    if (guard.loggedIn()) {
+      var selfBal = this
+      api.me().then(function (me) {
+        if (typeof me.balance === 'number') selfBal.setData({ balance: me.balance })
+      }, function () {})
+    }
     if (this.model) this.consumeUnlock()
     if (this.jobId && !this._settled && (this.data.phase === 'loading' || this.data.phase === 'progress')) {
       this.pollJob()
@@ -623,6 +629,20 @@ Page({
         if (item === row) patch['rows[' + ri + '].shot'] = row.shot
       })
     }
+  },
+  onThumbError: function (e) {
+    var id = e.currentTarget.dataset.id
+    if (!id || !this.model) return
+    var self = this
+    this.model.programs.forEach(function (program) {
+      ;(program.listings || []).forEach(function (row) {
+        if (row.listing_id === id) {
+          row.shot = ''
+          self.shotPatch(row, {})
+        }
+      })
+    })
+    this.setData({ rows: this.data.rows, visiblePrograms: this.data.visiblePrograms })
   },
   fillThumbs: function () {
     var self = this

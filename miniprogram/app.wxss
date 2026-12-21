@@ -3,8 +3,8 @@
 custom-tab-bar { z-index: 10; }
 
 page {
-  background: #F1F0EF;
-  color: #2F2F2F;
+  background: var(--color-bg-page);
+  color: var(--color-text-primary);
   font-size: 28rpx;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   line-height: 1.5;
@@ -43,7 +43,66 @@ button::after {
   left: 0;
   right: 0;
   z-index: 20;
-  background: #F1F0EF;
+  background: var(--color-bg-page);
+}
+
+.v4-page {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #EAF2FF 0, #F1F5FC 440rpx, #F5F7FA 840rpx, #F5F7FA 100%);
+  color: var(--color-text-primary);
+}
+
+.v4-stack {
+  padding: 16rpx 32rpx 48rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.v4-card {
+  background: #FFFFFF;
+  border: 2rpx solid #E5ECF6;
+  border-radius: 32rpx;
+  box-shadow: 0 4rpx 16rpx rgba(15, 27, 61, 0.04), 0 2rpx 4rpx rgba(15, 27, 61, 0.03);
+}
+
+.v4-btn {
+  height: 88rpx;
+  border-radius: 24rpx;
+  background: linear-gradient(135deg, #3A7BFF, #1D63FF);
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v4-seg {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  padding: 8rpx;
+  border-radius: 24rpx;
+  background: rgba(255, 255, 255, 0.78);
+  border: 2rpx solid #E5ECF6;
+}
+
+.v4-seg .it {
+  height: 60rpx;
+  padding: 0 32rpx;
+  border-radius: 18rpx;
+  font-size: 26rpx;
+  color: #5B6784;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+}
+
+.v4-seg .it.on {
+  background: #1D63FF;
+  color: #FFFFFF;
+  font-weight: 700;
 }
 
 .nav.clear {

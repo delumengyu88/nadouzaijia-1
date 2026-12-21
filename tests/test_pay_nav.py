@@ -131,6 +131,7 @@ def test_pay_then_unlock_is_idempotent(env, gateway, pay_keys):
     unlocks = [row for row in body["ledger"] if row["kind"] == "unlock"]
     assert len(unlocks) == 1
     assert unlocks[0]["program_name"] == "狂飙"
+    assert unlocks[0]["balance_after"] == 0
     assert unlocks[0]["clue"]["search_id"] == sid
     assert "《狂飙》" in unlocks[0]["title"]
     fresh = _search(env, headers, ["狂飙"])

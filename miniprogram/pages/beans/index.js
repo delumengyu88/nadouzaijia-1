@@ -74,7 +74,8 @@ Page({
           program: (row.clue && row.clue.program_name) || row.program_name || '',
           when: stamp(row.created_at) || view.dateTime(row.created_at),
           plus: row.delta > 0,
-          delta: (row.delta > 0 ? '+' : '−') + Math.abs(row.delta)
+          delta: (row.delta > 0 ? '+' : '−') + Math.abs(row.delta),
+          balanceAfter: row.balance_after === 0 || row.balance_after ? String(row.balance_after) : ''
         }
       })
       var items = beforeId ? self.data.items.concat(batch) : batch
@@ -112,7 +113,8 @@ Page({
     this.setData({ filter: e.currentTarget.dataset.filter })
     this.apply()
   },
-  recharge: function () { wx.switchTab({ url: '/pages/shop/index' }) },
+  recharge: function () { wx.navigateTo({ url: '/pages/recharge/index' }) },
+  explain: function () { wx.navigateTo({ url: '/pages/legal-doc/index?id=member' }) },
   openClue: function (e) {
     var id = e.currentTarget.dataset.id
     var name = e.currentTarget.dataset.name || ''

@@ -1,28 +1,35 @@
-<view class="hf-page">
-  <view class="hf-wash"></view>
+<view class="v4-page">
   <nav-bar type="secondary" title="灵石红包" bind:back="back" bind:home="home" />
-  <view class="hf-stack gifts">
-    <view class="seg">
-      <text class="{{box === 'sent' ? 'on' : ''}}" data-box="sent" bindtap="setBox">送出</text>
-      <text class="{{box === 'received' ? 'on' : ''}}" data-box="received" bindtap="setBox">收到</text>
+  <view class="v4-stack">
+    <view class="guide">
+      <view class="gt">
+        <text class="g1">送灵石给同事或好友</text>
+        <text class="g2">单人或多人 · 没领完自动退回</text>
+      </view>
+      <view class="gb" bindtap="give">发红包</view>
+    </view>
+    <view class="v4-seg">
+      <view class="it {{box === 'sent' ? 'on' : ''}}" data-box="sent" bindtap="setBox">我发出的</view>
+      <view class="it {{box === 'received' ? 'on' : ''}}" data-box="received" bindtap="setBox">我收到的</view>
     </view>
     <empty-state wx:if="{{loaded && !items.length}}" type="empty" title="{{box === 'sent' ? '还没有送出过红包' : '还没有收到红包'}}" caption="生成红包转发到微信，先领先得，24 小时没人领自动退回" />
-    <view class="hf-card list" wx:if="{{items.length}}">
-      <view class="li" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
-        <view class="ico"><xl-icon name="gift" size="sm" tone="vip" /></view>
-        <view class="hf-g">
-          <text class="hf-sm">{{item.title}}</text>
-          <text class="hf-foot" wx:if="{{item.claimsLine}}">{{item.claimsLine}}</text>
-          <text class="hf-foot">{{item.when}}</text>
+    <view class="gc v4-card" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+      <view class="r1">
+        <view class="tt">
+          <text class="kind">{{item.kind}}</text>
+          <text class="h">{{item.title}}</text>
         </view>
-        <view class="hf-col end">
-          <text class="hf-price">{{item.beans}} 灵石</text>
-          <xl-tag size="sm" tone="{{item.tone === 'line' ? 'success' : (item.tone === 'ice' ? 'warning' : 'mute')}}" label="{{item.status_text}}" />
+        <view class="amt">
+          <text class="n">{{item.beans}} 灵石</text>
+          <text class="st">{{item.status_text}}</text>
         </view>
       </view>
+      <view class="prog" wx:if="{{item.progress}}"><view class="in" style="width:{{item.progress}};"></view></view>
+      <view class="r2">
+        <text class="meta">{{item.claimsLine || item.when}}</text>
+        <text class="go">查看详情 ›</text>
+      </view>
     </view>
-  </view>
-  <view class="dock">
-    <xl-button fill="{{true}}" showIcon="{{true}}" icon="gift" label="发灵石红包" bind:tap="give" />
+    <text class="tip">转发到微信，先领先得 · 24 小时没人领自动退回</text>
   </view>
 </view>

@@ -1,27 +1,27 @@
 /* 小律飞刀设计变量（小程序）
- * 由 build-tokens.js 从 tokens.json 生成，请勿手改。2026-12-06 v1.0.5 */
+ * 由 build-tokens.js 从 tokens.json 生成，请勿手改。2026-12-21 v1.1.0 */
 page {
 
   /* color */
-  --color-brand-subtle: #EEF3FF; /* 浅蓝底：选中卡底、图标底托、信息标签底 */
-  --color-brand-border: #DCE6FF; /* 次按钮描边、浅蓝分隔 */
+  --color-brand-subtle: #EEF4FF; /* 浅蓝底：选中卡底、图标底托、信息标签底 */
+  --color-brand-border: #DCE7FA; /* 次按钮描边、浅蓝分隔 */
   --color-brand-soft: #8EAEFF; /* 头图渐变末端、规则圆点、禁用主按钮 */
-  --color-brand-primary: #2F6BF5; /* 主色：主按钮、链接、选中态、关键数字、Tab 选中 */
-  --color-brand-pressed: #1F55D9; /* 按下态、按钮渐变深端、浅底上的主色文字 */
+  --color-brand-primary: #1D63FF; /* 主色：主按钮、链接、选中态、关键数字、Tab 选中 */
+  --color-brand-pressed: #1A53DB; /* 按下态、按钮渐变深端、浅底上的主色文字 */
   --color-brand-deep: #163A8F; /* 头图渐变最深处 */
-  --color-text-primary: #0F1B3D; /* 标题、主数字、列表主行 */
+  --color-text-primary: #0F1F47; /* 标题、主数字、列表主行 */
   --color-text-secondary: #3B4763; /* 正文 */
   --color-text-tertiary: #6B7591; /* 次级说明、键值对的键 */
-  --color-text-placeholder: #9AA2B8; /* 占位符、未选中 Tab、行尾箭头（不用于正文） */
+  --color-text-placeholder: #7A869F; /* 占位符、未选中 Tab、行尾箭头（不用于正文） */
   --color-text-on-dark: #FFFFFF; /* 深色底上的主文字 */
   --color-text-on-dark-secondary: rgba(255,255,255,0.72); /* 深色底上的次文字 */
-  --color-bg-page: #F5F7FB; /* 页面底色 */
+  --color-bg-page: #F5F7FA; /* 页面底色 */
   --color-bg-surface: #FFFFFF; /* 卡片、浮层、底栏 */
   --color-bg-fill: #F1F4F9; /* 输入框、标签、弹层明细块 */
   --color-bg-glass: rgba(255,255,255,0.16); /* 深色底上的玻璃块、分隔 */
   --color-bg-mask: rgba(15,27,61,0.48); /* 弹层遮罩 */
   --color-bg-capsule: rgba(255,255,255,0.72); /* 二级页左上「返回 | 回首页」胶囊底（白底半透明，与微信胶囊呼应） */
-  --color-border-default: #E6EAF2; /* 分隔线、卡片描边 */
+  --color-border-default: #E5ECF6; /* 分隔线、卡片描边 */
   --color-vip-deep: #0F1B3D; /* 权益卡渐变深端（海军蓝） */
   --color-vip-base: #163A8F; /* 权益卡渐变浅端、白底续费按钮文字（与头图最深处同色，卡片向更深海军收束，和亮蓝头图拉开层次） */
   --color-vip-text: #1F4EAE; /* 浅底上的会员标签文字 */

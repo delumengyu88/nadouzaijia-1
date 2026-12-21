@@ -13,12 +13,15 @@ Page({
     support: EMPTY,
     error: '',
     faq: [],
+    faqShort: [],
+    preview: [],
     faqOpen: -1
   },
   rawFaq: [],
   pricing: null,
   refreshFaq: function () {
-    this.setData({ faq: faqView.render(this.rawFaq, this.pricing) })
+    var faq = faqView.render(this.rawFaq, this.pricing)
+    this.setData({ faq: faq, faqShort: faq.slice(0, 4) })
   },
   onLoad: function () { this.setData(nav.layout()) },
   onShow: function () {
@@ -33,6 +36,9 @@ Page({
       self.setData({ support: EMPTY, error: view.messageOf(error) })
       self.refreshFaq()
     })
+    api.platformRequests().then(function (body) {
+      self.setData({ preview: (body.leaderboard || []).slice(0, 2) })
+    }, function () {})
     api.pricing().then(function (body) {
       self.pricing = body || null
       self.refreshFaq()
@@ -51,6 +57,9 @@ Page({
       corpId: chat.corpId || '',
       extInfo: { url: chat.url }
     })
+  },
+  openDemand: function () {
+    wx.navigateTo({ url: '/pages/platform-request/index' })
   },
   back: function () { nav.back('/pages/me/index') },
   home: function () { nav.home() }

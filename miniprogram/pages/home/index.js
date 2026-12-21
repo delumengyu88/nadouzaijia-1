@@ -10,8 +10,6 @@ var kb = require('../../utils/keyboard-sheet')
 var TABS = {
   '/pages/home/index': 1,
   '/pages/searches/index': 1,
-  '/pages/orders/index': 1,
-  '/pages/shop/index': 1,
   '/pages/me/index': 1
 }
 
@@ -78,7 +76,7 @@ Page({
   onShow: function () {
     var box = nav.layout()
     this.setData({ safeTop: box.safeTop })
-    nav.syncTab(this, 0)
+    nav.syncTab(this, 1)
     nav.setTab(this, overlayOf(this.data))
     var draft = ''
     try { draft = wx.getStorageSync('nadou.homeDraft') || '' } catch (err) { draft = '' }
@@ -307,7 +305,8 @@ Page({
     }
     this._dropKeyboard()
     this.cover({ searchOn: false, searchFocus: false, keyboardHeight: 0, keyword: raw })
-    this.run([name])
+    var names = splitTitles(raw)
+    this.run(names.length ? names : [name])
   },
   run: function (names) {
     if (!names.length) {
@@ -339,7 +338,7 @@ Page({
       try { wx.setStorageSync('nadou.ordersKind', kind) } catch (err) {}
     }
     this.dismissOverlay()
-    wx.switchTab({ url: '/pages/shop/index' })
+    wx.navigateTo({ url: '/pages/orders/index' })
   },
   openUnlocked: function () {
     try { wx.setStorageSync('nadou.searchesFilter', 'unlocked') } catch (err) {}

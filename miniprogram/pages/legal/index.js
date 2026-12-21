@@ -3,9 +3,9 @@ var docs = require('../../utils/docs')
 
 Page({
   data: { statusBarHeight: 20, navHeight: 64, rows: [] },
-  onLoad: function () {
+  onLoad: function (query) {
     var box = nav.layout()
-    box.rows = docs.list()
+    box.rows = docs.list(query && query.group)
     this.setData(box)
   },
   open: function (e) {

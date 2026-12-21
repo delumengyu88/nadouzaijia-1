@@ -1,65 +1,69 @@
-<view class="tab-page hf-page me-page">
-  <view class="me-wash"></view>
-  <nav-bar type="tab" title="" />
-  <view class="hf-stack">
-    <view class="due" wx:if="{{dueText}}" bindtap="orders" data-status="unpaid">
-      <text class="due-txt">{{dueText}}</text>
-      <view class="go">去支付</view>
-    </view>
-    <view class="who">
-      <view class="avatar-ring">
-        <view class="avatar">
-          <image class="avatar-img" src="/assets/design/mascot-run.png" mode="aspectFill" webp="{{true}}" />
-        </view>
-      </view>
-      <view class="hf-g" wx:if="{{!guest}}">
-        <text class="hf-lg">{{name}}</text>
-        <view class="hf-row hf-gap2 hf-mt2" bindtap="copyId">
-          <text class="uid" user-select="{{true}}">ID {{uid}}</text>
-          <view class="copy"><text>复制</text></view>
-        </view>
-      </view>
-      <view class="hf-g" wx:else>
-        <text class="hf-lg">登录后查看记录</text>
-        <view class="hf-mt3"><xl-button size="small" label="微信登录" bind:tap="login" /></view>
-      </view>
-    </view>
-    <view class="bal" wx:if="{{!guest}}">
-      <image class="bal-gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
-      <view class="bal-main">
-        <text class="bal-k">灵石余额</text>
-        <view class="bal-num">
-          <text class="bal-n">{{balance}}</text>
-          <text class="bal-u">灵石</text>
-        </view>
-      </view>
-      <view class="bal-acts">
-        <text class="bal-link" bindtap="ledger">明细 ›</text>
-        <view class="bal-btn" hover-class="bal-btn-on" bindtap="recharge">充值</view>
-      </view>
-    </view>
-    <view class="hf-card stats" wx:if="{{!guest}}">
-      <view class="stat-top">
-        <text class="hf-link" bindtap="orders" data-status="all">全部订单 ›</text>
-      </view>
-      <view class="stat-row">
-        <view class="stat" wx:for="{{stats}}" wx:key="id" data-status="{{item.id}}" bindtap="orders">
-          <text class="num {{item.count ? 'hot' : ''}}">{{item.count}}</text>
-          <text class="lab">{{item.name}}</text>
-        </view>
-      </view>
-    </view>
-    <view class="hf-card menu">
-      <view class="li" wx:for="{{rows}}" wx:key="url" data-url="{{item.url}}" bindtap="open">
-        <view class="ico">
-          <xl-icon wx:if="{{item.iconName}}" name="{{item.iconName}}" size="md" tone="brand" />
-          <image wx:else class="ico-img" src="{{item.icon}}" mode="aspectFit" />
-        </view>
-        <text class="li-name">{{item.name}}</text>
-        <text class="chev">›</text>
-      </view>
-    </view>
-    <view class="logout shot-logout" wx:if="{{develop && !guest}}" bindtap="logout">退出测试身份</view>
+<view class="tab-page v4-page me-page">
+  <nav-bar type="tab" title="我的" />
+  <view class="due v4-card" wx:if="{{dueText}}" bindtap="orders" data-status="unpaid">
+    <text>{{dueText}}</text>
+    <text class="go">去支付</text>
   </view>
+  <view class="profile">
+    <view class="avatar">
+      <image class="avatar-img" src="/assets/design/mascot-run.png" mode="aspectFill" webp="{{true}}" />
+    </view>
+    <view class="uinfo" wx:if="{{!guest}}">
+      <text class="uname">{{name}}</text>
+      <view class="uid-row" bindtap="copyId">
+        <text>ID {{uid}}</text>
+        <text class="copy">复制</text>
+      </view>
+    </view>
+    <view class="uinfo" wx:else>
+      <text class="uname">登录后查看记录</text>
+      <view class="v4-btn login-btn" bindtap="login">微信登录</view>
+    </view>
+  </view>
+  <view class="gem-card" wx:if="{{!guest}}">
+    <view>
+      <image class="bal-gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
+      <text class="lbl">灵石余额</text>
+      <view class="num-row"><text class="num">{{balance}}</text><text class="unit">颗</text></view>
+    </view>
+    <view class="gr">
+      <text class="det" bindtap="ledger">明细 ›</text>
+      <view class="topup" bindtap="recharge">充值</view>
+    </view>
+  </view>
+  <view class="v4-card orders" wx:if="{{!guest}}">
+    <view class="hd"><text class="hd-t">跑腿订单</text><text class="hd-a" bindtap="orders" data-status="all">全部订单 ›</text></view>
+    <view class="grid">
+      <view class="cell" wx:for="{{stats}}" wx:key="id" data-status="{{item.id}}" bindtap="orders">
+        <text class="n {{item.count ? 'hi' : ''}}">{{item.count}}</text>
+        <text class="l">{{item.name}}</text>
+      </view>
+    </view>
+  </view>
+  <view class="v4-card mgroup">
+    <view class="mrow" data-url="/pages/invite/index" bindtap="open">
+      <view class="ml"><view class="ico"><image class="ico-img" src="/assets/design/icon-line-invite.png" mode="aspectFit" /></view><text class="title">邀请好友</text></view>
+      <view class="mr"><text class="sub">好友充值送灵石</text><text class="arr">›</text></view>
+    </view>
+    <view class="mrow" data-url="/pages/gifts/index" bindtap="open">
+      <view class="ml"><view class="ico"><image class="ico-img" src="/assets/design/icon-line-gift.png" mode="aspectFit" /></view><text class="title">灵石红包</text></view>
+      <view class="mr"><text class="sub">发红包 · 领红包</text><text class="arr">›</text></view>
+    </view>
+  </view>
+  <view class="v4-card mgroup">
+    <view class="mrow" data-url="/pages/service/index" bindtap="open">
+      <view class="ml"><view class="ico"><image class="ico-img" src="/assets/design/icon-line-service.png" mode="aspectFit" /></view><text class="title">联系平台</text></view>
+      <view class="mr"><text class="sub">客服咨询 · 平台需求</text><text class="arr">›</text></view>
+    </view>
+    <view class="mrow" data-url="/pages/legal/index?group=guide" bindtap="open">
+      <view class="ml"><view class="ico"><image class="ico-img" src="/assets/design/icon-line-doc.png" mode="aspectFit" /></view><text class="title">使用说明</text></view>
+      <view class="mr"><text class="sub">灵石说明 · 跑腿说明</text><text class="arr">›</text></view>
+    </view>
+    <view class="mrow" data-url="/pages/legal/index?group=legal" bindtap="open">
+      <view class="ml"><view class="ico"><image class="ico-img" src="/assets/design/icon-line-doc.png" mode="aspectFit" /></view><text class="title">协议与隐私</text></view>
+      <view class="mr"><text class="sub">服务协议 · 隐私政策</text><text class="arr">›</text></view>
+    </view>
+  </view>
+  <view class="logout" wx:if="{{develop && !guest}}" bindtap="logout">退出测试身份</view>
   <privacy-popup />
 </view>

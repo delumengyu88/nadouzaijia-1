@@ -58,8 +58,10 @@ Page({
         rewarded: body.rewarded_count || 0,
         totalGems: body.total_gems || 0,
         records: (body.records || []).map(function (row) {
+          var name = row.name || '微信用户'
           return {
-            name: row.name || '微信用户',
+            name: name,
+            initial: name.charAt(0),
             state: row.state,
             text: row.text,
             created_at: row.created_at,
@@ -76,6 +78,7 @@ Page({
     var s = this.share || {}
     return { title: s.title || FALLBACK_TITLE, path: s.path || '/pages/home/index', imageUrl: s.imageUrl || LOCAL_CARD }
   },
+  explain: function () { wx.navigateTo({ url: '/pages/legal-doc/index?id=member' }) },
   back: function () { nav.back('/pages/me/index') },
   home: function () { nav.home() }
 })

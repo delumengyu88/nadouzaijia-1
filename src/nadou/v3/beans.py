@@ -219,6 +219,10 @@ def present_ledger(session: Session, rows: list[BeanLedger]) -> list[dict]:
             body.update(_unlock_extra(orders.get(row.order_no or ""), row))
         elif row.kind == "recharge":
             body["title"] = "充值"
+        if "program_name" not in body:
+            body["program_name"] = None
+        if body.get("balance_after") is None:
+            body["balance_after"] = row.balance_after
         out.append(body)
     return out
 

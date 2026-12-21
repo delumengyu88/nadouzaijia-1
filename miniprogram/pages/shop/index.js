@@ -1,1 +1,5 @@
-Page(require('./logic').create(true))
+Page({
+  onLoad: function () {
+    wx.redirectTo({ url: '/pages/recharge/index' })
+  }
+})

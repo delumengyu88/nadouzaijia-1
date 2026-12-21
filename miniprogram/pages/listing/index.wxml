@@ -1,42 +1,53 @@
 <nav-bar type="secondary" title="线索详情" bind:back="back" bind:home="home" />
-<view class="hf-page" wx:if="{{ready}}">
-  <view class="hf-wash"></view>
-  <view class="hf-stack">
-    <view class="hf-card info">
-      <view class="hf-row hf-sp hf-gap3">
-        <text class="plat">{{platform}}</text>
-        <view class="hf-row hf-gap2">
-          <xl-tag wx:if="{{kind}}" size="sm" label="{{kind}}" />
-          <xl-tag wx:if="{{online}}" size="sm" tone="success" label="在架" />
+<view class="v4-page" wx:if="{{ready}}">
+  <view class="v4-stack">
+    <view class="v4-card evidence">
+      <view class="shot" wx:if="{{shotState === 'ready' && shot}}" bindtap="preview">
+        <image class="shot-pic" src="{{shot}}" mode="aspectFill" binderror="onShotError" />
+        <view class="badges">
+          <text class="b-ch" wx:if="{{kind}}">{{kind}}</text>
+          <text class="b-live" wx:if="{{online}}">在架</text>
         </view>
-      </view>
-      <text class="program-name">{{programPlain || program}}</text>
-      <text class="dates" wx:if="{{listedOn}}">上架 {{listedOn}}</text>
-      <view class="shot-frame" wx:if="{{shotState === 'ready' && shot}}" bindtap="preview">
-        <image class="shot-pic" src="{{shot}}" mode="widthFix" binderror="onShotError" />
+        <text class="zoom">点击看原图</text>
       </view>
       <view wx:elif="{{shotState === 'loading'}}" class="shot-hold">截图加载中</view>
       <view wx:else class="shot-hold">暂无截图</view>
-      <text class="shot-note" bindtap="preview">{{shotState === 'ready' ? '截图原图 · 点开可放大' : shotHint}}</text>
+      <view class="ev-meta">
+        <view>
+          <text class="plat">{{platform}}</text>
+          <text class="program-name">{{programPlain || program}}</text>
+        </view>
+        <text class="date" wx:if="{{listedOn}}">上架 {{listedOn}}</text>
+      </view>
     </view>
-    <service-card type="source" title="获取来源" rule="查明视频由谁提供，维权直达源头｜同平台第 2 条起半价">
+    <view class="v4-card svc">
+      <view class="hd">
+        <view class="lt"><text class="h2">获取来源</text><text class="promo">同平台第 2 条起半价</text></view>
+        <text class="price">{{unitPrice}}</text>
+      </view>
+      <text class="desc">核查侵权视频的传播来源与上游渠道</text>
       <view class="sib" wx:for="{{siblings}}" wx:key="listing_id" data-id="{{item.listing_id}}" bindtap="pickSibling">
         <view class="tick {{item.on ? 'on' : ''}}"></view>
-        <text class="hf-copy">{{item.title}}</text>
-        <text class="hf-foot hf-g">一起买</text>
+        <text>{{item.title}}</text>
       </view>
       <xl-button wx:if="{{sourceOrder}}" type="outline" fill="{{true}}" label="查看订单" bind:tap="paySource" />
-      <xl-button wx:else fill="{{true}}" label="{{sourcePayLabel}}" state="{{paying === 'source' ? 'loading' : (paying ? 'disabled' : 'default')}}" bind:tap="paySource" />
-      <view wx:if="{{!sourceOrder}}" class="pay-agree">支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石说明》</text></view>
-    </service-card>
-    <service-card type="evidence" state="{{phoneErr ? 'error' : 'default'}}" title="委托取证" rule="{{'取证失败扣 ' + failFee + '，其余原路退回。'}}" error="{{phoneErr}}">
-      <xl-button wx:if="{{evidenceOrder}}" type="outline" fill="{{true}}" label="查看进度" bind:tap="payEvidence" />
-      <view wx:else class="pay-stack">
-        <xl-button wx:for="{{tiers}}" wx:key="id" fill="{{true}}" label="{{item.name}} {{item.price}}" state="{{paying === item.id ? 'loading' : (paying ? 'disabled' : 'default')}}" data-id="{{item.id}}" bind:tap="payTier" />
+      <xl-button wx:else fill="{{true}}" label="立即委托" state="{{paying === 'source' ? 'loading' : (paying ? 'disabled' : 'default')}}" bind:tap="paySource" />
+    </view>
+    <view class="v4-card svc">
+      <view class="hd">
+        <text class="h2">委托取证</text>
+        <text class="sub-r">专人录屏公证</text>
       </view>
-      <view wx:if="{{!evidenceOrder}}" class="pay-agree">支付即表示同意<text class="pay-agree-link" catchtap="openDoc" data-id="user">《飞刀帮用户服务协议》</text>和<text class="pay-agree-link" catchtap="openDoc" data-id="member">《灵石说明》</text></view>
-    </service-card>
-    <view class="hf-card contact">
+      <text class="desc">固定在架播放全流程证据 · 失败扣 {{failFee}} 退余款</text>
+      <xl-button wx:if="{{evidenceOrder}}" type="outline" fill="{{true}}" label="查看进度" bind:tap="payEvidence" />
+      <view wx:else class="btn-pair">
+        <view class="btn-opt {{index === 0 ? 'pri' : 'sec'}}" wx:for="{{tiers}}" wx:key="id" data-id="{{item.id}}" bindtap="payTier" data-pay="payTier">
+          <text class="p">{{item.price}}</text>
+          <text class="t">{{item.name}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="v4-card contact">
       <xl-field layout="row" label="联系手机号" state="{{phoneState}}" value="{{phone}}" showHelper="{{phoneState === 'error'}}" helper="{{phoneErr}}" bind:input="onPhone" bind:edit="onPhoneEdit" />
       <view class="wechat">
         <text class="k">微信号（选填）</text>
@@ -44,6 +55,7 @@
       </view>
       <text class="err" wx:if="{{wechatErr}}">{{wechatErr}}</text>
     </view>
+    <view class="pay-agree">支付即表示同意 <text class="pay-agree-link" catchtap="openDoc" data-id="errand">《跑腿说明》</text> 与 <text class="pay-agree-link" catchtap="openDoc" data-id="user">《服务协议》</text></view>
   </view>
 </view>
 <empty-state wx:if="{{error}}" type="error" title="{{error}}" action="返回" bind:action="back" />

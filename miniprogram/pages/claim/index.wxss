@@ -1,26 +1,26 @@
-@import "../../styles/hifi-page.wxss";
-
-.stage { position: relative; min-height: 100vh; background: var(--color-bg-page); }
-.hero { position: absolute; left: 0; right: 0; top: 0; height: 820rpx; background: var(--gradient-hero); }
-.fade { position: absolute; left: 0; right: 0; top: 520rpx; height: 300rpx; background: var(--gradient-hero-fade); }
-.runner { position: absolute; left: 150rpx; top: 170rpx; width: 460rpx; height: 480rpx; }
-.card { position: absolute; left: var(--space-page-x); right: var(--space-page-x); top: 660rpx; background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-2); padding: var(--space-6) var(--space-5); display: flex; flex-direction: column; align-items: center; }
-.from { font-size: var(--font-size-body); color: var(--color-text-secondary); }
-.sum { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-3); }
-.num { font-size: var(--font-size-number); font-weight: var(--font-weight-bold); line-height: var(--font-line-height-tight); color: var(--color-vip-base); }
-.unit { font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); }
-.until { margin-top: var(--space-4); display: flex; }
-.meta { margin-top: var(--space-3); max-width: 100%; font-size: var(--font-size-footnote); color: var(--color-text-secondary); text-align: center; }
-.claims { width: 100%; margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); box-sizing: border-box; }
-.claims-h { font-size: var(--font-size-caption); color: var(--color-text-tertiary); }
-.claim { width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.who { font-size: var(--font-size-footnote); color: var(--color-text-primary); white-space: nowrap; }
-.when { font-size: var(--font-size-caption); color: var(--color-text-tertiary); white-space: nowrap; }
-/* 单份卡片外沿 = left/right: var(--space-page-x) 再叠加 app.wxss .card 的左右 margin。
-   多份不改单份规则，也不清掉那条 margin；只在外面补上同一页边距变量。 */
-.stage.multi { display: block; width: 100%; box-sizing: border-box; }
-.multi-gap { width: 100%; }
-.stage.multi .multi-inset { display: block; width: 100%; box-sizing: border-box; padding: 0 var(--space-page-x); }
-.stage.multi .card { position: relative; top: 0; left: 0; right: auto; width: auto; box-sizing: border-box; }
-.stage.multi .go { position: relative; top: 0; left: 0; right: auto; width: calc(var(--size-card) - var(--space-page-x) - var(--space-page-x)); margin-top: var(--space-6); margin-left: auto; margin-right: auto; margin-bottom: calc(var(--space-8) + env(safe-area-inset-bottom)); box-sizing: border-box; }
-.go { position: absolute; left: 64rpx; right: 64rpx; top: 1130rpx; }
+.hero{border-radius:32rpx;padding:36rpx;background:linear-gradient(135deg,#2B6BF5 0%,#1A53DB 100%);color:#fff;}
+.fromrow{display:flex;align-items:center;gap:18rpx;}
+.fav{width:60rpx;height:60rpx;border-radius:50%;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;font-weight:700;}
+.ftext{font-size:29rpx;font-weight:600;}
+.ftag{margin-left:auto;height:44rpx;padding:0 18rpx;border-radius:22rpx;background:rgba(255,255,255,.18);font-size:23rpx;display:flex;align-items:center;}
+.amt{margin-top:40rpx;display:flex;flex-direction:column;align-items:center;}
+.v{display:flex;align-items:baseline;gap:12rpx;}
+.n{font-size:104rpx;font-weight:800;}
+.u{font-size:36rpx;font-weight:700;}
+.s,.fine,.foot{margin-top:12rpx;font-size:25rpx;color:rgba(255,255,255,.86);text-align:center;}
+.cta{margin-top:36rpx;height:96rpx;border-radius:24rpx;background:#fff;color:#1D63FF;font-size:33rpx;font-weight:700;display:flex;align-items:center;justify-content:center;}
+.recs{padding:28rpx 32rpx 8rpx;}
+.rh{display:flex;justify-content:space-between;}
+.h{font-size:30rpx;font-weight:700;}
+.c,.w{font-size:24rpx;color:#8591A8;}
+.bar{margin:20rpx 0 8rpx;height:8rpx;border-radius:4rpx;background:#E8EEF8;overflow:hidden;}
+.in{height:8rpx;background:linear-gradient(90deg,#3A7BFF,#1D63FF);}
+.li{display:flex;align-items:center;gap:24rpx;padding:22rpx 0;}
+.li + .li{border-top:2rpx solid #F0F4FA;}
+.av{width:68rpx;height:68rpx;border-radius:50%;background:#5B8CFF;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;}
+.mid{flex:1;}
+.t{display:block;font-size:28rpx;font-weight:600;}
+.got{font-size:28rpx;font-weight:700;color:#0E8A68;}
+.value{display:flex;align-items:center;justify-content:space-between;padding:28rpx 32rpx;font-size:25rpx;}
+.go{color:#1D63FF;font-weight:600;}
+.foot{color:#8591A8;}

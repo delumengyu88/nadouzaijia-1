@@ -1,6 +1,6 @@
 @import "../../styles/hifi-page.wxss";
 
-.login { position: relative; min-height: 100vh; background: var(--color-bg-page); display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; padding: var(--space-8) 0 calc(var(--space-7) + env(safe-area-inset-bottom)); }
+.login { position: relative; min-height: 100vh; background: linear-gradient(180deg, #EAF2FF 0, #F5F7FA 420rpx, #F5F7FA 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; padding: var(--space-8) 0 calc(var(--space-7) + env(safe-area-inset-bottom)); }
 .wash { position: absolute; left: 0; right: 0; top: 0; height: 1100rpx; background: linear-gradient(180deg, var(--color-brand-subtle) 0%, var(--color-bg-page) 100%); }
 .glow { position: absolute; left: 110rpx; top: 240rpx; width: 540rpx; height: 540rpx; border-radius: var(--radius-full); background: radial-gradient(circle, var(--color-brand-border) 0%, transparent 70%); }
 .close { position: absolute; left: var(--space-page-x); z-index: 2; width: var(--size-nav); height: var(--size-nav); display: flex; align-items: center; }
