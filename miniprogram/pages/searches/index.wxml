@@ -1,66 +1,64 @@
-<view class="tab-page hf-page">
-  <view class="hf-wash"></view>
+<view class="tab-page v4-page cl-page">
   <nav-bar type="tab" title="线索" />
-  <view class="hf-stack">
-    <view class="filt">
-      <view class="hf-chips">
-        <xl-chip label="{{'全部' + (allCount !== '' ? ' ' + allCount : '')}}" state="{{filter === 'all' ? 'selected' : 'default'}}" data-filter="all" bind:tap="setFilter" />
-        <xl-chip label="{{'已解锁' + (unlockedCount !== '' ? ' ' + unlockedCount : '')}}" state="{{filter === 'unlocked' ? 'selected' : 'default'}}" data-filter="unlocked" bind:tap="setFilter" />
-      </view>
-      <xl-button wx:if="{{filter === 'unlocked' && groups.length}}" size="small" type="outline" label="全部下载" showIcon="{{true}}" icon="download" bind:tap="downloadAll" />
+  <view class="cl-bar">
+    <view class="cl-seg">
+      <view class="cl-it {{filter !== 'unlocked' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">待解锁 <text class="cl-n">{{allCount}}</text></view>
+      <view class="cl-it {{filter === 'unlocked' ? 'on' : ''}}" data-filter="unlocked" bindtap="setFilter">已解锁 <text class="cl-n">{{unlockedCount}}</text></view>
     </view>
+    <view class="cl-gem" bindtap="beans">灵石 <text class="cl-em">{{balance}}</text> 颗 ›</view>
+  </view>
+  <view class="cl-list">
     <block wx:if="{{listFilter === 'all'}}">
       <empty-state wx:if="{{readyAll && !days.length}}" type="empty" title="还没有检索记录" caption="查过的节目会留在这里" action="去检索" bind:action="home" />
       <block wx:for="{{days}}" wx:key="key">
-        <text class="hf-day">{{item.day}}</text>
-        <view class="hf-lcard clue-card" wx:for="{{item.rows}}" wx:for-item="row" wx:key="key" data-id="{{row.search_id}}" data-job="{{row.job_id}}" bindtap="open">
-          <view class="hf-row hf-sp hf-gap3">
-            <text class="hf-sm clue-name">{{row.label}}</text>
-            <view class="clue-badge" wx:if="{{row.badge}}">{{row.badge}}</view>
-            <view class="clue-tag" wx:elif="{{row.tag}}"><xl-tag size="sm" tone="{{row.tagTone}}" label="{{row.tag}}" /></view>
+        <view class="cl-sec"><text>{{item.day}}</text><text class="cl-sort" wx:if="{{index === 0}}">按最新检索置顶</text></view>
+        <view class="v4-card cl-card" wx:for="{{item.rows}}" wx:for-item="row" wx:key="key" data-id="{{row.search_id}}" data-job="{{row.job_id}}" bindtap="open">
+          <view class="cl-top">
+            <text class="cl-name">{{row.label}}</text>
+            <view class="cl-tags">
+              <text class="cl-badge" wx:if="{{row.badge}}">{{row.badge}}</text>
+              <text class="cl-tag {{row.tone}}">{{row.tag}}</text>
+            </view>
           </view>
-          <text class="hf-foot clue-meta" wx:if="{{row.meta}}">{{row.meta}}</text>
+          <view class="cl-meta" wx:if="{{row.summary}}">
+            <text>{{row.summary}}</text>
+            <text class="cl-when" wx:if="{{row.when}}"> · {{row.when}}</text>
+          </view>
+          <text class="cl-meta" wx:elif="{{row.meta}}">{{row.meta}}</text>
+          <view class="cl-foot" wx:if="{{row.action}}">
+            <text class="cl-hint">{{row.hint}}</text>
+            <view class="cl-go {{row.actionClass}}" catchtap="open" data-id="{{row.search_id}}" data-job="{{row.job_id}}">{{row.action}}</view>
+          </view>
         </view>
       </block>
     </block>
     <block wx:elif="{{listFilter === 'unlocked'}}">
       <empty-state wx:if="{{readyUnlocked && !groups.length}}" type="empty" title="还没有线索" caption="解锁节目后，平台和报告会留在这里" action="去检索" bind:action="home" />
-      <view class="hf-lcard" wx:for="{{groups}}" wx:key="key">
-        <view class="head">
-          <view class="hf-row hf-sp hf-gap3 head-top">
-            <text class="hf-sm prog-name">{{item.program_name}}</text>
-            <view class="report-btn">
-              <xl-button size="small" soft="{{true}}" type="secondary" label="下载报告" data-name="{{item.rawName}}" bind:tap="download" />
-            </view>
-          </view>
-          <view class="subline" wx:if="{{item.badge || item.summary}}">
-            <text class="clue-badge" wx:if="{{item.badge}}">{{item.badge}}</text>
-            <text class="when" wx:if="{{item.summary}}">{{item.summary}}</text>
-          </view>
-          <text class="when" wx:if="{{item.when}}">{{item.when}}</text>
+      <view class="cl-dl" wx:if="{{groups.length}}" bindtap="downloadAll">全部下载</view>
+      <view class="v4-card cl-group" wx:for="{{groups}}" wx:key="key">
+        <view class="cl-top">
+          <text class="cl-name">{{item.program_name}}</text>
+          <view class="cl-secbtn" data-name="{{item.rawName}}" catchtap="download">下载报告</view>
         </view>
-        <view class="plat-open" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state !== 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" bindtap="openRow">
-          <image wx:if="{{row.shot}}" class="plat-thumb" src="{{row.shot}}" mode="aspectFill" />
-          <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
-          <view class="hf-g">
-            <text class="plat-name">{{row.platform}}</text>
-            <text class="hf-foot" wx:if="{{row.date}}">上架 {{row.date}}</text>
-            <view class="hf-row hf-gap2 hf-mt2">
-              <xl-tag wx:if="{{row.state === 'new'}}" size="sm" tone="new" label="新增" />
-              <text class="hf-foot">{{item.program_name}}</text>
-            </view>
+        <text class="cl-meta" wx:if="{{item.summary}}">{{item.summary}}</text>
+        <view class="cl-plat" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state !== 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" bindtap="openRow">
+          <image wx:if="{{row.shot}}" class="cl-thumb" src="{{row.shot}}" mode="aspectFill" binderror="onThumbError" data-id="{{row.listing_id}}" />
+          <view wx:else class="cl-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
+          <view class="cl-pinfo">
+            <text class="cl-plat-name">{{row.platform}}</text>
+            <text class="cl-pdate" wx:if="{{row.date}}">上架 {{row.date}}</text>
           </view>
-          <xl-icon name="right" size="sm" tone="placeholder" />
+          <text class="cl-link">可取证 · 查来源 ›</text>
         </view>
-        <view class="plat-lock" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state === 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" data-name="{{item.rawName}}" bindtap="openPay">
-          <image wx:if="{{row.shot}}" class="plat-thumb" src="{{row.shot}}" mode="aspectFill" />
-          <view wx:else class="plat-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
-          <view class="hf-g">
-            <text class="plat-mask">{{row.platform}}</text>
+        <view class="cl-plat plat-lock" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state === 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" data-name="{{item.rawName}}" bindtap="openPay">
+          <image wx:if="{{row.shot}}" class="cl-thumb" src="{{row.shot}}" mode="aspectFill" binderror="onThumbError" data-id="{{row.listing_id}}" />
+          <view wx:else class="cl-thumb bare"><xl-icon name="file" size="sm" tone="placeholder" /></view>
+          <view class="cl-pinfo">
+            <text class="cl-mask">{{row.platform}}</text>
             <xl-tag wx:if="{{row.fresh}}" size="sm" tone="warning" label="新增" />
           </view>
         </view>
-        <text class="hf-link more" wx:if="{{item.more}}" data-key="{{item.key}}" bindtap="toggle">展开全部 {{item.total}} 个平台</text>
+        <text class="cl-more" wx:if="{{item.more}}" data-key="{{item.key}}" bindtap="toggle">展开全部 {{item.total}} 个平台</text>
       </view>
     </block>
   </view>

@@ -16,9 +16,10 @@ Page({
     balance: 0,
     recharge: 0,
     frozen: false,
-    amount: '',
+    amount: '1',
     shares: 1,
-    total: 0,
+    total: 1,
+    after: 0,
     amountErr: '',
     busy: false,
     made: null
@@ -32,7 +33,7 @@ Page({
     api.me().then(function (me) {
       self.myName = me.display_name || ''
       var recharge = me.recharge_balance != null ? me.recharge_balance : (me.balance || 0)
-      self.setData({ balance: recharge, recharge: recharge, frozen: !!me.frozen })
+      self.setData({ balance: recharge, recharge: recharge, frozen: !!me.frozen, after: Math.max(0, recharge - (self.data.total || 0)) })
     }, function () {})
   },
   sync: function (patch) {
@@ -41,6 +42,7 @@ Page({
     var n = Number(amount) || 0
     var s = Number(shares) || 1
     patch.total = n * s
+    patch.after = Math.max(0, (this.data.recharge || 0) - patch.total)
     this.setData(patch)
   },
   onAmount: function (e) {
@@ -65,6 +67,7 @@ Page({
     this.sync({ shares: n, amountErr: '' })
   },
   service: function () { wx.navigateTo({ url: '/pages/service/index' }) },
+  recharge: function () { wx.navigateTo({ url: '/pages/recharge/index' }) },
   make: function () {
     var self = this
     if (self.data.busy || self.data.made) return

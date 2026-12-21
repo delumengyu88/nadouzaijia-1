@@ -1,7 +1,10 @@
 <view class="token-host bar {{hidden && !demo ? 'off' : ''}}">
   <block wx:if="{{demo}}">
-    <view class="item" wx:for="{{design}}" wx:key="key" data-path="{{item.pagePath}}" data-index="{{index}}" bindtap="switchTab">
-      <view class="ico">
+    <view class="item {{item.fab ? 'mid' : ''}}" wx:for="{{design}}" wx:key="key" data-path="{{item.pagePath}}" data-index="{{index}}" bindtap="switchTab">
+      <view class="fab" wx:if="{{item.fab}}">
+        <xl-icon name="search" size="md" tone="onDark" />
+      </view>
+      <view class="ico" wx:else>
         <xl-icon name="{{item.glyph}}" size="md" tone="{{active === item.key ? 'brand' : 'placeholder'}}" />
         <view wx:if="{{item.dot && showDot}}" class="dot"></view>
       </view>
@@ -9,8 +12,11 @@
     </view>
   </block>
   <block wx:else>
-    <view class="item" wx:for="{{list}}" wx:key="pagePath" data-path="{{item.pagePath}}" data-index="{{index}}" bindtap="switchTab">
-      <view class="ico">
+    <view class="item {{item.fab ? 'mid' : ''}}" wx:for="{{list}}" wx:key="pagePath" data-path="{{item.pagePath}}" data-index="{{index}}" bindtap="switchTab">
+      <view class="fab" wx:if="{{item.fab}}">
+        <xl-icon name="search" size="md" tone="onDark" />
+      </view>
+      <view class="ico" wx:else>
         <xl-icon name="{{item.glyph}}" size="md" tone="{{selected === index ? 'brand' : 'placeholder'}}" />
         <view wx:if="{{item.dot && showDot}}" class="dot"></view>
       </view>

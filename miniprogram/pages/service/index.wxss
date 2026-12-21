@@ -1,14 +1,27 @@
-@import "../../styles/hifi-page.wxss";
-
-.mascot { position: relative; z-index: 1; display: block; width: var(--size-illust-empty); height: var(--size-illust-empty); margin: var(--space-6) auto 0; }
-.svc-faq { position: relative; z-index: 1; overflow: hidden; }
-.qa { padding: var(--space-4) var(--space-5); }
-.qa + .qa { border-top: var(--size-border-hairline) solid var(--color-border-default); }
-.qa-q { flex: 1; min-width: 0; word-break: break-all; }
-.qa-ico { flex: none; margin-left: var(--space-3); display: flex; }
-.qa-a { display: block; word-break: break-all; }
-.cover { position: absolute; left: 0; top: 0; right: 0; bottom: 0; opacity: 0; }
-.err { position: relative; z-index: 1; display: block; margin-top: var(--space-3); }
-.dock-btn { position: relative; }
-/* 给固定底部按钮留出滚动空间：按钮高 + 上下内边距 + 安全区 */
-.dock-space { height: calc(var(--size-button-height) + var(--space-4) * 2 + var(--space-4)); padding-bottom: env(safe-area-inset-bottom); box-sizing: content-box; }
+.sv-kf,.sv-demand,.sv-faq{padding:32rpx;}
+.sv-row{display:flex;align-items:center;gap:26rpx;}
+.sv-av{width:104rpx;height:104rpx;border-radius:50%;}
+.sv-h2{display:block;font-size:35rpx;font-weight:700;}
+.sv-desc{display:block;margin-top:6rpx;font-size:25rpx;color:#6B7591;}
+.sv-hours{margin-top:28rpx;display:flex;align-items:center;gap:16rpx;}
+.sv-chip{flex:none;height:48rpx;padding:0 18rpx;border-radius:14rpx;background:#EEF4FF;color:#1D63FF;font-size:24rpx;font-weight:600;display:flex;align-items:center;gap:8rpx;white-space:nowrap;}
+.sv-rn{flex:1;min-width:0;font-size:23rpx;color:#8591A8;}
+.sv-kfbtn{margin-top:28rpx;gap:12rpx;box-shadow:0 12rpx 28rpx rgba(29,99,255,.24);}
+.sv-cover{position:absolute;opacity:0;}
+.sv-hd{display:flex;justify-content:space-between;align-items:center;gap:16rpx;}
+.sv-hd-l{display:flex;align-items:center;gap:12rpx;min-width:0;}
+.sv-hd-ico{width:48rpx;height:48rpx;border-radius:14rpx;background:#EEF4FF;display:flex;align-items:center;justify-content:center;}
+.sv-go{flex:none;white-space:nowrap;font-size:25rpx;color:#1D63FF;font-weight:600;}
+.sv-prev{margin-top:24rpx;border-radius:24rpx;background:#F6F9FE;border:2rpx solid #E8EEF8;padding:4rpx 24rpx;}
+.sv-pv{height:76rpx;display:flex;align-items:center;gap:18rpx;}
+.sv-pv + .sv-pv{border-top:2rpx solid #E8EEF8;}
+.sv-rk{width:32rpx;font-weight:700;color:#1D63FF;}
+.sv-pn{font-size:27rpx;font-weight:600;}
+.sv-ty{height:36rpx;padding:0 12rpx;border-radius:10rpx;background:#EAF1FF;color:#1D63FF;font-size:21rpx;font-weight:700;display:flex;align-items:center;}
+.sv-vt{margin-left:auto;font-size:24rpx;color:#8591A8;white-space:nowrap;}
+.sv-qa{padding:26rpx 0;}
+.sv-qa + .sv-qa{border-top:2rpx solid #F0F4FA;}
+.sv-q{display:flex;justify-content:space-between;font-size:29rpx;font-weight:600;}
+.sv-arr{color:#B3BDD0;}
+.sv-a{display:block;margin-top:12rpx;font-size:25rpx;color:#6B7591;line-height:38rpx;}
+.sv-err{color:#D23F3F;font-size:24rpx;}

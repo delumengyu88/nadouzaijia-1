@@ -1,77 +1,51 @@
-<view class="hf-page">
-  <view class="hf-wash"></view>
+<view class="v4-page pq-page">
   <nav-bar type="secondary" title="平台监测需求" bind:back="back" bind:home="home" />
-  <view class="hf-stack pr-scroll">
-    <view class="pr-banner">
-      <xl-icon name="horn" size="sm" tone="brand" />
-      <text>呼声越高的平台越优先接入监测</text>
+  <view class="v4-stack">
+    <view class="v4-card pq-form">
+      <view class="pq-ft"><view class="pq-fico"><xl-icon name="plus" size="sm" tone="brand" /></view><text>提交想测平台</text></view>
+      <text class="pq-fs">想查的平台未收录？直接提报，呼声越高越优先接入监测</text>
+      <view class="pq-inpwrap">
+        <xl-icon name="search" size="sm" tone="placeholder" />
+        <input class="pq-inp" maxlength="60" placeholder="输入平台名称，如 XX 省有线电视" value="{{name}}" bindinput="onName" />
+      </view>
+      <view class="pq-types">
+        <text class="pq-lb">类型</text>
+        <text class="pq-tp {{type === item ? 'on' : ''}}" wx:for="{{types}}" wx:key="*this" data-type="{{item}}" bindtap="pickType">{{item}}</text>
+      </view>
+      <view class="pq-note">
+        <input class="pq-note-in" maxlength="200" placeholder="补充说明（选填）：地区、入口或链接" value="{{note}}" bindinput="onNote" />
+        <text class="pq-ct">{{noteCount}}/200</text>
+      </view>
+      <view class="v4-btn pq-submit" bindtap="submit">提交需求</view>
+      <text class="pq-ff">审核归并后将进入热门呼声榜</text>
     </view>
-
-    <view class="hf-sec">
-      <text class="h">热门呼声榜</text>
-      <text class="a">按想测人数排序</text>
+    <view class="pq-segrow">
+      <view class="v4-seg">
+        <view class="it {{tab === 'board' ? 'on' : ''}}" data-tab="board" bindtap="setTab">热门呼声榜</view>
+        <view class="it {{tab === 'mine' ? 'on' : ''}}" data-tab="mine" bindtap="setTab">我的提交</view>
+      </view>
+      <text class="pq-srt" wx:if="{{tab === 'board'}}">按想测人数排序</text>
     </view>
-    <view class="hf-card">
-      <view wx:if="{{loaded && !board.length}}" class="pr-empty">还没有公开的呼声</view>
-      <view class="pr-li" wx:for="{{board}}" wx:key="id">
-        <text class="pr-rank {{index < 3 ? 'top' : ''}}">{{index + 1}}</text>
-        <view class="hf-g">
-          <view class="hf-row hf-gap2">
-            <text class="hf-sm hf-ell">{{item.platform_name}}</text>
-            <xl-tag size="sm" label="{{item.platform_type}}" />
-          </view>
-          <text class="hf-foot hf-mt2">{{item.vote_count}}人想测</text>
+    <view class="v4-card pq-board" wx:if="{{tab === 'board'}}">
+      <view wx:if="{{loaded && !board.length}}" class="pq-empty">还没有公开的呼声</view>
+      <view class="pq-pr" wx:for="{{board}}" wx:key="id">
+        <view class="pq-rk {{index === 0 ? 't1' : (index === 1 ? 't2' : (index === 2 ? 't3' : ''))}}">{{index + 1}}</view>
+        <view class="pq-pm">
+          <view class="pq-pn"><text class="pq-nm">{{item.platform_name}}</text><text class="pq-tg">{{item.platform_type}}</text></view>
+          <text class="pq-pc">{{item.vote_count}} 人想测</text>
         </view>
-        <view class="pr-vote {{item.voted ? 'on' : ''}}" data-id="{{item.id}}" data-voted="{{item.voted ? 1 : 0}}" bindtap="vote">{{item.voted ? '已顶 ✓' : '+1 想测'}}</view>
+        <view class="pq-vt {{item.voted ? 'on' : ''}}" data-id="{{item.id}}" data-voted="{{item.voted ? 1 : 0}}" bindtap="vote">{{item.voted ? '已 +1' : '+1'}}</view>
       </view>
     </view>
-
-    <view class="hf-sec">
-      <text class="h">我的提交</text>
-      <text class="a">仅自己可见</text>
-    </view>
-    <view class="hf-card">
-      <view wx:if="{{loaded && !mine.length}}" class="pr-empty">还没有提交过平台需求</view>
-      <view class="pr-li" wx:for="{{mine}}" wx:key="id">
-        <view class="hf-g">
-          <view class="hf-row hf-gap2">
-            <text class="hf-sm hf-ell">{{item.platform_name}}</text>
-            <xl-tag size="sm" label="{{item.platform_type}}" />
-          </view>
-          <text class="hf-foot hf-mt2">{{item.when}}</text>
+    <view class="v4-card pq-board" wx:else>
+      <view wx:if="{{loaded && !mine.length}}" class="pq-empty">还没有提交过平台需求</view>
+      <view class="pq-pr" wx:for="{{mine}}" wx:key="id">
+        <view class="pq-pm">
+          <view class="pq-pn"><text class="pq-nm">{{item.platform_name}}</text><text class="pq-tg">{{item.platform_type}}</text></view>
+          <text class="pq-pc">{{item.when}}</text>
         </view>
-        <xl-tag size="sm" tone="{{item.tone}}" label="{{item.statusText}}" />
+        <text class="pq-st">{{item.statusText}}</text>
       </view>
     </view>
   </view>
-
-  <view class="dock">
-    <xl-button fill="{{true}}" showIcon="{{true}}" icon="plus" label="提交新平台需求" bind:tap="openForm" />
-  </view>
-
-  <bottom-sheet title="提交平台监测需求" show="{{sheet}}" bind:close="closeSheet">
-    <view class="pr-field">
-      <text class="pr-label">平台名称 <text class="pr-star">*</text></text>
-      <view class="pr-box">
-        <input class="pr-input" maxlength="60" placeholder="例如：某省有线、某视频 APP" placeholder-class="pr-ph" value="{{name}}" bindinput="onName" />
-      </view>
-    </view>
-    <view class="pr-field">
-      <text class="pr-label">平台类型 <text class="pr-star">*</text></text>
-      <view class="pr-types">
-        <view class="pr-type {{type === item ? 'on' : ''}}" wx:for="{{types}}" wx:key="*this" data-type="{{item}}" bindtap="pickType">{{item}}</view>
-      </view>
-    </view>
-    <view class="pr-field">
-      <text class="pr-label">补充说明（选填）</text>
-      <view class="pr-box">
-        <textarea class="pr-area" maxlength="200" placeholder="地区、入口或链接，方便我们更快核实" placeholder-class="pr-ph" value="{{note}}" bindinput="onNote" />
-        <text class="pr-count">{{noteCount}}/200</text>
-      </view>
-    </view>
-    <view class="pr-submit">
-      <xl-button fill="{{true}}" label="提交需求" state="{{sheetBusy ? 'loading' : 'default'}}" bind:tap="submit" />
-      <text class="pr-foot">审核归并后将进入热门呼声榜</text>
-    </view>
-  </bottom-sheet>
 </view>

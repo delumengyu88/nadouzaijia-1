@@ -190,7 +190,8 @@ Page({
     readyAll: false,
     readyUnlocked: false,
     allCount: '',
-    unlockedCount: ''
+    unlockedCount: '',
+    balance: '--'
   },
   onLoad: function (query) {
     // 带 unlocked=1 进来是这一次的指定。否则页面重建时用上次手动选的筛选，不用新增红点改选。
@@ -206,7 +207,7 @@ Page({
     }
   },
   onShow: function () {
-    nav.syncTab(this, 1)
+    nav.syncTab(this, 0)
     // nadou.searchesFilter 是别的页跳过来时的一次性指令，用完即删，不覆盖手动记住的筛选。
     var flag = ''
     try { flag = wx.getStorageSync('nadou.searchesFilter') || '' } catch (err) { flag = '' }
@@ -216,6 +217,12 @@ Page({
       this.setData({ filter: flag === 'unlocked' ? 'unlocked' : 'all' })
     }
     this.paintDot()
+    if (guard.loggedIn()) {
+      var selfBal = this
+      api.me().then(function (me) {
+        selfBal.setData({ balance: typeof me.balance === 'number' ? String(me.balance) : '0' })
+      }, function () {})
+    }
     if (!guard.loggedIn()) {
       var guest = { loaded: true, days: [], groups: [], listFilter: this.data.filter || 'all' }
       if (guest.listFilter === 'unlocked') guest.readyUnlocked = true
@@ -326,6 +333,7 @@ Page({
           label: '批量 · ' + (job.name_count || 0) + ' 个节目',
           meta: meta.join('  '),
           tag: '检索中',
+          tone: 'batch',
           tagTone: 'brand'
         })
       })
@@ -335,28 +343,47 @@ Page({
         var count = item.query_count || (item.names || []).length || 1
         var hits = Number(item.hit_programs) || 0
         var title = count > 1 ? ('批量 · ' + count + ' 个节目') : view.book((item.names || [])[0] || '检索')
+        var unlockedNames = item.unlocked_programs || []
+        var fullyUnlocked = hits > 0 && unlockedNames.length >= hits
         var tag = '未命中'
-        var tagTone = 'mute'
+        var tone = 'miss'
+        var summary = ''
+        var hint = ''
+        var action = ''
+        var actionClass = 'pri'
+        var when = clockOf(item.searched_at)
         if (count > 1 && hits) {
           tag = '命中 ' + hits + ' 个'
-          tagTone = 'brand'
+          tone = 'batch'
+          summary = '命中 ' + hits + ' 个节目' + (item.platform_count ? ' · 共 ' + item.platform_count + ' 个平台' : '')
+          hint = ((item.names || []).slice(0, 2).map(function (name) { return view.book(name) }).join(' ') + (count > 2 ? ' 等' : ''))
+          action = '查看明细 ›'
+          actionClass = 'sec'
         } else if (count <= 1 && hits) {
-          tag = '已命中'
-          tagTone = 'success'
+          tag = fullyUnlocked ? '已解锁' : '待解锁'
+          tone = fullyUnlocked ? 'ok' : 'wait'
+          summary = '发现 ' + (item.platform_count || 0) + ' 个在架平台'
+          hint = fullyUnlocked ? '点击平台看原图、取证或查来源' : '含全平台截图与上架时间'
+          action = fullyUnlocked ? '' : '去解锁'
+        } else {
+          summary = (when ? when + ' · ' : '') + '暂未发现侵权在架平台'
+          when = ''
         }
-        var meta = []
-        var when = clockOf(item.searched_at)
-        if (when) meta.push(when)
-        if (item.platform_count) meta.push((count > 1 ? '共 ' : '') + item.platform_count + ' 个平台')
         var unseen = Number(item.new_unseen) || 0
         bucket.rows.push({
           key: item.search_id,
           search_id: item.search_id,
           job_id: '',
-          label: title,
-          meta: meta.join('  '),
+          label: count > 1 ? ('批量检索 · ' + count + ' 个节目') : title,
+          meta: '',
+          summary: summary,
+          when: when,
+          hint: hint,
+          action: action,
+          actionClass: actionClass,
           tag: tag,
-          tagTone: tagTone,
+          tone: tone,
+          tagTone: tone,
           newUnseen: unseen,
           badge: unseen ? ('+' + unseen + ' 新增') : ''
         })
@@ -564,5 +591,26 @@ Page({
   },
   downloadAll: function () {
     this.download({ currentTarget: { dataset: {} } })
+  },
+  beans: function () {
+    if (!guard.loggedIn()) {
+      wx.navigateTo({ url: '/pages/login/index' })
+      return
+    }
+    wx.navigateTo({ url: '/pages/beans/index' })
+  },
+  onThumbError: function (e) {
+    var id = e.currentTarget.dataset.id
+    var groups = (this.data.groups || []).map(function (group) {
+      var rows = (group.rows || []).map(function (row) {
+        if (row.listing_id === id) return Object.assign({}, row, { shot: '' })
+        return row
+      })
+      return Object.assign({}, group, { rows: rows, shown: (group.shown || []).map(function (row) {
+        if (row.listing_id === id) return Object.assign({}, row, { shot: '' })
+        return row
+      }) })
+    })
+    this.setData({ groups: groups })
   }
 })

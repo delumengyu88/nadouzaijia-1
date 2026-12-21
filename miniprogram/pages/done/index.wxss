@@ -1,6 +1,6 @@
 @import "../../styles/hifi-page.wxss";
 
-.stage { position: relative; min-height: 100vh; background: var(--color-bg-page); }
+.stage { position: relative; min-height: 100vh; background: linear-gradient(180deg, #EAF2FF 0, #F5F7FA 420rpx, #F5F7FA 100%); }
 .hero { position: absolute; left: 0; right: 0; top: 0; height: 780rpx; background: var(--gradient-hero); }
 .fade { position: absolute; left: 0; right: 0; top: 480rpx; height: 300rpx; background: var(--gradient-hero-fade); }
 .runner { position: absolute; left: 180rpx; top: 180rpx; width: 400rpx; height: 420rpx; }

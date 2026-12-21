@@ -15,7 +15,8 @@ function stamp(iso) {
 function claimRows(gift) {
   if ((gift.total_shares || 1) <= 1) return []
   return (gift.claims || []).map(function (row, index) {
-    return { key: String(index), name: row.name || '微信用户', when: stamp(row.claimed_at) }
+    var name = row.name || '微信用户'
+    return { key: String(index), name: name, initial: name.charAt(0), when: stamp(row.claimed_at) }
   })
 }
 
@@ -29,11 +30,14 @@ function present(gift, balance) {
   var base = {
     ready: true,
     from: gift.from_name || '微信用户',
+    fromInitial: String(gift.from_name || '微').charAt(0),
+    progress: ((gift.total_shares || 1) > 1 ? Math.round(((gift.claimed_shares || 0) / (gift.total_shares || 1)) * 100) : 0) + '%',
     amount: multi ? (gift.per_share_beans || gift.beans) : gift.beans,
     off: false,
     secondary: '',
     shareAgain: false,
     action: '',
+    foot: '',
     multi: multi,
     claims: claimRows(gift),
     totalShares: gift.total_shares || 1,
@@ -73,10 +77,11 @@ function present(gift, balance) {
   if (gift.open === false && !gift.for_me) {
     return Object.assign(base, { off: true, headline: '这个红包不是发给你的', note: '仅 ' + gift.to_uid + ' 可领', primary: '返回首页', action: 'home' })
   }
+  var expireFoot = stamp(gift.expires_at) ? (stamp(gift.expires_at) + ' 前有效 · 未领完自动退回') : '未领完自动退回'
   if (multi) {
-    return Object.assign(base, { headline: '先领先得', note: '每人限领 1 份 · ' + stamp(gift.expires_at) + ' 前有效', primary: '领取', action: 'claim' })
+    return Object.assign(base, { headline: '先领先得', note: '每人限领 1 份', foot: expireFoot, primary: '立即领取', action: 'claim' })
   }
-  return Object.assign(base, { headline: '先领先得', note: '先领先得 · ' + stamp(gift.expires_at) + ' 前有效', primary: '领取', action: 'claim' })
+  return Object.assign(base, { headline: '先领先得', note: '先领先得', foot: expireFoot, primary: '立即领取', action: 'claim' })
 }
 
 Page({
@@ -89,6 +94,7 @@ Page({
     off: false,
     headline: '',
     note: '',
+    foot: '',
     primary: '',
     secondary: '',
     shareAgain: false,

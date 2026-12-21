@@ -1,4 +1,6 @@
-<view class="tab-page">
-  <nav-bar type="tab" title="跑腿" />
-  <include src="./body.wxml" />
+<view class="v4-page">
+  <nav-bar type="secondary" title="灵石充值" />
+  <view class="v4-stack">
+    <text>正在打开充值页</text>
+  </view>
 </view>

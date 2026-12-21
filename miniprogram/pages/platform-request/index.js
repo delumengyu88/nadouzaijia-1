@@ -3,7 +3,7 @@ var guard = require('../../utils/guard')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 
-var TYPES = ['有线', 'IPTV', 'OTT', 'APP', '小程序']
+var TYPES = ['有线', 'IPTV', 'OTT', 'APP']
 var STATUS = {
   pending: { text: '评估中', tone: 'warning' },
   planned: { text: '已排期', tone: 'brand' },
@@ -23,6 +23,7 @@ Page({
     board: [],
     mine: [],
     sheet: false,
+    tab: 'board',
     sheetBusy: false,
     types: TYPES,
     type: '有线',
@@ -126,6 +127,9 @@ Page({
       ui.fail(error)
     })
   },
-  back: function () { nav.back('/pages/me/index') },
+  setTab: function (e) {
+    this.setData({ tab: e.currentTarget.dataset.tab })
+  },
+  back: function () { nav.back('/pages/service/index') },
   home: function () { nav.home() }
 })

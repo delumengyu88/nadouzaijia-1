@@ -127,7 +127,8 @@ Page({
   data: {
     statusBarHeight: 20,
     navHeight: 64,
-    title: '搜索结果',
+    title: '检索结果',
+    channelFilter: 'all',
     phase: 'loading',
     mode: 'single',
     historical: false,
@@ -201,7 +202,7 @@ Page({
     this._settled = false
     if (!guard.loggedIn()) {
       if (this.jobId || this.searchId) {
-        this.setData({ phase: 'error', title: this.jobId ? '批量检索' : '搜索结果', error: '登录后查看这份检索' })
+        this.setData({ phase: 'error', title: this.jobId ? '批量检索' : '检索结果', error: '登录后查看这份检索' })
         return
       }
       this.guestMode = true
@@ -224,6 +225,12 @@ Page({
       try { wx.removeStorageSync('nadou.payHint') } catch (err) {}
       ui.tell(hint)
       if (this.searchId && this.model) this.reload()
+    }
+    if (guard.loggedIn()) {
+      var selfBal = this
+      api.me().then(function (me) {
+        if (typeof me.balance === 'number') selfBal.setData({ balance: me.balance })
+      }, function () {})
     }
     if (this.model) this.consumeUnlock()
     if (this.jobId && !this._settled && (this.data.phase === 'loading' || this.data.phase === 'progress')) {
@@ -324,7 +331,7 @@ Page({
       self.show(body, false)
     }, function (error) {
       self._settled = false
-      self.setData({ phase: 'error', title: '搜索结果', error: view.messageOf(error) })
+      self.setData({ phase: 'error', title: '检索结果', error: view.messageOf(error) })
     })
   },
   resubmit: function () {
@@ -358,7 +365,7 @@ Page({
     this.names = names
     this.setData({
       phase: 'loading',
-      title: '搜索结果',
+      title: '检索结果',
       loadingTitle: names.length === 1 ? view.book(names[0]) : (names.length + ' 个节目')
     })
     var job = self.guestMode ? api.guestSearch(names).then(function (body) {
@@ -390,7 +397,7 @@ Page({
   },
   loadHistory: function () {
     var self = this
-    this.setData({ phase: 'loading', title: '搜索结果', loadingTitle: '' })
+    this.setData({ phase: 'loading', title: '检索结果', loadingTitle: '' })
     api.searchDetail(this.searchId).then(function (body) {
       self.searchId = body.search_id || self.searchId
       self.names = []
@@ -462,7 +469,8 @@ Page({
       guest: !!body.guest,
       downloadCharge: !!body.download_charge,
       downloadsLeft: Number(body.downloads_left) || 0,
-      title: '搜索结果',
+      title: '检索结果',
+      channelFilter: 'all',
       misses: model.misses,
       programTotal: model.programs.length + model.misses.length,
       hitPrograms: model.programs.length,
@@ -624,6 +632,20 @@ Page({
       })
     }
   },
+  onThumbError: function (e) {
+    var id = e.currentTarget.dataset.id
+    if (!id || !this.model) return
+    var self = this
+    this.model.programs.forEach(function (program) {
+      ;(program.listings || []).forEach(function (row) {
+        if (row.listing_id === id) {
+          row.shot = ''
+          self.shotPatch(row, {})
+        }
+      })
+    })
+    this.setData({ rows: this.data.rows, visiblePrograms: this.data.visiblePrograms })
+  },
   fillThumbs: function () {
     var self = this
     var cache = this.shotCache()
@@ -757,6 +779,10 @@ Page({
     return programs.filter(function (program) {
       return program.selected && view.canUnlock(program)
     }).map(function (program) { return program.program_name })
+  },
+  setChannel: function (e) {
+    var key = e.currentTarget.dataset.key || 'all'
+    this.setData({ channelFilter: key })
   },
   openUnlock: function () {
     if (!guard.ensure()) return

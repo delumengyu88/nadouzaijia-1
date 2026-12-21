@@ -1,5 +1,4 @@
-<view class="hf-page">
-  <view class="hf-wash"></view>
+<view class="v4-page">
   <nav-bar type="secondary" title="{{title}}" bind:back="back" bind:home="home" />
   <view class="hf-stack">
     <scroll-view class="chips" scroll-x enhanced show-scrollbar="{{false}}">

@@ -1,6 +1,52 @@
-<view class="hf-page">
-  <nav-bar type="secondary" title="充值" />
-  <view class="hf-stack">
-    <text class="hf-foot">正在打开跑腿页</text>
+<view class="v4-page rc-page">
+  <nav-bar type="secondary" title="灵石充值" bind:back="back" bind:home="home" />
+  <view class="v4-stack">
+    <view class="rc-banner">
+      <image class="rc-gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
+      <text>1 颗灵石解锁 1 个节目全平台线索</text>
+    </view>
+    <view class="rc-banner freeze" wx:if="{{frozen}}">账户因退款冻结，请联系客服</view>
+    <view class="v4-card rc-pack {{picked === item.id ? 'on' : ''}}" wx:for="{{packages}}" wx:key="id" data-id="{{item.id}}" bindtap="pick">
+      <text class="rc-hot" wx:if="{{item.hot}}">{{item.hot}}</text>
+      <view class="rc-row">
+        <view class="rc-left">
+          <image class="rc-gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
+          <text class="rc-beans">{{item.beans}} 颗灵石</text>
+        </view>
+        <text class="rc-price">{{item.price}}</text>
+      </view>
+      <view class="rc-subrow">
+        <text class="rc-sub">{{item.sub}}</text>
+        <text class="rc-origin" wx:if="{{item.origin}}">{{item.origin}}</text>
+        <text class="rc-save" wx:if="{{item.save}}">立省 {{item.save}}</text>
+      </view>
+      <view class="rc-tick" wx:if="{{picked === item.id}}">✓</view>
+    </view>
+    <view class="v4-card rc-pack {{picked === 'gem' ? 'on' : ''}}" data-id="gem" bindtap="pick">
+      <view class="rc-row">
+        <view class="rc-left">
+          <image class="rc-gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
+          <view class="rc-copy">
+            <text class="rc-beans">单颗购买</text>
+            <text class="rc-sub">{{gemPrice}}/颗 · 按需微调</text>
+          </view>
+        </view>
+        <view class="rc-step">
+          <text class="rc-s {{qty <= 1 ? 'dis' : ''}}" catchtap="minus">−</text>
+          <text class="rc-n">{{qty}}</text>
+          <text class="rc-s plus" catchtap="plus">+</text>
+        </view>
+      </view>
+      <view class="rc-tick" wx:if="{{picked === 'gem'}}">✓</view>
+    </view>
+    <view class="rc-note">灵石长期有效 · 即时到账 · <text class="rc-link" bindtap="explain">《灵石说明》</text></view>
+  </view>
+  <view class="dock-space"></view>
+  <view class="paybar rc-pay">
+    <view>
+      <text class="rc-pay-k">实付 </text><text class="rc-pay-n">{{payText}}</text>
+      <text class="rc-pay-sub">{{paySub}}</text>
+    </view>
+    <view class="v4-btn rc-pay-go" bindtap="pay">立即支付</view>
   </view>
 </view>

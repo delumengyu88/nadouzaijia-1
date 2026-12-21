@@ -27,23 +27,17 @@
   "window": {
     "navigationStyle": "custom",
     "navigationBarTextStyle": "black",
-    "navigationBarBackgroundColor": "#F1F0EF",
-    "backgroundColor": "#F1F0EF",
+    "navigationBarBackgroundColor": "#F5F7FA",
+    "backgroundColor": "#F5F7FA",
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
     "custom": true,
-    "color": "#9A9A9A",
-    "selectedColor": "#2F2F2F",
+    "color": "#7A869F",
+    "selectedColor": "#1D63FF",
     "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [
-      {
-        "pagePath": "pages/home/index",
-        "text": "检索",
-        "iconPath": "assets/tab-search.png",
-        "selectedIconPath": "assets/tab-search-on.png"
-      },
       {
         "pagePath": "pages/searches/index",
         "text": "线索",
@@ -51,10 +45,10 @@
         "selectedIconPath": "assets/tab-clue-on.png"
       },
       {
-        "pagePath": "pages/shop/index",
-        "text": "跑腿",
-        "iconPath": "assets/tab-orders.png",
-        "selectedIconPath": "assets/tab-orders-on.png"
+        "pagePath": "pages/home/index",
+        "text": "检索",
+        "iconPath": "assets/tab-search.png",
+        "selectedIconPath": "assets/tab-search-on.png"
       },
       {
         "pagePath": "pages/me/index",

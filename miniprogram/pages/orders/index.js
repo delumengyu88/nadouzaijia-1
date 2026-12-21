@@ -47,20 +47,40 @@ Page({
     var status = this.data.status
     return api.orders('errand', 50, 0, status).then(function (body) {
       if (self.data.status !== status) return
-      self.setData({
-        loaded: true,
-        items: (body.items || []).map(function (order) {
-          return {
-            order_no: order.order_no,
-            kindText: text.kindText(order),
-            title: text.title(order),
-            status_text: text.statusText(order),
-            tone: toneOf(order),
-            sub: text.price(order),
-            when: view.dateTime(order.created_at)
-          }
-        })
+      var items = (body.items || []).map(function (order) {
+        var s = order.status
+        var action = '查看进度'
+        var actionClass = 'soft'
+        if (s === 'unpaid') { action = '去支付'; actionClass = 'pri' }
+        else if (s === 'done') action = '查看交付物'
+        else if (s === 'closed' || s === 'refunded') { action = '查看原因'; actionClass = 'ghost' }
+        var toneClass = 'acc'
+        if (s === 'unpaid') toneClass = 'unpaid'
+        else if (s === 'done') toneClass = 'done'
+        else if (s === 'closed' || s === 'refunded' || s === 'refunding') toneClass = 'void'
+        return {
+          order_no: order.order_no,
+          kindText: text.kindText(order),
+          title: text.title(order),
+          status_text: text.statusText(order),
+          tone: toneOf(order),
+          toneClass: toneClass,
+          action: action,
+          actionClass: actionClass,
+          sub: text.price(order),
+          when: view.dateTime(order.created_at)
+        }
       })
+      self.setData({ loaded: true, items: items })
+      api.orderSummary().then(function (sum) {
+        var tabs = TABS.map(function (tab) {
+          var badge = 0
+          if (tab.id === 'unpaid') badge = Number(sum.unpaid_count || sum.unpaid) || 0
+          if (tab.id === 'pending') badge = Number(sum.pending) || 0
+          return { id: tab.id, name: tab.name, badge: badge || '' }
+        })
+        self.setData({ tabs: tabs })
+      }, function () {})
     }, function (error) {
       self.setData({ loaded: true })
       ui.fail(error)
@@ -75,7 +95,7 @@ Page({
   open: function (e) {
     wx.navigateTo({ url: '/pages/order/index?no=' + e.currentTarget.dataset.no })
   },
-  goShop: function () { wx.switchTab({ url: '/pages/shop/index' }) },
+  goShop: function () { wx.switchTab({ url: '/pages/searches/index' }) },
   back: function () { nav.back('/pages/me/index') },
   home: function () { nav.home() }
 })

@@ -9,6 +9,13 @@ var view = require('../../utils/view')
 var LOCAL_CARD = '/assets/invite-card.jpg'
 var FALLBACK_TITLE = '邀请你体验飞刀帮，全平台版权监测'
 
+function splitReward(text) {
+  var raw = String(text || '')
+  var matched = /^(.*?)(\d+)(.*)$/.exec(raw)
+  if (!matched) return { lead: raw, num: '', tail: '' }
+  return { lead: matched[1], num: matched[2], tail: matched[3] }
+}
+
 function cardUrl(share) {
   var url = (share && share.image_url) || ''
   if (url.charAt(0) === '/') return config.apiUrl(url) || LOCAL_CARD
@@ -22,7 +29,10 @@ Page({
     navHeight: 64,
     enabled: false,
     loaded: false,
-    rewardText: '好友首充送灵石',
+    rewardText: '邀请好友，首充送 1 灵石',
+    rewardLead: '邀请好友，首充送 ',
+    rewardNum: '1',
+    rewardTail: ' 灵石',
     rules: [],
     invited: 0,
     rewarded: 0,
@@ -52,14 +62,19 @@ Page({
       self.setData({
         loaded: true,
         enabled: !!body.enabled,
-        rewardText: body.reward_text || '好友首充送灵石',
+        rewardText: body.reward_text || '邀请好友，首充送 1 灵石',
+        rewardLead: splitReward(body.reward_text || '邀请好友，首充送 1 灵石').lead,
+        rewardNum: splitReward(body.reward_text || '邀请好友，首充送 1 灵石').num,
+        rewardTail: splitReward(body.reward_text || '邀请好友，首充送 1 灵石').tail,
         rules: body.rules || [],
         invited: body.invited_count || 0,
         rewarded: body.rewarded_count || 0,
         totalGems: body.total_gems || 0,
         records: (body.records || []).map(function (row) {
+          var name = row.name || '微信用户'
           return {
-            name: row.name || '微信用户',
+            name: name,
+            initial: name.charAt(0),
             state: row.state,
             text: row.text,
             created_at: row.created_at,
@@ -76,6 +91,7 @@ Page({
     var s = this.share || {}
     return { title: s.title || FALLBACK_TITLE, path: s.path || '/pages/home/index', imageUrl: s.imageUrl || LOCAL_CARD }
   },
+  explain: function () { wx.navigateTo({ url: '/pages/legal-doc/index?id=member' }) },
   back: function () { nav.back('/pages/me/index') },
   home: function () { nav.home() }
 })

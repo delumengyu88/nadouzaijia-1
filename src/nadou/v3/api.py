@@ -964,10 +964,7 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
                     data = blurred(source, cfg["blur_width"], cfg["blur_radius"])
         if data is None:
             if variant == "shot":
-                return JSONResponse(
-                    {"status": "frame_pending", "code": "frame_pending", "message": "截图尚未就绪"},
-                    headers=NO_STORE,
-                )
+                raise V3Error(404, "frame_pending", "截图尚未就绪")
             return Response(
                 placeholder_blur_jpeg(),
                 media_type="image/jpeg",

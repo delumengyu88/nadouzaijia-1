@@ -1,25 +1,37 @@
-@import "../../styles/hifi-page.wxss";
-
-.info, .contact { position: relative; z-index: 1; }
-.info { padding: var(--space-4) var(--space-5) var(--space-5); }
-.plat { flex: 1; min-width: 0; font-size: var(--font-size-title); font-weight: var(--font-weight-bold); color: var(--color-text-primary); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.program-name { display: block; height: auto; overflow: visible; background: transparent; margin-top: var(--space-2); font-size: var(--font-size-body); line-height: 1.5; color: var(--color-text-secondary); }
-.dates { display: block; margin-top: var(--space-2); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); line-height: var(--font-line-height-body); }
-.shot-frame { margin-top: var(--space-4); border-radius: var(--radius-md); overflow: hidden; }
-.shot-pic { width: 100%; display: block; }
-.shot-hold { margin-top: var(--space-4); height: 390rpx; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-md); background: var(--color-bg-page); color: var(--color-text-placeholder); font-size: var(--font-size-body); }
-.shot-note { display: block; margin-top: var(--space-3); font-size: var(--font-size-footnote); color: var(--color-text-tertiary); }
-.pay-stack { display: flex; flex-direction: column; gap: var(--space-3); }
-.contact { margin-top: var(--space-3); padding: 0 var(--space-4); overflow: hidden; }
-.wechat { display: flex; align-items: center; justify-content: space-between; min-height: 88rpx; gap: var(--space-3); border-top: var(--size-border-hairline) solid var(--color-border-default); }
-.k { font-size: var(--font-size-body); color: var(--color-text-secondary); }
-.wechat-in { flex: 1; text-align: right; font-size: var(--font-size-body); color: var(--color-text-primary); }
-.ph { color: var(--color-text-placeholder); }
-.err { color: var(--color-danger-default); font-size: var(--font-size-footnote); margin-top: var(--space-2); }
-.sib { display: flex; align-items: center; gap: var(--space-3); }
-/* 390 宽（iPhone 12/13）卡片内容宽约 622rpx。整句 28 字，脚注 24rpx 会把末尾「明）」挤到第二行。
-   单独把这一行收到 22rpx，并略收字距，保证一行放得下、不溢出。 */
-.pay-agree { display: block; margin-top: var(--space-3); font-size: var(--font-size-caption); letter-spacing: -0.5rpx; white-space: nowrap; color: var(--color-text-tertiary); text-align: center; line-height: var(--font-line-height-tight); }
-.pay-agree-link { color: var(--color-brand-primary); }
-.tick { width: 36rpx; height: 36rpx; border-radius: var(--radius-sm); border: 3rpx solid var(--color-border-default); box-sizing: border-box; flex: none; }
-.tick.on { background: var(--color-brand-primary); border-color: var(--color-brand-primary); }
+.evidence{padding:24rpx;}
+.shot{position:relative;width:100%;height:356rpx;border-radius:24rpx;overflow:hidden;background:#172B54;}
+.shot-pic{width:100%;height:100%;}
+.badges{position:absolute;left:24rpx;top:24rpx;display:flex;gap:12rpx;z-index:2;max-width:62%;}
+.b-ch,.b-live,.zoom{height:44rpx;padding:0 16rpx;border-radius:12rpx;color:#fff;font-size:22rpx;font-weight:700;display:flex;align-items:center;}
+.b-ch{background:rgba(15,27,61,.74);}
+.b-live{background:rgba(18,163,92,.88);}
+.zoom{position:absolute;right:24rpx;top:24rpx;z-index:2;background:rgba(15,27,61,.56);font-weight:500;}
+.shot-hold{height:200rpx;display:flex;align-items:center;justify-content:center;color:#8A95AD;background:#F3F6FB;border-radius:24rpx;}
+.ev-meta{margin-top:22rpx;display:flex;justify-content:space-between;align-items:center;}
+.plat{display:block;font-size:32rpx;font-weight:700;}
+.program-name{display:block;margin-top:4rpx;font-size:25rpx;color:#6B7591;}
+.date{font-size:24rpx;color:#5B6884;font-weight:600;background:#F3F6FB;padding:10rpx 18rpx;border-radius:16rpx;}
+.svc{padding:32rpx;}
+.hd{display:flex;justify-content:space-between;align-items:baseline;}
+.lt{display:flex;align-items:center;gap:16rpx;}
+.h2{font-size:33rpx;font-weight:700;}
+.promo{height:40rpx;padding:0 14rpx;border-radius:12rpx;background:#EEF4FF;color:#1D63FF;font-size:22rpx;font-weight:600;display:flex;align-items:center;}
+.price{font-size:42rpx;font-weight:700;color:#1D63FF;}
+.sub-r{font-size:24rpx;color:#7A869F;}
+.desc{display:block;margin-top:14rpx;font-size:26rpx;color:#6B7591;}
+.ls-go{display:block;margin-top:20rpx;}
+.btn-pair{margin-top:28rpx;display:flex;gap:20rpx;}
+.btn-opt{flex:1;height:104rpx;border-radius:24rpx;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.btn-opt.pri{background:linear-gradient(135deg,#3A7BFF,#1D63FF);color:#fff;}
+.btn-opt.sec{background:#F2F6FF;color:#1D63FF;border:3rpx solid #C8DBFF;}
+.p{font-size:32rpx;font-weight:700;}
+.t{font-size:23rpx;font-weight:600;}
+.contact{padding:24rpx;}
+.wechat{display:flex;align-items:center;justify-content:space-between;margin-top:16rpx;}
+.wechat-in{text-align:right;}
+.pay-agree{text-align:center;font-size:24rpx;line-height:36rpx;color:#8A95AD;white-space:nowrap;padding-bottom:48rpx;}
+.pay-agree-link{color:#1D63FF;font-weight:600;}
+.sib{display:flex;align-items:center;gap:12rpx;margin-top:12rpx;}
+.tick{width:28rpx;height:28rpx;border-radius:50%;border:2rpx solid #DCE7FA;}
+.tick.on{background:#1D63FF;border-color:#1D63FF;}
+.ls-safe{height:48rpx;padding-bottom:env(safe-area-inset-bottom);}

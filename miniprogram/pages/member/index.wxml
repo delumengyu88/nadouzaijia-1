@@ -1,10 +1,10 @@
-<view class="hf-page">
+<view class="v4-page">
   <nav-bar type="secondary" title="会员" bind:back="go" />
-  <view class="hf-stack">
-    <view class="hf-card pad">
+  <view class="v4-stack">
+    <view class="v4-card pad">
       <text class="stopped title">会员已停售</text>
-      <text class="stopped">历史会员订单不再展示。购买灵石请到跑腿页。</text>
-      <view class="hf-mt4"><xl-button fill="{{true}}" label="去跑腿页" bind:tap="go" /></view>
+      <text class="stopped">历史会员订单不再展示。购买灵石请到充值页。</text>
+      <view class="v4-btn" bindtap="go">去充值</view>
     </view>
   </view>
 </view>

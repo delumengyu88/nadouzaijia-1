@@ -1,20 +1,23 @@
-<view class="hf-page">
-  <view class="hf-wash"></view>
-  <nav-bar type="secondary" title="订单" bind:back="back" bind:home="home" />
-  <view class="hf-stack">
-    <view class="tabs">
-      <view class="tab {{status === item.id ? 'on' : ''}}" wx:for="{{tabs}}" wx:key="id" data-status="{{item.id}}" bindtap="setStatus">{{item.name}}</view>
+<view class="v4-page">
+  <nav-bar type="secondary" title="跑腿订单" bind:back="back" bind:home="home" />
+  <view class="segs">
+    <view class="seg {{status === item.id ? 'on' : ''}}" wx:for="{{tabs}}" wx:key="id" data-status="{{item.id}}" bindtap="setStatus">
+      {{item.name}}
+      <text class="bd" wx:if="{{item.badge}}">{{item.badge}}</text>
     </view>
-    <empty-state wx:if="{{loaded && !items.length}}" type="no-result" title="还没有跑腿单" action="去跑腿" bind:action="goShop" />
-    <view class="hf-lcard" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
-      <view class="hf-row hf-sp">
-        <xl-tag size="sm" tone="mute" label="{{item.kindText}}" />
-        <xl-tag size="sm" tone="{{item.tone}}" label="{{item.status_text}}" />
+  </view>
+  <view class="v4-stack">
+    <empty-state wx:if="{{loaded && !items.length}}" type="no-result" title="还没有跑腿单" action="去选线索" bind:action="goShop" />
+    <view class="v4-card oc" wx:for="{{items}}" wx:key="order_no" data-no="{{item.order_no}}" bindtap="open">
+      <view class="top">
+        <text class="kind">{{item.kindText}}</text>
+        <text class="st {{item.toneClass}}">{{item.status_text}}</text>
       </view>
-      <text class="hf-sm hf-ell title">{{item.title}}</text>
-      <view class="hf-row hf-sp hf-mt2">
-        <text class="hf-foot">{{item.when}}</text>
-        <text class="hf-price">{{item.sub}}</text>
+      <text class="prog">{{item.title}}</text>
+      <text class="meta">{{item.when}} 下单 · 订单号 {{item.order_no}}</text>
+      <view class="ft">
+        <text class="amt">{{item.sub}}</text>
+        <text class="od-btn {{item.actionClass}}">{{item.action}}</text>
       </view>
     </view>
   </view>

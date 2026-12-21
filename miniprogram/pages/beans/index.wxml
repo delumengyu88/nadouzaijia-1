@@ -1,37 +1,27 @@
-<view class="beans">
-  <view class="hf-wash vip"></view>
-  <nav-bar type="plain" title="灵石明细" bind:back="back" bind:home="home" />
-  <view class="balance">
-    <vip-card plain>
-      <view class="bean-head">
-        <view>
-          <text class="hf-foot hf-on2">当前余额</text>
-          <view class="hf-row hf-gap2 hf-mt2">
-            <text class="hf-num hf-on">{{balanceText}}</text>
-            <text class="hf-on2">灵石</text>
-          </view>
+<view class="v4-page bn-page">
+  <nav-bar type="secondary" title="灵石明细" bind:back="back" bind:home="home" />
+  <view class="v4-stack">
+    <view class="v4-seg">
+      <view class="it {{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部</view>
+      <view class="it {{filter === 'in' ? 'on' : ''}}" data-filter="in" bindtap="setFilter">获取</view>
+      <view class="it {{filter === 'out' ? 'on' : ''}}" data-filter="out" bindtap="setFilter">消耗</view>
+    </view>
+    <view class="bn-empty" wx:if="{{loaded && !shown.length}}">还没有明细</view>
+    <view class="v4-card bn-ledger">
+      <view class="bn-li" wx:for="{{shown}}" wx:key="id" data-id="{{item.searchId}}" data-name="{{item.program}}" bindtap="openClue">
+        <view class="bn-ico {{item.plus ? 'in' : 'out'}} {{item.icon}}">
+          <xl-icon name="{{item.icon}}" size="sm" tone="{{item.plus ? 'success' : 'brand'}}" />
         </view>
-        <xl-button type="glass" size="small" fit="{{true}}" label="充值" bind:tap="recharge" />
+        <view class="bn-mid">
+          <text class="bn-t">{{item.title}}</text>
+          <text class="bn-w">{{item.when}}<text wx:if="{{item.program}}"> · {{item.program}}</text></text>
+        </view>
+        <view class="bn-rt">
+          <text class="bn-d {{item.plus ? 'in' : ''}}">{{item.delta}} 颗</text>
+          <text class="bn-b" wx:if="{{item.balanceAfter !== ''}}">余额 {{item.balanceAfter}} 颗</text>
+        </view>
       </view>
-    </vip-card>
-  </view>
-  <view class="panel">
-    <view class="utabs">
-      <text class="{{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部</text>
-      <text class="{{filter === 'in' ? 'on' : ''}}" data-filter="in" bindtap="setFilter">获得</text>
-      <text class="{{filter === 'out' ? 'on' : ''}}" data-filter="out" bindtap="setFilter">消费</text>
     </view>
-    <view class="empty" wx:if="{{loaded && !shown.length}}">
-      <image class="empty-pic" src="/assets/design/icon3d-empty.png" mode="aspectFit" webp="{{true}}" />
-      <text>还没有明细</text>
-    </view>
-    <view class="li" wx:for="{{shown}}" wx:key="id" data-id="{{item.searchId}}" data-name="{{item.program}}" bindtap="openClue">
-      <view class="hf-g">
-        <text class="name">{{item.title}}</text>
-        <text class="hf-foot">{{item.when}}</text>
-      </view>
-      <text class="amt {{item.plus ? 'in' : ''}}">{{item.delta}}</text>
-      <text class="chev" wx:if="{{item.searchId}}">›</text>
-    </view>
+    <view class="bn-more" bindtap="explain">灵石说明 ›</view>
   </view>
 </view>

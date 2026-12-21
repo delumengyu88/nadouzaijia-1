@@ -1,6 +1,6 @@
 Page({
   data: {},
   go: function () {
-    wx.switchTab({ url: '/pages/shop/index' })
+    wx.redirectTo({ url: '/pages/recharge/index' })
   }
 })

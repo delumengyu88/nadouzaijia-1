@@ -18,13 +18,16 @@ function iconOf(kind) {
 }
 
 function ledgerTitle(row) {
+  var program = (row.clue && row.clue.program_name) || row.program_name || ''
+  if (row.kind === 'unlock' && program) return '解锁' + view.book(program) + ' 全平台线索'
   if (row.title) return row.title
   var note = String(row.note || '')
   var kind = row.kind_text || view.kindText(row.kind)
   var m
   if (row.kind === 'gift_send' && (m = /(SENH\d+)/.exec(note))) return '送出红包 · ' + m[1]
-  if (row.kind === 'gift_send') return '送出红包'
-  if (row.kind === 'gift' && (m = /^收到\s*(.+?)\s*的红包$/.exec(note))) return '收到红包'
+  if (row.kind === 'gift_send') return '发灵石红包'
+  if (row.kind === 'gift' && (m = /^收到\s*(.+?)\s*的红包$/.exec(note))) return '领灵石红包'
+  if (row.kind === 'gift') return '领灵石红包'
   if (row.kind === 'gift_back') return '红包退回'
   if (row.kind === 'recharge') return '充值'
   return kind
@@ -68,13 +71,14 @@ Page({
           id: row.id,
           kind: row.kind,
           side: view.ledgerSide(row.kind),
-          icon: iconOf(row.kind),
+          icon: iconOf(row.kind) === 'gift' ? 'gift' : iconOf(row.kind),
           title: ledgerTitle(row),
           searchId: (row.clue && row.clue.search_id) || row.search_id || '',
           program: (row.clue && row.clue.program_name) || row.program_name || '',
           when: stamp(row.created_at) || view.dateTime(row.created_at),
           plus: row.delta > 0,
-          delta: (row.delta > 0 ? '+' : '−') + Math.abs(row.delta)
+          delta: (row.delta > 0 ? '+' : '−') + Math.abs(row.delta),
+          balanceAfter: row.balance_after === 0 || row.balance_after ? String(row.balance_after) : ''
         }
       })
       var items = beforeId ? self.data.items.concat(batch) : batch
@@ -112,7 +116,8 @@ Page({
     this.setData({ filter: e.currentTarget.dataset.filter })
     this.apply()
   },
-  recharge: function () { wx.switchTab({ url: '/pages/shop/index' }) },
+  recharge: function () { wx.navigateTo({ url: '/pages/recharge/index' }) },
+  explain: function () { wx.navigateTo({ url: '/pages/legal-doc/index?id=member' }) },
   openClue: function (e) {
     var id = e.currentTarget.dataset.id
     var name = e.currentTarget.dataset.name || ''

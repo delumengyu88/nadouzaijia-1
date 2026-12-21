@@ -1,59 +1,59 @@
-<view class="hf-page">
-  <view class="hf-wash vip"></view>
-  <nav-bar type="secondary" title="送灵石" bind:back="back" bind:home="home" />
-  <view class="hf-stack" wx:if="{{!made}}">
-    <view class="banner" wx:if="{{frozen}}" bindtap="service">账户因退款冻结，请联系客服</view>
-    <view class="strip">
-      <vip-card plain compact="{{true}}">
-        <view class="hf-row hf-sp strip-in">
-          <text class="hf-on2">可送余额</text>
-          <view class="hf-row hf-gap2"><text class="strip-num">{{recharge}}</text><text class="hf-on2">灵石</text></view>
-        </view>
-      </vip-card>
+<view class="v4-page gv-page">
+  <nav-bar type="secondary" title="发灵石红包" bind:back="back" bind:home="home" />
+  <view class="v4-stack" wx:if="{{!made}}">
+    <view class="gv-banner" wx:if="{{frozen}}" bindtap="service">账户因退款冻结，请联系客服</view>
+    <view class="gv-bal">
+      <view class="gv-bal-l">
+        <xl-icon name="gem" size="sm" tone="brand" />
+        <text class="gv-l">当前可用 <text class="gv-n">{{recharge}}</text> 灵石</text>
+      </view>
+      <text class="gv-r" bindtap="recharge">去充值 ›</text>
     </view>
-    <view class="hf-card pad form">
-      <text class="lb">赠送数量</text>
-      <view class="hf-row hf-sp qty">
-        <text class="hf-foot">灵石</text>
-        <view class="stepper">
-          <text class="s" data-dir="-1" bindtap="step">−</text>
-          <input class="n" type="number" value="{{amount}}" bindinput="onAmount" />
-          <text class="s" data-dir="1" bindtap="step">+</text>
+    <view class="gv-form">
+      <view class="gv-blk">
+        <view class="gv-bh"><text class="gv-t">每份灵石</text><text class="gv-s">赠送数量</text></view>
+        <view class="gv-stp">
+          <view class="gv-btn" data-dir="-1" bindtap="step">−</view>
+          <view class="gv-val"><text class="gv-b">{{amount || 0}}</text><text>灵石</text></view>
+          <view class="gv-btn" data-dir="1" bindtap="step">+</view>
         </view>
       </view>
-      <text class="lb">红包份数</text>
-      <view class="hf-row hf-sp qty">
-        <text class="hf-foot">份</text>
-        <view class="stepper">
-          <text class="s" data-dir="-1" bindtap="shareStep">−</text>
-          <input class="n" type="number" value="{{shares}}" bindinput="onShares" />
-          <text class="s" data-dir="1" bindtap="shareStep">+</text>
+      <view class="gv-blk">
+        <view class="gv-bh"><text class="gv-t">红包份数</text><text class="gv-s">1–50 份 · 每份数量相同</text></view>
+        <view class="gv-stp">
+          <view class="gv-btn" data-dir="-1" bindtap="shareStep">−</view>
+          <view class="gv-val"><text class="gv-b">{{shares}}</text><text>份</text></view>
+          <view class="gv-btn" data-dir="1" bindtap="shareStep">+</view>
         </view>
       </view>
-      <view class="hf-row hf-sp total" wx:if="{{amount}}">
-        <text class="hf-foot">共需</text>
-        <text class="hf-price">{{total}} 灵石</text>
+      <text class="gv-err" wx:if="{{amountErr}}">{{amountErr}}</text>
+    </view>
+    <view class="gv-sum">
+      <view>
+        <text class="gv-k">共需</text>
+        <text class="gv-d">{{shares}} 份 × 每份 {{amount || 0}} 灵石 · 发后余 {{after}} 灵石</text>
       </view>
-      <text class="err" wx:if="{{amountErr}}">{{amountErr}}</text>
-      <view class="notice" wx:if="{{shares > 1}}"><xl-icon name="clock" size="sm" tone="warning" /><text>共 {{shares}} 份，每份数量相同。转发后先领先得，每人限领 1 份，你自己不能领。24 小时没领完，剩余自动退回。</text></view>
-      <view class="notice" wx:else><xl-icon name="clock" size="sm" tone="warning" /><text>生成后转发到微信，好友先领先得，你自己不能领。24 小时没人领，灵石自动退回给你。</text></view>
+      <view class="gv-total"><text class="gv-total-n">{{total}}</text><text class="gv-total-u">灵石</text></view>
     </view>
-    <view class="go dock">
-      <xl-button fill="{{true}}" showIcon="{{true}}" icon="gift" label="生成红包" loadingLabel="生成中" state="{{made ? 'disabled' : (frozen ? 'disabled' : (busy ? 'loading' : 'default'))}}" bind:tap="make" />
+    <view class="v4-btn gv-make" bindtap="make"><xl-icon name="gift" size="sm" tone="onDark" /><text>生成红包</text></view>
+    <view class="gv-flow">
+      <view class="gv-fs"><text class="gv-fno">1</text><text>确认生成</text></view>
+      <text class="gv-farr">›</text>
+      <view class="gv-fs"><text class="gv-fno">2</text><text>红包已生成</text></view>
+      <text class="gv-farr">›</text>
+      <view class="gv-fs"><text class="gv-fno">3</text><text>转发到微信</text></view>
     </view>
+    <view class="gv-rules">转发到微信群或好友，先领先得，每人限领 1 份
+你自己不能领 · 24 小时没领完，剩余自动退回</view>
   </view>
-  <view class="hf-stack" wx:else>
-    <view class="hf-card pad made">
-      <text class="hf-lg">红包已生成</text>
-      <text class="hf-copy" wx:if="{{made.total_shares > 1}}">{{made.total_shares}} 份 · 每份 {{made.per_share_beans}} 灵石 · 转发到微信，先领先得</text>
-      <text class="hf-copy" wx:else>{{made.beans}} 灵石 · 转发到微信，先领先得</text>
-      <text class="hf-foot" wx:if="{{made.total_shares > 1}}">共 {{made.beans}} 灵石 · {{made.expiresText}} 前没领完，剩余自动退回</text>
-      <text class="hf-foot" wx:else>{{made.expiresText}} 前没领自动退回</text>
+  <view class="v4-stack" wx:else>
+    <view class="v4-card gv-made">
+      <text class="gv-h">红包已生成</text>
+      <text class="gv-copy" wx:if="{{made.total_shares > 1}}">{{made.total_shares}} 份 · 每份 {{made.per_share_beans}} 灵石 · 转发到微信，先领先得</text>
+      <text class="gv-copy" wx:else>{{made.beans}} 灵石 · 转发到微信，先领先得</text>
     </view>
-    <view class="go">
-      <xl-button fill="{{true}}" openType="share" label="转发到微信" />
-      <view class="hf-mt3"><xl-button type="outline" fill="{{true}}" label="查看红包记录" bind:tap="records" /></view>
-    </view>
+    <xl-button fill="{{true}}" openType="share" label="转发到微信" />
+    <xl-button type="outline" fill="{{true}}" label="查看红包记录" bind:tap="records" />
   </view>
   <privacy-popup />
 </view>

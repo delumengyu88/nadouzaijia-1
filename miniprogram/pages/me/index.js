@@ -41,7 +41,7 @@ Page({
   },
   onShow: function () {
     this.setData(nav.layout())
-    nav.syncTab(this, 3)
+    nav.syncTab(this, 2)
     this.setData({ develop: dev.isDevelop() })
     this.paintDot()
     if (!guard.loggedIn()) {
@@ -106,7 +106,7 @@ Page({
     wx.navigateTo({ url: '/pages/beans/index' })
   },
   recharge: function () {
-    wx.switchTab({ url: '/pages/shop/index' })
+    wx.navigateTo({ url: '/pages/recharge/index' })
   },
   orders: function (e) {
     if (!guard.loggedIn()) { this.login(); return }

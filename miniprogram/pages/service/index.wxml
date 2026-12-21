@@ -1,25 +1,43 @@
-<view class="hf-page">
-  <view class="hf-wash"></view>
-  <nav-bar type="secondary" title="联系客服" bind:back="back" bind:home="home" />
-  <view class="hf-stack">
-    <image class="mascot" src="/assets/design/mascot-run.png" mode="aspectFit" webp="{{true}}" />
-    <view class="hf-sec"><text class="h">常见问题</text></view>
-    <view class="hf-card svc-faq" wx:if="{{faq.length}}">
-      <view class="qa" wx:for="{{faq}}" wx:key="q" data-i="{{index}}" bindtap="toggleFaq">
-        <view class="hf-row hf-sp">
-          <text class="hf-sm qa-q">{{item.q}}</text>
-          <view class="qa-ico"><xl-icon name="{{faqOpen === index ? 'down' : 'right'}}" size="sm" tone="placeholder" /></view>
+<view class="v4-page sv-page">
+  <nav-bar type="secondary" title="联系平台" bind:back="back" bind:home="home" />
+  <view class="v4-stack">
+    <view class="v4-card sv-kf">
+      <view class="sv-row">
+        <image class="sv-av" src="/assets/design/mascot-run.png" mode="aspectFill" webp="{{true}}" />
+        <view>
+          <text class="sv-h2">咨询客服</text>
+          <text class="sv-desc">检索、灵石与跑腿订单问题可直接咨询</text>
         </view>
-        <text class="hf-foot hf-mt2 qa-a" wx:if="{{faqOpen === index}}">{{item.a}}</text>
+      </view>
+      <view class="sv-hours">
+        <view class="sv-chip"><xl-icon name="clock" size="sm" tone="brand" /><text>{{support.workHours || '工作日 9:30–18:30'}}</text></view>
+        <text class="sv-rn">{{support.replyNote || '非工作时间留言，次工作日回复'}}</text>
+      </view>
+      <view class="v4-btn sv-kfbtn" bindtap="openKf"><xl-icon name="headset" size="sm" tone="onDark" /><text>发起在线咨询</text></view>
+      <button wx:if="{{support.showContact}}" class="sv-cover" open-type="contact"></button>
+    </view>
+    <view class="v4-card sv-demand" bindtap="openDemand">
+      <view class="sv-hd">
+        <view class="sv-hd-l"><view class="sv-hd-ico"><xl-icon name="radar" size="sm" tone="brand" /></view><text class="sv-h2">平台监测需求</text></view>
+        <text class="sv-go">去提交 / 呼声榜 ›</text>
+      </view>
+      <text class="sv-desc">未覆盖的平台可提交名称，或为热门需求 +1 投票</text>
+      <view class="sv-prev" wx:if="{{preview.length}}">
+        <view class="sv-pv" wx:for="{{preview}}" wx:key="id">
+          <text class="sv-rk">{{index + 1}}</text>
+          <text class="sv-pn">{{item.platform_name}}</text>
+          <text class="sv-ty">{{item.platform_type}}</text>
+          <text class="sv-vt">{{item.vote_count}} 人想测</text>
+        </view>
       </view>
     </view>
-    <text class="hf-foot err" wx:if="{{error}}">{{error}}</text>
-  </view>
-  <view class="dock-space"></view>
-  <view class="paybar dock">
-    <view class="dock-btn">
-      <xl-button fill="{{true}}" label="咨询客服" bind:tap="openKf" />
-      <button wx:if="{{support.showContact}}" class="cover" open-type="contact"></button>
+    <view class="v4-card sv-faq">
+      <text class="sv-h2">常见问题</text>
+      <view class="sv-qa" wx:for="{{faqShort}}" wx:key="q" data-i="{{index}}" bindtap="toggleFaq">
+        <view class="sv-q"><text>{{item.q}}</text><text class="sv-arr">›</text></view>
+        <text class="sv-a" wx:if="{{faqOpen === index}}">{{item.a}}</text>
+      </view>
     </view>
+    <text class="sv-err" wx:if="{{error}}">{{error}}</text>
   </view>
 </view>
