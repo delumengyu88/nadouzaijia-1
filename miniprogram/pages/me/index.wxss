@@ -7,7 +7,9 @@
 .uid-row{margin-top:6rpx;display:flex;align-items:center;gap:16rpx;font-size:24rpx;color:#6E7A94;}
 .copy{height:40rpx;padding:0 14rpx;border-radius:12rpx;background:rgba(255,255,255,.8);border:2rpx solid #DCE5F4;font-size:21rpx;}
 .login-btn{margin-top:12rpx;height:64rpx;width:200rpx;font-size:26rpx;}
-.gem-card{margin:28rpx 32rpx 0;height:192rpx;border-radius:32rpx;padding:32rpx 36rpx;background:linear-gradient(135deg,#2B6BF5 0%,#1A53DB 100%);color:#fff;display:flex;align-items:center;justify-content:space-between;box-shadow:0 20rpx 48rpx rgba(29,99,255,.22);}
+.gem-card{position:relative;overflow:hidden;margin:28rpx 32rpx 0;height:192rpx;border-radius:32rpx;padding:32rpx 36rpx;background:linear-gradient(135deg,#2B6BF5 0%,#1A53DB 100%);color:#fff;display:flex;align-items:center;justify-content:space-between;box-shadow:0 20rpx 48rpx rgba(29,99,255,.22);}
+.gem-left{position:relative;z-index:1;}
+.me-gem{position:absolute;right:-8rpx;bottom:-18rpx;width:88rpx;height:88rpx;opacity:.28;}
 .lbl{font-size:25rpx;color:rgba(255,255,255,.84);}
 .num-row{margin-top:8rpx;display:flex;align-items:baseline;gap:10rpx;}
 .num{font-size:64rpx;line-height:72rpx;font-weight:700;}
@@ -22,7 +24,7 @@
 .grid{margin-top:28rpx;display:flex;}
 .cell{flex:1;text-align:center;}
 .n{display:block;font-size:36rpx;font-weight:700;color:#0F1F47;}
-.n.hi{color:#1D63FF;}
+.n.on{color:#1D63FF;}
 .l{display:block;margin-top:8rpx;font-size:23rpx;color:#6B7591;}
 .mgroup{margin:24rpx 32rpx 0;overflow:hidden;}
 .mrow{height:108rpx;padding:0 32rpx;display:flex;align-items:center;justify-content:space-between;}

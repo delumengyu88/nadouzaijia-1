@@ -21,8 +21,8 @@
     </view>
   </view>
   <view class="gem-card" wx:if="{{!guest}}">
-    <view>
-      <image class="bal-gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
+    <view class="gem-left">
+      <image class="me-gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
       <text class="lbl">灵石余额</text>
       <view class="num-row"><text class="num">{{balance}}</text><text class="unit">颗</text></view>
     </view>
@@ -35,7 +35,7 @@
     <view class="hd"><text class="hd-t">跑腿订单</text><text class="hd-a" bindtap="orders" data-status="all">全部订单 ›</text></view>
     <view class="grid">
       <view class="cell" wx:for="{{stats}}" wx:key="id" data-status="{{item.id}}" bindtap="orders">
-        <text class="n {{item.count ? 'hi' : ''}}">{{item.count}}</text>
+        <text class="n {{item.count ? 'on' : ''}}">{{item.count}}</text>
         <text class="l">{{item.name}}</text>
       </view>
     </view>

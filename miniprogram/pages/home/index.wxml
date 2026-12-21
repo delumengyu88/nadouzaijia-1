@@ -1,68 +1,68 @@
-<view class="tab-page v4-home">
-  <view class="hero-bg"></view>
-  <view class="hero-glow"></view>
+<view class="tab-page hm-page">
+  <view class="hm-hero-bg"></view>
+  <view class="hm-hero-glow"></view>
   <nav-bar type="tab" title="" />
-  <view class="headline">
-    <text class="brand">飞刀帮</text>
-    <text class="h1">侵权线索，</text>
-    <text class="h1">免费先查</text>
-    <text class="sub">100+ 平台定期更新 · 专人取证</text>
+  <view class="hm-headline">
+    <text class="hm-brand">飞刀帮</text>
+    <text class="hm-h1">侵权线索，</text>
+    <text class="hm-h1">免费先查</text>
+    <text class="hm-sub">100+ 平台定期更新 · 专人取证</text>
   </view>
-  <image class="mascot" src="/assets/design/mascot-run.png" mode="aspectFit" webp="{{true}}" />
-  <view class="search shot-search" wx:if="{{!(noticeOn || privacyShot)}}">
+  <image class="hm-mascot" src="/assets/design/mascot-run.png" mode="aspectFit" webp="{{true}}" />
+  <view class="hm-search shot-search" wx:if="{{!(noticeOn || privacyShot)}}">
     <search-bar readonly="{{true}}" state="default" value="{{keyword}}" placeholder="输入节目名，支持多个批量查" action="免费查" bind:focus="openSearch" />
   </view>
-  <view class="search shot-search" wx:else>
+  <view class="hm-search shot-search hm-search-fallback" wx:else>
     <xl-icon name="search" size="sm" tone="brand" />
-    <text class="ph">输入节目名，支持多个批量查</text>
-    <view class="go">免费查</view>
+    <text class="hm-ph">输入节目名，支持多个批量查</text>
+    <view class="hm-go">免费查</view>
   </view>
   <view wx:if="{{false}}">免费搜索 解锁报告 开始检索</view>
-  <view class="steps v4-card">
-    <view class="hd">
-      <text class="hd-t">三步拿证据</text>
+  <view class="hm-steps v4-card">
+    <view class="hm-hd">
+      <text class="hm-hd-t">三步拿证据</text>
     </view>
-    <view class="list">
-      <view class="vline"></view>
-      <view class="step">
-        <view class="no">01</view>
-        <view class="tx"><text class="tb">免费检索</text><text class="ts">查全网在架平台</text></view>
-        <view class="ico"><xl-icon name="search" size="sm" tone="brand" /></view>
+    <view class="hm-list">
+      <view class="hm-vline"></view>
+      <view class="hm-step">
+        <view class="hm-no">01</view>
+        <view class="hm-tx"><text class="hm-tb">免费检索</text><text class="hm-ts">查全网在架平台</text></view>
+        <view class="hm-ico"><xl-icon name="search" size="sm" tone="brand" /></view>
       </view>
-      <view class="step">
-        <view class="no">02</view>
-        <view class="tx"><text class="tb">解锁线索</text><text class="ts">看截图与上架时间</text></view>
-        <view class="ico"><xl-icon name="lock" size="sm" tone="brand" /></view>
+      <view class="hm-step">
+        <view class="hm-no">02</view>
+        <view class="hm-tx"><text class="hm-tb">解锁线索</text><text class="hm-ts">看截图与上架时间</text></view>
+        <view class="hm-ico"><xl-icon name="lock" size="sm" tone="brand" /></view>
       </view>
-      <view class="step">
-        <view class="no">03</view>
-        <view class="tx"><text class="tb">委托跑腿</text><text class="ts">取证固证 / 查来源</text></view>
-        <view class="ico"><xl-icon name="check" size="sm" tone="brand" /></view>
+      <view class="hm-step">
+        <view class="hm-no">03</view>
+        <view class="hm-tx"><text class="hm-tb">委托跑腿</text><text class="hm-ts">取证固证 / 查来源</text></view>
+        <view class="hm-ico"><xl-icon name="check" size="sm" tone="brand" /></view>
       </view>
     </view>
   </view>
-  <view class="live v4-card" wx:if="{{liveJob}}" bindtap="openLive">
+  <view class="hm-live v4-card" wx:if="{{liveJob}}" bindtap="openLive">
     <text>批量检索中 {{liveJob.done}}/{{liveJob.total}} · 继续查看</text>
   </view>
   <bottom-sheet show="{{searchOn}}" title="检索节目" showHandle="{{false}}" keyboard-height="{{keyboardHeight}}" bind:opened="onSearchOpened" bind:close="closeSearch">
-    <view class="inbox">
-      <textarea class="inbox-area" value="{{keywordInit}}" hold-keyboard="{{true}}" placeholder="输入节目名，多个可用逗号或换行分隔" focus="{{searchFocus}}" adjust-position="{{false}}" cursor-spacing="{{0}}" bindkeyboardheightchange="onKeyboard" bindinput="onInput" maxlength="8000" />
-      <view class="inbox-tools">
+    <view class="hm-inbox">
+      <textarea class="hm-inbox-area" value="{{keywordInit}}" hold-keyboard="{{true}}" placeholder="输入节目名，多个可用逗号或换行分隔" focus="{{searchFocus}}" adjust-position="{{false}}" cursor-spacing="{{0}}" bindkeyboardheightchange="onKeyboard" bindinput="onInput" maxlength="8000" />
+      <view class="hm-inbox-tools">
         <text bindtap="pickFile">表格上传</text>
         <text> · </text>
         <text bindtap="template">下载模板</text>
       </view>
     </view>
-    <view class="sec" wx:if="{{recent.length}}">
-      <text class="h">最近搜索</text>
-      <text class="clear" bindtap="clearRecent">清空</text>
+    <view class="hm-sec" wx:if="{{recent.length}}">
+      <text class="hm-h">最近搜索</text>
+      <text class="hm-clear" bindtap="clearRecent">清空</text>
     </view>
-    <view class="chips" wx:if="{{recent.length}}">
-      <text class="chip" wx:for="{{recent}}" wx:key="*this" data-name="{{item}}" bindtap="useRecent">{{item}}</text>
+    <view class="hm-chips" wx:if="{{recent.length}}">
+      <text class="hm-chip" wx:for="{{recent}}" wx:key="*this" data-name="{{item}}" bindtap="useRecent">{{item}}</text>
     </view>
     <view class="v4-btn shot-go" bindtap="go">免费查</view>
   </bottom-sheet>
-  <view class="mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
+  <view class="hm-mask" wx:if="{{noticeOn}}" catchtouchmove="noop">
     <notice-card kicker="{{notice.kicker || ''}}" title="{{notice.title || ''}}" title2="{{notice.title2 || ''}}" body="{{notice.body}}" link="{{notice.link_text}}" showLink="{{notice.showLink}}" showIllustration="{{true}}" image="{{notice.image_url || '/assets/design/icon3d-batch.png'}}" button="{{notice.button_text}}" bind:confirm="closeNotice" bind:link="openNoticeLink" />
   </view>
   <privacy-popup forced="{{privacyShot}}" bind:change="onPrivacy" />

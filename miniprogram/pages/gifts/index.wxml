@@ -1,35 +1,37 @@
-<view class="v4-page">
+<view class="v4-page gf-page">
   <nav-bar type="secondary" title="灵石红包" bind:back="back" bind:home="home" />
   <view class="v4-stack">
-    <view class="guide">
-      <view class="gt">
-        <text class="g1">送灵石给同事或好友</text>
-        <text class="g2">单人或多人 · 没领完自动退回</text>
+    <view class="gf-guide">
+      <view class="gf-gico"><xl-icon name="gift" size="sm" tone="brand" /></view>
+      <view class="gf-gt">
+        <text class="gf-g1">送灵石给同事或好友</text>
+        <text class="gf-g2">单人或多人 · 没领完自动退回</text>
       </view>
-      <view class="gb" bindtap="give">发红包</view>
+      <view class="gf-gb" bindtap="give">发红包</view>
     </view>
     <view class="v4-seg">
       <view class="it {{box === 'sent' ? 'on' : ''}}" data-box="sent" bindtap="setBox">我发出的</view>
       <view class="it {{box === 'received' ? 'on' : ''}}" data-box="received" bindtap="setBox">我收到的</view>
     </view>
     <empty-state wx:if="{{loaded && !items.length}}" type="empty" title="{{box === 'sent' ? '还没有送出过红包' : '还没有收到红包'}}" caption="生成红包转发到微信，先领先得，24 小时没人领自动退回" />
-    <view class="gc v4-card" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
-      <view class="r1">
-        <view class="tt">
-          <text class="kind">{{item.kind}}</text>
-          <text class="h">{{item.title}}</text>
+    <view class="gf-card v4-card" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+      <view class="gf-r1">
+        <view class="gf-ico"><xl-icon name="gift" size="sm" tone="warning" /></view>
+        <view class="gf-tt">
+          <text class="gf-kind">{{item.kind}}</text>
+          <text class="gf-h">{{item.title}}</text>
         </view>
-        <view class="amt">
-          <text class="n">{{item.beans}} 灵石</text>
-          <text class="st">{{item.status_text}}</text>
+        <view class="gf-amt">
+          <text class="gf-n">{{item.beans}} 灵石</text>
+          <text class="gf-st {{item.tone}}">{{item.status_text}}</text>
         </view>
       </view>
-      <view class="prog" wx:if="{{item.progress}}"><view class="in" style="width:{{item.progress}};"></view></view>
-      <view class="r2">
-        <text class="meta">{{item.claimsLine || item.when}}</text>
-        <text class="go">查看详情 ›</text>
+      <view class="gf-prog" wx:if="{{item.progress}}"><view class="gf-in" style="width:{{item.progress}};"></view></view>
+      <view class="gf-r2">
+        <text class="gf-meta">{{item.claimsLine || item.when}}</text>
+        <text class="gf-go">查看详情 ›</text>
       </view>
     </view>
-    <text class="tip">转发到微信，先领先得 · 24 小时没人领自动退回</text>
+    <text class="gf-tip">转发到微信，先领先得 · 24 小时没人领自动退回</text>
   </view>
 </view>

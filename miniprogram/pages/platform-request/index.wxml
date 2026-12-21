@@ -1,47 +1,50 @@
-<view class="v4-page">
+<view class="v4-page pq-page">
   <nav-bar type="secondary" title="平台监测需求" bind:back="back" bind:home="home" />
   <view class="v4-stack">
-    <view class="v4-card form">
-      <text class="ft">提交想测平台</text>
-      <text class="fs">想查的平台未收录？直接提报，呼声越高越优先接入监测</text>
-      <input class="inp" maxlength="60" placeholder="输入平台名称，如 XX 省有线电视" value="{{name}}" bindinput="onName" />
-      <view class="types">
-        <text class="lb">类型</text>
-        <text class="tp {{type === item ? 'on' : ''}}" wx:for="{{types}}" wx:key="*this" data-type="{{item}}" bindtap="pickType">{{item}}</text>
+    <view class="v4-card pq-form">
+      <view class="pq-ft"><view class="pq-fico"><xl-icon name="plus" size="sm" tone="brand" /></view><text>提交想测平台</text></view>
+      <text class="pq-fs">想查的平台未收录？直接提报，呼声越高越优先接入监测</text>
+      <view class="pq-inpwrap">
+        <xl-icon name="search" size="sm" tone="placeholder" />
+        <input class="pq-inp" maxlength="60" placeholder="输入平台名称，如 XX 省有线电视" value="{{name}}" bindinput="onName" />
       </view>
-      <view class="note">
-        <input class="note-in" maxlength="200" placeholder="补充说明（选填）：地区、入口或链接" value="{{note}}" bindinput="onNote" />
-        <text class="ct">{{noteCount}}/200</text>
+      <view class="pq-types">
+        <text class="pq-lb">类型</text>
+        <text class="pq-tp {{type === item ? 'on' : ''}}" wx:for="{{types}}" wx:key="*this" data-type="{{item}}" bindtap="pickType">{{item}}</text>
       </view>
-      <view class="v4-btn" bindtap="submit">提交需求</view>
-      <text class="ff">审核归并后将进入热门呼声榜</text>
+      <view class="pq-note">
+        <input class="pq-note-in" maxlength="200" placeholder="补充说明（选填）：地区、入口或链接" value="{{note}}" bindinput="onNote" />
+        <text class="pq-ct">{{noteCount}}/200</text>
+      </view>
+      <view class="v4-btn pq-submit" bindtap="submit">提交需求</view>
+      <text class="pq-ff">审核归并后将进入热门呼声榜</text>
     </view>
-    <view class="segrow">
+    <view class="pq-segrow">
       <view class="v4-seg">
         <view class="it {{tab === 'board' ? 'on' : ''}}" data-tab="board" bindtap="setTab">热门呼声榜</view>
         <view class="it {{tab === 'mine' ? 'on' : ''}}" data-tab="mine" bindtap="setTab">我的提交</view>
       </view>
-      <text class="srt" wx:if="{{tab === 'board'}}">按想测人数排序</text>
+      <text class="pq-srt" wx:if="{{tab === 'board'}}">按想测人数排序</text>
     </view>
-    <view class="v4-card board" wx:if="{{tab === 'board'}}">
-      <view wx:if="{{loaded && !board.length}}" class="empty">还没有公开的呼声</view>
-      <view class="pr" wx:for="{{board}}" wx:key="id">
-        <view class="rk {{index === 0 ? 't1' : (index === 1 ? 't2' : (index === 2 ? 't3' : ''))}}">{{index + 1}}</view>
-        <view class="pm">
-          <view class="pn"><text class="nm">{{item.platform_name}}</text><text class="tg">{{item.platform_type}}</text></view>
-          <text class="pc">{{item.vote_count}} 人想测</text>
+    <view class="v4-card pq-board" wx:if="{{tab === 'board'}}">
+      <view wx:if="{{loaded && !board.length}}" class="pq-empty">还没有公开的呼声</view>
+      <view class="pq-pr" wx:for="{{board}}" wx:key="id">
+        <view class="pq-rk {{index === 0 ? 't1' : (index === 1 ? 't2' : (index === 2 ? 't3' : ''))}}">{{index + 1}}</view>
+        <view class="pq-pm">
+          <view class="pq-pn"><text class="pq-nm">{{item.platform_name}}</text><text class="pq-tg">{{item.platform_type}}</text></view>
+          <text class="pq-pc">{{item.vote_count}} 人想测</text>
         </view>
-        <view class="vt {{item.voted ? 'on' : ''}}" data-id="{{item.id}}" data-voted="{{item.voted ? 1 : 0}}" bindtap="vote">{{item.voted ? '已 +1' : '+1'}}</view>
+        <view class="pq-vt {{item.voted ? 'on' : ''}}" data-id="{{item.id}}" data-voted="{{item.voted ? 1 : 0}}" bindtap="vote">{{item.voted ? '已 +1' : '+1'}}</view>
       </view>
     </view>
-    <view class="v4-card board" wx:else>
-      <view wx:if="{{loaded && !mine.length}}" class="empty">还没有提交过平台需求</view>
-      <view class="pr" wx:for="{{mine}}" wx:key="id">
-        <view class="pm">
-          <view class="pn"><text class="nm">{{item.platform_name}}</text><text class="tg">{{item.platform_type}}</text></view>
-          <text class="pc">{{item.when}}</text>
+    <view class="v4-card pq-board" wx:else>
+      <view wx:if="{{loaded && !mine.length}}" class="pq-empty">还没有提交过平台需求</view>
+      <view class="pq-pr" wx:for="{{mine}}" wx:key="id">
+        <view class="pq-pm">
+          <view class="pq-pn"><text class="pq-nm">{{item.platform_name}}</text><text class="pq-tg">{{item.platform_type}}</text></view>
+          <text class="pq-pc">{{item.when}}</text>
         </view>
-        <text class="st">{{item.statusText}}</text>
+        <text class="pq-st">{{item.statusText}}</text>
       </view>
     </view>
   </view>

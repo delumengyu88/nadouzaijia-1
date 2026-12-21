@@ -47,7 +47,7 @@ Page({
             id: g.id,
             beans: box === 'received' ? (g.per_share_beans || g.beans) : g.beans,
             status_text: g.status_text,
-            tone: TONE[g.status] || '',
+            tone: TONE[g.status] || 'ice',
             title: box === 'sent' ? sentTitle(g) : '来自 ' + (g.from_name || '微信用户'),
             claimsLine: claimsLine(g),
             kind: (g.total_shares || 1) > 1 ? '多人等额' : '单人红包',

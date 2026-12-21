@@ -1,9 +1,10 @@
 <wxs src="../../utils/fmt.wxs" module="fmt" />
 <template name="platRows">
-  <view class="lrow" wx:for="{{rows}}" wx:key="listing_id" data-id="{{item.listing_id}}" data-open="{{item.unlocked || item.delisted ? 1 : 0}}" bindtap="openLine">
+  <view class="rs-card" wx:for="{{rows}}" wx:key="listing_id" wx:if="{{!channelFilter || channelFilter === 'all' || item.group === channelFilter}}" data-id="{{item.listing_id}}" data-open="{{item.unlocked || item.delisted ? 1 : 0}}" bindtap="openLine">
     <view class="plat-thumb bare">
       <xl-icon name="file" size="sm" tone="placeholder" />
       <image class="plat-thumb-img {{item.shot ? '' : 'blank'}}" src="{{item.shot || '/assets/blank.png'}}" mode="aspectFill" binderror="onThumbError" data-id="{{item.listing_id}}" />
+      <text class="rs-ch" wx:if="{{item.typeLabel || item.platform_type}}">{{item.typeLabel || item.platform_type}}</text>
     </view>
     <view class="hf-g hf-col">
       <block wx:if="{{item.unlocked || item.delisted}}">
@@ -19,14 +20,18 @@
         <text class="go-link">可取证 · 查来源 ›</text>
       </block>
       <block wx:else>
-        <view class="pname">
-          <view class="mask-run" wx:if="{{item.blocks.length}}"><view class="mask-char" wx:for="{{item.blocks}}" wx:for-item="b" wx:key="*this"></view></view>
-          <view class="mask-bar" wx:elif="{{item.cover}}"></view>
-          <text>{{item.visible}}</text>
-          <xl-tag wx:if="{{item.isApp}}" class="app-tag" size="sm" label="APP" />
+        <view class="rs-lock-top">
+          <view class="pname">
+            <view class="mask-run" wx:if="{{item.blocks.length}}"><view class="mask-char" wx:for="{{item.blocks}}" wx:for-item="b" wx:key="*this"></view></view>
+            <view class="mask-bar" wx:elif="{{item.cover}}"></view>
+            <text>{{item.visible}}</text>
+            <xl-tag wx:if="{{item.isApp}}" class="app-tag" size="sm" label="APP" />
+          </view>
+          <text class="rs-wait">待解锁</text>
         </view>
         <text class="hf-foot hf-mt2" wx:if="{{!item.is_new}}">近 3 个月内上架</text>
         <view class="hf-mt2" wx:if="{{item.is_new}}"><xl-tag size="sm" tone="warning" label="新增" /></view>
+        <text class="rs-lock-hint">解锁后可委托取证 / 获取来源</text>
       </block>
     </view>
   </view>
@@ -97,7 +102,7 @@
       </view>
       <view class="sum-r2">
         <view class="cnt"><text class="cnt-n">{{listingTotal}}</text>个在架平台</view>
-        <view class="cats">
+        <view class="cats" wx:if="{{headMode === 'unlock' || headMode === 'topup'}}">
           <text wx:for="{{shownCounts}}" wx:key="key">{{item.label}} {{item.n}}</text>
         </view>
       </view>
@@ -158,8 +163,12 @@
 
       <!-- result-single-start -->
       <block wx:if="{{mode === 'single'}}">
-        <view class="list-card" wx:if="{{rows.length}}">
-          <template is="platRows" data="{{rows: rows}}" />
+        <view class="rs-filters" wx:if="{{headMode === 'download' && rows.length}}">
+          <view class="rs-chip {{channelFilter === 'all' ? 'on' : ''}}" data-key="all" bindtap="setChannel">全部 {{listingTotal}}</view>
+          <view class="rs-chip {{channelFilter === (item.key === 'app' ? 'APP' : item.key) ? 'on' : ''}}" wx:for="{{shownCounts}}" wx:key="key" data-key="{{item.key === 'app' ? 'APP' : item.key}}" bindtap="setChannel">{{item.label}} {{item.n}}</view>
+        </view>
+        <view class="rs-list" wx:if="{{rows.length}}">
+          <template is="platRows" data="{{rows: rows, channelFilter: channelFilter}}" />
         </view>
       </block>
       <!-- result-single-end -->
@@ -170,11 +179,11 @@
 </block>
 
 <view class="paybar unlockbar" wx:if="{{mode === 'single' && (headMode === 'unlock' || headMode === 'topup') && !guest}}">
-  <view class="hf-g hf-col">
-    <text class="pick-main">{{priceLine || '1 灵石'}}</text>
-    <text class="pick-sub">{{headMode === 'topup' ? '解锁新增平台' : ('解锁本节目全部 ' + listingTotal + ' 个平台')}}</text>
+  <view class="rs-pay-l">
+    <view class="rs-pay-main"><text class="rs-pay-n">1</text><text> 颗灵石</text></view>
+    <text class="rs-pay-sub">{{headMode === 'topup' ? '解锁新增平台' : ('解锁本节目全部 ' + listingTotal + ' 个平台')}}</text>
   </view>
-  <view class="pick-go"><xl-button size="small" fit="{{true}}" label="{{headMode === 'topup' ? '解锁新增平台' : '立即解锁'}}" bind:tap="openUnlock" /></view>
+  <view class="rs-pay-go" bindtap="openUnlock">{{headMode === 'topup' ? '解锁新增平台' : '立即解锁'}}</view>
 </view>
 <view class="paybar pickbar" wx:if="{{bar === 'unlock' && mode !== 'single'}}">
   <view class="hf-g hf-col">

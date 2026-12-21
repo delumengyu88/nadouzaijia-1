@@ -9,9 +9,10 @@
           <text class="sub" wx:if="{{note}}">{{note}}</text>
         </view>
       </view>
-      <view class="steps" wx:if="{{steps.length}}">
-        <view class="stp {{item.done || item.current ? 'on' : ''}}" wx:for="{{steps}}" wx:key="label">
-          <view class="dot"></view>
+      <view class="od-steps" wx:if="{{steps.length}}">
+        <view class="od-stp {{item.done || item.current ? 'on' : ''}}" wx:for="{{steps}}" wx:key="label">
+          <view class="od-line" wx:if="{{index > 0}}"></view>
+          <view class="od-dot">{{item.done || item.current ? '✓' : ''}}</view>
           <text>{{item.label}}</text>
         </view>
       </view>

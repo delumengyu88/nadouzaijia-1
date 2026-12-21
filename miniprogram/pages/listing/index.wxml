@@ -60,3 +60,4 @@
 </view>
 <empty-state wx:if="{{error}}" type="error" title="{{error}}" action="返回" bind:action="back" />
 <view class="dock-space"></view>
+<view class="ls-safe"></view>

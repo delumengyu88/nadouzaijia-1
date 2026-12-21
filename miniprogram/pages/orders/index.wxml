@@ -17,7 +17,7 @@
       <text class="meta">{{item.when}} 下单 · 订单号 {{item.order_no}}</text>
       <view class="ft">
         <text class="amt">{{item.sub}}</text>
-        <text class="btn {{item.actionClass}}">{{item.action}}</text>
+        <text class="od-btn {{item.actionClass}}">{{item.action}}</text>
       </view>
     </view>
   </view>

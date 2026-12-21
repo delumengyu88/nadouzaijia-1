@@ -1,35 +1,38 @@
-<view class="v4-page">
+<view class="v4-page iv-page">
   <nav-bar type="secondary" title="邀请好友" bind:back="back" bind:home="home" />
   <view class="v4-stack">
-    <view class="hero">
-      <text class="kick">邀请好友得灵石</text>
-      <text class="h1">{{enabled ? rewardText : '邀请活动暂未开启'}}</text>
-      <text class="sub">好友首次购买灵石或灵石套餐后，灵石自动到账</text>
-      <xl-button fill="{{true}}" openType="{{enabled ? 'share' : ''}}" label="立即邀请好友" state="{{enabled ? 'default' : 'disabled'}}" />
-      <view class="steps">
-        <text class="stp">1 分享给好友</text>
-        <text class="stp">2 好友完成首充</text>
-        <text class="stp">3 灵石自动到账</text>
+    <view class="iv-hero">
+      <text class="iv-kick">邀请好友得灵石</text>
+      <view class="iv-h1" wx:if="{{enabled}}">
+        <text>{{rewardLead}}</text><text class="iv-gold" wx:if="{{rewardNum}}">{{rewardNum}}</text><text>{{rewardTail}}</text>
+      </view>
+      <text class="iv-h1" wx:else>邀请活动暂未开启</text>
+      <text class="iv-sub">好友首次购买灵石或灵石套餐后，灵石自动到账</text>
+      <xl-button fill="{{true}}" type="outline" openType="{{enabled ? 'share' : ''}}" label="立即邀请好友" state="{{enabled ? 'default' : 'disabled'}}" />
+      <view class="iv-steps">
+        <view class="iv-stp"><text class="iv-no">1</text><text>分享给好友</text></view>
+        <view class="iv-stp"><text class="iv-no">2</text><text>好友完成首充</text></view>
+        <view class="iv-stp"><text class="iv-no">3</text><text>灵石自动到账</text></view>
       </view>
     </view>
-    <view class="v4-card stats">
-      <view class="cell"><text class="n">{{invited}}</text><text class="l">已邀请</text></view>
-      <view class="cell"><text class="n">{{rewarded}}</text><text class="l">已奖励</text></view>
-      <view class="cell"><text class="n">{{totalGems}}</text><text class="l">累计灵石</text></view>
+    <view class="v4-card iv-stats">
+      <view class="iv-cell"><view class="iv-num"><text class="iv-n">{{invited}}</text><text class="iv-u">人</text></view><text class="iv-l">已邀请</text></view>
+      <view class="iv-cell"><view class="iv-num"><text class="iv-n">{{rewarded}}</text><text class="iv-u">人</text></view><text class="iv-l">已奖励</text></view>
+      <view class="iv-cell"><view class="iv-num"><text class="iv-n">{{totalGems}}</text><text class="iv-u">颗</text></view><text class="iv-l">累计灵石</text></view>
     </view>
-    <view class="v4-card recs">
-      <view class="rh"><text class="h">邀请记录</text><text class="c">共 {{invited}} 人</text></view>
-      <text class="none" wx:if="{{loaded && !records.length}}">还没有邀请记录</text>
-      <view class="li" wx:for="{{records}}" wx:key="created_at">
-        <view class="av">{{item.initial}}</view>
-        <view class="mid"><text class="t">{{item.name}}</text><text class="w">{{item.when}} 加入</text></view>
-        <text class="st {{item.state}}">{{item.text}}</text>
+    <view class="v4-card iv-recs">
+      <view class="iv-rh"><text class="iv-h">邀请记录</text><text class="iv-c">共 {{invited}} 人</text></view>
+      <text class="iv-none" wx:if="{{loaded && !records.length}}">还没有邀请记录</text>
+      <view class="iv-li" wx:for="{{records}}" wx:key="created_at">
+        <view class="iv-av">{{item.initial}}</view>
+        <view class="iv-mid"><text class="iv-t">{{item.name}}</text><text class="iv-w">{{item.when}} 加入</text></view>
+        <text class="iv-st {{item.state}}">{{item.text}}</text>
       </view>
     </view>
-    <view class="rules">
+    <view class="iv-rules">
       <text>· 只奖励好友的第一笔购买；获取来源、委托取证不算。</text>
       <text>· 奖励的灵石算赠送，不能退、不能提现。</text>
-      <text class="lk" bindtap="explain">活动说明 ›</text>
+      <text class="iv-lk" bindtap="explain">活动说明 ›</text>
     </view>
   </view>
 </view>

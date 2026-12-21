@@ -2,6 +2,7 @@
 
 .bar{position:relative;display:block;box-sizing:border-box;padding-left:var(--space-page-x);padding-bottom:var(--space-3);}
 .type-tab{background:transparent;padding-bottom:0;}
+.type-tab .title{left:var(--space-page-x);right:auto;justify-content:flex-start;text-align:left;}
 .type-secondary{background:var(--color-bg-page);}
 .type-dark{background:var(--gradient-hero);}
 .type-plain{background:transparent;}

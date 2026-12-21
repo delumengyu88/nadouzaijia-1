@@ -41,20 +41,35 @@ Page({
     var packs = api.packages().then(function (body) {
       var gemFen = body.gem_fen || 2900
       var rows = (body.packages || []).filter(function (row) { return row.id && row.id !== 'gem' })
+      rows.sort(function (a, b) { return (Number(b.beans) || 0) - (Number(a.beans) || 0) })
       self.setData({
         gemFen: gemFen,
         gemPrice: yuan(gemFen),
         maxQty: body.gem_max_qty || 99,
-        packages: rows.map(function (row) {
+        packages: rows.map(function (row, index) {
+          var beans = Number(row.beans) || 0
+          var amount = Number(row.amount_fen) || 0
+          var originFen = beans * gemFen
+          var saveFen = Math.max(0, originFen - amount)
+          var unit = beans ? amount / beans : amount
           return {
             id: row.id,
             title: row.title || row.id,
-            beans: Number(row.beans) || 0,
-            price: yuan(Number(row.amount_fen) || 0),
-            amount_fen: Number(row.amount_fen) || 0
+            beans: beans,
+            price: yuan(amount),
+            amount_fen: amount,
+            hot: index === 0 ? '主推 · 3.4 折' : '',
+            sub: '折合 ¥' + view.yuan(unit) + '/颗' + (beans >= 100 ? ' · 可查 ' + beans + ' 个节目' : ''),
+            origin: saveFen ? ('¥' + view.yuan(originFen)) : '',
+            save: saveFen ? ('¥' + view.yuan(saveFen)) : '',
+            saveFen: saveFen
           }
         })
       })
+      if (self.data.picked !== 'gem') {
+        var ids = (self.data.packages || []).map(function (row) { return row.id })
+        if (ids.indexOf(self.data.picked) === -1 && ids.length) self.setData({ picked: ids[0] })
+      }
       self.syncPay()
     }, ui.fail)
     if (guest) return packs
@@ -74,13 +89,13 @@ Page({
     }
     var row = (this.data.packages || []).filter(function (item) { return item.id === picked })[0]
     if (!row && this.data.packages.length) {
-      row = this.data.packages[this.data.packages.length - 1]
+      row = this.data.packages[0]
       picked = row.id
     }
     this.setData({
       picked: picked,
       payText: row ? row.price : '¥0',
-      paySub: row ? ('已选 ' + row.beans + ' 颗') : ''
+        paySub: row ? ('已选 ' + row.beans + ' 颗' + (row.save ? ' · 立省 ' + row.save : '')) : ''
     })
   },
   pick: function (e) {

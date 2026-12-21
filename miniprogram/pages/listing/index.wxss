@@ -1,11 +1,11 @@
 .evidence{padding:24rpx;}
 .shot{position:relative;width:100%;height:356rpx;border-radius:24rpx;overflow:hidden;background:#172B54;}
 .shot-pic{width:100%;height:100%;}
-.badges{position:absolute;left:24rpx;top:24rpx;display:flex;gap:12rpx;}
+.badges{position:absolute;left:24rpx;top:24rpx;display:flex;gap:12rpx;z-index:2;max-width:62%;}
 .b-ch,.b-live,.zoom{height:44rpx;padding:0 16rpx;border-radius:12rpx;color:#fff;font-size:22rpx;font-weight:700;display:flex;align-items:center;}
 .b-ch{background:rgba(15,27,61,.74);}
 .b-live{background:rgba(18,163,92,.88);}
-.zoom{position:absolute;right:24rpx;top:24rpx;background:rgba(15,27,61,.56);font-weight:500;}
+.zoom{position:absolute;right:24rpx;top:24rpx;z-index:2;background:rgba(15,27,61,.56);font-weight:500;}
 .shot-hold{height:200rpx;display:flex;align-items:center;justify-content:center;color:#8A95AD;background:#F3F6FB;border-radius:24rpx;}
 .ev-meta{margin-top:22rpx;display:flex;justify-content:space-between;align-items:center;}
 .plat{display:block;font-size:32rpx;font-weight:700;}
@@ -28,8 +28,9 @@
 .contact{padding:24rpx;}
 .wechat{display:flex;align-items:center;justify-content:space-between;margin-top:16rpx;}
 .wechat-in{text-align:right;}
-.pay-agree{text-align:center;font-size:24rpx;line-height:36rpx;color:#8A95AD;white-space:nowrap;}
+.pay-agree{text-align:center;font-size:24rpx;line-height:36rpx;color:#8A95AD;white-space:nowrap;padding-bottom:48rpx;}
 .pay-agree-link{color:#1D63FF;font-weight:600;}
 .sib{display:flex;align-items:center;gap:12rpx;margin-top:12rpx;}
 .tick{width:28rpx;height:28rpx;border-radius:50%;border:2rpx solid #DCE7FA;}
 .tick.on{background:#1D63FF;border-color:#1D63FF;}
+.ls-safe{height:48rpx;padding-bottom:env(safe-area-inset-bottom);}

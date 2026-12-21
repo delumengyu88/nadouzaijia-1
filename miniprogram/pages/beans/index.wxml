@@ -1,4 +1,4 @@
-<view class="v4-page beans">
+<view class="v4-page bn-page">
   <nav-bar type="secondary" title="灵石明细" bind:back="back" bind:home="home" />
   <view class="v4-stack">
     <view class="v4-seg">
@@ -6,20 +6,22 @@
       <view class="it {{filter === 'in' ? 'on' : ''}}" data-filter="in" bindtap="setFilter">获取</view>
       <view class="it {{filter === 'out' ? 'on' : ''}}" data-filter="out" bindtap="setFilter">消耗</view>
     </view>
-    <view class="empty" wx:if="{{loaded && !shown.length}}">还没有明细</view>
-    <view class="v4-card ledger">
-      <view class="li" wx:for="{{shown}}" wx:key="id" data-id="{{item.searchId}}" data-name="{{item.program}}" bindtap="openClue">
-        <view class="ico {{item.plus ? 'in' : 'out'}}"></view>
-        <view class="mid">
-          <text class="t">{{item.title}}</text>
-          <text class="w">{{item.when}}<text wx:if="{{item.program}}"> · {{item.program}}</text></text>
+    <view class="bn-empty" wx:if="{{loaded && !shown.length}}">还没有明细</view>
+    <view class="v4-card bn-ledger">
+      <view class="bn-li" wx:for="{{shown}}" wx:key="id" data-id="{{item.searchId}}" data-name="{{item.program}}" bindtap="openClue">
+        <view class="bn-ico {{item.plus ? 'in' : 'out'}} {{item.icon}}">
+          <xl-icon name="{{item.icon}}" size="sm" tone="{{item.plus ? 'success' : 'brand'}}" />
         </view>
-        <view class="rt">
-          <text class="d {{item.plus ? 'in' : ''}}">{{item.delta}} 颗</text>
-          <text class="b" wx:if="{{item.balanceAfter !== ''}}">余额 {{item.balanceAfter}} 颗</text>
+        <view class="bn-mid">
+          <text class="bn-t">{{item.title}}</text>
+          <text class="bn-w">{{item.when}}<text wx:if="{{item.program}}"> · {{item.program}}</text></text>
+        </view>
+        <view class="bn-rt">
+          <text class="bn-d {{item.plus ? 'in' : ''}}">{{item.delta}} 颗</text>
+          <text class="bn-b" wx:if="{{item.balanceAfter !== ''}}">余额 {{item.balanceAfter}} 颗</text>
         </view>
       </view>
     </view>
-    <view class="more" bindtap="explain">灵石说明 ›</view>
+    <view class="bn-more" bindtap="explain">灵石说明 ›</view>
   </view>
 </view>
