@@ -755,6 +755,7 @@
  "pages/result/index.wxss\tcolor\tcolor: #5E6B85": 1,
  "pages/result/index.wxss\tspace\tmargin-top: 12rpx": 2,
  "pages/result/index.wxss\tcolor\tcolor: #8A95AD": 1,
+ "pages/result/index.wxss\tspace\tpadding: 24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom))": 1,
  "pages/searches/index.wxss\tspace\tpadding: 8rpx 32rpx 0": 1,
  "pages/searches/index.wxss\tcolor\tbackground: #E6EEFA": 1,
  "pages/searches/index.wxss\tradius\tborder-radius: 24rpx": 1,

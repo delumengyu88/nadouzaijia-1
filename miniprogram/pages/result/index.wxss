@@ -24,6 +24,7 @@
 .plat-thumb { position: relative; width: var(--size-illust-md); height: var(--size-illust-sm); border-radius: var(--radius-sm); overflow: hidden; flex: none; background: var(--color-bg-fill); display: flex; align-items: center; justify-content: center; }
 .plat-thumb-img { position: absolute; left: 0; top: 0; z-index: 1; width: 100%; height: 100%; }
 .plat-thumb-img.blank { opacity: 0; }
+.unlockbar { left: 0; right: 0; bottom: 0; height: auto; border-radius: 0; padding: 24rpx 32rpx calc(24rpx + env(safe-area-inset-bottom)); }
 .name-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .name-line .plat-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .app-tag { flex: none; }

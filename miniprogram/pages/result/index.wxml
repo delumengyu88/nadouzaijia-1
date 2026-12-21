@@ -102,11 +102,7 @@
           <text wx:for="{{shownCounts}}" wx:key="key">{{item.label}} {{item.n}}</text>
         </view>
       </view>
-      <view class="hf-mt4" wx:if="{{headMode === 'topup'}}">
-        <xl-button fill="{{true}}" label="解锁新增平台" bind:tap="openUnlock" />
-        <text class="price-line">{{priceLine}}</text>
-      </view>
-      <view class="perks" wx:if="{{headMode === 'unlock'}}">
+      <view class="perks" wx:if="{{headMode === 'unlock' || headMode === 'topup'}}">
         <text class="perk">清晰在架截图</text>
         <text class="perk">具体平台名称</text>
         <text class="perk">精确上架日期</text>
@@ -174,6 +170,13 @@
 </view>
 </block>
 
+<view class="paybar unlockbar" wx:if="{{mode === 'single' && (headMode === 'unlock' || headMode === 'topup') && !guest}}">
+  <view class="hf-g hf-col">
+    <text class="pick-main">{{priceLine || '1 灵石'}}</text>
+    <text class="pick-sub">{{headMode === 'topup' ? '解锁新增平台' : ('解锁本节目全部 ' + listingTotal + ' 个平台')}}</text>
+  </view>
+  <view class="pick-go"><xl-button size="small" fit="{{true}}" label="{{headMode === 'topup' ? '解锁新增平台' : '立即解锁'}}" bind:tap="openUnlock" /></view>
+</view>
 <view class="paybar pickbar" wx:if="{{bar === 'unlock' && mode !== 'single'}}">
   <view class="hf-g hf-col">
     <text class="pick-sub">{{barSub}}</text>
