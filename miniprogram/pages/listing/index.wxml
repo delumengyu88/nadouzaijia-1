@@ -30,8 +30,8 @@
         <view class="tick {{item.on ? 'on' : ''}}"></view>
         <text>{{item.title}}</text>
       </view>
-      <xl-button class="ls-go" wx:if="{{sourceOrder}}" type="outline" fill="{{true}}" label="查看订单" bind:tap="paySource" />
-      <xl-button class="ls-go" wx:else fill="{{true}}" label="立即委托" state="{{paying === 'source' ? 'loading' : (paying ? 'disabled' : 'default')}}" bind:tap="paySource" />
+      <view class="ls-go" wx:if="{{sourceOrder}}"><xl-button type="outline" fill="{{true}}" label="查看订单" bind:tap="paySource" /></view>
+      <view class="ls-go" wx:else><xl-button fill="{{true}}" label="立即委托" state="{{paying === 'source' ? 'loading' : (paying ? 'disabled' : 'default')}}" bind:tap="paySource" /></view>
     </view>
     <view class="v4-card svc">
       <view class="hd">
