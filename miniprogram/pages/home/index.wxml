@@ -21,7 +21,6 @@
   <view class="steps v4-card">
     <view class="hd">
       <text class="hd-t">三步拿证据</text>
-      <text class="slot">可配活动图</text>
     </view>
     <view class="list">
       <view class="vline"></view>

@@ -29,7 +29,6 @@
         <view class="hf-mt2" wx:if="{{item.is_new}}"><xl-tag size="sm" tone="warning" label="新增" /></view>
       </block>
     </view>
-    <text class="go-link" wx:if="{{item.unlocked && !item.delisted}}">›</text>
   </view>
 </template>
 
