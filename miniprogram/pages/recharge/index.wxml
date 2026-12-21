@@ -26,7 +26,7 @@
       <view class="rc-row">
         <view class="rc-left">
           <image class="rc-gem" src="/assets/design/icon3d-gem.png" mode="aspectFit" webp="{{true}}" />
-          <view>
+          <view class="rc-copy">
             <text class="rc-beans">单颗购买</text>
             <text class="rc-sub">{{gemPrice}}/颗 · 按需微调</text>
           </view>

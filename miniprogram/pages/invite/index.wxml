@@ -24,7 +24,7 @@
       <view class="iv-rh"><text class="iv-h">邀请记录</text><text class="iv-c">共 {{invited}} 人</text></view>
       <text class="iv-none" wx:if="{{loaded && !records.length}}">还没有邀请记录</text>
       <view class="iv-li" wx:for="{{records}}" wx:key="created_at">
-        <view class="iv-av">{{item.initial}}</view>
+        <view class="iv-av iv-av-{{index % 4}}">{{item.initial}}</view>
         <view class="iv-mid"><text class="iv-t">{{item.name}}</text><text class="iv-w">{{item.when}} 加入</text></view>
         <text class="iv-st {{item.state}}">{{item.text}}</text>
       </view>

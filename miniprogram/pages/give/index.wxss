@@ -15,7 +15,9 @@
 .gv-sum{display:flex;align-items:center;justify-content:space-between;}
 .gv-k{display:block;font-size:26rpx;color:#6B7591;}
 .gv-d{display:block;margin-top:8rpx;font-size:25rpx;color:#8591A8;}
-.gv-total{font-size:64rpx;color:#1F6BFF;}
+.gv-total{display:flex;align-items:baseline;gap:6rpx;}
+.gv-total-n{font-size:64rpx;line-height:72rpx;color:#1F6BFF;font-weight:700;}
+.gv-total-u{font-size:26rpx;color:#1F6BFF;font-weight:600;}
 .gv-make{gap:12rpx;}
 .gv-flow{display:flex;align-items:center;justify-content:center;gap:12rpx;padding:8rpx 0;}
 .gv-fs{display:flex;align-items:center;gap:8rpx;font-size:24rpx;color:#5B6784;}

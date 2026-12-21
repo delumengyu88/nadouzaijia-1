@@ -37,6 +37,7 @@ function present(gift, balance) {
     secondary: '',
     shareAgain: false,
     action: '',
+    foot: '',
     multi: multi,
     claims: claimRows(gift),
     totalShares: gift.total_shares || 1,
@@ -76,10 +77,11 @@ function present(gift, balance) {
   if (gift.open === false && !gift.for_me) {
     return Object.assign(base, { off: true, headline: '这个红包不是发给你的', note: '仅 ' + gift.to_uid + ' 可领', primary: '返回首页', action: 'home' })
   }
+  var expireFoot = stamp(gift.expires_at) ? (stamp(gift.expires_at) + ' 前有效 · 未领完自动退回') : '未领完自动退回'
   if (multi) {
-    return Object.assign(base, { headline: '先领先得', note: '每人限领 1 份 · ' + stamp(gift.expires_at) + ' 前有效', primary: '立即领取', action: 'claim' })
+    return Object.assign(base, { headline: '先领先得', note: '每人限领 1 份', foot: expireFoot, primary: '立即领取', action: 'claim' })
   }
-  return Object.assign(base, { headline: '先领先得', note: '先领先得 · ' + stamp(gift.expires_at) + ' 前有效', primary: '立即领取', action: 'claim' })
+  return Object.assign(base, { headline: '先领先得', note: '先领先得', foot: expireFoot, primary: '立即领取', action: 'claim' })
 }
 
 Page({
@@ -92,6 +94,7 @@ Page({
     off: false,
     headline: '',
     note: '',
+    foot: '',
     primary: '',
     secondary: '',
     shareAgain: false,

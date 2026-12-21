@@ -9,7 +9,6 @@
 .login-btn{margin-top:12rpx;height:64rpx;width:200rpx;font-size:26rpx;}
 .gem-card{position:relative;overflow:hidden;margin:28rpx 32rpx 0;height:192rpx;border-radius:32rpx;padding:32rpx 36rpx;background:linear-gradient(135deg,#2B6BF5 0%,#1A53DB 100%);color:#fff;display:flex;align-items:center;justify-content:space-between;box-shadow:0 20rpx 48rpx rgba(29,99,255,.22);}
 .gem-left{position:relative;z-index:1;}
-.me-gem{position:absolute;right:-8rpx;bottom:-18rpx;width:88rpx;height:88rpx;opacity:.28;}
 .lbl{font-size:25rpx;color:rgba(255,255,255,.84);}
 .num-row{margin-top:8rpx;display:flex;align-items:baseline;gap:10rpx;}
 .num{font-size:64rpx;line-height:72rpx;font-weight:700;}

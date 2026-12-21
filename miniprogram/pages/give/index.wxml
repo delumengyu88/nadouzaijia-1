@@ -33,7 +33,7 @@
         <text class="gv-k">共需</text>
         <text class="gv-d">{{shares}} 份 × 每份 {{amount || 0}} 灵石 · 发后余 {{after}} 灵石</text>
       </view>
-      <text class="gv-n gv-total">{{total}} 灵石</text>
+      <view class="gv-total"><text class="gv-total-n">{{total}}</text><text class="gv-total-u">灵石</text></view>
     </view>
     <view class="v4-btn gv-make" bindtap="make"><xl-icon name="gift" size="sm" tone="onDark" /><text>生成红包</text></view>
     <view class="gv-flow">

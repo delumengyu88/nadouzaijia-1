@@ -21,8 +21,15 @@
 .iv-li{display:flex;align-items:center;gap:24rpx;padding:22rpx 0;}
 .iv-li + .iv-li{border-top:2rpx solid #F0F4FA;}
 .iv-av{width:68rpx;height:68rpx;border-radius:50%;background:#5B8CFF;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;}
+.iv-av-0{background:#5B8CFF;}
+.iv-av-1{background:#F0A04B;}
+.iv-av-2{background:#3CB371;}
+.iv-av-3{background:#9AA3B5;}
 .iv-mid{flex:1;}
 .iv-t{display:block;font-size:28rpx;font-weight:600;}
 .iv-st{height:48rpx;padding:0 18rpx;border-radius:14rpx;font-size:24rpx;font-weight:600;display:flex;align-items:center;background:#F1F3F7;color:#7A869E;}
+.iv-st.rewarded{background:#ECFDF3;color:#12805C;}
+.iv-st.pending{background:#FFF5E8;color:#D46B08;}
+.iv-st.skipped{background:#F1F3F7;color:#7A869E;}
 .iv-rules{padding:0 12rpx;display:flex;flex-direction:column;gap:6rpx;font-size:23rpx;color:#8591A8;}
 .iv-lk{margin-top:6rpx;text-align:center;color:#1D63FF;font-weight:600;font-size:25rpx;}

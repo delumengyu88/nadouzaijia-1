@@ -19,6 +19,7 @@
 .price{font-size:42rpx;font-weight:700;color:#1D63FF;}
 .sub-r{font-size:24rpx;color:#7A869F;}
 .desc{display:block;margin-top:14rpx;font-size:26rpx;color:#6B7591;}
+.ls-go{display:block;margin-top:20rpx;}
 .btn-pair{margin-top:28rpx;display:flex;gap:20rpx;}
 .btn-opt{flex:1;height:104rpx;border-radius:24rpx;display:flex;flex-direction:column;align-items:center;justify-content:center;}
 .btn-opt.pri{background:linear-gradient(135deg,#3A7BFF,#1D63FF);color:#fff;}

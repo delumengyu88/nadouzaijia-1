@@ -7,7 +7,7 @@
 .v{display:flex;align-items:baseline;gap:12rpx;}
 .n{font-size:104rpx;font-weight:800;}
 .u{font-size:36rpx;font-weight:700;}
-.s,.fine,.foot{margin-top:12rpx;font-size:25rpx;color:rgba(255,255,255,.86);text-align:center;}
+.s,.fine,.foot{display:block;margin-top:12rpx;font-size:25rpx;color:rgba(255,255,255,.86);text-align:center;}
 .cta{margin-top:36rpx;height:96rpx;border-radius:24rpx;background:#fff;color:#1D63FF;font-size:33rpx;font-weight:700;display:flex;align-items:center;justify-content:center;}
 .fine{margin-top:20rpx;}
 .recs{padding:28rpx 32rpx 8rpx;}
@@ -22,6 +22,8 @@
 .mid{flex:1;}
 .t{display:block;font-size:28rpx;font-weight:600;}
 .got{font-size:28rpx;font-weight:700;color:#0E8A68;}
-.value{display:flex;align-items:center;justify-content:space-between;padding:28rpx 32rpx;font-size:25rpx;}
-.go{color:#1D63FF;font-weight:600;}
-.foot{color:#8591A8;}
+.value{display:flex;align-items:center;justify-content:space-between;padding:28rpx 32rpx;font-size:25rpx;gap:16rpx;}
+.value-l{display:flex;align-items:center;gap:12rpx;min-width:0;}
+.value-ico{width:48rpx;height:48rpx;border-radius:50%;background:#EEF4FF;display:flex;align-items:center;justify-content:center;flex:none;}
+.go{color:#1D63FF;font-weight:600;flex:none;}
+.foot{display:block;margin-top:20rpx;color:#8591A8;}

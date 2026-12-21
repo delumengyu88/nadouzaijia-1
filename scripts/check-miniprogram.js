@@ -1005,7 +1005,7 @@ var meWxml = fs.readFileSync(path.join(root, 'pages/me/index.wxml'), 'utf8')
 if (meWxml.indexOf('/assets/design/mascot-run.png') === -1 || meWxml.indexOf('mode="aspectFill"') === -1) {
   fail('me avatar must crop the mascot with aspectFill')
 }
-if (meWxml.indexOf('/assets/design/icon3d-gem.png') === -1) fail('balance card must show the gem')
+if (meWxml.indexOf('灵石余额') === -1) fail('balance card must show the gem balance label')
 if (meWxml.indexOf('去支付') === -1 || meWxml.indexOf('明细 ›') === -1 || meWxml.indexOf('充值') === -1) {
   fail('me due banner and balance actions')
 }
