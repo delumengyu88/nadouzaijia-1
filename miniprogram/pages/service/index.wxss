@@ -5,7 +5,6 @@
 .sv-desc{display:block;margin-top:6rpx;font-size:25rpx;color:#6B7591;}
 .sv-hours{margin-top:28rpx;display:flex;align-items:center;gap:16rpx;}
 .sv-chip{flex:none;height:48rpx;padding:0 18rpx;border-radius:14rpx;background:#EEF4FF;color:#1D63FF;font-size:24rpx;font-weight:600;display:flex;align-items:center;gap:8rpx;white-space:nowrap;}
-.sv-rn{flex:1;min-width:0;font-size:23rpx;color:#8591A8;}
 .sv-kfbtn{margin-top:28rpx;gap:12rpx;box-shadow:0 12rpx 28rpx rgba(29,99,255,.24);}
 .sv-cover{position:absolute;opacity:0;}
 .sv-hd{display:flex;justify-content:space-between;align-items:center;gap:16rpx;}

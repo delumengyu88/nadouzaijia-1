@@ -15,7 +15,10 @@ const cssName = (p) => '--' + p.replace(/\//g, '-');
 const UNITLESS = /^font\/(line-height|weight)\//;
 function render(p, t, unit) {
   const v = t.value;
-  if (p.startsWith('shadow/')) return v.map(s => `${s.x}${s.x ? unit : ''} ${s.y}${s.y ? unit : ''} ${s.blur}${unit} ${s.color}`).join(', ');
+  if (p.startsWith('shadow/')) return v.map(s => {
+    const spread = s.spread ? ` ${s.spread}${unit}` : '';
+    return `${s.x}${s.x ? unit : ''} ${s.y}${s.y ? unit : ''} ${s.blur}${s.blur ? unit : ''}${spread} ${s.color}`;
+  }).join(', ');
   if (typeof v === 'number') return UNITLESS.test(p) ? String(v) : v + unit;
   return String(v).replace(/\{([^}]+)\}/g, (_, ref) => `var(${cssName(ref)})`);
 }

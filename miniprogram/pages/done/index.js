@@ -31,14 +31,15 @@ Page({
       api.order(box.orderNo).then(function (order) {
         var n = text.names(order)
         var platform = n.platforms.join('、') || order.program_name || ''
-        if (order.kind === 'evidence' && order.tier_title) platform = order.tier_title
-        self.setData({
-          rows: [
-            { k: '平台', v: platform },
-            { k: '实付', v: view.yuanLabel(order.amount_fen) },
-            { k: '订单号', v: order.order_no }
-          ]
-        })
+        var rows = [
+          { k: '平台', v: platform }
+        ]
+        if (order.kind === 'evidence' && order.tier_title) {
+          rows.push({ k: '档位', v: order.tier_title })
+        }
+        rows.push({ k: '实付', v: view.yuanLabel(order.amount_fen) })
+        rows.push({ k: '订单号', v: order.order_no })
+        self.setData({ rows: rows })
       }, function () {})
     }
   },
