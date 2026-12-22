@@ -731,7 +731,7 @@ def test_real_revised_docx_files_if_present_round_trip_to_the_seed():
 def test_seed_bodies_follow_the_five_review_points():
     all_text = "\n".join(SEED[s]["body"] for s in SLUGS)
     # 1 灵石价格 / 会员档位不写死
-    assert "以小程序页面展示为准" in SEED["gems_membership"]["body"]
+    assert "以页面展示为准" in SEED["gems_membership"]["body"]
     assert not re.search(
         r"每个\s*¥\s*99(?!\.)|¥\s*99\b(?!\.5)|基础\s*¥|标准\s*¥|专业\s*¥", all_text
     )
@@ -751,6 +751,8 @@ def test_seed_bodies_follow_the_five_review_points():
     assert "短信" not in all_text and "电子邮件" not in all_text and "平台设置" not in all_text
     assert "联系客服" in SEED["service"]["body"] and "联系客服" in SEED["privacy"]["body"]
     assert "随时申请注销" not in all_text
+    assert "查不到来源也不退款" not in all_text and "获取来源不退款" not in all_text
+    assert "附件3《跑腿说明》" in SEED["service"]["body"]
     # 5 隐私规则：手机号 / 剪切板 / 聊天文件；SENH ID 用途
     privacy = SEED["privacy"]["body"]
     assert "手机号" in privacy and "剪切板" in privacy and "聊天" in privacy

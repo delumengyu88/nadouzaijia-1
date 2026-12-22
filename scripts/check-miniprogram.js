@@ -919,7 +919,7 @@ if (!/<xl-button[^>]*wx:if="\{\{shareAgain\}\}"[^>]*openType="share"/.test(claim
   if (body.indexOf('飞刀帮') === -1) fail(rel + ' must show 飞刀帮')
 })
 var docsJs = require(path.join(root, 'utils/docs.js'))
-if (docsJs.UPDATED !== '2026-12-13') fail('docs UPDATED must be 2026-12-13')
+if (docsJs.UPDATED !== '2026-12-22') fail('docs UPDATED must be 2026-12-22')
 var listingWxml = fs.readFileSync(path.join(root, 'pages/listing/index.wxml'), 'utf8')
 var listingJs = fs.readFileSync(path.join(root, 'pages/listing/index.js'), 'utf8')
 if (listingWxml.indexOf('我已阅读并同意') !== -1 || listingJs.indexOf('请先阅读并同意协议') !== -1 || /\bagreed\b/.test(listingJs)) {
