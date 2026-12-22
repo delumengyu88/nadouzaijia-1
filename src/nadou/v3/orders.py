@@ -1099,6 +1099,34 @@ class Orders:
             )
         raise V3Error(409, "pay_pending", "微信支付显示已支付，请稍后刷新订单")
 
+    def cancel(self, order_no: str) -> dict:
+        """Cancel an unpaid source/evidence order owned by the current user.
+
+        Closed orders stay closed (idempotent). Paid or finished orders cannot
+        be canceled. WeChat close uses the same path as expiry: a missing
+        prepay or unconfigured pay client still closes the local row.
+        """
+        order = self.own(order_no)
+        order = lock_order(self.session, order.order_no) or order
+        if order.user_id != self.user.id:
+            raise not_found("订单")
+        if order.kind not in ERRAND_KINDS:
+            raise V3Error(409, "not_cancelable", "这笔订单不能取消")
+        if order.status == "closed":
+            return {"order": order_view(order)}
+        if order.status != "unpaid":
+            raise V3Error(409, "bad_status", "订单已支付或已结束，无法取消")
+        outcome = retire_unpaid(self.session, order, self.now)
+        if outcome == "paid":
+            # Payment landed while canceling. Keep the paid row; the request still fails.
+            self.session.commit()
+            raise V3Error(409, "already_paid", "订单已支付或已结束，无法取消")
+        if outcome == "paying":
+            raise V3Error(409, "user_paying", "正在支付中，请稍后再试")
+        if order.status != "closed":
+            raise V3Error(409, "bad_status", "订单已支付或已结束，无法取消")
+        return {"order": order_view(order)}
+
     # ------------------------------------------------------------ sync
 
     def sync(self, order_no: str) -> dict:

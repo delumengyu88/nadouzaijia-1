@@ -1,1 +1,6 @@
-<view class="page"></view>
+<view class="page">
+  <view class="tab-pin">
+    <nav-bar type="tab" title="线索" />
+    <unpaid-marquee />
+  </view>
+</view>

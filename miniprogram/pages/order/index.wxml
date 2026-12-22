@@ -50,7 +50,10 @@
     <view wx:if="{{showContinue}}" class="dock-space"></view>
   </view>
   <view class="paybar" wx:if="{{showContinue}}">
-    <xl-button fill="{{true}}" label="去支付" loading-label="支付中" state="{{paying ? 'loading' : 'default'}}" bind:tap="continuePay" />
+    <view class="cancel-order" bindtap="cancelOrder">取消订单</view>
+    <view class="pay-go">
+      <xl-button fill="{{true}}" label="去支付" loading-label="支付中" state="{{paying ? 'loading' : 'default'}}" bind:tap="continuePay" />
+    </view>
   </view>
   <privacy-popup />
 </view>

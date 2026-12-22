@@ -108,6 +108,18 @@ function match(path, data, options) {
     if (bad) return bad
     return Promise.resolve({ order: orderView(kind, data), replayed: false, support: supports.contact })
   }
+  if (method === 'POST' && /\/api\/v3\/orders\/[^/]+\/cancel$/.test(path)) {
+    var cancelParts = path.split('/')
+    var cancelNo = cancelParts[cancelParts.length - 2]
+    var cancelKind = cancelNo.indexOf('NE') === 0 ? 'evidence' : 'source'
+    var closed = orderView(cancelKind, { contact_phone: PHONE })
+    closed.order_no = cancelNo
+    closed.status = 'closed'
+    closed.status_text = '已关闭'
+    closed.tab = 'void'
+    closed.tab_text = '已作废'
+    return Promise.resolve({ order: closed })
+  }
   if (method === 'POST' && /\/api\/v3\/orders\/[^/]+\/repay$/.test(path)) {
     var parts = path.split('/')
     var repayNo = parts[parts.length - 2]

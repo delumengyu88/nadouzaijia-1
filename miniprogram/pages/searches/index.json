@@ -1,6 +1,7 @@
 {
   "usingComponents": {
     "nav-bar": "/components/nav-bar/index",
+    "unpaid-marquee": "/components/unpaid-marquee/index",
     "xl-chip": "/components/chip/index",
     "xl-button": "/components/button/index",
     "list-row": "/components/list-row/index",

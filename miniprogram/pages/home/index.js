@@ -67,6 +67,7 @@ Page({
     privacyOn: false,
     privacyShot: false,
     liveJob: null,
+    dueOn: false,
     keyboardHeight: 0,
     searchFocus: false,
     batchFocus: false,
@@ -109,6 +110,9 @@ Page({
   onUnload: function () {
     this.stopJobs()
     this.dismissOverlay()
+  },
+  onDue: function (e) {
+    this.setData({ dueOn: !!(e.detail && e.detail.visible) })
   },
   paintDot: function () {
     var self = this

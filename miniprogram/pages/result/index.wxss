@@ -21,7 +21,7 @@
 .go-link { display: block; margin-top: 12rpx; text-align: right; font-size: 24rpx; font-weight: 600; color: #1D63FF; }
 .list-card, .guest, .prog, .miss-card { position: relative; z-index: 1; }
 .list-card { margin-top: var(--space-3); background: var(--color-bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-1); padding: 0 var(--space-4); }
-.rs-filters { display: flex; flex-wrap: nowrap; gap: 12rpx; overflow-x: auto; padding: 4rpx 0 8rpx; }
+.rs-filters { display: flex; flex-wrap: nowrap; gap: 12rpx; overflow-x: auto; margin-top: var(--space-4); padding: var(--space-2) 0 var(--space-4); }
 .rs-chip { flex: none; height: 56rpx; padding: 0 22rpx; border-radius: 28rpx; background: #fff; border: 2rpx solid #E5ECF6; color: #5B6784; font-size: 24rpx; font-weight: 600; display: flex; align-items: center; }
 .rs-chip.on { background: #1D63FF; border-color: #1D63FF; color: #fff; }
 .rs-list { display: flex; flex-direction: column; gap: 16rpx; }

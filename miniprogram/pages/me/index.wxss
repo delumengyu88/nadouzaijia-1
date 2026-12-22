@@ -1,5 +1,4 @@
-.due{margin:16rpx 32rpx 0;padding:20rpx 24rpx;display:flex;justify-content:space-between;align-items:center;font-size:26rpx;}
-.go{color:#1D63FF;font-weight:700;}
+.tab-pin{position:sticky;top:0;z-index:24;background:var(--color-bg-page);}
 .profile{display:flex;align-items:center;gap:28rpx;padding:24rpx 32rpx 0;height:120rpx;}
 .avatar{width:112rpx;height:112rpx;border-radius:50%;overflow:hidden;background:linear-gradient(145deg,#DCE9FF,#C5DBFF);border:4rpx solid #fff;}
 .avatar-img{width:108rpx;height:108rpx;}

@@ -3,7 +3,6 @@ var sessionState = require('../../api/state')
 var guard = require('../../utils/guard')
 var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
-var view = require('../../utils/view')
 var dev = require('../../utils/dev-only')
 
 var ROWS = [
@@ -32,9 +31,7 @@ Page({
     uid: '',
     balance: '0',
     rows: ROWS,
-    stats: STATS.map(function (item) { return { id: item.id, name: item.name, count: 0 } }),
-    dueText: '',
-    dueAmount: ''
+    stats: STATS.map(function (item) { return { id: item.id, name: item.name, count: 0 } })
   },
   onLoad: function () {
     this.setData(nav.layout())
@@ -45,7 +42,7 @@ Page({
     this.setData({ develop: dev.isDevelop() })
     this.paintDot()
     if (!guard.loggedIn()) {
-      this.setData({ guest: true, name: '', uid: '', dueText: '' })
+      this.setData({ guest: true, name: '', uid: '' })
       return
     }
     this.setData({ guest: false })
@@ -65,17 +62,13 @@ Page({
       var sum = all[1] || {}
       var uid = me.uid || ''
       var name = me.display_name || (uid ? ('用户 ' + uid) : '用户')
-      var unpaid = Number(sum.unpaid_count || sum.unpaid) || 0
-      var amount = Number(sum.unpaid_amount_fen) || 0
       self.setData({
         name: name,
         uid: uid,
         balance: typeof me.balance === 'number' ? String(me.balance) : '0',
         stats: STATS.map(function (item) {
           return { id: item.id, name: item.name, count: Number(sum[item.id]) || 0 }
-        }),
-        dueText: unpaid ? ('你有 ' + unpaid + ' 笔订单待付款 ' + view.yuanLabel(amount)) : '',
-        dueAmount: unpaid ? view.yuanLabel(amount) : ''
+        })
       })
     })
   },

@@ -363,7 +363,7 @@ Page({
           tag = fullyUnlocked ? '已解锁' : '待解锁'
           tone = fullyUnlocked ? 'ok' : 'wait'
           summary = '发现 ' + (item.platform_count || 0) + ' 个在架平台'
-          hint = fullyUnlocked ? '点击平台看原图、取证或查来源' : '含全平台截图与上架时间'
+          hint = fullyUnlocked ? '点击平台看原图、查来源或取证' : '含全平台截图与上架时间'
           action = fullyUnlocked ? '' : '去解锁'
         } else {
           summary = (when ? when + ' · ' : '') + '暂未发现侵权在架平台'
