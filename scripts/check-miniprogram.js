@@ -1026,6 +1026,21 @@ if (marqueeJs.indexOf('/pages/orders/index?status=unpaid') === -1) fail('unpaid 
 if (marqueeJs.indexOf('你有 ') === -1 || marqueeJs.indexOf('笔订单待付款') === -1) fail('unpaid marquee must reuse the due text format')
 if (/countdown|倒计时|setInterval/.test(marqueeJs + marqueeWxml + marqueeWxss)) fail('unpaid marquee must not add a countdown')
 if (marqueeWxss.indexOf('@keyframes') === -1) fail('unpaid marquee must scroll with CSS keyframes')
+if (marqueeJs.indexOf('createSelectorQuery') === -1 || marqueeJs.indexOf('.in(this)') === -1) {
+  fail('unpaid marquee must measure the track width in the component')
+}
+if (marqueeWxss.indexOf('min-width:200%') === -1 || marqueeWxss.indexOf('min-width:50%') === -1) {
+  fail('unpaid marquee copies must each span the full track')
+}
+if (marqueeWxss.indexOf('overflow:hidden') === -1) fail('unpaid marquee track must clip overflow')
+var resultFilters = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
+if (resultFilters.indexOf('scroll-view class="rs-filters"') === -1 || resultFilters.indexOf('show-scrollbar="{{false}}"') === -1) {
+  fail('result filters must hide the horizontal scrollbar')
+}
+var resultFilterCss = fs.readFileSync(path.join(root, 'pages/result/index.wxss'), 'utf8')
+if (resultFilterCss.indexOf('scrollbar-width: none') === -1 || resultFilterCss.indexOf('.rs-filters::-webkit-scrollbar') === -1) {
+  fail('result filters must hide the native scrollbar')
+}
 var ordersWxml = fs.readFileSync(path.join(root, 'pages/orders/index.wxml'), 'utf8')
 if (ordersWxml.indexOf('取消订单') === -1 || ordersWxml.indexOf('catchtap="cancel"') === -1) {
   fail('unpaid order cards must offer 取消订单 without opening the card')

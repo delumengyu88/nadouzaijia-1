@@ -2,8 +2,8 @@
   <view class="bar">
     <view class="track">
       <view class="run">
-        <text class="msg">{{dueText}}</text>
-        <text class="msg copy">{{dueText}}</text>
+        <text class="msg" style="{{msgMinWidth ? ('min-width:' + msgMinWidth + 'px') : ''}}">{{dueText}}</text>
+        <text class="msg copy" style="{{msgMinWidth ? ('min-width:' + msgMinWidth + 'px') : ''}}">{{dueText}}</text>
       </view>
     </view>
     <view class="go" catchtap="goPay">去支付</view>

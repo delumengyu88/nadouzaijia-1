@@ -163,10 +163,12 @@
 
       <!-- result-single-start -->
       <block wx:if="{{mode === 'single'}}">
-        <view class="rs-filters" wx:if="{{headMode === 'download' && rows.length}}">
-          <view class="rs-chip {{channelFilter === 'all' ? 'on' : ''}}" data-key="all" bindtap="setChannel">全部 {{listingTotal}}</view>
-          <view class="rs-chip {{channelFilter === (item.key === 'app' ? 'APP' : item.key) ? 'on' : ''}}" wx:for="{{shownCounts}}" wx:key="key" data-key="{{item.key === 'app' ? 'APP' : item.key}}" bindtap="setChannel">{{item.label}} {{item.n}}</view>
-        </view>
+        <scroll-view class="rs-filters" wx:if="{{headMode === 'download' && rows.length}}" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" enable-flex="{{true}}">
+          <view class="rs-filters-row">
+            <view class="rs-chip {{channelFilter === 'all' ? 'on' : ''}}" data-key="all" bindtap="setChannel">全部 {{listingTotal}}</view>
+            <view class="rs-chip {{channelFilter === (item.key === 'app' ? 'APP' : item.key) ? 'on' : ''}}" wx:for="{{shownCounts}}" wx:key="key" data-key="{{item.key === 'app' ? 'APP' : item.key}}" bindtap="setChannel">{{item.label}} {{item.n}}</view>
+          </view>
+        </scroll-view>
         <view class="rs-list" wx:if="{{rows.length}}">
           <template is="platRows" data="{{rows: rows, channelFilter: channelFilter}}" />
         </view>

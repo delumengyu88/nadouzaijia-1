@@ -12,7 +12,8 @@ function dueTextOf(sum) {
 Component({
   data: {
     visible: false,
-    dueText: ''
+    dueText: '',
+    msgMinWidth: 0
   },
   lifetimes: {
     attached: function () {
@@ -28,19 +29,34 @@ Component({
     refresh: function () {
       var self = this
       if (!guard.loggedIn()) {
-        self.setData({ visible: false, dueText: '' })
+        self.setData({ visible: false, dueText: '', msgMinWidth: 0 })
         self.triggerEvent('change', { visible: false })
         return
       }
       api.orderSummary().then(function (sum) {
         var text = dueTextOf(sum)
         var visible = !!text
-        self.setData({ visible: visible, dueText: text })
+        self.setData({ visible: visible, dueText: text }, function () {
+          if (!visible) return
+          self.measureTrack()
+          setTimeout(function () { self.measureTrack() }, 50)
+        })
         self.triggerEvent('change', { visible: visible })
       }, function () {
-        self.setData({ visible: false, dueText: '' })
+        self.setData({ visible: false, dueText: '', msgMinWidth: 0 })
         self.triggerEvent('change', { visible: false })
       })
+    },
+    measureTrack: function () {
+      var self = this
+      if (!this.data.visible) return
+      var query = wx.createSelectorQuery()
+      if (query && typeof query.in === 'function') query = query.in(this)
+      query.select('.track').boundingClientRect(function (rect) {
+        var width = rect && Number(rect.width)
+        if (!width) return
+        if (self.data.msgMinWidth !== width) self.setData({ msgMinWidth: width })
+      }).exec()
     },
     goPay: function () {
       wx.navigateTo({ url: '/pages/orders/index?status=unpaid' })
