@@ -7,7 +7,6 @@
         <text>{{rewardLead}}</text><text class="iv-gold" wx:if="{{rewardNum}}">{{rewardNum}}</text><text>{{rewardTail}}</text>
       </view>
       <text class="iv-h1" wx:else>邀请活动暂未开启</text>
-      <text class="iv-sub">好友首次购买灵石或灵石套餐后，灵石自动到账</text>
       <xl-button fill="{{true}}" type="outline" openType="{{enabled ? 'share' : ''}}" label="立即邀请好友" state="{{enabled ? 'default' : 'disabled'}}" />
       <view class="iv-steps">
         <view class="iv-stp"><text class="iv-no">1</text><text>分享给好友</text></view>

@@ -104,6 +104,10 @@ Page({
       ui.tell(hint)
     }
     this.loadPhone()
+    if (this._reloadOnShow) {
+      this._reloadOnShow = false
+      this.load()
+    }
   },
   loadPhone: function () {
     var self = this
@@ -261,6 +265,7 @@ Page({
   },
   stopPaying: function () {
     this._paying = false
+    this.quoteRequest = ''
     this.setData({ busy: false, paying: '' })
   },
   confirm: function (kindArg, payKey) {
@@ -290,7 +295,7 @@ Page({
       }
       fields = contact.payload(checked)
     }
-    var rid = self.quoteRequest || api.requestId()
+    var rid = api.requestId()
     self._paying = true
     self.setData({ busy: true, paying: payKey || kind, intent: kind })
     var job
@@ -310,6 +315,7 @@ Page({
         return
       }
       var order = (result && result.order) || {}
+      self._reloadOnShow = true
       wx.navigateTo({ url: '/pages/done/index?no=' + (order.order_no || '') + '&kind=' + (kind === 'evidence' ? 'evidence' : 'source') })
     }, function (error) {
       self.stopPaying()

@@ -1,5 +1,5 @@
 /* 小律飞刀设计变量（组件根，由 tokens.wxss 生成，请勿手改）
- * 由 build-tokens.js 从 tokens.json 生成，请勿手改。2026-12-21 v1.1.0 */
+ * 由 build-tokens.js 从 tokens.json 生成，请勿手改。2026-12-22 v1.1.1 */
 .token-host {
 
   /* color */
@@ -79,6 +79,7 @@
   --shadow-2: 0 12rpx 32rpx rgba(31,85,217,0.10), 0 2rpx 6rpx rgba(15,27,61,0.05); /* 浮层卡、支付条、主按钮 */
   --shadow-3: 0 -12rpx 48rpx rgba(15,27,61,0.16); /* 底部弹层 */
   --shadow-tabbar: 0 -8rpx 24rpx rgba(15,27,61,0.10); /* 底部 Tab 栏上沿细阴影 */
+  --shadow-tabbar-fab: 0 12rpx 28rpx rgba(29,99,255,0.30), 0 0 0 10rpx #FFFFFF; /* 中间检索按钮：蓝色投影 + 10 白色外圈 */
 
   /* size */
   --size-button-height: 96rpx; /* 主按钮、次按钮 */
@@ -86,12 +87,12 @@
   --size-tag: 44rpx; /* 状态标签高 */
   --size-row: 128rpx; /* 列表行、支付条高 */
   --size-nav: 88rpx; /* 导航栏（不含状态栏） */
-  --size-tabbar: 136rpx; /* 底部 Tab 栏高度（含安全区，不含凸起按钮高出的部分） */
+  --size-tabbar: 104rpx; /* 底部 Tab 栏内容区高度（不含安全区，不含凸起按钮高出的部分） */
   --size-icon-sm: 32rpx; /* 行内图标 */
   --size-icon-md: 40rpx; /* 常规图标 */
   --size-icon-lg: 56rpx; /* 大图标 */
-  --size-tabbar-fab: 96rpx; /* 中间凸起检索按钮直径 */
-  --size-tabbar-fab-rise: 68rpx; /* 检索按钮凸出 Tab 栏的高度（约栏高一半） */
+  --size-tabbar-fab: 104rpx; /* 中间凸起检索按钮直径 */
+  --size-tabbar-fab-rise: 24rpx; /* 检索按钮凸出 Tab 栏的高度 */
   --size-tabbar-dot: 16rpx; /* Tab 图标红点角标直径 */
   --size-capsule: 64rpx; /* 导航胶囊高度（与右上角微信胶囊同高）：二级页「返回 | 回首页」 */
   --size-card-full: 750rpx; /* 画布/屏幕宽、通栏组件宽（导航栏、Tab 栏、底部弹层） */
