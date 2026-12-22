@@ -1017,13 +1017,20 @@ if (meWxml.indexOf('我的订单') !== -1 || meWxml.indexOf('会员中心') !== 
 if (fs.readFileSync(path.join(root, 'app.js'), 'utf8').indexOf('invite.capture') === -1) fail('app.js must capture the inviter query')
 if (fs.readFileSync(path.join(root, 'api/session.js'), 'utf8').indexOf('inviter_uid') === -1) fail('login must send inviter_uid')
 var docs410 = require(path.join(root, 'utils/docs-data.js'))
-var titles410 = ['飞刀帮用户服务协议', '隐私处理规则', '灵石说明']
+var titles410 = ['飞刀帮用户服务协议', '隐私处理规则', '灵石说明', '跑腿说明']
 Object.keys(docs410.docs).forEach(function (slug, i) {
   if (docs410.docs[slug].title !== titles410[i]) fail('built-in agreement title mismatch: ' + slug)
 })
-if (Object.keys(docs410.docs).join() !== 'service,privacy,gems_membership') fail('built-in agreements must be service/privacy/gems_membership')
+if (Object.keys(docs410.docs).join() !== 'service,privacy,gems_membership,errand') fail('built-in agreements must be service/privacy/gems_membership/errand')
 var docsJs410 = fs.readFileSync(path.join(root, 'utils/docs.js'), 'utf8')
 if (docsJs410.indexOf('/api/v3/agreements/') === -1) fail('agreement page must fetch /api/v3/agreements/{slug}')
+if (docsJs410.indexOf("slug === 'errand'") !== -1) fail('errand must fetch /api/v3/agreements/errand like the other agreements')
+if (!docs410.docs.errand || docs410.docs.errand.sections.map(function (s) { return s.h }).join() !== '一、服务范围,二、价格与支付,三、下单与交付,四、退款与售后,五、其他说明') {
+  fail('built-in errand must keep the five finalised sections')
+}
+if (docsJs.get('errand').title !== '跑腿说明') fail('docs.get(errand) must read data.docs.errand')
+if (docsJs.list('guide').map(function (row) { return row.id }).join() !== 'member,errand') fail('guide list must stay member + errand')
+if (docsJs.list('legal').map(function (row) { return row.id }).join() !== 'user,privacy') fail('legal list must stay service + privacy')
 ;['pages/login/index.wxml', 'pages/me/index.wxml', 'pages/listing/index.wxml', 'pages/result/index.wxml', 'components/pay-sheet/index.wxml'].forEach(function (f) {
   var text = fs.readFileSync(path.join(root, f), 'utf8')
   if (/《用户协议》|《隐私政策》|>用户协议<|>隐私政策<|>会员说明</.test(text)) fail(f + ' still uses the old agreement titles')

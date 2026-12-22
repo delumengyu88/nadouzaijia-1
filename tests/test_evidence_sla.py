@@ -46,7 +46,8 @@ def test_alembic_has_one_head_on_top_of_gift_shares():
     config = Config(str(root / "alembic.ini"))
     config.set_main_option("script_location", str(root / "alembic"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["20261217_0051"]
+    assert script.get_heads() == ["20261222_0052"]
+    assert script.get_revision("20261222_0052").down_revision == "20261217_0051"
     assert script.get_revision("20261217_0051").down_revision == "20261216_0050"
     assert script.get_revision("20261216_0050").down_revision == "20261214_0049"
     assert script.get_revision("20261214_0049").down_revision == "20261214_0048"
