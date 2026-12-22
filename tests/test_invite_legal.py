@@ -1,4 +1,4 @@
-"""4.0.10：邀请好友充值送灵石 + 协议管理（.docx 上传 / 发布 / 回滚）+ 3 份定稿正文 + 迁移 0046。
+"""4.0.10：邀请好友充值送灵石 + 协议管理（.docx 上传 / 发布 / 回滚）+ 定稿正文 + 迁移 0046 / 0052。
 Synthetic data only."""
 
 import io
@@ -764,7 +764,19 @@ def test_seed_bodies_follow_the_five_review_points():
         "飞刀帮用户服务协议",
         "隐私处理规则",
         "灵石说明",
+        "跑腿说明",
     ]
+    errand = SEED["errand"]["body"]
+    assert [s["h"] for s in parse.sections(errand)] == [
+        "一、服务范围",
+        "二、价格与支付",
+        "三、下单与交付",
+        "四、退款与售后",
+        "五、其他说明",
+    ]
+    assert "获取来源：同一平台第 1 条 ¥199，第 2 条起半价（¥99.5/条）。" in errand
+    assert "一周内交付 ¥499、48 小时内交付 ¥999" in errand
+    assert "扣除 ¥200 基础费用" in errand
     for slug in SLUGS:
         secs = parse.sections(SEED[slug]["body"])
         assert secs and all(s["ps"] for s in secs)
@@ -810,6 +822,16 @@ def test_public_agreements_api_serves_latest_active_version(env):  # noqa: F811
     assert one["title"] == "隐私处理规则" and one["version"] == 1
     assert one["body"] == SEED["privacy"]["body"]
     assert one["sections"][0]["h"] == "前言" and len(one["sections"]) == 7
+    errand = env.client.get("/api/v3/agreements/errand").json()
+    assert errand["title"] == "跑腿说明" and errand["version"] == 1
+    assert errand["body"] == SEED["errand"]["body"]
+    assert [s["h"] for s in errand["sections"]] == [
+        "一、服务范围",
+        "二、价格与支付",
+        "三、下单与交付",
+        "四、退款与售后",
+        "五、其他说明",
+    ]
     assert env.client.get("/api/v3/agreements/nope").status_code == 404
     assert env.client.get("/api/v3/agreements/..%2Fx").status_code == 404
 
@@ -898,10 +920,12 @@ def test_upload_preview_publish_history_and_rollback(env):  # noqa: F811
     # 其他协议不受影响
     assert env.client.get("/api/v3/agreements/service").json()["version"] == 1
     overview = env.client.get(f"{ADMIN}/agreements", headers=env.support).json()["items"]
+    assert [o["slug"] for o in overview] == list(SLUGS)
     assert {o["slug"]: o["versions"] for o in overview} == {
         "service": 1,
         "privacy": 1,
         "gems_membership": 4,
+        "errand": 1,
     }
 
 
@@ -926,6 +950,71 @@ def test_publish_requires_admin_and_validates(env):  # noqa: F811
     too_long = env.client.post(url, headers=env.admin, json={"body": "字" * 200_001})
     assert too_long.status_code in (422, 400)
     assert agreements.latest(env.session, "service").version == 1
+
+
+def test_errand_upload_publish_history_and_rollback(env):  # noqa: F811
+    _seed_agreements(env)
+    upload = (
+        "# 跑腿说明\n\n## 一、服务范围\n\n新的服务范围。\n\n## 二、价格与支付\n\n新的价格。\n"
+    ).encode()
+    preview = env.client.post(
+        f"{ADMIN}/agreements/parse?filename=%E8%B7%91%E8%85%BF.md",
+        headers=env.admin,
+        content=upload,
+    )
+    assert preview.status_code == 200, preview.text
+    pv = preview.json()
+    assert pv["title"] == "跑腿说明" and pv["format"] == "md"
+    assert pv["sections"][0]["ps"] == ["新的服务范围。"]
+    txt = env.client.post(
+        f"{ADMIN}/agreements/parse?filename=errand.txt",
+        headers=env.admin,
+        content="跑腿说明\n\n一、服务范围\n文本预览。\n".encode(),
+    )
+    assert txt.status_code == 200 and txt.json()["format"] == "txt"
+    docx = env.client.post(
+        f"{ADMIN}/agreements/parse?filename=errand.docx",
+        headers=env.admin,
+        content=_docx(["跑腿说明", "前言。", "第一条　范围", "（一）Word 预览。"]),
+    )
+    assert docx.status_code == 200 and docx.json()["format"] == "docx"
+    pub = env.client.post(
+        f"{ADMIN}/agreements/errand/publish",
+        headers=env.admin,
+        json={"body": pv["body"], "title": pv["title"], "note": "上传 md", "source": "upload"},
+    )
+    assert pub.status_code == 200, pub.text
+    assert pub.json()["version"] == 2
+    live = env.client.get("/api/v3/agreements/errand").json()
+    assert live["version"] == 2 and live["sections"][0]["ps"] == ["新的服务范围。"]
+    edited = env.client.post(
+        f"{ADMIN}/agreements/errand/publish",
+        headers=env.admin,
+        json={"body": pv["body"] + "\n\n补充一句。", "source": "edit"},
+    )
+    assert edited.json()["version"] == 3
+    history = env.client.get(f"{ADMIN}/agreements/errand/versions", headers=env.support).json()[
+        "items"
+    ]
+    assert [(h["version"], h["is_active"], h["source"]) for h in history] == [
+        (3, True, "edit"),
+        (2, False, "upload"),
+        (1, False, "seed"),
+    ]
+    old = env.client.get(f"{ADMIN}/agreements/errand/versions/1", headers=env.support).json()
+    assert old["body"] == SEED["errand"]["body"] and old["is_active"] is False
+    back = env.client.post(
+        f"{ADMIN}/agreements/errand/rollback", headers=env.admin, json={"version": 1}
+    )
+    assert back.status_code == 200 and back.json()["version"] == 4
+    now = env.client.get("/api/v3/agreements/errand").json()
+    assert now["version"] == 4 and now["body"] == SEED["errand"]["body"]
+    listing = env.client.get("/api/v3/agreements").json()["items"]
+    assert [i["slug"] for i in listing] == list(SLUGS)
+    assert env.client.get("/api/v3/agreements/service").json()["version"] == 1
+    overview = env.client.get(f"{ADMIN}/agreements", headers=env.support).json()["items"]
+    assert {o["slug"]: o["title"] for o in overview}["errand"] == "跑腿说明"
+    assert {o["slug"]: o["versions"] for o in overview}["errand"] == 4
 
 
 # ---------------------------------------------------------------- 迁移 0046
@@ -997,6 +1086,84 @@ def test_migration_0046_seeds_agreements_and_round_trips(tmp_path, monkeypatch):
         eng.dispose()
     finally:
         get_settings.cache_clear()
+
+
+# ---------------------------------------------------------------- 迁移 0052
+
+
+def test_migration_0052_seeds_errand_idempotently(tmp_path, monkeypatch):
+    from nadou.db import Base
+
+    root = Path(__file__).resolve().parents[1]
+    url = f"sqlite:///{tmp_path / 'm52.db'}"
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    engine.dispose()
+    monkeypatch.setenv("DATABASE_URL", url)
+    get_settings.cache_clear()
+    config = Config(str(root / "alembic.ini"))
+    config.set_main_option("script_location", str(root / "alembic"))
+    try:
+        command.stamp(config, "20261217_0051")
+        eng = create_engine(url)
+        with eng.begin() as conn:
+            conn.exec_driver_sql("DELETE FROM v3_agreements")
+            for slug in ("service", "privacy", "gems_membership"):
+                conn.exec_driver_sql(
+                    "INSERT INTO v3_agreements "
+                    "(slug, version, title, body, is_active, source, note, created_by, created_at) "
+                    "VALUES ("
+                    "?, 1, ?, ?, 1, 'seed', '4.0.10 定稿', 'migration', "
+                    "'2026-12-13 00:00:00')",
+                    (slug, SEED[slug]["title"], SEED[slug]["body"]),
+                )
+        eng.dispose()
+        command.upgrade(config, "20261222_0052")
+        eng = create_engine(url)
+        with eng.connect() as conn:
+            rows = conn.exec_driver_sql(
+                "SELECT slug, version, title, is_active, source, note, created_by, body "
+                "FROM v3_agreements ORDER BY slug"
+            ).all()
+        by_slug = {r[0]: r for r in rows}
+        assert set(by_slug) == {"errand", "gems_membership", "privacy", "service"}
+        errand = by_slug["errand"]
+        assert tuple(errand[:7]) == (
+            "errand",
+            1,
+            "跑腿说明",
+            1,
+            "seed",
+            "4.0.22 接入跑腿说明",
+            "migration",
+        )
+        assert errand[7] == SEED["errand"]["body"]
+        assert conn_count(eng, "SELECT COUNT(*) FROM v3_agreements WHERE slug = 'errand'") == 1
+        eng.dispose()
+        # 重跑：已有 errand 则跳过，不重复插入
+        command.stamp(config, "20261217_0051")
+        command.upgrade(config, "20261222_0052")
+        eng = create_engine(url)
+        assert conn_count(eng, "SELECT COUNT(*) FROM v3_agreements WHERE slug = 'errand'") == 1
+        eng.dispose()
+        command.downgrade(config, "20261217_0051")
+        eng = create_engine(url)
+        with eng.connect() as conn:
+            slugs = [r[0] for r in conn.exec_driver_sql("SELECT slug FROM v3_agreements").all()]
+        assert "errand" not in slugs
+        assert set(slugs) == {"gems_membership", "privacy", "service"}
+        eng.dispose()
+        command.upgrade(config, "20261222_0052")
+        eng = create_engine(url)
+        assert conn_count(eng, "SELECT COUNT(*) FROM v3_agreements WHERE slug = 'errand'") == 1
+        eng.dispose()
+    finally:
+        get_settings.cache_clear()
+
+
+def conn_count(engine, sql):
+    with engine.connect() as conn:
+        return conn.exec_driver_sql(sql).scalar()
 
 
 def test_default_fixed_reward_is_one_gem():

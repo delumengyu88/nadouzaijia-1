@@ -75,8 +75,10 @@ def upgrade() -> None:
     )
     op.create_index("ix_v3_agreement_active", "v3_agreements", ["slug", "is_active"])
 
-    from nadou.v3.agreement_seed import SEED, SLUGS
+    from nadou.v3.agreement_seed import SEED
 
+    # 0046 只写入当时的三份协议。《跑腿说明》由 0052 接入，避免新库在 0046 就插入 errand。
+    seed_slugs = ("service", "privacy", "gems_membership")
     now = datetime.now(UTC)
     op.bulk_insert(
         agreements,
@@ -92,7 +94,7 @@ def upgrade() -> None:
                 "created_by": "migration",
                 "created_at": now,
             }
-            for slug in SLUGS
+            for slug in seed_slugs
         ],
     )
 

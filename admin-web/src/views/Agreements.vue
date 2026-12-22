@@ -1,6 +1,6 @@
 <template>
   <div class="page">
-    <div class="page-head"><h1>协议管理</h1><span class="sub">小程序里的《飞刀帮用户服务协议》《隐私处理规则》《灵石说明》。上传 Word / 文本文件，预览确认后发布，小程序立即显示新版本；每次发布保留历史，可一键回滚。{{ admin ? '' : '客服账号只能查看。' }}</span></div>
+    <div class="page-head"><h1>协议管理</h1><span class="sub">小程序里的《飞刀帮用户服务协议》《隐私处理规则》《灵石说明》《跑腿说明》。上传 Word / 文本文件，预览确认后发布，小程序立即显示最新版本；每次发布保留历史，可一键回滚。{{ admin ? '' : '客服账号只能查看。' }}</span></div>
     <t-tabs v-model="slug" class="tabs" @change="pick">
       <t-tab-panel v-for="a in list" :key="a.slug" :value="a.slug" :label="a.title" />
     </t-tabs>
