@@ -1,6 +1,6 @@
 .iv-hero{border-radius:32rpx;padding:36rpx;background:linear-gradient(135deg,#2B6BF5 0%,#1A53DB 100%);color:#fff;}
 .iv-kick{display:inline-flex;height:44rpx;padding:0 18rpx;border-radius:22rpx;background:rgba(255,255,255,.18);font-size:23rpx;font-weight:600;align-items:center;color:#fff;}
-.iv-h1{display:block;margin-top:20rpx;font-size:44rpx;font-weight:700;color:#fff;line-height:60rpx;}
+.iv-h1{display:block;margin-top:20rpx;margin-bottom:var(--space-5);font-size:44rpx;font-weight:700;color:#fff;line-height:60rpx;}
 .iv-gold{color:#FFD56A;}
 .iv-hero xl-button{display:block;margin-top:var(--space-5);}
 .iv-steps{margin-top:28rpx;padding-top:24rpx;border-top:2rpx solid rgba(255,255,255,.18);display:flex;justify-content:space-between;gap:8rpx;}
