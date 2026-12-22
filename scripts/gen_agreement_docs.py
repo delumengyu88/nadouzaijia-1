@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from nadou.v3.agreement_parse import sections  # noqa: E402
 from nadou.v3.agreement_seed import SEED, SLUGS  # noqa: E402
 
-UPDATED = "2026-12-13"
+UPDATED = "2026-12-22"
 TARGET = ROOT / "miniprogram" / "utils" / "docs-data.js"
 
 

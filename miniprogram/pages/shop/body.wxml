@@ -19,7 +19,7 @@
     </view>
     <view class="svc-notes">
       <text class="svc-note">核查疑似侵权内容的传播来源与渠道</text>
-      <text class="svc-note">核查结果不保证必有来源，查无来源不退款</text>
+      <text class="svc-note">售后或退款事宜可联系客服核实办理</text>
     </view>
     <view class="hf-mt4"><xl-button fill="{{true}}" label="去选线索" bind:tap="clues" /></view>
   </view>

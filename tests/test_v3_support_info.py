@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from uuid import uuid4
 
@@ -19,6 +20,12 @@ def test_support_defaults_have_no_qr(env):  # noqa: F811
     assert body["wecom_qr_url"] is None
     assert body["wechat_kf"] == {"enabled": True, "mode": "contact", "corp_id": "", "url": ""}
     assert body["work_hours"] and body["faq"]
+    faq_text = json.dumps(body["faq"], ensure_ascii=False)
+    assert "查不到来源" not in faq_text
+    assert "查无来源不退" not in faq_text
+    assert "获取来源不退款" not in faq_text
+    source = next(item for item in body["faq"] if item["q"] == "获取来源多少钱？")
+    assert "售后或退款事宜可联系客服核实办理" in source["a"]
 
 
 def test_support_qr_upload_signed_url_and_clear(env):  # noqa: F811
