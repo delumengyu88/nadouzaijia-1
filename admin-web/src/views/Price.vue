@@ -45,7 +45,7 @@
         </div>
 
         <div class="card">
-          <h2>查看来源 <span class="muted small">只走微信支付，灵石不能抵；查不到来源不退</span></h2>
+          <h2>查看来源 <span class="muted small">只走微信支付，灵石不能抵</span></h2>
           <div class="kv-grid">
             <div class="field">
               <div class="label">单条<span class="hint">同一平台一条记录</span></div>

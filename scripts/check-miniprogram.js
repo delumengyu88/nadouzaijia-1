@@ -690,7 +690,10 @@ if (shop.indexOf('豆') !== -1 || shop.indexOf('申请退还') !== -1 || shop.in
   fail('shop must sell 灵石 and must not offer an unused-gem refund')
 }
 if (shop.indexOf('核查疑似侵权内容的传播来源与渠道') === -1) fail('shop source card missing the channel line')
-if (shop.indexOf('核查结果不保证必有来源，查无来源不退款') === -1) fail('shop source card missing the no-source line')
+if (shop.indexOf('售后或退款事宜可联系客服核实办理') === -1) fail('shop source card missing the after-sales line')
+if (shop.indexOf('查无来源不退') !== -1 || shop.indexOf('查不到来源') !== -1 || shop.indexOf('获取来源不退款') !== -1) {
+  fail('shop source card must not keep the old no-refund line')
+}
 if (shop.indexOf('调度专人完成录屏公证并交付取证材料') === -1) fail('shop evidence card missing the delivery line')
 if (shop.indexOf('sourceNext') === -1) fail('shop source card must show the half-price line')
 if (shop.indexOf('evidenceRefund') === -1) fail('shop evidence refund must come from pricing')
