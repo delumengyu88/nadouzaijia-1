@@ -1,5 +1,8 @@
 <view class="tab-page v4-page cl-page">
-  <nav-bar type="tab" title="线索" />
+  <view class="tab-pin">
+    <nav-bar type="tab" title="线索" />
+    <unpaid-marquee />
+  </view>
   <view class="cl-bar">
     <view class="cl-seg">
       <view class="cl-it {{filter !== 'unlocked' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">待解锁 <text class="cl-n">{{allCount}}</text></view>
@@ -48,7 +51,7 @@
             <text class="cl-plat-name">{{row.platform}}</text>
             <text class="cl-pdate" wx:if="{{row.date}}">上架 {{row.date}}</text>
           </view>
-          <text class="cl-link">可取证 · 查来源 ›</text>
+          <text class="cl-link">可查来源 · 取证 ›</text>
         </view>
         <view class="cl-plat plat-lock" wx:for="{{item.shown}}" wx:for-item="row" wx:if="{{row.state === 'paywall'}}" wx:key="listing_id" data-id="{{row.listing_id}}" data-search="{{item.search_id}}" data-name="{{item.rawName}}" bindtap="openPay">
           <image wx:if="{{row.shot}}" class="cl-thumb" src="{{row.shot}}" mode="aspectFill" binderror="onThumbError" data-id="{{row.listing_id}}" />

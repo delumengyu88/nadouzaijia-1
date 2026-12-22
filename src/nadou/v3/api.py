@@ -1298,6 +1298,19 @@ def register_v3(app: FastAPI, get_session, clock) -> None:
         session.commit()
         return JSONResponse(result, headers=NO_STORE)
 
+    @app.post("/api/v3/orders/{order_no}/cancel")
+    def order_cancel(
+        order_no: str,
+        user: User = Depends(user_dep),
+        session: Session = Depends(get_session, scope="function"),
+    ):
+        """取消本人待付款的来源/取证订单。关掉后进入已作废，不能再支付。"""
+        expire_stale_unpaid(session, user.id, clock())
+        session.commit()
+        result = Orders(session, user, clock()).cancel(order_no)
+        session.commit()
+        return JSONResponse(result, headers=NO_STORE)
+
     class AcceptanceSettleIn(BaseModel):
         order_no: str = Field(min_length=4, max_length=32)
 

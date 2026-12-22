@@ -241,6 +241,10 @@ function repay(no) {
   return request('/api/v3/orders/' + no + '/repay', {}, { method: 'POST' })
 }
 
+function cancelOrder(no) {
+  return request('/api/v3/orders/' + no + '/cancel', {}, { method: 'POST' })
+}
+
 function platformRequests() {
   return request('/api/v3/platform-requests')
 }
@@ -298,6 +302,7 @@ module.exports = {
   order: order,
   sync: sync,
   repay: repay,
+  cancelOrder: cancelOrder,
   platformRequests: platformRequests,
   submitPlatformRequest: submitPlatformRequest,
   votePlatformRequest: votePlatformRequest

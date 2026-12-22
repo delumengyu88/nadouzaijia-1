@@ -1,3 +1,4 @@
+.tab-pin{position:sticky;top:0;z-index:24;background:var(--color-bg-page);}
 .cl-bar{display:flex;align-items:center;justify-content:space-between;padding:8rpx 32rpx 0;height:76rpx;}
 .cl-seg{display:flex;align-items:center;background:#E6EEFA;border-radius:24rpx;padding:6rpx;height:76rpx;}
 .cl-it{height:64rpx;padding:0 28rpx;border-radius:18rpx;font-size:27rpx;font-weight:600;color:#5A6785;display:flex;align-items:center;gap:8rpx;}

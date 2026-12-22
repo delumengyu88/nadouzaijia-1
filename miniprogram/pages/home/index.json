@@ -2,6 +2,7 @@
   "usingComponents": {
     "privacy-popup": "/components/privacy-popup/index",
     "nav-bar": "/components/nav-bar/index",
+    "unpaid-marquee": "/components/unpaid-marquee/index",
     "search-bar": "/components/search-bar/index",
     "feature-tile": "/components/feature-tile/index",
     "bottom-sheet": "/components/bottom-sheet/index",

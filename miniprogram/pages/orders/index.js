@@ -4,6 +4,7 @@ var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var text = require('../../utils/order-text')
+var cancelOrder = require('../../utils/cancel-order')
 
 var TABS = [
   { id: 'all', name: '全部' },
@@ -67,6 +68,7 @@ Page({
           toneClass: toneClass,
           action: action,
           actionClass: actionClass,
+          unpaid: s === 'unpaid',
           sub: text.price(order),
           when: view.dateTime(order.created_at)
         }
@@ -94,6 +96,13 @@ Page({
   },
   open: function (e) {
     wx.navigateTo({ url: '/pages/order/index?no=' + e.currentTarget.dataset.no })
+  },
+  cancel: function (e) {
+    var self = this
+    var no = e.currentTarget.dataset.no
+    cancelOrder.confirmCancel(no).then(function (changed) {
+      if (changed) self.load()
+    })
   },
   goShop: function () { wx.switchTab({ url: '/pages/searches/index' }) },
   back: function () { nav.back('/pages/me/index') },

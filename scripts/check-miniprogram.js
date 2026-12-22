@@ -1009,8 +1009,52 @@ if (meWxml.indexOf('/assets/design/mascot-run.png') === -1 || meWxml.indexOf('mo
   fail('me avatar must crop the mascot with aspectFill')
 }
 if (meWxml.indexOf('灵石余额') === -1) fail('balance card must show the gem balance label')
-if (meWxml.indexOf('去支付') === -1 || meWxml.indexOf('明细 ›') === -1 || meWxml.indexOf('充值') === -1) {
+if (meWxml.indexOf('unpaid-marquee') === -1 || meWxml.indexOf('明细 ›') === -1 || meWxml.indexOf('充值') === -1) {
   fail('me due banner and balance actions')
+}
+if (meWxml.indexOf('class="due') !== -1) fail('me page must not keep the old static due card')
+;['pages/searches/index.wxml', 'pages/home/index.wxml', 'pages/me/index.wxml'].forEach(function (rel) {
+  var tab = fs.readFileSync(path.join(root, rel), 'utf8')
+  if (tab.indexOf('<unpaid-marquee') === -1) fail(rel + ' must mount unpaid-marquee under the tab nav')
+  if (tab.indexOf('nav-bar type="tab"') === -1) fail(rel + ' must keep the tab nav-bar')
+})
+var marqueeWxml = fs.readFileSync(path.join(root, 'components/unpaid-marquee/index.wxml'), 'utf8')
+var marqueeJs = fs.readFileSync(path.join(root, 'components/unpaid-marquee/index.js'), 'utf8')
+var marqueeWxss = fs.readFileSync(path.join(root, 'components/unpaid-marquee/index.wxss'), 'utf8')
+if (marqueeWxml.indexOf('去支付') === -1) fail('unpaid marquee must keep the 去支付 action')
+if (marqueeJs.indexOf('/pages/orders/index?status=unpaid') === -1) fail('unpaid marquee must open unpaid orders')
+if (marqueeJs.indexOf('你有 ') === -1 || marqueeJs.indexOf('笔订单待付款') === -1) fail('unpaid marquee must reuse the due text format')
+if (/countdown|倒计时|setInterval/.test(marqueeJs + marqueeWxml + marqueeWxss)) fail('unpaid marquee must not add a countdown')
+if (marqueeWxss.indexOf('@keyframes') === -1) fail('unpaid marquee must scroll with CSS keyframes')
+if (marqueeJs.indexOf('createSelectorQuery') === -1 || marqueeJs.indexOf('.in(this)') === -1) {
+  fail('unpaid marquee must measure the track width in the component')
+}
+if (marqueeWxss.indexOf('min-width:200%') === -1 || marqueeWxss.indexOf('min-width:50%') === -1) {
+  fail('unpaid marquee copies must each span the full track')
+}
+if (marqueeWxss.indexOf('overflow:hidden') === -1) fail('unpaid marquee track must clip overflow')
+var resultFilters = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
+if (resultFilters.indexOf('scroll-view class="rs-filters"') === -1 || resultFilters.indexOf('show-scrollbar="{{false}}"') === -1) {
+  fail('result filters must hide the horizontal scrollbar')
+}
+var resultFilterCss = fs.readFileSync(path.join(root, 'pages/result/index.wxss'), 'utf8')
+if (resultFilterCss.indexOf('scrollbar-width: none') === -1 || resultFilterCss.indexOf('.rs-filters::-webkit-scrollbar') === -1) {
+  fail('result filters must hide the native scrollbar')
+}
+var ordersWxml = fs.readFileSync(path.join(root, 'pages/orders/index.wxml'), 'utf8')
+if (ordersWxml.indexOf('取消订单') === -1 || ordersWxml.indexOf('catchtap="cancel"') === -1) {
+  fail('unpaid order cards must offer 取消订单 without opening the card')
+}
+var orderWxml = fs.readFileSync(path.join(root, 'pages/order/index.wxml'), 'utf8')
+if (orderWxml.indexOf('取消订单') === -1 || orderWxml.indexOf('bindtap="cancelOrder"') === -1) {
+  fail('unpaid order detail must offer 取消订单 beside 去支付')
+}
+var resultWxmlCopy = fs.readFileSync(path.join(root, 'pages/result/index.wxml'), 'utf8')
+if (resultWxmlCopy.indexOf('可查来源 · 取证 ›') === -1) fail('result card link must put 查来源 before 取证')
+if (resultWxmlCopy.indexOf('点击平台看原图、查来源或取证') === -1) fail('result summary must put 查来源 before 取证')
+if (resultWxmlCopy.indexOf('解锁后可获取来源 / 委托取证') === -1) fail('locked result hint must put 获取来源 before 委托取证')
+if (resultWxmlCopy.indexOf('可取证 · 查来源') !== -1 || resultWxmlCopy.indexOf('取证或查来源') !== -1) {
+  fail('result page still uses the old 取证-before-来源 copy')
 }
 if (meWxml.indexOf('跑腿订单') === -1 || meWxml.indexOf('联系平台') === -1) fail('me page must group errands and contact')
 if (meWxml.indexOf('我的订单') !== -1 || meWxml.indexOf('会员中心') !== -1) fail('me page must not restore old headings')

@@ -7,6 +7,7 @@ var nav = require('../../utils/nav')
 var ui = require('../../utils/ui')
 var view = require('../../utils/view')
 var text = require('../../utils/order-text')
+var cancelOrder = require('../../utils/cancel-order')
 
 function stepList(labels, cur) {
   return labels.map(function (label, i) { return { label: label, done: i <= cur, current: i === cur } })
@@ -34,6 +35,7 @@ Page({
     showService: false,
     showContinue: false,
     paying: false,
+    canceling: false,
     headIcon: 'check',
     headTone: 'success',
     headWait: false
@@ -211,10 +213,20 @@ Page({
       refundRule: refundRule,
       showMark: showMark,
       paying: false,
+      canceling: false,
       headIcon: headIcon,
       headTone: headTone,
       headWait: headWait,
       deliverable: file
+    })
+  },
+  cancelOrder: function () {
+    var self = this
+    if (!this.no || this.data.paying || this.data.canceling || !this.data.showContinue) return
+    this.setData({ canceling: true })
+    cancelOrder.confirmCancel(this.no).then(function (changed) {
+      self.setData({ canceling: false })
+      if (changed) self.load()
     })
   },
   continuePay: function () {

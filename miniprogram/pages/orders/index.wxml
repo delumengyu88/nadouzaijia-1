@@ -17,7 +17,10 @@
       <text class="meta">{{item.when}} 下单 · 订单号 {{item.order_no}}</text>
       <view class="ft">
         <text class="amt">{{item.sub}}</text>
-        <text class="od-btn {{item.actionClass}}">{{item.action}}</text>
+        <view class="acts">
+          <text wx:if="{{item.unpaid}}" class="od-btn cancel" data-no="{{item.order_no}}" catchtap="cancel">取消订单</text>
+          <text class="od-btn {{item.actionClass}}">{{item.action}}</text>
+        </view>
       </view>
     </view>
   </view>

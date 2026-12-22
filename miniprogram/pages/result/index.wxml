@@ -17,7 +17,7 @@
           <xl-tag size="sm" label="{{item.matchText || '精准匹配'}}" />
           <text class="hf-foot">{{item.program_title}}</text>
         </view>
-        <text class="go-link">可取证 · 查来源 ›</text>
+        <text class="go-link">可查来源 · 取证 ›</text>
       </block>
       <block wx:else>
         <view class="rs-lock-top">
@@ -31,7 +31,7 @@
         </view>
         <text class="hf-foot hf-mt2" wx:if="{{!item.is_new}}">近 3 个月内上架</text>
         <view class="hf-mt2" wx:if="{{item.is_new}}"><xl-tag size="sm" tone="warning" label="新增" /></view>
-        <text class="rs-lock-hint">解锁后可委托取证 / 获取来源</text>
+        <text class="rs-lock-hint">解锁后可获取来源 / 委托取证</text>
       </block>
     </view>
   </view>
@@ -111,7 +111,7 @@
         <text class="perk">具体平台名称</text>
         <text class="perk">精确上架日期</text>
       </view>
-      <text class="tip" wx:if="{{headMode === 'download'}}">点击平台看原图、取证或查来源</text>
+      <text class="tip" wx:if="{{headMode === 'download'}}">点击平台看原图、查来源或取证</text>
     </view>
 
     <view class="sum" wx:if="{{mode === 'batch'}}">
@@ -163,10 +163,12 @@
 
       <!-- result-single-start -->
       <block wx:if="{{mode === 'single'}}">
-        <view class="rs-filters" wx:if="{{headMode === 'download' && rows.length}}">
-          <view class="rs-chip {{channelFilter === 'all' ? 'on' : ''}}" data-key="all" bindtap="setChannel">全部 {{listingTotal}}</view>
-          <view class="rs-chip {{channelFilter === (item.key === 'app' ? 'APP' : item.key) ? 'on' : ''}}" wx:for="{{shownCounts}}" wx:key="key" data-key="{{item.key === 'app' ? 'APP' : item.key}}" bindtap="setChannel">{{item.label}} {{item.n}}</view>
-        </view>
+        <scroll-view class="rs-filters" wx:if="{{headMode === 'download' && rows.length}}" scroll-x="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}" enable-flex="{{true}}">
+          <view class="rs-filters-row">
+            <view class="rs-chip {{channelFilter === 'all' ? 'on' : ''}}" data-key="all" bindtap="setChannel">全部 {{listingTotal}}</view>
+            <view class="rs-chip {{channelFilter === (item.key === 'app' ? 'APP' : item.key) ? 'on' : ''}}" wx:for="{{shownCounts}}" wx:key="key" data-key="{{item.key === 'app' ? 'APP' : item.key}}" bindtap="setChannel">{{item.label}} {{item.n}}</view>
+          </view>
+        </scroll-view>
         <view class="rs-list" wx:if="{{rows.length}}">
           <template is="platRows" data="{{rows: rows, channelFilter: channelFilter}}" />
         </view>

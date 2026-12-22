@@ -1,4 +1,6 @@
-.hm-page{position:relative;min-height:100vh;background:#F5F7FA;overflow:hidden;}
+.hm-page{position:relative;min-height:100vh;background:#F5F7FA;overflow-x:hidden;}
+.tab-pin{position:sticky;top:0;z-index:24;}
+.tab-pin.hero{background:transparent;}
 .hm-hero-bg{position:absolute;left:0;right:0;top:0;height:736rpx;z-index:0;background:linear-gradient(170deg,#163A8F 0%,#1F55D9 42%,#2F6BF5 74%,#8EAEFF 100%);}
 .hm-hero-bg::after{content:"";position:absolute;left:0;right:0;bottom:0;height:288rpx;background:linear-gradient(180deg,rgba(245,247,250,0) 0%,#F5F7FA 100%);}
 .hm-hero-glow{position:absolute;right:-40rpx;top:112rpx;width:420rpx;height:420rpx;border-radius:50%;background:radial-gradient(circle,rgba(220,230,255,.35) 0%,rgba(220,230,255,0) 70%);}
@@ -8,6 +10,7 @@
 .hm-h1 + .hm-h1{margin-top:0;}
 .hm-sub{display:block;margin-top:16rpx;font-size:26rpx;line-height:36rpx;color:rgba(255,255,255,.86);font-weight:500;}
 .hm-mascot{position:absolute;right:-12rpx;top:172rpx;width:272rpx;height:316rpx;z-index:4;}
+.hm-mascot.down{top:248rpx;}
 .hm-search{position:relative;z-index:10;margin:48rpx 32rpx 0;}
 .hm-search-fallback{height:116rpx;border-radius:32rpx;background:#fff;border:2rpx solid #DCE6FA;display:flex;align-items:center;padding:0 12rpx 0 28rpx;}
 .hm-ph{flex:1;margin-left:18rpx;font-size:28rpx;color:#98A3BA;overflow:hidden;white-space:nowrap;}

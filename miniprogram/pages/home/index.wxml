@@ -1,14 +1,17 @@
 <view class="tab-page hm-page">
   <view class="hm-hero-bg"></view>
   <view class="hm-hero-glow"></view>
-  <nav-bar type="tab" title="" />
+  <view class="tab-pin hero">
+    <nav-bar type="tab" title="" />
+    <unpaid-marquee bind:change="onDue" />
+  </view>
   <view class="hm-headline">
     <text class="hm-brand">飞刀帮</text>
     <text class="hm-h1">侵权线索，</text>
     <text class="hm-h1">免费先查</text>
     <text class="hm-sub">100+ 平台定期更新 · 专人取证</text>
   </view>
-  <image class="hm-mascot" src="/assets/design/mascot-run.png" mode="aspectFit" webp="{{true}}" />
+  <image class="hm-mascot {{dueOn ? 'down' : ''}}" src="/assets/design/mascot-run.png" mode="aspectFit" webp="{{true}}" />
   <view class="hm-search shot-search" wx:if="{{!(noticeOn || privacyShot)}}">
     <search-bar readonly="{{true}}" state="default" value="{{keyword}}" placeholder="输入节目名，支持多个批量查" action="免费查" bind:focus="openSearch" />
   </view>

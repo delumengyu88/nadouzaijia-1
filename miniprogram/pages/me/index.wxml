@@ -1,8 +1,7 @@
 <view class="tab-page v4-page me-page">
-  <nav-bar type="tab" title="我的" />
-  <view class="due v4-card" wx:if="{{dueText}}" bindtap="orders" data-status="unpaid">
-    <text>{{dueText}}</text>
-    <text class="go">去支付</text>
+  <view class="tab-pin">
+    <nav-bar type="tab" title="我的" />
+    <unpaid-marquee />
   </view>
   <view class="profile">
     <view class="avatar">

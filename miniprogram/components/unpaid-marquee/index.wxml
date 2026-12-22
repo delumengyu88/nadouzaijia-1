@@ -1,0 +1,11 @@
+<view wx:if="{{visible}}" class="token-host wrap" bindtap="goPay">
+  <view class="bar">
+    <view class="track">
+      <view class="run">
+        <text class="msg" style="{{msgMinWidth ? ('min-width:' + msgMinWidth + 'px') : ''}}">{{dueText}}</text>
+        <text class="msg copy" style="{{msgMinWidth ? ('min-width:' + msgMinWidth + 'px') : ''}}">{{dueText}}</text>
+      </view>
+    </view>
+    <view class="go" catchtap="goPay">去支付</view>
+  </view>
+</view>
