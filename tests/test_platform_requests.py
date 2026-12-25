@@ -111,7 +111,7 @@ def test_submit_merges_votes_and_hides_private_notes(env):
     assert requests[0].note == NOTE
 
     opened = env.client.patch(
-        f"/api/v3/admin/platform-wishlist/{wishes[0].id}",
+        f"/api/v1/admin/v3/platform-wishlist/{wishes[0].id}",
         headers=env.support,
         json={"is_public": True},
     )
@@ -200,7 +200,7 @@ def test_vote_requires_public_board_and_admin_merge_syncs_status(env):
     assert hidden.status_code == 404
 
     published = env.client.patch(
-        f"/api/v3/admin/platform-wishlist/{wishes[0].id}",
+        f"/api/v1/admin/v3/platform-wishlist/{wishes[0].id}",
         headers=env.admin,
         json={"is_public": True, "status": "planned", "platform_name": "甲平台标准名"},
     )
@@ -224,7 +224,7 @@ def test_vote_requires_public_board_and_admin_merge_syncs_status(env):
     assert repeat.json()["vote_count"] == 3
 
     merged = env.client.post(
-        "/api/v3/admin/platform-wishlist/merge",
+        "/api/v1/admin/v3/platform-wishlist/merge",
         headers=env.admin,
         json={"source_id": wishes[1].id, "target_id": wishes[0].id},
     )
@@ -240,7 +240,7 @@ def test_vote_requires_public_board_and_admin_merge_syncs_status(env):
     assert {row.status for row in moved} == {"planned"}
 
     rejected = env.client.patch(
-        f"/api/v3/admin/platform-wishlist/{wishes[0].id}",
+        f"/api/v1/admin/v3/platform-wishlist/{wishes[0].id}",
         headers=env.admin,
         json={"status": "rejected"},
     )
@@ -252,7 +252,7 @@ def test_vote_requires_public_board_and_admin_merge_syncs_status(env):
     assert blocked.status_code == 404
 
     staff = env.client.get(
-        "/api/v3/admin/platform-requests",
+        "/api/v1/admin/v3/platform-requests",
         headers=env.admin,
         params={"status": "rejected", "q": "甲平台"},
     )
@@ -274,6 +274,26 @@ def test_vote_requires_public_board_and_admin_merge_syncs_status(env):
     for bit in (NICK, PHONE, OPENID, "203.0.113.8"):
         assert bit not in logged
     assert "甲平台标准名" in logged
+
+
+def test_admin_session_cookie_reaches_platform_requests(env):
+    """Staff cookie Path=/api/v1/admin must cover the platform-requests list."""
+    with TestClient(env.client.app) as cookie_client:
+        logged = cookie_client.post(
+            "/api/v1/admin/auth/login",
+            json={"username": "plat-admin", "password": "admin-pass-1"},
+        )
+        assert logged.status_code == 200, logged.text
+        cookie = logged.headers.get("set-cookie", "")
+        assert "nadou_admin_session=" in cookie
+        assert "Path=/api/v1/admin" in cookie
+        listed = cookie_client.get("/api/v1/admin/v3/platform-requests")
+        assert listed.status_code == 200, listed.text
+        payload = listed.json()
+        assert "wishlist" in payload
+        assert "requests" in payload
+    anonymous = TestClient(env.client.app).get("/api/v1/admin/v3/platform-requests")
+    assert anonymous.status_code == 401
 
 
 def test_platform_request_outbox_has_no_sensitive_fields(env, monkeypatch):

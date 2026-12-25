@@ -1872,7 +1872,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             return False
         raise V3Error(422, "bad_public", "是否公开只能是 true 或 false")
 
-    @app.get("/api/v3/admin/platform-requests")
+    @app.get(f"{PREFIX}/platform-requests")
     def platform_requests(
         status: str | None = None,
         is_public: str | None = None,
@@ -1888,7 +1888,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
             q=q,
         )
 
-    @app.patch("/api/v3/admin/platform-wishlist/{wishlist_id}")
+    @app.patch(f"{PREFIX}/platform-wishlist/{{wishlist_id}}")
     def platform_wishlist_patch(
         wishlist_id: int,
         payload: WishlistPatch,
@@ -1912,7 +1912,7 @@ def register_v3_admin(app: FastAPI, get_session, clock) -> None:
         session.commit()
         return after
 
-    @app.post("/api/v3/admin/platform-wishlist/merge")
+    @app.post(f"{PREFIX}/platform-wishlist/merge")
     def platform_wishlist_merge(
         payload: WishlistMerge,
         request: Request,

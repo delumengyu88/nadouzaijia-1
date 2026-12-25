@@ -114,7 +114,7 @@ const mergeOptions = computed(() => wishlist.value
 async function load() {
   loading.value = true;
   try {
-    const data = await call('/api/v3/admin/platform-requests?' + qs({
+    const data = await call('/platform-requests?' + qs({
       status: status.value || undefined,
       is_public: isPublic.value || undefined,
       q: q.value.trim() || undefined,
@@ -129,7 +129,7 @@ async function load() {
 }
 
 async function patch(id, json, ok) {
-  await call(`/api/v3/admin/platform-wishlist/${id}`, { method: 'PATCH', json });
+  await call(`/platform-wishlist/${id}`, { method: 'PATCH', json });
   MessagePlugin.success(ok);
   load();
 }
@@ -183,7 +183,7 @@ async function saveMerge() {
   if (!merge.targetId) { MessagePlugin.warning('请选择要保留的目标'); return; }
   merge.saving = true;
   try {
-    await call('/api/v3/admin/platform-wishlist/merge', {
+    await call('/platform-wishlist/merge', {
       method: 'POST',
       json: { source_id: merge.sourceId, target_id: merge.targetId },
     });
